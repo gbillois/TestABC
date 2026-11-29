@@ -46,6 +46,8 @@ Verdict explicite dans `AUDIT.md` : OK / OK avec réserves / refusé.
   propriétaire ; fichiers bruts hors dépôt, allégés par `tools/optimize-models.mjs`). Tout le décor et les sons sont faits en code.
   Idées reprises sans code : « Ultra-Realistic Blockworld » (vallée), aibrush manga (AGPL-3.0 : aucun code repris), Horizon Drive
   (vuyp/horizon-drive, **sans licence** : seulement les techniques, aucune ligne recopiée ; analyse dans `docs/HORIZON_DRIVE_ANALYSIS.md` de GameStudioMaker).
+  **La Forêt** (`panda-dojo/?decor=foret`, carte à part) : ciel physique, nuages en volume, six météos, heure du jour, forêt générée, étang miroir,
+  ambiance synthétisée ; code dans `outils/panda-dojo/src/env/` (voir son `README.md`). Sans `?decor=foret`, le dojo reste l'ancien.
 - **Panda Fighter** (`jeux/panda-fighter.html`, sources `outils/panda/`) : un niveau du moteur du Château des Érables (film Crimson Loong de ChetasLua,
   accord de l'auteur selon le propriétaire), qui reste dans ABCDEMO. Modèles `jeux/panda-fighter/*.glb` faits par `outils/panda/preparer.mjs`.
 - Les deux jeux ne lisent que des fichiers du même site ; pas de réseau à l'exécution hors Google Fonts.

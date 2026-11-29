@@ -278,6 +278,9 @@ function treeMaterial(leaves, bark) {
         vec3 normal = normalize(vNormal);
         if (vInfo.x < -0.5) normal *= faceDirection;   // bark: as usual; leaves keep their crown normal on both sides
         vec3 nonPerturbedNormal = normal;`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        // leaves are matt and scatter light: little mirror-like sheen (it whitened the crowns against the light)
+        if (vInfo.x > -0.5) { reflectedLight.directSpecular *= 0.2; reflectedLight.indirectSpecular *= 0.15; }`)
       .replace('#include <opaque_fragment>', `
         // light through the leaves when the sun is behind them
         if (vInfo.x > -0.5) {
@@ -443,7 +446,7 @@ export class Forest {
         const dens = rules.density(x, z);
         if (r() > dens) continue;
         const y = rules.height(x, z), sl = rules.slope(x, z);
-        if (sl > 0.5 || y > 330 + (r() - 0.5) * 60) continue;
+        if (sl > 0.62 || y > 330 + (r() - 0.5) * 60) continue;
         const sp = choose(x, z, y, sl, d < 300), vs = byName[sp], vi = vs[(r() * vs.length) | 0], V = this.variants[vi];
         const scale = (0.78 + r() * 0.45) * (y > 200 ? 0.8 : 1);
         if (rules.blocked(x, z, V.trunk * scale + 0.6)) continue;

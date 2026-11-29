@@ -16,6 +16,8 @@ const CONTROLS = [
   ['KeyG', 'Changer d’arme'],
   ['KeyH', 'Masquer l’interface'],
 ];
+// in the forest (?decor=foret)
+if (new URLSearchParams(location.search).get('decor') === 'foret') CONTROLS.push(['KeyB', 'Météo suivante'], ['KeyN', 'Heure suivante'], ['KeyV', 'Le temps passe']);
 
 // gamepad help: [button glyphs, action]; glyph classes colour the four face buttons
 const PAD_CONTROLS = [

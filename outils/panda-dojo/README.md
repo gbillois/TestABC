@@ -55,6 +55,43 @@ papier autour du soleil ; l'étang en trame de lignes horizontales (trouvé en l
 lignes de vitesse vers le panda quand il court ou frappe, éclair blanc à l'impact, onomatopées (police Dela Gothic One,
 Google Fonts), case encadrée. Une passe de normales et de profondeur en plus (213 appels de dessin au lieu de 144).
 
+## La Forêt (`?decor=foret`, 29 novembre 2026)
+
+Le même dojo au fond d'une forêt de montagne japonaise, avec un vrai ciel et une météo au choix. Demande du propriétaire :
+le niveau de rendu de **Horizon Drive** (vuyp/horizon-drive). Ce jeu n'a **pas de licence** : aucune ligne n'est reprise,
+seulement des techniques publiées (analyse : `docs/HORIZON_DRIVE_ANALYSIS.md` de GameStudioMaker). Tout est dans `src/env/` :
+
+- `Atmosphere.js` — ciel physique (méthode de Hillaire 2020) : tables de transmittance (256×64), de diffusion multiple (32×32)
+  et de vue du ciel (256×128, refaite quand le soleil, la lune ou la brume bougent) ; brouillard en hauteur éclairé par ce ciel,
+  posé dans **toutes** les matières (les morceaux `fog_*` de three.js sont remplacés, `injectAtmosphere`) ; couleur du soleil
+  et de la lune calculée sur le processeur avec le même modèle ; position du soleil et de la lune selon l'heure (35° N).
+- `Clouds.js` — nuages en volume : bruit Perlin-Worley 64³ et carte météo 512² cuits une fois, marche de rayons dans la vraie
+  couche sphérique, diffusion multiple par octaves, lumière ambiante mesurée ; le résultat est un **panorama** vu du dojo,
+  refait par tuiles (quelques-unes par image).
+- `Sky.js` — le dôme (ciel, nuages, soleil, lune avec sa phase, étoiles, éclairs), une sonde 4×1 lue sans bloquer
+  (`readRenderTargetPixelsAsync` : lumière du ciel, nuages devant le soleil et la lune), la carte d'environnement (PMREM).
+- `Weather.js` — six météos (`WEATHERS` : clair, nuageux, couvert, pluie, orage, brouillard) mêlées en 8 s (brouillard et
+  brume en logarithme), l'heure, l'exposition automatique, la pluie (traits instanciés autour de la caméra), le sol qui se
+  mouille et sèche, les éclairs (déplacement du point milieu) et l'événement `lightning` pour le tonnerre.
+- `Forest.js`, `FoliageTex.js` — la forêt : cèdre du Japon, sapin, pin rouge, érable, hêtre (14 variantes poussées par des
+  règles), feuillages et écorces peints sur canvas (couleurs « saignées » sous les feuilles pour des mipmaps propres), cartes
+  croisées, normales tournées vers l'extérieur du houppier, ombre interne, lumière à travers les feuilles, vent dans le shader ;
+  trois niveaux : arbre complet, arbre léger, **impostor** (chaque variante photographiée de 8 côtés en couleur + normale) jusqu'à
+  1,4 km ; fougères et bambous nains près du panda. Règles de place : `forestDensity`, `forestEdge` de `World.js`
+  (clairières, sentier, étang, plateau ; érables en lisière ; pins et sapins en altitude ; rien au-dessus de 330 m).
+- `Pond.js` — l'étang : vrai miroir (`Reflector` de three.js, image réduite, seulement quand l'étang est à l'écran), vagues
+  selon le vent, ronds de pluie, eau tourbée selon la profondeur.
+- `Ambience.js` — le son de la forêt, synthétisé : vent, feuillage, pluie et gouttes, tonnerre retardé de distance/343 s,
+  oiseaux le jour, grillons la nuit.
+- Le terrain (`Terrain.js`, `FOREST_MODE`) : sous-bois (aiguilles, feuilles mortes, mousse) sous les arbres, couleurs calculées
+  au loin (plus de rayures de texture), sol mouillé et flaques avec ronds de pluie ; anneaux lointains retournés vers le haut
+  (ils étaient tournés vers le bas, donc invisibles). Le dallage du dojo brille sous la pluie.
+
+Réglages : boutons « Météo » et « Heure » en bas de l'écran (à côté de « Style »), touches **B** (météo suivante), **N** (heure
+suivante), **V** (le temps passe : une heure toutes les 30 s), dossier « Météo et heure » du panneau. Adresse : `?meteo=pluie`,
+`?heure=18.4`, avec `?preset=low|medium|high` (qualité des nuages, du ciel, de la forêt et du miroir : `QUALITY` de `Weather.js`,
+`FOREST_QUALITY` de `Forest.js`). Sans `?decor=foret`, le dojo est exactement l'ancien (vérifié au pixel près en `?test`).
+
 ## Réglages et film
 
 - `?preset=low|medium|high` (tactile : `medium` par défaut ; sinon `high`) : pas du terrain, nombre de brins et de pins, ombres, netteté, brume (`PRESETS` de `main.js`).

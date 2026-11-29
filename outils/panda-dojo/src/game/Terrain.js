@@ -182,7 +182,8 @@ export class Terrain {
     }
     for (let k = 0; k < radii.length - 1; k++) for (let a = 0; a < A; a++) {
       const p = k * (A + 1) + a, q = p + A + 1;
-      idx.push(p, p + 1, q, p + 1, q + 1, q);
+      // (the forest turns the triangles up: the old order faced down, so the far rings were culled and the sky showed through)
+      if (this.preset.forest) idx.push(p, q, p + 1, p + 1, q, q + 1); else idx.push(p, p + 1, q, p + 1, q + 1, q);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -275,14 +276,15 @@ function terrainMaterial(layers, splat, forestMode) {
           vec3 moss = vec3(0.12, 0.17, 0.06) * (0.7 + 0.6 * th_noise(vW.xz * 0.35 + 4.0));
           vec3 floorCol = mix(litter, moss, smoothstep(0.45, 0.75, th_noise(vW.xz * 0.09 + 2.0)) * 0.7);
           col.rgb = mix(col.rgb, floorCol, smoothstep(0.15, 0.6, fd) * (1.0 - wRock));
+          col.rgb = mix(col.rgb, col.rgb * vec3(0.5, 0.52, 0.5), clamp(wRock * (1.0 - wPath), 0.0, 1.0));   // wet dark mountain rock, not pale limestone
           // far away: colours worked out here (no tiled texture to shimmer), the same layers by the same rules
           float k = smoothstep(70.0, 150.0, dist);
           if (k > 0.0) {
             float n1 = th_noise(vW.xz * 0.013), n2 = th_noise(vW.xz * 0.05 + 3.0), n3 = th_noise(vec2(vW.x + vW.z, vW.y * 3.0) * 0.04);
-            vec3 meadow = mix(vec3(0.16, 0.2, 0.07), vec3(0.27, 0.27, 0.1), n1) * (0.85 + 0.3 * n2);
-            vec3 rock = mix(vec3(0.24, 0.23, 0.21), vec3(0.36, 0.34, 0.31), n3) * (0.8 + 0.35 * n2);
+            vec3 meadow = mix(vec3(0.055, 0.08, 0.025), vec3(0.11, 0.11, 0.04), n1) * (0.85 + 0.3 * n2);
+            vec3 rock = mix(vec3(0.075, 0.072, 0.066), vec3(0.15, 0.14, 0.125), n3) * (0.8 + 0.35 * n2);
             float fFar = max(sp.a, (1.0 - inMap) * smoothstep(0.4, 0.55, th_noise(vW.xz * 0.008 + 3.0) * 0.6 + n2 * 0.4) * (1.0 - smoothstep(280.0, 360.0, vW.y)));
-            vec3 under = mix(vec3(0.07, 0.09, 0.04), vec3(0.11, 0.1, 0.06), n2);
+            vec3 under = mix(vec3(0.025, 0.035, 0.015), vec3(0.045, 0.04, 0.022), n2);
             vec3 c = mix(meadow, under, fFar);
             float rk = clamp(smoothstep(0.38, 0.62, slope + (n1 - 0.5) * 0.3) + smoothstep(300.0, 420.0, vW.y + n2 * 60.0), 0.0, 1.0);
             c = mix(c, rock, rk);
