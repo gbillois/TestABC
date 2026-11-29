@@ -80,3 +80,10 @@ body.manga #ui .help, body.manga #ui .state, body.manga #ui .brand { filter: gra
 }
 #styleBtn:active { transform: translateX(-50%) scale(0.96); }
 @media (pointer: coarse) { #styleBtn { font-size: 17px; padding: 14px 22px; } }
+
+/* the forest: weather, hour and style on one bar */
+#envBar { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 32px); }
+#envBar #styleBtn { position: static; transform: none; }
+#envBar #styleBtn:active, #envBar .envBtn:active { transform: scale(0.96); }
+.envBtn { font: 600 14px/1 system-ui, sans-serif; color: #fff; background: rgba(20, 16, 24, 0.72); border: 1.5px solid rgba(255, 255, 255, 0.55); border-radius: 999px; padding: 10px 16px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+@media (pointer: coarse) { .envBtn { font-size: 17px; padding: 14px 22px; } }

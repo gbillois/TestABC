@@ -12,6 +12,8 @@ import { Post } from './fx/Post.js';
 import { Sfx } from './fx/Audio.js';
 import { Hud } from './ui/Hud.js';
 import { saturate } from './anim/springs.js';
+import { QUALITY as SKY_Q, WEATHERS, WEATHER_ORDER } from './env/Weather.js';
+import { Ambience } from './env/Ambience.js';
 
 const Q = new URLSearchParams(location.search);
 const TEST = Q.has('test');
@@ -24,7 +26,16 @@ const PRESETS = {
   high: { terrainStep: 1, grass: 48000, grassSize: 54, trees: 380, rocks: 140, shadow: 2048, pixelRatio: 1.75, texSize: 512, fog: 0.0016 },
 };
 const presetName = PRESETS[Q.get('preset')] ? Q.get('preset') : (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high');
-const PRESET = PRESETS[presetName];
+const PRESET = { ...PRESETS[presetName] };
+// The forest (?decor=foret): physical sky, volumetric clouds, weather and time of day, the forest (src/env/).
+const FOREST = Q.get('decor') === 'foret';
+if (FOREST) {
+  PRESET.forest = true;
+  PRESET.sky = SKY_Q[presetName];
+  PRESET.hour = Q.has('heure') ? +Q.get('heure') : 17.4;
+  PRESET.weather = WEATHERS[Q.get('meteo')] ? Q.get('meteo') : 'clair';
+  PRESET.name = presetName;
+}
 const canvas = document.getElementById('view');
 const loadingEl = document.getElementById('loading');
 
@@ -32,7 +43,7 @@ const loadingEl = document.getElementById('loading');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = FOREST ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 3200);
@@ -57,6 +68,7 @@ for (const g of [pandaGltf, swordGltf, fanGltf]) {
 
 // ---------------------------------------------------------------- world + character
 const world = await World.build(scene, renderer, PRESET);
+world.camera = camera;
 const player = new Character(pandaGltf);
 player.ground = (x, z) => world.groundAt(x, z);
 scene.add(player.root);
@@ -231,8 +243,46 @@ styleBtn.addEventListener('click', (e) => {
 });
 styleBtn.textContent = styleName();
 document.body.appendChild(styleBtn);
+
+// ---------------------------------------------------------------- the forest's weather and clock (?decor=foret)
+const HOURS = [['Aube', 6.1], ['Matin', 9], ['Midi', 12.5], ['Après-midi', 15.5], ['Soir', 17.4], ['Crépuscule', 18.45], ['Nuit', 22]];
+let ambience = null;
+const W = world.weather;
+const ENV = { meteo: W ? W.name : 'clair', heure: W ? W.hour : 17.4, defile: false };
+const envBtns = {};
+function hourName(h) { let best = HOURS[0], bd = 99; for (const k of HOURS) { const d = Math.min(Math.abs(h - k[1]), 24 - Math.abs(h - k[1])); if (d < bd) { bd = d; best = k; } } return best[0]; }
+function refreshEnvButtons() {
+  if (!W) return;
+  envBtns.meteo.textContent = `Météo : ${WEATHERS[W.name].label}`;
+  envBtns.heure.textContent = `Heure : ${hourName(W.hour)}`;
+  ENV.meteo = W.name; ENV.heure = W.hour;
+  gui.controllersRecursive().forEach((c) => c.updateDisplay());
+}
+const nextWeather = () => { W.next(); refreshEnvButtons(); };
+const nextHour = () => {
+  let i = HOURS.findIndex((k) => k[0] === hourName(W.hour));
+  W.hour = HOURS[(i + 1) % HOURS.length][1]; refreshEnvButtons();
+};
+if (W) {
+  ambience = new Ambience(sfx);
+  W.on((e) => { if (e.type === 'lightning') ambience.thunder(e.distance); });
+  const bar = document.createElement('div'); bar.id = 'envBar';
+  for (const [key, fn] of [['meteo', nextWeather], ['heure', nextHour]]) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'envBtn';
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); fn(); });
+    envBtns[key] = b; bar.appendChild(b);
+  }
+  bar.appendChild(styleBtn);
+  document.body.appendChild(bar);
+  const fEnv = gui.addFolder('Météo et heure');
+  fEnv.add(ENV, 'meteo', Object.fromEntries(WEATHER_ORDER.map((k) => [WEATHERS[k].label, k]))).name('Météo (B)').onChange((v) => { W.set(v); refreshEnvButtons(); });
+  fEnv.add(ENV, 'heure', 0, 24, 0.05).name('Heure (N)').onChange((v) => { W.hour = v; refreshEnvButtons(); });
+  fEnv.add(ENV, 'defile').name('Le temps passe (V)').onChange((v) => { W.speed = v ? 1 / 30 : 0; });
+  refreshEnvButtons();
+}
 fRender.add(S, 'bloom', 0, 1.2, 0.01).name('Bloom').onChange((v) => { post.bloom.strength = v; });
-fRender.add(S, 'exposure', 0.5, 1.8, 0.01).name('Exposition').onChange((v) => { renderer.toneMappingExposure = v; });
+fRender.add(S, 'exposure', 0.5, 1.8, 0.01).name('Exposition').onChange((v) => { if (world.weather) world.exposureBias = v / 1.05; else renderer.toneMappingExposure = v; });
 fRender.add(S, 'skeleton').name('Squelette').onChange((v) => { skeleton.visible = v; });
 fRender.add(S, 'orbit').name('Caméra en orbite').onChange((v) => { rig.orbit = v; });
 fRender.close();
@@ -271,6 +321,9 @@ const KEYMAP = {
   KeyX: () => { SHEATH.manual = !SHEATH.manual; },
   KeyH: () => { const h = document.getElementById('ui').classList.toggle('hidden'); gui.domElement.style.display = h ? 'none' : ''; },
   KeyM: () => { sfx.muted = !sfx.muted; },
+  KeyB: () => { if (W) nextWeather(); },
+  KeyN: () => { if (W) nextHour(); },
+  KeyV: () => { if (W) { ENV.defile = !ENV.defile; W.speed = ENV.defile ? 1 / 30 : 0; refreshEnvButtons(); } },
   KeyY: () => { S.manga = !S.manga; post.setManga(S.manga); styleBtn.textContent = styleName(); gui.controllersRecursive().forEach((c) => c.updateDisplay()); },
 };
 // gamepad (standard mapping): A jump · X light · Y heavy · B spin · RB leap · LB sheathe · RT/L3 sprint · LT walk
@@ -387,6 +440,10 @@ function frame(realDt) {
   player.events.length = 0;
 
   world.update(dt, realDt, player.pos);
+  if (ambience) {
+    ambience.update(realDt, world.weather, 1);
+    if (W.speed > 0 && Math.random() < realDt) refreshEnvButtons();
+  }
   particles.update(dt);
   rig.update(realDt, player.pos, player.vel, saturate((player.speed - TUNING.runSpeed) / (TUNING.sprintSpeed - TUNING.runSpeed)));
   particles.setViewport(renderer.domElement.height, camera.fov);
@@ -448,3 +505,4 @@ if (DEMO) {
 }
 loadingEl.classList.add('done');
 document.title = 'Panda Fighter — Labo d’animation';
+window.__ready = true;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { injectAtmosphere } from '../env/Atmosphere.js';
 
 /**
  * The valley around the dojo, written once as a height function and read by everything:
@@ -115,8 +116,8 @@ export class Terrain {
       const hh = this.h(x, z), sl = this.slope(x, z);
       const dp = Math.hypot(x - POND.x, z - POND.z);
       const shore = 1 - sm(0.3, 2.2, hh - WATER_Y) * sm(POND.r - 1, POND.r + 3, dp);
-      const forest = sm(0.42, 0.62, fbm(x / 40 + 3, z / 40 + 8, 4)) * sm(30, 60, r);
-      let grass = (1 - path) * (1 - shore) * (1 - sm(0.45, 0.8, sl)) * (r > ARENA_R + 0.8 ? 1 : 0);
+      const forest = preset.forestDensity ? preset.forestDensity(x, z) : sm(0.42, 0.62, fbm(x / 40 + 3, z / 40 + 8, 4)) * sm(30, 60, r);
+      let grass = (1 - path) * (1 - shore) * (1 - sm(0.45, 0.8, sl)) * (r > ARENA_R + 0.8 ? 1 : 0) * (preset.forestDensity ? 1 - forest * 0.85 : 1);
       grass *= 0.45 + 0.55 * sm(0.25, 0.6, fbm(x / 9 + 2, z / 9, 3));
       sp[k] = path * 255; sp[k + 1] = grass * 255; sp[k + 2] = shore * 255; sp[k + 3] = forest * 255;
     }
@@ -125,7 +126,7 @@ export class Terrain {
     this.splatTex.minFilter = this.splatTex.magFilter = THREE.LinearFilter;
     this.splatTex.needsUpdate = true;
 
-    this.material = terrainMaterial(groundTex, this.splatTex);
+    this.material = terrainMaterial(groundTex, this.splatTex, !!preset.forest);
     this.group = new THREE.Group();
     this.group.add(this._nearMesh(), ...this._farRings());
   }
@@ -197,9 +198,12 @@ export class Terrain {
  * MeshStandardMaterial (so shadows, fog and lights stay three's) with the albedo, roughness and bump
  * replaced by: 5 hex-tiled layers from the texture array, chosen by the splat map, slope and height.
  */
-function terrainMaterial(layers, splat) {
+function terrainMaterial(layers, splat, forestMode) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
+  if (forestMode) mat.defines = { FOREST_MODE: 1 };
+  mat.customProgramCacheKey = () => 'terrain' + (forestMode ? '-forest' : '');
   mat.onBeforeCompile = (sh) => {
+    injectAtmosphere(sh);
     sh.uniforms.tLayers = { value: layers };
     sh.uniforms.tSplat = { value: splat };
     sh.uniforms.uWater = { value: WATER_Y };
@@ -233,7 +237,8 @@ function terrainMaterial(layers, splat) {
           }
           return acc;
         }
-        vec4 layerAt(float layer, vec2 uv, float far){ return far > 0.5 ? texture(tLayers, vec3(uv, layer)) : hexTile(layer, uv); }`)
+        vec4 layerAt(float layer, vec2 uv, float far){ return far > 0.5 ? texture(tLayers, vec3(uv, layer)) : hexTile(layer, uv); }
+        float puddle = 0.0;`)
       .replace('#include <map_fragment>', `
         vec2 sUv = (vW.xz + 200.0) / 400.0;
         vec4 sp = texture2D(tSplat, sUv);
@@ -261,9 +266,38 @@ function terrainMaterial(layers, splat) {
         float wet = 1.0 - smoothstep(0.0, 0.6, vW.y - uWater);
         col.rgb *= 1.0 - 0.38 * wet;
         col.rgb *= 0.86 + 0.28 * macro;
+        float tRough = mix(0.95, 0.7, wet);
+        #ifdef FOREST_MODE
+        {
+          // under the trees: needles, dead leaves and moss instead of grass
+          float fd = sp.a * (1.0 - wPath);
+          vec3 litter = cS.rgb * vec3(0.62, 0.48, 0.36) * (0.8 + 0.4 * th_noise(vW.xz * 0.6));
+          vec3 moss = vec3(0.12, 0.17, 0.06) * (0.7 + 0.6 * th_noise(vW.xz * 0.35 + 4.0));
+          vec3 floorCol = mix(litter, moss, smoothstep(0.45, 0.75, th_noise(vW.xz * 0.09 + 2.0)) * 0.7);
+          col.rgb = mix(col.rgb, floorCol, smoothstep(0.15, 0.6, fd) * (1.0 - wRock));
+          // far away: colours worked out here (no tiled texture to shimmer), the same layers by the same rules
+          float k = smoothstep(70.0, 150.0, dist);
+          if (k > 0.0) {
+            float n1 = th_noise(vW.xz * 0.013), n2 = th_noise(vW.xz * 0.05 + 3.0), n3 = th_noise(vec2(vW.x + vW.z, vW.y * 3.0) * 0.04);
+            vec3 meadow = mix(vec3(0.16, 0.2, 0.07), vec3(0.27, 0.27, 0.1), n1) * (0.85 + 0.3 * n2);
+            vec3 rock = mix(vec3(0.24, 0.23, 0.21), vec3(0.36, 0.34, 0.31), n3) * (0.8 + 0.35 * n2);
+            float fFar = max(sp.a, (1.0 - inMap) * smoothstep(0.4, 0.55, th_noise(vW.xz * 0.008 + 3.0) * 0.6 + n2 * 0.4) * (1.0 - smoothstep(280.0, 360.0, vW.y)));
+            vec3 under = mix(vec3(0.07, 0.09, 0.04), vec3(0.11, 0.1, 0.06), n2);
+            vec3 c = mix(meadow, under, fFar);
+            float rk = clamp(smoothstep(0.38, 0.62, slope + (n1 - 0.5) * 0.3) + smoothstep(300.0, 420.0, vW.y + n2 * 60.0), 0.0, 1.0);
+            c = mix(c, rock, rk);
+            col.rgb = mix(col.rgb, c, k);
+          }
+          // wet ground: darker, glossy, puddles in the hollows and on the path; rings where drops fall
+          float pud = smoothstep(0.62, 0.72, th_noise(vW.xz * 0.21) * 0.7 + (1.0 - slope * 4.0) * 0.3 + wPath * 0.12) * uWet * (1.0 - smoothstep(0.08, 0.2, slope));
+          col.rgb *= 1.0 - 0.3 * uWet - 0.25 * pud;
+          tRough = mix(tRough, 0.42, uWet * 0.8);
+          tRough = mix(tRough, 0.04, pud);
+          puddle = pud;
+        }
+        #endif
         diffuseColor.rgb *= col.rgb;
-        float tHeight = col.a;
-        float tRough = mix(0.95, 0.7, wet);`)
+        float tHeight = col.a;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = tRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -276,6 +310,17 @@ function terrainMaterial(layers, splat) {
           float det = dot(dpx, r1);
           vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
           normal = normalize(abs(det) * normal - grad);
+          #ifdef FOREST_MODE
+          // puddles are flat mirrors; raindrops ring them
+          if (puddle > 0.01) {
+            vec3 nFlat = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+            vec2 cell = floor(vW.xz * 1.6), f = fract(vW.xz * 1.6) - 0.5;
+            float h = th_hash(cell), age = fract(uEnvTime * 0.9 + h);
+            float ring = sin((length(f - (th_hash2(cell) - 0.5) * 0.5) - age * 0.5) * 60.0) * (1.0 - age) * step(0.3, uRain) * smoothstep(0.5, 0.0, length(f));
+            vec3 rip = normalize((viewMatrix * vec4(dFdx(ring) * 0.0 + ring * 0.08, 1.0, ring * 0.05, 0.0)).xyz);
+            normal = normalize(mix(normal, mix(nFlat, rip, 0.6), puddle));
+          }
+          #endif
         }`);
   };
   return mat;

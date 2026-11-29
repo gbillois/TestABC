@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { Terrain, ARENA_R as AR, WALK_R, WATER_Y, POND } from './Terrain.js';
+import { Terrain, ARENA_R as AR, PLATEAU_R, WALK_R, WATER_Y, POND, height as terrainHeight, pathDist } from './Terrain.js';
+import { Forest, FOREST_QUALITY } from '../env/Forest.js';
+import { Pond } from '../env/Pond.js';
 import { paintGround } from './TexGen.js';
 import { Grass } from './Grass.js';
 import { Water } from './Water.js';
 import { Scatter } from './Scatter.js';
+import { installAtmosphere, ATMO } from '../env/Atmosphere.js';
+import { Weather } from '../env/Weather.js';
 
 export const SUN_DIR = new THREE.Vector3(-0.42, 0.2, 0.88).normalize();
 const ARENA_R = AR;
@@ -27,8 +31,12 @@ export class World {
 
   constructor(scene, renderer, preset, groundTex) {
     this.scene = scene;
+    this.renderer = renderer;
+    this._focus = new THREE.Vector3();
     this.time = 0;
     this.preset = preset;
+    this.forest = !!preset.forest;
+    if (this.forest) installAtmosphere();
 
     // ---------- sky ----------
     const skyMat = new THREE.ShaderMaterial({
@@ -68,18 +76,18 @@ export class World {
         }`,
     });
     this.skyMat = skyMat;
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(2800, 48, 24), skyMat);
-    sky.frustumCulled = false;
-    scene.add(sky);
-
-    // image-based lighting baked from the same sky, so armour reflections match the scene
-    const envScene = new THREE.Scene();
-    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMat));
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-    scene.environmentIntensity = 0.85;
-    pmrem.dispose();
-
+    if (!this.forest) {
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(2800, 48, 24), skyMat);
+      sky.frustumCulled = false;
+      scene.add(sky);
+      // image-based lighting baked from the same sky, so armour reflections match the scene
+      const envScene = new THREE.Scene();
+      envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), skyMat));
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+      scene.environmentIntensity = 0.85;
+      pmrem.dispose();
+    }
     scene.fog = new THREE.FogExp2(0x6b4650, preset.fog);
 
     // ---------- lights ----------
@@ -91,23 +99,55 @@ export class World {
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 5;
     scene.add(sun, sun.target);
     this.sun = sun;
-    scene.add(new THREE.HemisphereLight(0x7d8fe0, 0x4a2f24, 1.15));
-    const rim = new THREE.DirectionalLight(0x8aa0ff, 1.5);
-    rim.position.set(5, 6, -8);
-    scene.add(rim);
+    this.hemi = new THREE.HemisphereLight(0x7d8fe0, 0x4a2f24, 1.15);
+    scene.add(this.hemi);
+    if (!this.forest) {
+      const rim = new THREE.DirectionalLight(0x8aa0ff, 1.5);
+      rim.position.set(5, 6, -8);
+      scene.add(rim);
+    } else {
+      this.weather = new Weather(renderer, scene, { quality: preset.sky, sun, hemi: this.hemi, hour: preset.hour ?? 17.4, weather: preset.weather || 'clair' });
+      scene.environmentIntensity = 1.0;
+    }
 
     this._ground(renderer);
     this._props();
     this._petals();
 
     // ---------- the valley ----------
+    if (this.forest) {
+      preset.forestDensity = forestDensity;
+      preset.trees = 0;   // Scatter's old pines give way to the forest
+      sun.shadow.camera.left = sun.shadow.camera.bottom = -18; sun.shadow.camera.right = sun.shadow.camera.top = 18;
+      sun.shadow.camera.far = 120; sun.shadow.camera.updateProjectionMatrix();
+    }
     this.terrain = new Terrain(renderer, groundTex, preset);
     scene.add(this.terrain.group);
     this.grass = new Grass(this.terrain, preset, SUN_DIR);
     scene.add(this.grass.mesh);
-    this.water = new Water(this.terrain, SUN_DIR);
+    this.water = this.forest
+      ? new Pond(this.terrain, { x: POND.x, z: POND.z, r: POND.r, y: WATER_Y }, { reflect: preset.name !== 'low', scale: preset.name === 'high' ? 0.5 : 0.35 })
+      : new Water(this.terrain, SUN_DIR);
     scene.add(this.water.mesh);
     this.scatter = new Scatter(scene, this.terrain, preset);
+    if (this.forest) {
+      const T = this.terrain, obs = this.scatter.obstacles;
+      const rules = {
+        density: forestDensity, edge: forestEdge,
+        height: (x, z) => (Math.abs(x) < 199 && Math.abs(z) < 199 ? T.h(x, z) : terrainHeight(x, z)),
+        slope: (x, z) => T.slope(x, z),
+        blocked: (x, z, rad) => {
+          const r = Math.hypot(x, z);
+          if (r < PLATEAU_R + 3 + rad) return true;
+          if (r < 200 && pathDist(x, z)[0] < 2.6 + rad) return true;
+          if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 1.5 + rad) return true;
+          if (r < 200) for (const o of obs) if (Math.abs(o.x - x) < 6 && Math.abs(o.z - z) < 6 && Math.hypot(o.x - x, o.z - z) < o.r + rad + 0.3) return true;
+          return false;
+        },
+      };
+      this.forestMesh = new Forest(renderer, scene, T, rules, FOREST_QUALITY[preset.name || 'high']);
+      this.scatter.obstacles.push(...this.forestMesh.obstacles);
+    }
     this.sunDir = SUN_DIR; this.waterY = WATER_Y; this.pond = POND;
     this._prev = new THREE.Vector3();
     // the torii's feet stand outside the curb: obstacles too
@@ -173,6 +213,16 @@ export class World {
       return t;
     };
     const mat = new THREE.MeshStandardMaterial({ map: mk(col, true), bumpMap: mk(bump, false), bumpScale: 1.6, roughness: 0.82, metalness: 0.0 });
+    if (this.forest) {
+      // rain darkens the flagstones and makes them shine
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, ATMO.u);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, uWet);')
+          .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= 1.0 - 0.38 * uWet;');
+      };
+      mat.customProgramCacheKey = () => 'arena-wet';
+    }
     const arena = new THREE.Mesh(new THREE.CircleGeometry(ARENA_R, 96), mat);
     arena.rotation.x = -Math.PI / 2; arena.receiveShadow = true;
     this.scene.add(arena);
@@ -255,13 +305,25 @@ export class World {
   update(dt, realDt, focus) {
     this.time += realDt;
     this.skyMat.uniforms.time.value = this.time;
-    // shadow frustum follows the player
-    this.sun.target.position.set(focus.x, 0, focus.z);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, 40);
+    let glow = 1;
+    if (this.weather) {
+      // the weather moves the sun, the lights and the exposure; lanterns matter more as the light goes
+      this.weather.bolt.camPos = this.camera ? this.camera.position : focus;
+      this.weather.rainCenter = this.camera ? this.camera.position : null;
+      this.weather.update(realDt, this._focus.set(focus.x, 0, focus.z));
+      this.renderer.toneMappingExposure = this.weather.exposure * (this.exposureBias ?? 1);
+      glow = 0.25 + 0.75 * Math.max(this.weather.cur.cov * 0.6, ATMO_NIGHT());
+      if (this.forestMesh && this.camera) { this.forestMesh.setLight(this.sun, this.hemi, this.camera); this.forestMesh.update(this.camera); }
+      if (this.water.setSun) this.water.setSun(this.sun);
+    } else {
+      // shadow frustum follows the player
+      this.sun.target.position.set(focus.x, 0, focus.z);
+      this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, 40);
+    }
     // lantern flicker
     const f = 0.92 + 0.08 * Math.sin(this.time * 9.0) * Math.sin(this.time * 5.3 + 1.0);
-    this.lanternMat.emissiveIntensity = 3.2 * f;
-    this.lanternLights.forEach((l, i) => { l.intensity = 26 * (0.9 + 0.1 * Math.sin(this.time * 7 + i * 2.1)); });
+    this.lanternMat.emissiveIntensity = 3.2 * f * glow;
+    this.lanternLights.forEach((l, i) => { l.intensity = 26 * glow * (0.9 + 0.1 * Math.sin(this.time * 7 + i * 2.1)); });
     // petals drift
     const P = this.petals, t = this.time;
     for (let i = 0; i < P.data.length; i++) {
@@ -278,7 +340,7 @@ export class World {
     for (const d of this.dummies) d.update(dt);
     this.grass.update(this.time, focus, focus);
     this.water.update(this.time);
-    this.scatter.glowMat.emissiveIntensity = 2.6 * f;
+    this.scatter.glowMat.emissiveIntensity = 2.6 * f * glow;
   }
 
   /** Where the feet rest: the arena floor, a raised deck, or the valley. */
@@ -331,6 +393,33 @@ export class World {
   }
 }
 
+const ATMO_NIGHT = () => ATMO.u.uNight.value;
+
+// ---------- the forest's rules (one definition for the trees, the undergrowth and the ground under them)
+const hash2 = (i, j) => { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function vnoise(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+const fbm2 = (x, z) => vnoise(x, z) * 0.55 + vnoise(x * 2.1 + 5.2, z * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, z * 4.3 + 7.7) * 0.15;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** 0..1: how thick the wood is here (clearings, the path, the pond and the plateau stay open). */
+function forestDensity(x, z) {
+  const r = Math.hypot(x, z);
+  let d = 0.95;
+  d *= smooth(0.28, 0.42, fbm2(x / 75 + 3, z / 75 - 2));          // meadows
+  d *= smooth(PLATEAU_R + 3, PLATEAU_R + 11, r);
+  if (r < 220) d *= smooth(3, 9, pathDist(x, z)[0]);
+  d *= smooth(POND.r + 2, POND.r + 9, Math.hypot(x - POND.x, z - POND.z));
+  return d;
+}
+/** 0..1: the light edges of the wood (along the path, around the pond and the plateau), where maples grow. */
+function forestEdge(x, z) {
+  const r = Math.hypot(x, z), dp = Math.hypot(x - POND.x, z - POND.z);
+  const band = (d, a, b) => smooth(a - 2, a, d) * (1 - smooth(b, b + 3, d));
+  return Math.max(band(r, PLATEAU_R + 4, PLATEAU_R + 14), r < 220 ? band(pathDist(x, z)[0], 3, 11) : 0, band(dp, POND.r + 2, POND.r + 12));
+}
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Straw training dummy on a sprung post. */
