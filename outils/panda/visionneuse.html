@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Panda : visionneuse des mouvements</title>
+<style>body{margin:0;background:#334;color:#eee;font:14px system-ui}#l{position:fixed;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:4px;max-width:60vw}button{font:12px system-ui}#i{position:fixed;left:8px;bottom:8px;white-space:pre}</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/" } }</script>
+</head><body><div id="l"></div><div id="i"></div>
+<script type="module">
+// Outil d'essai (pas un jeu) : montre le panda de jeux/panda-fighter/panda.glb et ses mouvements, avec l'épée et l'éventail dans la main.
+//   ?clip=<nom>&t=<secondes>&vue=face|cote|dos  pour une image fixe (Playwright).
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const Q = new URLSearchParams(location.search);
+const R = new THREE.WebGLRenderer({ antialias: true }); R.setSize(innerWidth, innerHeight); document.body.append(R.domElement);
+const S = new THREE.Scene(); S.background = new THREE.Color(0x445566); S.add(new THREE.HemisphereLight(0xffffff, 0x556644, 2.2)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 5, 4); S.add(sun);
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 100);
+const vue = Q.get('vue') || 'face', d = { face: [0, 1.1, 4.2], cote: [4.2, 1.1, 0], dos: [0, 1.1, -4.2], droite: [-4.2, 1.1, 0], gauche: [4.2, 1.1, 0.01] }[vue], zm = +(Q.get('zoom') || 1); cam.position.set(...d.map(v => v * (Q.has('planche') ? 1.25 : 1) / zm)); const cy = +(Q.get('cy') || 0.9); cam.position.y += cy - 0.9; cam.lookAt(0, cy, 0);
+S.add(new THREE.GridHelper(6, 12, 0x888888, 0x666666));
+const L = new GLTFLoader(), g = await L.loadAsync('../../jeux/panda-fighter/panda.glb'), [sa, ev] = await Promise.all(['sabre', 'eventail'].map(n => L.loadAsync('../../jeux/panda-fighter/' + n + '.glb')));
+S.add(g.scene); const mix = new THREE.AnimationMixer(g.scene); let act = null;
+const bb = new THREE.Box3().setFromObject(g.scene); const os = {}; g.scene.traverse(o => { if (o.isBone) os[o.name] = o; });
+const main = os.mixamorigRightHand, mg = os.mixamorigLeftHand;
+const se = sa.scene, ee = ev.scene;
+// la prise : la patte se ferme (os des doigts, ajouté par preparer.mjs) sur le manche, posé dans la paume (Prise : même calcul que le jeu)
+const MAINS = g.scene.userData.mains;
+function tenir(obj, cote, o = {}) { const m = MAINS[cote], b = os['mixamorig' + cote + 'Hand'], f = os['mixamorig' + cote + 'HandFingers'], V = a => new THREE.Vector3(...a);
+  const ch = V(m.charniere), ax = V(m.axe), pa = V(m.paume), r = (obj.userData.prise ? obj.userData.prise.rayon : 0.02) * 100, sg = o.sens ?? -1;
+  f.quaternion.setFromAxisAngle(ch, o.plie ?? 1.45);
+  const Y = ch.clone().multiplyScalar(sg), X = ax.clone().addScaledVector(Y, -ax.dot(Y)).normalize(), Z = new THREE.Vector3().crossVectors(X, Y);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.tourne ?? 0));
+  obj.quaternion.copy(q); obj.position.copy(V(m.centre)).addScaledVector(ax, o.avance ?? 0).addScaledVector(pa, r + (o.ecart ?? 1.5)); obj.scale.setScalar(100); b.add(obj); }
+tenir(se, 'Right', JSON.parse(Q.get('pd') || '{}')); tenir(ee, 'Left', JSON.parse(Q.get('pg') || '{}'));
+window.__v = { cam, R, S, g, os, se, ee, main, mg, THREE, tenir, MAINS };
+const info = document.getElementById('i');
+function jouer(c, t) { if (act) act.stop(); act = mix.clipAction(c); act.reset().play(); if (t !== undefined) { act.time = t; mix.update(0); } info.textContent = c.name + ' ' + c.duration.toFixed(2) + ' s\nboîte ' + bb.min.toArray().map(v => v.toFixed(2)) + ' / ' + bb.max.toArray().map(v => v.toFixed(2)); }
+for (const c of g.animations) { const b = document.createElement('button'); b.textContent = c.name; b.onclick = () => jouer(c); document.getElementById('l').append(b); }
+const c0 = g.animations.find(c => c.name === (Q.get('clip') || 'Idle')) || g.animations[0]; jouer(c0, Q.has('t') ? +Q.get('t') : undefined);
+const clock = new THREE.Clock(); const fixe = Q.has('t');
+if (Q.has('planche')) {      // ?planche=<liste de mouvements séparés par des virgules> : chaque mouvement à 4 instants, côte à côte (une seule image)
+  const noms = (Q.get('planche') || '').split(',').filter(Boolean), clips = noms.length ? noms.map(n => g.animations.find(c => c.name === n)) : g.animations, NT = 4;
+  const lab = document.createElement('div'); lab.style.cssText = 'position:fixed;inset:0;pointer-events:none;font:11px system-ui'; document.body.append(lab); document.getElementById('l').remove();
+  const W = innerWidth / NT, H = innerHeight / clips.length; R.setScissorTest(true); R.autoClear = false; R.clear(); cam.aspect = W / H; cam.updateProjectionMatrix();
+  clips.forEach((c, i) => { for (let k = 0; k < NT; k++) { const t = c.duration * (k + 0.5) / NT; if (act) act.stop(); act = mix.clipAction(c); act.reset().play(); act.time = t; mix.update(0);
+    const x = k * W, y = innerHeight - (i + 1) * H; R.setViewport(x, y, W, H); R.setScissor(x, y, W, H); R.clear(); R.render(S, cam);
+    const d = document.createElement('div'); d.textContent = c.name + ' ' + t.toFixed(1); d.style.cssText = `position:absolute;left:${x + 3}px;top:${i * H + 2}px;color:#fff`; lab.append(d); } });
+} else R.setAnimationLoop(() => { if (!fixe) mix.update(clock.getDelta()); R.render(S, cam); });
+window.__READY = true;
+</script></body></html>

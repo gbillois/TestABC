@@ -3,6 +3,7 @@
 Copied on 2026-11-26 from `gbillois/ABCDEMO`, branch `main`, commit `6194163` (Panda Fighter: `0882c9f`), at the owner's request.
 These are the **built, playable files only**. The tools that build them stay in ABCDEMO
 (`outils/…`, `blender/…`): to change a game, change and rebuild it there, then copy it again.
+**Exception (29 Nov 2026): the two panda games' sources moved here** (`outils/panda-dojo/`, `outils/panda/`); Panda Fighter still builds with ABCDEMO's shared castle engine.
 
 | Menu entry | Files here | Built in ABCDEMO by | Third-party code / content |
 |---|---|---|---|

@@ -8,7 +8,10 @@ Banc d'essai de tests rangés par catégorie. Page d'accueil « My little sandbo
 - `videos/` — catégorie « Vidéo création » (menu `videos/index.html`, un dossier `NN-nom/` par test).
 - `slides/` — catégorie « Slides création / édition » (menu `slides/index.html`, un dossier `NN-nom/` par test).
 - `breakout.html`, `last-page/` — sujet « Games » (`last-page/` : jeu de plateforme fait avec les peintures, dessins et sons du film « The Last Page » de ChetasLua ; voir `last-page/AUDIT.md`).
-- `pics-dragon/`, `balade/`, `village/`, `lueurs/`, `panda-dojo/`, `jeux/` — sujet « 3D adventures » : jeux copiés depuis ABCDEMO (fichiers compilés seulement ; origine, licences et outils de fabrication : `ABCDEMO-GAMES.md`). Les modifier dans ABCDEMO puis les recopier.
+- `pics-dragon/`, `balade/`, `village/`, `lueurs/`, `panda-dojo/`, `jeux/` — sujet « 3D adventures » : jeux copiés depuis ABCDEMO (fichiers compilés ; origine, licences et outils de fabrication : `ABCDEMO-GAMES.md`). Les modifier dans ABCDEMO puis les recopier, **sauf les deux jeux du panda**.
+- `outils/panda-dojo/`, `outils/panda/` — les sources des jeux du panda, déplacées ici depuis ABCDEMO le 29 novembre 2026 (demande du propriétaire). On les modifie ici :
+  `bash outils/panda-dojo/fabriquer.sh` réécrit `panda-dojo/` ; `bash outils/panda/fabriquer.sh` réécrit `jeux/panda-fighter.html` avec le moteur du château, qui reste dans ABCDEMO
+  (partagé avec Le Trône du Dragon : une copie d'ABCDEMO à côté de TestABC, ou `ABCDEMO=<chemin>`). Règles et accords de ces deux jeux : section « Les jeux du panda » plus bas.
 - `cyber-book/`, `radar-rssi/`, `radar-concepts/` — sujet « The Cyber Book » (radar du RSSI ; `radar-rssi-concepts.html` est une copie de `radar-concepts/`).
 - `assets/` — polices (OFL), `lab.css` (styles partagés), `cards.js` (cartes de tests).
 
@@ -35,3 +38,14 @@ Dès qu'une repo / bibliothèque externe est ajoutée (ou mise à jour), faire u
 9. Ne copier que le strict nécessaire, sans le modifier ; scripts de build/tests de la repo exécutés uniquement en isolation (`python3 -I`, dossier scratch).
 
 Verdict explicite dans `AUDIT.md` : OK / OK avec réserves / refusé.
+
+## Les jeux du panda (sources ici depuis le 29 novembre 2026)
+
+- **Panda Fighter : le Dojo** (`panda-dojo/`, sources `outils/panda-dojo/`, explications dans son `README.md`) : jeu **compilé** par Vite, ne pas modifier
+  `panda-dojo/` à la main. three.js et lil-gui sont dans `jeu.js` (pas de CDN). Modèles `panda-dojo/models/{panda,sword,fan}.glb` (Meshy, fournis par le
+  propriétaire ; fichiers bruts hors dépôt, allégés par `tools/optimize-models.mjs`). Tout le décor et les sons sont faits en code.
+  Idées reprises sans code : « Ultra-Realistic Blockworld » (vallée), aibrush manga (AGPL-3.0 : aucun code repris), Horizon Drive
+  (vuyp/horizon-drive, **sans licence** : seulement les techniques, aucune ligne recopiée ; analyse dans `docs/HORIZON_DRIVE_ANALYSIS.md` de GameStudioMaker).
+- **Panda Fighter** (`jeux/panda-fighter.html`, sources `outils/panda/`) : un niveau du moteur du Château des Érables (film Crimson Loong de ChetasLua,
+  accord de l'auteur selon le propriétaire), qui reste dans ABCDEMO. Modèles `jeux/panda-fighter/*.glb` faits par `outils/panda/preparer.mjs`.
+- Les deux jeux ne lisent que des fichiers du même site ; pas de réseau à l'exécution hors Google Fonts.
