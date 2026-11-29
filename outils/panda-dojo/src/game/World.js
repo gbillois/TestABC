@@ -315,6 +315,11 @@ export class World {
       glow = 0.25 + 0.75 * Math.max(this.weather.cur.cov * 0.6, ATMO_NIGHT());
       if (this.forestMesh && this.camera) { this.forestMesh.setLight(this.sun, this.hemi, this.camera); this.forestMesh.update(this.camera); }
       if (this.water.setSun) this.water.setSun(this.sun);
+      // the grass has its own small lighting: give it this sky's sun and sky light
+      const gu = this.grass.uniforms, sd = this.sun.userData.dir;
+      if (sd) gu.uSun.value.copy(sd);
+      gu.uSunCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI * 1.3);
+      gu.uSky.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity / Math.PI);
     } else {
       // shadow frustum follows the player
       this.sun.target.position.set(focus.x, 0, focus.z);

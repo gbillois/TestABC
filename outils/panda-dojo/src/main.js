@@ -32,7 +32,7 @@ const FOREST = Q.get('decor') === 'foret';
 if (FOREST) {
   PRESET.forest = true;
   PRESET.sky = SKY_Q[presetName];
-  PRESET.hour = Q.has('heure') ? +Q.get('heure') : 17.4;
+  PRESET.hour = Q.has('heure') ? +Q.get('heure') : 16.9;
   PRESET.weather = WEATHERS[Q.get('meteo')] ? Q.get('meteo') : 'clair';
   PRESET.name = presetName;
 }
@@ -245,7 +245,7 @@ styleBtn.textContent = styleName();
 document.body.appendChild(styleBtn);
 
 // ---------------------------------------------------------------- the forest's weather and clock (?decor=foret)
-const HOURS = [['Aube', 6.1], ['Matin', 9], ['Midi', 12.5], ['Après-midi', 15.5], ['Soir', 17.4], ['Crépuscule', 18.45], ['Nuit', 22]];
+const HOURS = [['Aube', 6.0], ['Matin', 9], ['Midi', 12.5], ['Après-midi', 15.3], ['Soir', 16.9], ['Crépuscule', 17.75], ['Nuit', 22]];
 let ambience = null;
 const W = world.weather;
 const ENV = { meteo: W ? W.name : 'clair', heure: W ? W.hour : 17.4, defile: false };
