@@ -58,3 +58,41 @@ body.clean #hud, body.clean #toast, body.clean .letterbox, body.clean #gui { dis
   --font-family: var(--ui); --font-size: 11px; --widget-height: 22px; --padding: 8px; --spacing: 6px; backdrop-filter: blur(14px); border: 1px solid rgba(243, 236, 224, .16); border-radius: 3px; }
 #gui .title { letter-spacing: .18em; text-transform: uppercase; font-size: 10px; }
 @media (max-width: 640px) { #gui { right: 8px; left: 8px; width: auto !important; } #relics, #compass { left: 16px; } }
+
+/* ---------------------------------------------------------------- touch devices */
+html, body { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#title, #gui { touch-action: auto; }
+#touch { display: none; }
+body.touch[data-mode] #touch { display: block; }
+body.touch[data-mode="explore"] #crosshair { display: none; }
+#stick { position: fixed; z-index: 6; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, .28); background: radial-gradient(circle, rgba(10, 12, 14, .05), rgba(10, 12, 14, .32)); opacity: 0; transition: opacity .2s; }
+#stick.on { opacity: 1; }
+#stick-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px; border-radius: 50%; background: rgba(243, 236, 224, .55); box-shadow: 0 0 18px rgba(0, 0, 0, .45); }
+.tbtn { position: fixed; z-index: 7; width: 66px; height: 66px; border-radius: 50%; border: 1px solid rgba(243, 236, 224, .4); background: rgba(8, 10, 12, .38); color: #f3ece0;
+  font-size: 10px; letter-spacing: .2em; text-transform: uppercase; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 0; touch-action: none; }
+.tbtn.active { background: rgba(241, 201, 138, .85); color: #14100a; border-color: #ffe9c2; }
+.tbtn:active { transform: scale(.94); }
+#t-jump { right: max(22px, env(safe-area-inset-right)); bottom: max(26px, calc(env(safe-area-inset-bottom) + 12px)); width: 76px; height: 76px; }
+#t-run { right: max(112px, calc(env(safe-area-inset-right) + 90px)); bottom: max(34px, calc(env(safe-area-inset-bottom) + 20px)); }
+#t-mode { right: max(26px, env(safe-area-inset-right)); top: 70px; width: auto; height: 34px; border-radius: 2px; padding: 0 14px; font-size: 9px; }
+body.touch[data-touchmode="cinematic"] #t-run, body.touch[data-touchmode="cinematic"] #t-jump { display: none; }
+body.touch #relics { top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); }
+body.touch #compass { top: calc(max(18px, env(safe-area-inset-top)) + 36px); left: max(18px, env(safe-area-inset-left)); }
+body.touch #btn-settings { top: max(16px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); }
+body.touch #toast { bottom: 22vh; font-size: 15px; }
+body.touch #toast em { font-size: 16px; }
+body.touch[data-mode="cinematic"] .letterbox { height: 4vh; }
+@media (max-width: 640px) {
+  .kicker { font-size: 10px; letter-spacing: .3em; }
+  h1 { letter-spacing: .08em; padding-left: .08em; }
+  .tag { margin-bottom: 30px; }
+  #menu { flex-direction: column; align-items: center; }
+  #menu button { width: min(300px, 80vw); }
+  #gui { top: 60px; max-height: calc(100vh - 150px); }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .kicker { margin-bottom: 10px; } .rule { margin: 14px auto 12px; } .tag { margin-bottom: 18px; font-size: 13px; }
+  h1 { font-size: clamp(34px, 11vh, 64px); }
+  #menu button { padding: 11px 26px; }
+}

@@ -8,13 +8,17 @@ import { buildCity, makeGrowth } from './city.js';
 import { buildNature } from './nature.js';
 import { buildPost } from './post.js';
 import { Game } from './game.js';
+import { setupTouch } from './touch.js';
+
+const MOBILE = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+if (MOBILE) document.body.classList.add('touch');
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const SKY_CROP = 1 - 1664 / 3072;
 
 const settings = {
-  preset: params.get('q') || 'high',
+  preset: params.get('q') || (MOBILE ? 'mobile' : 'high'),
   // post
   bloom: 0.85, bloomThreshold: 0.92, bloomRadius: 0.78,
   vibrance: 0.45, saturation: 1.08, contrast: 0.35, exposure: 1.0, toneMapping: 'ACES Filmic', toning: 0.7,
@@ -26,6 +30,7 @@ const settings = {
   volume: 0.8,
 };
 const PRESETS = {
+  mobile: { resolution: 0.75, shadows: 1024, msaa: 0, smaa: true, aoEnabled: false, vegetation: 0.3, reflections: false, godRays: 0.3, grain: 0.04 },
   low: { resolution: 0.7, shadows: 1024, msaa: 0, smaa: true, aoEnabled: false, vegetation: 0.35, reflections: false, godRays: 0, grain: 0.05 },
   medium: { resolution: 0.85, shadows: 2048, msaa: 0, smaa: true, aoEnabled: true, vegetation: 0.65, reflections: false, godRays: 0.3, grain: 0.07 },
   high: { resolution: 1.0, shadows: 4096, msaa: 4, smaa: true, aoEnabled: true, vegetation: 1.0, reflections: true, godRays: 0.3, grain: 0.07 },
@@ -33,7 +38,7 @@ const PRESETS = {
 };
 
 async function boot() {
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: params.has('shot') });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: MOBILE ? 'default' : 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: params.has('shot') });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -56,13 +61,14 @@ async function boot() {
   manager.onError = (url) => console.error('failed to load', url);
 
   status.textContent = 'Reading the sky';
-  const hdr = await new HDRLoader(manager).setDataType(THREE.FloatType).loadAsync('assets/sky/env_1k.hdr');
+  const hdr = await new HDRLoader(manager).setDataType(THREE.HalfFloatType).loadAsync('assets/sky/env_1k.hdr');
   hdr.mapping = THREE.EquirectangularReflectionMapping;
 
   // find the sun in the HDRI, then turn the whole sky so it sits at the far end of the avenue
   const { data, width, height } = hdr.image;
   let best = 0, bx = 0, by = 0;
-  for (let y = 0; y < height / 2; y++) for (let x = 0; x < width; x++) { const i = (y * width + x) * 4, l = data[i] + data[i + 1] + data[i + 2]; if (l > best) { best = l; bx = x; by = y; } }
+  const h2f = THREE.DataUtils.fromHalfFloat;
+  for (let y = 0; y < height / 2; y++) for (let x = 0; x < width; x++) { const i = (y * width + x) * 4, l = h2f(data[i]) + h2f(data[i + 1]) + h2f(data[i + 2]); if (l > best) { best = l; bx = x; by = y; } }
   const aHdr = ((bx + 0.5) / width - 0.5) * Math.PI * 2;
   const elevHdr = (0.5 - (by + 0.5) / height) * Math.PI;
   const want = new THREE.Vector2(0.13, -1).normalize();
@@ -89,7 +95,7 @@ async function boot() {
   shared.uSunColor.value.copy(sunColor);
 
   // ---------------------------------------------------------------- sky, sun, light
-  const bank = new TextureBank(manager, renderer);
+  const bank = new TextureBank(manager, renderer, MOBILE);
   const skyTex = bank.tex('assets/sky/sky.jpg', true, false);
   skyTex.wrapS = THREE.RepeatWrapping; skyTex.anisotropy = 1; skyTex.generateMipmaps = false; skyTex.minFilter = THREE.LinearFilter;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMaterial(skyTex, yaw, sunDir, sunColor, sunFog, SKY_CROP));
@@ -144,7 +150,7 @@ async function boot() {
     fx: () => { post.set.godrays(settings.godRays); post.vignette.darkness = settings.vignette; post.set.grain(settings.grain); post.set.chroma(settings.chroma); },
     atmosphere: () => { scene.fog.density = settings.fog; sun.intensity = settings.sun; scene.environmentIntensity = settings.ambient; shared.uWind.value = settings.wind; },
     aa: () => { post.composer.multisampling = settings.msaa; post.smaaPass.enabled = settings.smaa; },
-    resolution: () => { renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * settings.resolution); post.setSize(innerWidth, innerHeight); },
+    resolution: () => { renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2) * settings.resolution); post.setSize(innerWidth, innerHeight); },
     shadows: () => { sun.castShadow = settings.shadows > 0; if (settings.shadows > 0) { sun.shadow.mapSize.set(settings.shadows, settings.shadows); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
     vegetation: () => { for (const m of veg) m.count = Math.max(1, Math.floor(m.userData.fullCount * settings.vegetation)); nature.motes.material.uniforms.uAmount.value = 1; },
     reflections: () => { nature.water.visible = settings.reflections; nature.pond.visible = !settings.reflections; },
@@ -154,7 +160,7 @@ async function boot() {
   const gui = new GUI({ title: 'Settings', width: 300 });
   gui.domElement.id = 'gui';
   const setPreset = (name) => { Object.assign(settings, PRESETS[name]); applyAll(); gui.controllersRecursive().forEach((c) => c.updateDisplay()); };
-  gui.add(settings, 'preset', ['low', 'medium', 'high', 'ultra']).name('Quality preset').onChange(setPreset);
+  gui.add(settings, 'preset', ['mobile', 'low', 'medium', 'high', 'ultra']).name('Quality preset').onChange(setPreset);
   const fLook = gui.addFolder('Bloom and colour');
   fLook.add(settings, 'bloom', 0, 3, 0.01).name('Bloom').onChange(apply.bloom);
   fLook.add(settings, 'bloomThreshold', 0.2, 2, 0.01).name('Bloom threshold').onChange(apply.bloom);
@@ -204,12 +210,13 @@ async function boot() {
   const enter = (mode) => {
     title.classList.add('gone'); hud.hidden = false; game.audio.start().then(apply.volume);
     game.setMode(mode); document.body.dataset.mode = mode;
-    if (mode === 'explore') { renderer.domElement.requestPointerLock?.(); say('Seven relics still glow somewhere in these streets.<br><small>WASD to walk, Shift to run, Space to jump, Tab for settings, C for the cinematic camera</small>', 9000); }
-    else say('<small>Cinematic camera. Press E or click to explore on foot, Tab for settings, H to hide the interface</small>', 7000);
+    if (mode === 'explore') { if (!MOBILE) renderer.domElement.requestPointerLock?.(); say(MOBILE ? 'Seven relics still glow somewhere in these streets.<br><small>Left thumb to walk, drag the right side to look</small>' : 'Seven relics still glow somewhere in these streets.<br><small>WASD to walk, Shift to run, Space to jump, Tab for settings, C for the cinematic camera</small>', 9000); }
+    else say(MOBILE ? '<small>Cinematic camera. Tap Walk to explore on foot</small>' : '<small>Cinematic camera. Press E or click to explore on foot, Tab for settings, H to hide the interface</small>', 7000);
   };
+  if (MOBILE) setupTouch(game, { enter, toggleGui, isGuiOpen: () => guiOpen });
   $('#btn-explore').onclick = () => enter('explore');
   $('#btn-cinema').onclick = () => enter('cinematic');
-  renderer.domElement.addEventListener('click', () => { if (title.classList.contains('gone') && !guiOpen) { if (game.mode !== 'explore') enter('explore'); else renderer.domElement.requestPointerLock?.(); } });
+  renderer.domElement.addEventListener('click', () => { if (!MOBILE && title.classList.contains('gone') && !guiOpen) { if (game.mode !== 'explore') enter('explore'); else renderer.domElement.requestPointerLock?.(); } });
   addEventListener('keydown', (e) => {
     if (!title.classList.contains('gone')) return;
     if (e.code === 'Tab') { e.preventDefault(); toggleGui(); }

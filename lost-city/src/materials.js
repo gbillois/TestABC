@@ -64,8 +64,11 @@ export function installAtmosphericFog(sunDir, sunFogColor) {
 #endif`;
 }
 
+const SMALL_SETS = new Set(['asphalt_02', 'leafy_grass', 'brick_wall_006', 'damaged_plaster']);
+
 export class TextureBank {
-  constructor(manager, renderer) {
+  constructor(manager, renderer, small = false) {
+    this.small = small;
     this.loader = new THREE.TextureLoader(manager);
     this.aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
     this.cache = new Map();
@@ -82,7 +85,7 @@ export class TextureBank {
   }
   /** Poly Haven PBR set: diff / nor (GL) / arm (AO, roughness, metalness). */
   pbr(name) {
-    const base = `assets/tex/${name}/`;
+    const base = this.small && SMALL_SETS.has(name) ? `assets/tex-1k/${name}/` : `assets/tex/${name}/`;
     return { map: this.tex(base + 'diff.jpg', true), normalMap: this.tex(base + 'nor.jpg'), arm: this.tex(base + 'arm.jpg') };
   }
 }

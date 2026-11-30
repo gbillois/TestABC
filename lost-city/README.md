@@ -18,8 +18,13 @@ Everything is vendored, no build step and no network access needed.
 
 ## Controls
 
-WASD walk, Shift run, Space jump, mouse look. Tab settings, C cinematic camera, E explore, H hide interface.
-Add `?q=low|medium|high|ultra` to the URL to pick a quality preset up front.
+Desktop: WASD walk, Shift run, Space jump, mouse look. Tab settings, C cinematic camera, E explore, H hide interface.
+
+Phone and tablet: drag on the left side for a thumbstick, drag on the right side to look, Run and Jump buttons bottom right, Cinematic/Walk and Settings top right. Phones start on the lighter `mobile` preset with smaller textures.
+
+Add `?q=mobile|low|medium|high|ultra` to the URL to pick a quality preset up front.
+
+Play online: https://gbillois.github.io/TestABC/lost-city/
 
 ## Rendering
 
