@@ -78,19 +78,8 @@ export class Game {
       this.yaw -= e.movementX * 0.0021; this.pitch = clamp(this.pitch - e.movementY * 0.0021, -1.45, 1.45);
     });
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== this.dom && this.mode === 'explore') this.emit('pause'); });
-    // touch: left half moves, right half looks
-    const touches = new Map();
-    this.touchMove = new THREE.Vector2();
-    this.dom.addEventListener('touchstart', (e) => { for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY, sx: t.clientX, sy: t.clientY, left: t.clientX < innerWidth / 2 }); }, { passive: true });
-    this.dom.addEventListener('touchmove', (e) => {
-      if (this.mode !== 'explore') return;
-      for (const t of e.changedTouches) { const s = touches.get(t.identifier); if (!s) continue;
-        if (s.left) this.touchMove.set(clamp((t.clientX - s.sx) / 60, -1, 1), clamp((t.clientY - s.sy) / 60, -1, 1));
-        else { this.yaw -= (t.clientX - s.x) * 0.005; this.pitch = clamp(this.pitch - (t.clientY - s.y) * 0.005, -1.45, 1.45); }
-        s.x = t.clientX; s.y = t.clientY; }
-    }, { passive: true });
-    const end = (e) => { for (const t of e.changedTouches) { if (touches.get(t.identifier)?.left) this.touchMove.set(0, 0); touches.delete(t.identifier); } };
-    this.dom.addEventListener('touchend', end); this.dom.addEventListener('touchcancel', end);
+    // touch input is fed in by touch.js
+    this.touchMove = new THREE.Vector2(); this.touchRun = false; this.touchJump = false;
   }
 
   setMode(mode) {
@@ -130,16 +119,17 @@ export class Game {
       let fx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.touchMove.x;
       let fz = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) + this.touchMove.y;
       const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
-      const run = k.has('ShiftLeft') || k.has('ShiftRight');
+      const run = k.has('ShiftLeft') || k.has('ShiftRight') || this.touchRun;
       const speed = run ? 7.2 : 3.4;
       const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
       const tx = (fx * c + fz * s) * speed, tz = (fz * c - fx * s) * speed;
       const acc = 1 - Math.exp(-dt * 9);
       this.vel.x = lerp(this.vel.x, tx, acc); this.vel.z = lerp(this.vel.z, tz, acc);
+      this.touchJump = false;
       this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
       this._collide(this.pos);
       const floor = this.floorAt(this.pos.x, this.pos.z) + 1.72;
-      if (k.has('Space') && this.onGround) { this.vy = 4.6; this.onGround = false; }
+      if ((k.has('Space') || this.touchJump) && this.onGround) { this.vy = 4.6; this.onGround = false; }
       this.vy -= 13 * dt; this.pos.y += this.vy * dt;
       if (this.pos.y <= floor) { this.pos.y = lerp(this.pos.y, floor, 1 - Math.exp(-dt * 18)); if (this.pos.y < floor - 0.25) this.pos.y = floor - 0.25; this.vy = 0; this.onGround = true; }
       const v = Math.hypot(this.vel.x, this.vel.z);
