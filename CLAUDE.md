@@ -51,3 +51,12 @@ Verdict explicite dans `AUDIT.md` : OK / OK avec réserves / refusé.
 - **Panda Fighter** (`jeux/panda-fighter.html`, sources `outils/panda/`) : un niveau du moteur du Château des Érables (film Crimson Loong de ChetasLua,
   accord de l'auteur selon le propriétaire), qui reste dans ABCDEMO. Modèles `jeux/panda-fighter/*.glb` faits par `outils/panda/preparer.mjs`.
 - Les deux jeux ne lisent que des fichiers du même site ; pas de réseau à l'exécution hors Google Fonts.
+
+## Approfondir une tâche (astuce du propriétaire, 30 novembre 2026)
+
+Quand le propriétaire demande une version **plus profonde** d'une tâche (pas plus grosse), avant de la réécrire :
+1. dire ce qu'un très bon professionnel du domaine ferait ici et qu'il ne demande pas ;
+2. nommer le matériau le plus brut dont ce professionnel partirait, plutôt que ce qui a déjà été digéré ;
+3. nommer les méthodes et les outils précis qu'il utiliserait ;
+4. dire ce qui, en dehors de nous deux, montrerait que le résultat est juste (mesure, test, référence extérieure).
+Puis réécrire la demande pour demander exactement cela, et la faire.
