@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>The Lost City</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/addons/",
+  "three/examples/jsm/": "./vendor/three/addons/",
+  "postprocessing": "./vendor/postprocessing.js",
+  "n8ao": "./vendor/n8ao.js",
+  "lil-gui": "./vendor/lil-gui.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="letterbox-top" class="letterbox"></div><div id="letterbox-bottom" class="letterbox"></div>
+<div id="flash"></div>
+
+<section id="title">
+  <div class="title-inner">
+    <p class="kicker">Three centuries after the last door closed</p>
+    <h1>The Lost City</h1>
+    <div class="rule"></div>
+    <p class="tag">Walk the avenue the forest took back. Seven relics still glow in its ruins.</p>
+    <div id="loader"><div id="bar"><div id="bar-fill"></div></div><p id="status">Waking up</p></div>
+    <div id="menu">
+      <button id="btn-explore">Explore on foot</button>
+      <button id="btn-cinema" class="ghost">Cinematic camera</button>
+    </div>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <div id="relics"><span class="gem"></span><span class="label">Relics</span><span id="relic-count">0 / 7</span></div>
+  <div id="compass"><div id="compass-needle"></div><span id="compass-dist"></span></div>
+  <button id="btn-settings" title="Settings (Tab)" aria-label="Settings">Settings</button>
+  <div id="crosshair"></div>
+  <div id="fps" hidden></div>
+</div>
+<div id="toast"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
