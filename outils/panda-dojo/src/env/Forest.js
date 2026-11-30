@@ -329,6 +329,7 @@ const IMP_VS = /* glsl */`
   attribute vec4 aPos;      // x, y, z, scale
   attribute vec4 aData;     // yaw, variant, tint, fade
   uniform vec4 uVar[16];    // per variant: half width, height, row, 0
+  uniform vec4 uStrip[128]; // per variant, 8 bands fitted to the tree: x0, x1, y0, y1 in the cell (0..1)
   uniform float uFrames;
   varying vec2 vUvA, vUvB; varying float vMix, vTint, vYaw; varying vec3 vWorld;
   #include <fog_pars_vertex>
@@ -337,13 +338,15 @@ const IMP_VS = /* glsl */`
     vec3 base = aPos.xyz; float s = aPos.w;
     vec3 toCam = cameraPosition - base; vec2 tc = normalize(toCam.xz + 1e-5);
     vec3 right = vec3(tc.y, 0.0, -tc.x);
-    vec3 w = base + right * position.x * V.x * s + vec3(0.0, position.y * V.y * s, 0.0);
+    // position: x, y = corner of the band (0/1), z = band; the band hugs the tree's outline in every photograph
+    vec4 S = uStrip[int(aData.y + 0.5) * 8 + int(position.z + 0.5)];
+    vec2 cell = vec2(mix(S.x, S.y, position.x), mix(S.z, S.w, position.y));
+    vec3 w = base + right * (cell.x * 2.0 - 1.0) * V.x * s + vec3(0.0, cell.y * V.y * s, 0.0);
     // which photographs: the view azimuth in the tree's own frame
     float az = atan(tc.x, tc.y) - aData.x;
     float f = fract(az / 6.2831853) * uFrames, f0 = floor(f);
     vMix = f - f0;
     float c0 = mod(f0, uFrames), c1 = mod(f0 + 1.0, uFrames);
-    vec2 cell = vec2(position.x * 0.5 + 0.5, position.y);
     vUvA = vec2((c0 + cell.x) / uFrames, V.z + cell.y * V.w);
     vUvB = vec2((c1 + cell.x) / uFrames, V.z + cell.y * V.w);
     vTint = aData.z; vYaw = aData.x; vWorld = w;
@@ -494,19 +497,69 @@ export class Forest {
     renderer.setViewport(0, 0, renderer.domElement.width / renderer.getPixelRatio(), renderer.domElement.height / renderer.getPixelRatio());
     this.atlas = rt;
     mat.dispose();
+    this._fitStrips(renderer, rt, cw, ch, F, nV);
+  }
+
+  /**
+   * Cut each impostor into 8 horizontal bands that just hold the tree (idea from a Godot forest test after GTA 6's trees):
+   * per row of the cell, the leftmost and rightmost covered texel over all 8 photographs, then the 8 row ranges that make
+   * the smallest total area (dynamic programming). Fewer transparent pixels drawn for the same picture. ?strips=0: one card.
+   */
+  _fitStrips(renderer, rt, cw, ch, F, nV, K = 8) {
+    this.strips = Array.from({ length: 128 }, () => new THREE.Vector4(0, 0, 0, 0));
+    this.stripRatio = [];
+    const off = new URLSearchParams(location.search).get('strips') === '0';
+    const W = cw * F, px = off ? null : new Uint8Array(W * ch * nV * 4);
+    if (px) renderer.readRenderTargetPixels(rt, 0, 0, W, ch * nV, px);
+    const pad = 2;
+    for (let v = 0; v < nV; v++) {
+      if (off) { this.strips[v * 8].set(0, 1, 0, 1); this.stripRatio.push(1); continue; }
+      const L = new Int32Array(ch).fill(cw), R = new Int32Array(ch).fill(-1);
+      for (let y = 0; y < ch; y++) {
+        const row = (v * ch + y) * W;
+        for (let f = 0; f < F; f++) for (let x = 0; x < cw; x++) {
+          if (px[(row + f * cw + x) * 4 + 3] > 4) { if (x < L[y]) L[y] = x; if (x > R[y]) R[y] = x; }
+        }
+      }
+      // vertical padding: a row also holds what its neighbours hold (filtering reaches a texel or two)
+      const L2 = Int32Array.from(L), R2 = Int32Array.from(R);
+      for (let y = 0; y < ch; y++) for (let d = -pad; d <= pad; d++) { const k = y + d; if (k < 0 || k >= ch) continue; L2[y] = Math.min(L2[y], L[k]); R2[y] = Math.max(R2[y], R[k]); }
+      // cost table, then dp[k][b] = best area covering rows 0..b with k bands
+      const C = new Float64Array((ch + 1) * (ch + 1));
+      for (let a = 0; a < ch; a++) { let lo = cw, hi = -1; for (let b = a + 1; b <= ch; b++) { if (L2[b - 1] < lo) lo = L2[b - 1]; if (R2[b - 1] > hi) hi = R2[b - 1]; C[a * (ch + 1) + b] = hi < lo ? 0 : (b - a) * (Math.min(cw - 1, hi + pad) - Math.max(0, lo - pad) + 1); } }
+      const INF = 1e18, dp = Array.from({ length: K + 1 }, () => new Float64Array(ch + 1).fill(INF)), from = Array.from({ length: K + 1 }, () => new Int32Array(ch + 1));
+      dp[0][0] = 0;
+      for (let k = 1; k <= K; k++) for (let b = 1; b <= ch; b++) for (let a = k - 1; a < b; a++) {
+        const c = dp[k - 1][a] + C[a * (ch + 1) + b];
+        if (c < dp[k][b]) { dp[k][b] = c; from[k][b] = a; }
+      }
+      const bands = []; let b = ch;
+      for (let k = K; k >= 1; k--) { const a = from[k][b]; bands.unshift([a, b]); b = a; }
+      let area = 0;
+      bands.forEach(([a, bb], i) => {
+        let lo = cw, hi = -1; for (let y = a; y < bb; y++) { lo = Math.min(lo, L2[y]); hi = Math.max(hi, R2[y]); }
+        if (hi < lo) { this.strips[v * 8 + i].set(0.5, 0.5, a / ch, bb / ch); return; }
+        const x0 = Math.max(0, lo - pad), x1 = Math.min(cw, hi + pad + 1);
+        this.strips[v * 8 + i].set(x0 / cw, x1 / cw, a / ch, bb / ch);
+        area += (bb - a) * (x1 - x0);
+      });
+      this.stripRatio.push(area / (cw * ch));
+    }
   }
 
   _impostorMesh(scene) {
     const n = this.trees.length;
     const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const pos = [], idx = [];
+    for (let b = 0; b < 8; b++) { const o = b * 4; pos.push(0, 0, b, 1, 0, b, 1, 1, b, 0, 1, b); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
     this.impPos = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.impData = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aPos', this.impPos); g.setAttribute('aData', this.impData);
     g.instanceCount = 0;
     const vars = this.varUniform.concat(Array.from({ length: 16 - this.varUniform.length }, () => new THREE.Vector4()));
-    this.impU = { tColor: { value: this.atlas.textures[0] }, tNormal: { value: this.atlas.textures[1] }, uVar: { value: vars }, uFrames: { value: 8 },
+    this.impU = { tColor: { value: this.atlas.textures[0] }, tNormal: { value: this.atlas.textures[1] }, uVar: { value: vars }, uStrip: { value: this.strips }, uFrames: { value: 8 },
       uSunW: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSkyUp: { value: new THREE.Color() }, uSkyDown: { value: new THREE.Color() } };
     const mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...ATMO.u, ...this.impU }, vertexShader: IMP_VS, fragmentShader: IMP_FS, fog: true, alphaToCoverage: true, side: THREE.DoubleSide });
     this.impostors = new THREE.Mesh(g, mat);
@@ -565,6 +618,8 @@ export class Forest {
       im.setMatrixAt(im.count, m); im.count++;
     }
     for (const im of this.underMeshes) im.instanceMatrix.needsUpdate = true;
-    this.stats = { trees: this.trees.length, impostors: ni };
+    let cover = 0; for (let i = 0; i < ni; i++) cover += this.stripRatio[D[i * 4 + 1] | 0] * P[i * 4 + 3] * P[i * 4 + 3] * this.variants[D[i * 4 + 1] | 0].R * this.variants[D[i * 4 + 1] | 0].H;
+    let full = 0; for (let i = 0; i < ni; i++) full += P[i * 4 + 3] * P[i * 4 + 3] * this.variants[D[i * 4 + 1] | 0].R * this.variants[D[i * 4 + 1] | 0].H;
+    this.stats = { trees: this.trees.length, impostors: ni, stripArea: +(cover / Math.max(1e-9, full)).toFixed(3) };
   }
 }
