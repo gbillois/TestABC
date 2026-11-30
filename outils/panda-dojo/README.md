@@ -77,7 +77,12 @@ seulement des techniques publiées (analyse : `docs/HORIZON_DRIVE_ANALYSIS.md` d
   règles), feuillages et écorces peints sur canvas (couleurs « saignées » sous les feuilles pour des mipmaps propres), cartes
   croisées, normales tournées vers l'extérieur du houppier, ombre interne, lumière à travers les feuilles, vent dans le shader ;
   trois niveaux : arbre complet, arbre léger, **impostor** (chaque variante photographiée de 8 côtés en couleur + normale) jusqu'à
-  1,4 km ; fougères et bambous nains près du panda. Règles de place : `forestDensity`, `forestEdge` de `World.js`
+  1,4 km ; fougères et bambous nains près du panda.
+  Chaque impostor est dessiné en **8 bandes ajustées** à l'arbre (idée d'un essai de forêt sous Godot inspiré des arbres de GTA 6, sans code
+  repris) : pour chaque ligne, les bords gauche et droit couverts dans les 8 photos, puis les limites des 8 bandes choisies par programmation
+  dynamique pour la plus petite surface. Mesuré (30 novembre 2026, rendu logiciel, qualité haute, 960×540, ~34 000 impostors) : pixels
+  transparents calculés −49 % au sol, −50 % en vue aérienne ; pixels calculés au total −33 % ; image identique (3 à 5 pixels sur 518 400
+  diffèrent de plus de 24/255). `?strips=0` revient à une seule carte. Règles de place : `forestDensity`, `forestEdge` de `World.js`
   (clairières, sentier, étang, plateau ; érables en lisière ; pins et sapins en altitude ; rien au-dessus de 330 m).
 - `Pond.js` — l'étang : vrai miroir (`Reflector` de three.js, image réduite, seulement quand l'étang est à l'écran), vagues
   selon le vent, ronds de pluie, eau tourbée selon la profondeur.
