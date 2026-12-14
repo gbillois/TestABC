@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071323">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/ 'sha256-bHR5KI0DL0kbfXK8eOpDgs5q1BgQByVvy3Xbh8VBHhY='; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/; img-src 'self' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/ data: blob:; font-src 'self' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/; connect-src 'self' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/ blob: data:; worker-src blob: data:; base-uri 'self' https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/; form-action 'none'">
+  <title>The Last Observatory · Proxian</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="touch.css">
+  <script type="importmap">{
+  "integrity": {
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/architecture-DE5yCSZr.js": "sha256-lTxNYUanlYC54IynYmUxx0esjz8a3mrvU5t99KZX8fA=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/ferry-BEwofR6r.js": "sha256-L7P4ejH6/pzyC2wPIPhynKC1RcOWS2GH8EW8rbAEYvo=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/game-CQ72z2-5.js": "sha256-5lTIImyGTedrDyKEBQtdUhxXP2gBHdaExJe0N7vF830=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/index-dNvA_7jZ.js": "sha256-XOpohtPqngOOS+2rbTIFcKrxOBkR84AaOdsyvot/co8=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/morning-B-djXCTu.js": "sha256-gRwzS5y+15PvRrFsh7kTG13sPgZlZSDKUvlqWaFZ0m0=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/moth-CSBxHsVC.js": "sha256-yAUqUnATMseFH5FlgQt11r58w+/MY5dOeu8m2dzX+4Y=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/session-DtjQCvBS.js": "sha256-FUbKnafQHUmjB8ZVx39jDJsg2lHOAAlDAYtfmA2pKmg=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/terrain-kzC6Lauy.js": "sha256-YkA1rdVYX1750JagzEEQTigwOZZbAjh5Oc3HJASrzTw=",
+    "https://cdn.jsdelivr.net/gh/Proxian/the-last-observatory@4f4ca6d1a798784b69b019a5ec6990ecf7976777/assets/three-C5pLxRI_.js": "sha256-brAXkkKZeJ6CyaI4fJHwDJdwrLQdvVdLw6+WBPewBEs="
+  }
+}</script>
+  <script defer src="touch.js"></script>
+</head>
+<body>
+  <canvas id="view" aria-label="The Last Observatory"></canvas>
+  <div id="ui"></div>
+  <main id="launch" lang="fr">
+    <div>
+      <div class="planet" aria-hidden="true"></div>
+      <h1>The Last Observatory</h1>
+      <p>Un jeu d’exploration de <a href="https://github.com/Proxian/the-last-observatory">Proxian</a> · En anglais</p>
+      <p id="help">En paysage, déplacez-vous avec le pouce gauche et glissez à droite pour regarder. Touchez la main pour agir, maintenez ↑ pour voler. Le bouton ••• ouvre les instruments.</p>
+      <button id="start">Jouer en ligne</button>
+      <small role="status">WebGL 2 requis · Jeu chargé depuis jsDelivr</small>
+    </div>
+  </main>
+  <section id="controls" lang="fr" aria-label="Commandes tactiles" hidden>
+    <div id="stick" aria-label="Déplacement"><i></i></div>
+    <div class="tools">
+      <button data-key="KeyP" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path stroke="currentColor" stroke-width="3" d="M5 1v14M11 1v14"/></svg></button>
+      <button data-key="KeyJ">Journal</button>
+      <button data-key="KeyB">Radio</button>
+      <button id="more" aria-label="Instruments" aria-expanded="false" aria-controls="panel">•••</button>
+    </div>
+    <div id="actions">
+      <button data-key="KeyX" aria-label="Freiner">Frein</button>
+      <button data-key="Space" aria-label="Sauter ou monter">↑</button>
+      <button data-key="KeyC" aria-label="Descendre">↓</button>
+      <button id="act" data-key="KeyF" aria-label="Interagir">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6.5a1.5 1.5 0 0 1 3 0V12 7a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-12.5 4.3L2 13.5c-1-1.6 1-3.1 2.4-2L7 14Z"/>
+        </svg>
+      </button>
+    </div>
+    <div id="panel" hidden></div>
+    <div id="notes" hidden></div>
+    <div id="zoom" hidden>
+      <button data-key="Minus" aria-label="Zoom arrière">−</button>
+      <button data-key="Equal" aria-label="Zoom avant">+</button>
+      <button data-key="KeyI">Ranger</button>
+    </div>
+  </section>
+</body>
+</html>
