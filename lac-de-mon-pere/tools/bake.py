@@ -270,6 +270,10 @@ def main():
     lake_dem = dems['lake'].copy()
     shore = ndimage.binary_dilation(water_mask, iterations=2) & ~water_mask
     lake_dem[shore] = np.maximum(lake_dem[shore], level + 0.15)
+    # Le LiDAR a été survolé lac abaissé : à 40 m de la rive, la pelouse ne descend pas sous le niveau
+    # normal + 22 cm (sinon l'eau affleurerait au milieu de l'herbe, ce que les photos démentent).
+    bankzone = (ndimage.distance_transform_edt(~water_mask) * cell < 40) & ~water_mask
+    lake_dem[bankzone] = np.maximum(lake_dem[bankzone], level + 0.22)
     lake_dem = np.where(water_mask, level - depth, lake_dem)
 
     base = 150.0

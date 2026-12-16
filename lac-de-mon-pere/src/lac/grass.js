@@ -1,0 +1,180 @@
+// Herbe en 3D autour du promeneur : des dizaines de milliers de brins posés sur le relief IGN,
+// devant la caméra, plus denses près d'elle. Ils ondulent au vent du lac. Comme sur les photos de
+// juin : pelouse non tondue de 10 à 30 cm, un brin sur cinq sec, quelques pâquerettes.
+// Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
+import * as T from 'three';
+
+const vertexShader = /* glsl */`
+  attribute vec4 blade;   // x, z, y du sol, hauteur
+  attribute vec4 shape;   // cap, inclinaison, largeur, graine
+  uniform float time, windForce, fadeStart, fadeEnd;
+  uniform vec2 windDir;
+  varying vec3 vNormal, vWorld;
+  varying float vT, vSeed;
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  void main() {
+    float t = position.y;                       // 0 au pied, 1 à la pointe
+    vec2 dir = vec2(cos(shape.x), sin(shape.x));
+    vec3 side = vec3(-dir.y, 0., dir.x);
+    vec3 base = vec3(blade.x, blade.z - .03, blade.y);
+    float d = distance(cameraPosition.xz, base.xz);
+    float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d));
+    // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
+    float gust = .55 + .45 * sin(time * 1.7 + base.x * .35 + base.z * .21 + shape.w * 6.28);
+    vec2 bend = dir * shape.y + windDir * windForce * gust * .5;
+    float k = t * t;
+    vec3 p = base + side * position.x * shape.z * (1. - .85 * t)
+           + vec3(bend.x * k * h, t * h * (1. - .25 * dot(bend, bend)), bend.y * k * h);
+    vNormal = normalize(vec3(dir.x, .55, dir.y) + vec3(bend.x, 0., bend.y) * .5);
+    vWorld = p;
+    vT = t;
+    vSeed = shape.w;
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    #include <logdepthbuf_vertex>
+  }
+`;
+
+const fragmentShader = /* glsl */`
+  uniform vec3 sunDir, sunColor, skyLight;
+  varying vec3 vNormal, vWorld;
+  varying float vT, vSeed;
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(cameraPosition - vWorld);
+    if (dot(N, V) < 0.) N = -N;
+    // Teinte : vert sombre au pied (ombre des autres brins), vert-jaune à la pointe, brins secs, pâquerettes.
+    float s = vSeed;
+    vec3 green = mix(vec3(.05, .08, .008), vec3(.17, .2, .02), fract(s * 7.13));
+    vec3 dry = mix(vec3(.2, .19, .05), vec3(.36, .32, .1), fract(s * 3.7));
+    vec3 col = mix(green, dry, step(.8, fract(s * 13.7)));
+    float daisy = step(.993, fract(s * 29.3)) * smoothstep(.86, .92, vT);
+    col = mix(col, vec3(.85, .85, .8), daisy);
+    float ao = mix(.1, 1., smoothstep(0., .9, vT));
+    float NL = max(0., dot(N, sunDir));
+    float back = pow(max(0., dot(-V, sunDir)), 3.) * .5;   // lumière à travers le brin
+    // Plaques de soleil et d'ombre (relief fin, herbe couchée) : grandes taches douces.
+    vec2 q = vWorld.xz * .35;
+    float sunPatch = .5 + .25 * sin(q.x * 1.3 + sin(q.y * .9) * 1.7) + .25 * sin(q.y * 1.1 - q.x * .4);
+    vec3 light = sunColor * (NL * .8 + back) * mix(.55, 1.25, sunPatch) + skyLight * 1.05;
+    gl_FragColor = vec4(col * light * ao, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createGrass(data, {low, shoreAt, orthoColor}) {
+  const max = low ? 50000 : 220000;
+  const R = low ? 16 : 26;
+  // Brin : bande effilée de 4 segments (9 sommets).
+  const geo = new T.InstancedBufferGeometry();
+  const pos = [], idx = [];
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    if (i < 4) pos.push(-.5, t, 0, .5, t, 0); else pos.push(0, 1, 0);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    if (i < 3) idx.push(a, b, c, b, d, c); else idx.push(a, b, c);
+  }
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const blade = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+  const shape = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
+  blade.setUsage(T.DynamicDrawUsage); shape.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('blade', blade);
+  geo.setAttribute('shape', shape);
+  geo.instanceCount = 0;
+  geo.boundingSphere = new T.Sphere(new T.Vector3(), 1e5);
+
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
+      fadeStart: {value: R * .7}, fadeEnd: {value: R},
+      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()},
+    },
+    vertexShader, fragmentShader, side: T.DoubleSide,
+  });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = 'herbe';
+  mesh.frustumCulled = false;
+
+  const tmp = new T.Color();
+  let cx = 1e9, cz = 1e9, ch = 1e9;
+  // Générateur pseudo-aléatoire stable par cellule : la même herbe revient au même endroit.
+  const hash = (x, z, k) => {
+    let h = (Math.imul(x | 0, 73856093) ^ Math.imul(z | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+
+  function grassy(x, z) {
+    const y = data.heightAt(x, z);
+    if (y < .12) return null;                                   // eau ou rive mouillée
+    if (shoreAt(x, z) < 1.05 + .5 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
+    orthoColor(x, z, tmp);
+    const green = tmp.g - Math.max(tmp.r, tmp.b) * .92;
+    if (green < -.02 && tmp.r + tmp.g + tmp.b > .35) return null;   // chemin, route, toit
+    return y;
+  }
+
+  // Remplit un secteur de ±60° devant la caméra ; densité décroissante avec la distance.
+  function generate(x0, z0, heading) {
+    cx = x0; cz = z0; ch = heading;
+    const B = blade.array, S = shape.array;
+    let n = 0;
+    const cell = .25;                       // tirage par cellules de 25 cm, plusieurs brins par cellule
+    const span = Math.ceil(R / cell);
+    const hx = Math.sin(heading), hz = -Math.cos(heading);
+    for (let j = -span; j <= span && n < max; j++) {
+      for (let i = -span; i <= span && n < max; i++) {
+        const gx = Math.floor(x0 / cell) + i, gz = Math.floor(z0 / cell) + j;
+        const px = (gx + .5) * cell, pz = (gz + .5) * cell;
+        const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
+        if (r > R || r < .6) continue;
+        if ((dx * hx + dz * hz) / r < Math.cos(Math.PI / 3)) continue;
+        const density = 1500 / (1 + (r / 7) ** 2) * cell * cell;    // brins par cellule
+        let count = Math.floor(density) + (hash(gx, gz, 1) < density % 1 ? 1 : 0);
+        if (!count) continue;
+        const y = grassy(px, pz);
+        if (y === null) continue;
+        for (let k = 0; k < count && n < max; k++) {
+          const bx = px + (hash(gx, gz, 10 + k) - .5) * cell, bz = pz + (hash(gx, gz, 30 + k) - .5) * cell;
+          const s = hash(gx, gz, 50 + k);
+          const tall = .07 + .16 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .05 : 0);
+          B[n * 4] = bx; B[n * 4 + 1] = bz; B[n * 4 + 2] = y; B[n * 4 + 3] = tall;
+          S[n * 4] = hash(gx, gz, 90 + k) * Math.PI * 2;
+          S[n * 4 + 1] = .25 + .6 * hash(gx, gz, 110 + k);
+          S[n * 4 + 2] = .008 + .01 * hash(gx, gz, 130 + k) + (s > .993 ? .02 : 0);
+          S[n * 4 + 3] = s;
+          n++;
+        }
+      }
+    }
+    geo.instanceCount = n;
+    blade.needsUpdate = true; shape.needsUpdate = true;
+  }
+
+  function update(camera, heading, time, env, water) {
+    const u = mat.uniforms;
+    u.time.value = time;
+    u.sunDir.value.copy(env.sunDir);
+    u.sunColor.value.copy(env.sunColor);
+    u.skyLight.value.copy(env.skyLight);
+    if (water) {
+      u.windDir.value.copy(water.state.dir);
+      u.windForce.value = Math.min(1, .15 + water.state.U / 8);
+    }
+    const ground = data.heightAt(camera.position.x, camera.position.z);
+    mesh.visible = camera.position.y - ground < 12;
+    if (!mesh.visible) return;
+    const moved = Math.hypot(camera.position.x - cx, camera.position.z - cz);
+    let turn = Math.abs(heading - ch) % (Math.PI * 2);
+    if (turn > Math.PI) turn = Math.PI * 2 - turn;
+    if (moved > 3 || turn > .35) generate(camera.position.x, camera.position.z, heading);
+  }
+  return {mesh, update};
+}

@@ -23,7 +23,8 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | # | Action | Statut |
 | --- | --- | --- |
 | 2.1 | Roselières (phragmites) aux endroits relevés par la LPO et sur l'orthophoto (nord-est, île, anses) : touffes animées par le vent | À faire |
-| 2.2 | Herbe en 3D près de la caméra, grève de galets en relief, feuilles mortes en automne | À faire |
+| 2.2 | Herbe en 3D près de la caméra (brins posés sur le relief, vent, brins secs, pâquerettes), grève de galets en relief, feuilles mortes en automne | En cours |
+| 2.6 | Se promener sur le chemin qui fait le tour du lac : tracé des chemins et sentiers de la BD TOPO (IGN), marche guidée le long du chemin, bancs et pontons (demande du 16 décembre 2026) | À faire |
 | 2.3 | Oiseaux animés : cygnes tuberculés (couples, cygneaux au printemps), foulques, poules d'eau près des roseaux, colverts, hérons sur l'île, mouettes l'hiver | À faire |
 | 2.4 | Sons : clapotis, vent dans les peupliers, foulques, cygnes, drisses qui tintent à la base de voile | À faire |
 | 2.5 | Ponton de cubes flottants de la base de voile (photo n° 2), catamarans sur la grève (photo n° 3) | À faire |

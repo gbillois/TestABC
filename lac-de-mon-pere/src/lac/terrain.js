@@ -70,21 +70,32 @@ function shoreTexture(g, lake) {
     if (i < w - 1) d[k] = Math.min(d[k], d[k + 1] + a);
     if (j < h - 1) { d[k] = Math.min(d[k], d[k + w] + a); if (i < w - 1) d[k] = Math.min(d[k], d[k + w + 1] + b); if (i > 0) d[k] = Math.min(d[k], d[k + w - 1] + b); }
   }
-  const out = new Uint16Array(w * h);
-  for (let i = 0; i < d.length; i++) out[i] = T.DataUtils.toHalfFloat(Math.min(60, d[i] === 0 ? -cell / 2 : d[i] - cell / 2));
+  const signed = new Float32Array(w * h), out = new Uint16Array(w * h);
+  for (let i = 0; i < d.length; i++) {
+    signed[i] = Math.min(60, d[i] === 0 ? -cell / 2 : d[i] - cell / 2);
+    out[i] = T.DataUtils.toHalfFloat(signed[i]);
+  }
   const tex = new T.DataTexture(out, w, h, T.RedFormat, T.HalfFloatType);
   tex.minFilter = tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
-  return tex;
+  // Même distance côté processeur (pour poser l'herbe en 3D hors de la grève).
+  const at = (x, z) => {
+    const fx = (x - g.x0) / cell - .5, fz = (z - g.z0) / cell - .5;
+    if (fx < 0 || fz < 0 || fx > w - 2 || fz > h - 2) return 60;
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = i + j * w;
+    return (signed[k] * (1 - u) + signed[k + 1] * u) * (1 - v) + (signed[k + w] * (1 - u) + signed[k + w + 1] * u) * v;
+  };
+  return {tex, at};
 }
 
 export function createTerrain(data, {low, loader, anisotropy}) {
   const L = data.levels.lake;
+  const shore = shoreTexture(L, data.meta.lake);
   const group = new T.Group();
   group.name = 'terrain';
   const shared = {
     lakeTint: {value: new T.Color(0x2d3422)},
-    shoreMap: {value: shoreTexture(L, data.meta.lake)},
+    shoreMap: {value: shore.tex},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
   };
   order.forEach((name, n) => {
@@ -154,5 +165,5 @@ export function createTerrain(data, {low, loader, anisotropy}) {
     mesh.receiveShadow = false;
     group.add(mesh);
   });
-  return {group, shared};
+  return {group, shared, shoreAt: shore.at};
 }

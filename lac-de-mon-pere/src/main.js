@@ -5,6 +5,7 @@ import {createTerrain} from './lac/terrain.js';
 import {createBuildings, orthoSampler} from './lac/buildings.js';
 import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
+import {createGrass} from './lac/grass.js';
 import {createWater} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
@@ -51,6 +52,8 @@ async function start() {
   scene.add(water.mesh);
   const features = createFeatures(data, water);
   scene.add(features.group);
+  const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor});
+  scene.add(grass.mesh);
 
   await new Promise(resolve => {
     if (!manager.isLoading) return resolve();
@@ -75,6 +78,7 @@ async function start() {
     weather.update(dt, time);
     water.update(dt, time, weather.env, camera);
     features.update(dt, time);
+    grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water);
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
