@@ -17,6 +17,7 @@ Banc d'essai de tests rangés par catégorie. Page d'accueil « My little sandbo
 - `broken-sky/` — sujet « 3D adventures » : « The Broken Sky : Dawnglade », adaptation solo en three.js du chapitre 1 du MMO de Stefan Vaskevich
   (MIT + CC BY 4.0), jeu **compilé** avec ses données `data/`. Sources : `outils/broken-sky/` (`bash outils/broken-sky/fabriquer.sh` ;
   `node tools/prepare-data.mjs` refait les données depuis la repo figée dans `~/Downloads/BrokenSky/src`). Audit : `broken-sky/AUDIT.md`.
+- Sujet « Les Voyageurs du temps » (accueil, `id: "voyageurs"`) : une cartouche par niveau, liens directs vers https://voyageurs.billois.net/jeux/… (le jeu vit dans le dépôt privé `gbillois/Les-Voyageurs-du-temps` ; le château et Miami s'ouvrent avec `?v=1` pour être en voyage). Affiches : `assets/posters/voyageurs/<clé>.jpg`, réduites depuis `jeux/mondes/ecran-<clé>.jpg` de ce dépôt. Nouveau niveau là-bas = une cartouche de plus ici.
 - `cyber-book/`, `radar-rssi/`, `radar-concepts/` — sujet « The Cyber Book » (radar du RSSI ; `radar-rssi-concepts.html` est une copie de `radar-concepts/`).
 - `assets/` — polices (OFL), `lab.css` (styles partagés), `cards.js` (cartes de tests).
 
