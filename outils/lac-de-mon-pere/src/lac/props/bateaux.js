@@ -426,9 +426,11 @@ export function createCatamaran() {
   const g = new T.Group();
   const L = 5.0, beam = 2.3;
   const white = new T.MeshStandardMaterial({color: 0xf4f4f1, roughness: .28});
-  const half = u => .2 * Math.pow(Math.sin(Math.PI * (.1 + .9 * u)), .55) * (1 - .3 * u * u);
-  const deck = u => .58 + .1 * Math.pow(u, 3);
-  const keel = u => .1 * (2 * u - 1.1) ** 2;
+  // Profil d'une coque de Dart 16 : tonture qui remonte nettement vers l'étrave (haute et presque verticale), tableau
+  // bas, quille cintrée (fond relevé aux deux bouts), bordé le plus large un peu en arrière du milieu.
+  const half = u => .21 * Math.pow(Math.sin(Math.PI * (.06 + .94 * u)), .5) * (1 - .35 * u * u);
+  const deck = u => .5 + .08 * u + .22 * Math.pow(u, 4);
+  const keel = u => .02 + .2 * Math.pow(Math.max(0, 2 * u - 1.1), 2) + .1 * Math.pow(Math.max(0, .35 - u) / .35, 2);
   const e = 2.4;
   const sp = (x, p) => Math.sign(x) * Math.pow(Math.abs(x), p);
   const hullGeo = loft((u, v) => {
@@ -436,6 +438,8 @@ export function createCatamaran() {
     // Coque asymétrique : un peu plus pleine côté extérieur, étrave droite.
     return V((uu - .5) * L, (y0 + y1) / 2 + (y1 - y0) / 2 * sp(Math.sin(phi), 2 / e), hw * sp(Math.cos(phi), 2 / e));
   }, 44, 24, [.5, .25, V(0, 1, 0)]);
+  const tillers = [];
+  const alu0 = new T.MeshStandardMaterial({color: 0xc5c9cc, roughness: .3, metalness: .75});
   for (const z of [-beam / 2, beam / 2]) {
     const h = new T.Mesh(hullGeo, white);
     h.position.z = z;
@@ -444,11 +448,31 @@ export function createCatamaran() {
     const stripe = [];
     for (let i = 0; i <= 30; i++) { const u = .02 + .96 * i / 30; stripe.push(V((u - .5) * L, deck(u) - .06, z + Math.sign(z) * (half(u) + .003))); }
     g.add(new T.Mesh(tube(stripe, .012, 4, false, 2), new T.MeshStandardMaterial({color: 0x2c5aa0, roughness: .4})));
-    // Safran relevé.
-    const rud = new T.Mesh(new RoundedBoxGeometry(.28, .55, .025, 2, .01), new T.MeshStandardMaterial({color: 0x23262a, roughness: .45}));
-    rud.position.set(-L / 2 - .08, .55, z);
-    rud.rotation.z = -.9;
-    g.add(rud);
+    // Safran relevé (bateau à terre) : la mèche, une chape noire fixée au tableau par deux ferrures, porte la pale qui
+    // pivote vers l'arrière ; la barre part du haut de la chape vers l'avant (vérificateur : pales qui semblaient flotter).
+    const dark = new T.MeshStandardMaterial({color: 0x23262a, roughness: .45});
+    const pivot = new T.Group();
+    pivot.position.set(-L / 2 - .07, deck(0) - .02, z);
+    const stock = new T.Mesh(new T.BoxGeometry(.1, .32, .07), dark);
+    stock.position.y = -.08;
+    pivot.add(stock);
+    const blade = new T.Mesh(new RoundedBoxGeometry(.26, .8, .025, 2, .01).translate(0, -.42, 0), dark);
+    blade.rotation.z = -1.25;
+    pivot.add(blade);
+    g.add(pivot);
+    for (const y of [.12, .42]) {
+      const pin = new T.Mesh(new T.BoxGeometry(.09, .035, .05), alu0);
+      pin.position.set(-L / 2 - .02, y, z);
+      g.add(pin);
+    }
+    tillers.push(V(-L / 2 - .07, deck(0) + .1, z));
+  }
+  // Barres de safran et barre de liaison en travers (alu), qui relie les deux barres à 60 cm du tableau.
+  {
+    const a = new T.MeshStandardMaterial({color: 0xc5c9cc, roughness: .3, metalness: .75});
+    const ends = tillers.map(t => V(t.x + .6, t.y + .02, t.z * .92));
+    tillers.forEach((t, i) => g.add(new T.Mesh(bar(t, ends[i], .016, 6), a)));
+    g.add(new T.Mesh(bar(ends[0], ends[1], .014, 6), a));
   }
   const alu = new T.MeshStandardMaterial({color: 0xc5c9cc, roughness: .3, metalness: .75});
   const xf = .9, xr = -1.55;

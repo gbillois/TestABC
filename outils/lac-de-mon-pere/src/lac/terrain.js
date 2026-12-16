@@ -206,12 +206,14 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float grit=mix(.5,.6*vn(q*90.)+.4*th(floor(q*140.)),fine);
             // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
-            vec3 asphalt=mix(vec3(.1,.1,.102),vec3(.24,.235,.225),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
+            vec3 asphalt=mix(vec3(.08,.08,.082),vec3(.17,.166,.158),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             grass=mix(grass,asphalt,paved);
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
             float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
+            // Eau turbide : sous 25 cm d'eau, plus de galets visibles, seulement la vase (vérificateur, vue colvert).
+            shore*=smoothstep(-.25,-.05,vLand.y);
             // Hors des grèves de galets (gravelAt) : berge de terre humide et de vase, étroite, au ras de l'eau.
             vec3 bankMud=mix(vec3(.1,.085,.058),vec3(.17,.145,.1),vn(q*2.9))*mix(.8,1.15,n2);
             // terre mêlée d'herbe rase vers le haut de la berge

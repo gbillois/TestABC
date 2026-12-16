@@ -50,7 +50,7 @@ export function createViews(data) {
     // goudronnée qui descend au chemin du bord, face au lac ; la bordure du chemin bétonné fuit vers 0,94 de la largeur
     // (cap du chemin 85°, soit un regard au cap 56°) et la Motte (cap 95°) est juste hors champ à droite. Horizon à 0,37.
     {id: 'chemin', label: 'Le chemin du bord du lac', mode: 'pied', x: -131, z: 287.5, heading: 57, pitch: -7, fov: 51.4,
-      ambiance: {date: '2019-05-31', h: 10.3, sky: 'cumulus', wind: 1, from: 225}},
+      ambiance: {date: '2019-05-31', h: 10.3, sky: 'beau', wind: 1, from: 225}},
     // IMG_6501 (portrait, 69,4° en hauteur) : la chapelle à 0,355 de la largeur (cap 103,1°), l'horizon à 0,29 de la hauteur,
     // le canot (3,1 m) au milieu de la moitié basse.
     {id: 'louisette', label: 'La Louisette, le petit canot vert', mode: 'pied', x: -700.81, z: -259.26, heading: 110.7, pitch: -16, fov: 69.4,

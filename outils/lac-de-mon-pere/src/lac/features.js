@@ -65,8 +65,11 @@ export function createFeatures(data, water) {
   // Bouée jaune : à 0,778 de la largeur de la photo n° 1, pied de l'espar à 1,77° sous l'horizon, soit 74 m.
   const b = buoy(...fromPhoto1(.778, 74));
   group.add(b);
-  function update(dt, t) {
+  // night : 0 le jour, 1 la nuit. Le jet est coupé la nuit (IMG_5277 : pas de jet devant la Motte) ; sa matière
+  // n'est pas éclairée par la scène, si bien qu'allumé il brillait en trait blanc dans l'axe de la Lune.
+  function update(dt, t, night = 0) {
     jet.update(t);
+    jet.group.visible = night < .3;
     b.position.y = water.heightAt(b.position.x, b.position.z) - .05;
   }
   return {group, update};

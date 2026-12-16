@@ -117,15 +117,16 @@ async function start() {
     controls.update(dt);
     weather.update(dt, time, camera);
     water.update(dt, time, weather.env, camera);
-    features.update(dt, time);
+    features.update(dt, time, weather.state.night || 0);
     trees.update(weather.env, weather.state, camera);
     props.update(dt, time, weather.env, weather.state);
     fauna.update(dt, time, weather.env, weather.state, camera);
     flora.update(weather.env, weather.state, camera);
     night.update(weather.state.night || 0);
     street.update(weather.env, weather.state);
-    // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache
-    water.mesh.material.uniforms.glintScale.value = (1 - .85 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
+    // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache et
+    // quelques éclats (IMG_5277). Avec l'exposition de nuit, un scintillement plus fort saturait en trait blanc continu.
+    water.mesh.material.uniforms.glintScale.value = (1 - .997 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
     // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
     renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
     grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water, weather.state);

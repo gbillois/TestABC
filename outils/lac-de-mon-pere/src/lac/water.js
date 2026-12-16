@@ -245,9 +245,9 @@ export function createWater(data, renderer, {low}) {
     state.scale = T.MathUtils.clamp(sea.Lp / waveBands[0].peak, .18, 1.6);
     state.force = Math.pow(T.MathUtils.clamp((U - .2) / 9, 0, 1.2), .9);
     // Cox et Munk : variance des pentes = 0,003 + 0,00512 U ; la moitié n'est pas résolue par la texture.
-    // Plancher : par calme plat, écart-type des pentes de 0,35° ; la part du vent monte en U² sous 2 m/s (IMG_5277 : la
+    // Plancher : par calme plat, écart-type des pentes de 0,6° ; la part du vent monte en U² sous 2 m/s (IMG_5277 : la
     // Lune basse se reflète en disque avec quelques éclats, et non en colonne continue jusqu'au rivage).
-    m.uniforms.roughness2.value = .00002 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2) ** 2;
+    m.uniforms.roughness2.value = .00005 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2) ** 2;
     // Frisson de surface : faible par calme plat (le miroir reste), plus marqué dès une brise légère.
     m.uniforms.ripple.value = T.MathUtils.clamp(.06 + .45 * U, .06, 1);
   }
