@@ -68,7 +68,7 @@ async function start() {
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
   const first = views.find(v => v.id === params.get('view')) || views[0];
-  setupUI({views, controls, weather, water, first});
+  setupUI({views, controls, weather, water, first, renderer});
   controls.go(first);
   $('view').value = first.id;
 
@@ -120,10 +120,13 @@ function hud(c, b) {
   $('hudHeel').textContent = `gîte ${Math.round(Math.abs(b.heel) * 57.3)}°`;
 }
 
-function setupUI({views, controls, weather, water, first}) {
+function setupUI({views, controls, weather, water, first, renderer}) {
   const sel = $('view');
   for (const v of views) sel.add(new Option(v.label, v.id));
-  sel.onchange = () => controls.go(views.find(v => v.id === sel.value));
+  // Exposition propre à chaque photo de référence (un téléphone règle la sienne : contre-jour, ciel couvert).
+  const expose = v => { renderer.toneMappingExposure = v.ambiance?.exposure ?? 1; };
+  sel.onchange = () => { const v = views.find(v => v.id === sel.value); controls.go(v); expose(v); };
+  expose(first);
   for (const [k, s] of Object.entries(SKIES)) $('sky').add(new Option(s.label, k));
   for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name, deg));
   $('windFrom').value = '225';

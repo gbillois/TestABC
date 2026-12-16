@@ -27,7 +27,7 @@ export function createViews(data) {
     // Vidéo IMG_8212 (GPS) : 9 novembre 2025, 11 h 54, nuageux, vent faible. iPhone 15 Pro en portrait : 70° de champ vertical.
     // Horizon à 0,51 de la hauteur et rive à 80 px sous l'horizon (vérificateur) : 7 m plus près de l'eau.
     {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -660.5, z: -328.9, heading: 150, pitch: .8, fov: 70,
-      ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225}},
+      ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225, exposure: .52}},
     // Photo n° 2 (IMG_8188), même sortie que IMG_8212 d'après la date : lac en miroir, cumulus. Heure À vérifier.
     // Le GPS tombait sur l'eau : position ramenée sur la berge au pied du ponton, la Motte à 0,78 de la largeur.
     {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 85, pitch: -2.7, fov: 74,
