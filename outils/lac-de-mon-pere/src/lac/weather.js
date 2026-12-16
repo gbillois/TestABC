@@ -11,9 +11,13 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
-  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1},
+  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1, cumCover: .55},
+  // Cumulus bourgeonnants à base grise (photo du ponton, 9 novembre 2025) : la moitié du ciel.
+  bourgeonnant: {label: 'Gros cumulus', storm: .2, haze: .6, visibility: 30, clouds: .5, cirrus: .2, puff: 1, cover: -.05, gain: .7,
+    cumulus: 1, cumCover: .85, cumSize: 1.35, cumTall: 1.5, cumGrey: .25, desat: .5},
   voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25},
-  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6},
+  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6,
+    cumulus: 1, cumCover: 1, cumSize: 1.7, cumTall: .8, cumGrey: .6},
   brume: {label: 'Brume du matin', storm: .18, haze: 2, visibility: 2.2, clouds: .2},
   orage: {label: 'Orageux', storm: .85, haze: 1.2, visibility: 9, clouds: 1},
 };
@@ -47,6 +51,7 @@ export function createWeather(scene) {
     u.storm.value = p.storm;
     u.haze.value = p.haze;
     u.gain.value = p.gain ?? .8;
+    u.desat.value = p.desat ?? .35;
     u.cirrusAmount.value = p.cirrus ?? 1;
     u.puff.value = p.puff ?? 1;
     u.cover.value = p.cover ?? 0;

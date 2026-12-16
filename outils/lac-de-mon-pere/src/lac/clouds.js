@@ -8,8 +8,10 @@ import * as T from 'three';
 const vertexShader = /* glsl */`
   attribute vec3 aCenter;
   attribute vec3 aSize;   // largeur, hauteur, graine
+  attribute float aRank;  // rang du nuage : il n'apparaît que si rang < couverture
+  uniform float coverage, sizeScale, tallness;
   varying vec2 vUv;
-  varying float vSeed, vDist;
+  varying float vSeed, vDist, vRank;
   varying vec3 vWorld, vSide, vFwd;
   varying float vAspect;
   #include <common>
@@ -17,14 +19,16 @@ const vertexShader = /* glsl */`
   void main() {
     vec3 toCam = cameraPosition - aCenter;
     vec3 side = normalize(vec3(toCam.z, 0., -toCam.x));
-    vec3 world = aCenter + side * position.x * aSize.x + vec3(0., 1., 0.) * position.y * aSize.y;
+    vec2 sz = aSize.xy * sizeScale * vec2(1., tallness);
+    vec3 world = aCenter + side * position.x * sz.x + vec3(0., 1., 0.) * position.y * sz.y;
+    vRank = aRank;
     vUv = position.xy;
     vSeed = aSize.z;
     vDist = length(toCam);
     vWorld = world;
     vSide = side;
     vFwd = normalize(vec3(toCam.x, 0., toCam.z));
-    vAspect = aSize.x / aSize.y;
+    vAspect = sz.x / sz.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
     #include <logdepthbuf_vertex>
   }
@@ -32,9 +36,9 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   uniform vec3 sunDir, sunColor, ambient, horizon;
-  uniform float visibility, amount;
+  uniform float visibility, amount, coverage, grey;
   varying vec2 vUv;
-  varying float vSeed, vDist, vAspect;
+  varying float vSeed, vDist, vAspect, vRank;
   varying vec3 vWorld, vSide, vFwd;
   #include <common>
   #include <logdepthbuf_pars_fragment>
@@ -56,6 +60,7 @@ const fragmentShader = /* glsl */`
   }
   void main() {
     #include <logdepthbuf_fragment>
+    if (vRank > coverage) discard;
     // Graine entière : l'interpolation des varyings la fait varier d'un pixel à l'autre.
     float seed = floor(vSeed + .5);
     // Repère du nuage en unités de sa hauteur : x de -aspect à +aspect, y de 0 (base) à 1.
@@ -64,7 +69,10 @@ const fragmentShader = /* glsl */`
     // Le nuage est une grappe de bourgeons, plus hauts au centre, sur une base plate.
     // Corps du nuage : une ellipse large et basse, sur laquelle poussent les bourgeons.
     vec2 b0 = vec2(p.x / (vAspect * .86), (p.y - .1) / .42);
-    float best = (1. - dot(b0, b0)) * .7; vec3 n = normalize(vec3(b0.x * .5, b0.y, 1.));
+    float best = (1. - dot(b0, b0)) * .7;
+    // Normales mêlées en douceur entre bourgeons voisins (pas de coutures de « ballons »).
+    float w0 = exp(8. * best);
+    vec3 nsum = normalize(vec3(b0.x * .5, b0.y, 1.)) * w0; float wsum = w0;
     for (int i = 0; i < 22; i++) {
       float fi = float(i);
       float hx = hash(vec2(seed, fi)), hy = hash(vec2(fi, seed + 3.)), hr = hash(vec2(seed + 7., fi + 1.));
@@ -74,19 +82,27 @@ const fragmentShader = /* glsl */`
       float cy = min(1. - r, .18 + .5 * central * hy);
       vec2 d = (p - vec2(cx, cy)) / (r * vec2(1.7, 1.));
       float k = 1. - dot(d, d);
-      if (k > best) { best = k; n = vec3(d, sqrt(max(0., k))); }
+      best = max(best, k);
+      if (k > -.3) { float w = exp(8. * k); nsum += vec3(d, sqrt(max(0., k)) + .15) * w; wsum += w; }
     }
-    float wisp = fbm(p * 9. + seed);
-    float a = smoothstep(.0, .45, best + .35 * (wisp - .5)) * smoothstep(0., .08, p.y);
+    vec3 n = normalize(nsum / wsum);
+    // Bords déchiquetés et relief fin : deux octaves de bruit, la plus fine compte surtout de près.
+    float wisp = .6 * fbm(p * 9. + seed) + .4 * fbm(p * 26. + seed * 1.7);
+    float a = smoothstep(.0, .32, best + .45 * (wisp - .5)) * smoothstep(0., .08, p.y);
+    n.xy += (vec2(fbm(p * 7. + seed), fbm(p * 7. + seed + 5.)) - .5) * 1.1;
+    n = normalize(n);
     if (a * amount < .01) discard;
     // Normale du bourgeon dans le monde, puis éclairage du soleil et du ciel ; base grise.
     vec3 N = normalize(vSide * n.x + vec3(0., 1., 0.) * n.y + vFwd * n.z);
     float sun = max(0., dot(N, sunDir)) * smoothstep(-.05, .1, sunDir.y);
     float wrap = .5 + .5 * dot(N, sunDir);
-    float shade = .8 + .4 * (fbm(p * 6. + seed * 2.) - .5);
+    float shade = .78 + .5 * (fbm(p * 6. + seed * 2.) - .5) + .25 * (fbm(p * 18. + seed) - .5);
     // Base plate et grise (ombre propre du nuage), sommets blancs au soleil.
-    float base = smoothstep(.02, .55, p.y);
-    vec3 col = ambient * (.3 + .55 * base) + sunColor * (.48 * sun + .1 * wrap) * shade * base * base;
+    // Dessous gris neutre (ombre propre, lumière diffuse du sol et du ciel), assombri par ciel chargé.
+    float base = smoothstep(.02, .6, p.y);
+    vec3 under = vec3(dot(ambient, vec3(.3, .4, .3))) * mix(vec3(1.), vec3(.95, 1., 1.08), .5);
+    vec3 col = under * (.42 + .5 * base) * (1. - .45 * grey)
+             + sunColor * (.62 * sun + .14 * wrap) * shade * base * base * (1. - .7 * grey);
     // Perspective aérienne : les nuages lointains se fondent dans le bleu pâle de l'horizon.
     float haze = 1. - exp(-vDist / (visibility * 1000.) * 1.2);
     col = mix(col, horizon, haze);
@@ -97,32 +113,41 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createClouds() {
-  const N = 70;
+  const N = 150;
   const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
-  const pos = new Float32Array(N * 18), center = new Float32Array(N * 18), size = new Float32Array(N * 18);
+  const pos = new Float32Array(N * 18), center = new Float32Array(N * 18), size = new Float32Array(N * 18), rank = new Float32Array(N * 6);
   let seed = 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Anneau de 2,5 à 25 km autour du lac ; base entre 1 100 et 1 500 m au-dessus du lac.
+  // Tailles en loi de puissance : beaucoup de petits, quelques grandes masses (vérificateur, passe 5).
+  const list = [];
   for (let n = 0; n < N; n++) {
-    // Anneau de 2,5 à 24 km autour du lac ; base entre 1 200 et 1 600 m au-dessus du lac.
-    const ang = rnd() * Math.PI * 2, r = 7000 + Math.pow(rnd(), .6) * 20000;
-    const w = 1400 + rnd() * 2600, h = w * (.22 + .12 * rnd());
-    const c = [Math.cos(ang) * r, 1200 + rnd() * 400, Math.sin(ang) * r], id = Math.floor(rnd() * 997);
+    const ang = rnd() * Math.PI * 2, r = 2500 + Math.pow(rnd(), .7) * 22000;
+    const w = 1300 + Math.pow(rnd(), 2.2) * 6500, h = w * (.24 + .16 * rnd());
+    list.push({c: [Math.cos(ang) * r, 1100 + rnd() * 400, Math.sin(ang) * r], r, w, h, id: Math.floor(rnd() * 997), rank: rnd()});
+  }
+  // Du plus loin au plus proche : la transparence se superpose dans le bon ordre vue du lac.
+  list.sort((a, b) => b.r - a.r);
+  list.forEach(({c, w, h, id, rank: rk}, n) => {
     for (let k = 0; k < 6; k++) {
       const i = (n * 6 + k) * 3;
       pos.set([quad[k][0], quad[k][1], 0], i);
       center.set(c, i);
       size.set([w, h, id], i);
+      rank[n * 6 + k] = rk;
     }
-  }
+  });
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(pos, 3));
   geo.setAttribute('aCenter', new T.BufferAttribute(center, 3));
   geo.setAttribute('aSize', new T.BufferAttribute(size, 3));
+  geo.setAttribute('aRank', new T.BufferAttribute(rank, 1));
   geo.boundingSphere = new T.Sphere(new T.Vector3(0, 1400, 0), 30000);
   const mat = new T.ShaderMaterial({
     uniforms: {
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, ambient: {value: new T.Color()},
       horizon: {value: new T.Color()}, visibility: {value: 30}, amount: {value: 0},
+      coverage: {value: .5}, sizeScale: {value: 1}, tallness: {value: 1}, grey: {value: 0},
     },
     vertexShader, fragmentShader, transparent: true, depthWrite: false, side: T.DoubleSide,
   });
@@ -141,6 +166,10 @@ export function createClouds() {
     u.ambient.value.copy(env.skyLight).multiplyScalar(1.15);
     u.horizon.value.copy(env.horizon);
     u.visibility.value = sky.visibility;
+    u.coverage.value = sky.cumCover ?? .5;
+    u.sizeScale.value = sky.cumSize ?? 1;
+    u.tallness.value = sky.cumTall ?? 1;
+    u.grey.value = sky.cumGrey ?? 0;
   }
   return {mesh, update};
 }

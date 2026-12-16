@@ -30,8 +30,8 @@ export function createViews(data) {
       ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225}},
     // Photo n° 2 (IMG_8188), même sortie que IMG_8212 d'après la date : lac en miroir, cumulus. Heure À vérifier.
     // Le GPS tombait sur l'eau : position ramenée sur la berge au pied du ponton, la Motte à 0,78 de la largeur.
-    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 87, pitch: -2, fov: 74,
-      ambiance: {date: '2025-11-09', h: 12.2, sky: 'cumulus', wind: 0, from: 225}},
+    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 85, pitch: -2.7, fov: 74,
+      ambiance: {date: '2025-11-09', h: 12.2, sky: 'bourgeonnant', wind: 0, from: 225}},
     // La Caravelle (dériveur école de la base de voile) : on part devant le ponton. Cap et vent réglables.
     {id: 'caravelle', label: 'À la barre de la Caravelle', mode: 'bateau', x: -560, z: -300, heading: 120, pitch: -4, fov: 62,
       ambiance: {date: '2026-06-20', h: 15, sky: 'cumulus', wind: 3, from: 225}},

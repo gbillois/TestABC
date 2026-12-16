@@ -172,7 +172,10 @@ export function createBoat(data, water) {
   };
   const depth = (x, z) => -data.heightAt(x, z);
   // Place le bateau sur l'eau libre la plus proche (au moins 0,8 m de fond).
+  // Le bateau n'apparaît qu'une fois mis à l'eau (vue « À la barre ») : les vues des photos n'en ont pas.
+  group.visible = false;
   function launch(x, z, heading) {
+    group.visible = true;
     for (let r = 0; r < 400; r += 4) {
       for (let a = 0; a < 360; a += 15) {
         const px = x + r * Math.sin(a * deg), pz = z - r * Math.cos(a * deg);
@@ -181,6 +184,7 @@ export function createBoat(data, water) {
     }
   }
   launch(s.x, s.z, s.heading);
+  group.visible = false;
 
   const fwd = new T.Vector2(), stb = new T.Vector2(), tw = new T.Vector2(), aw = new T.Vector2();
   let time = 0;

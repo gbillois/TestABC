@@ -1,5 +1,6 @@
 // Sierra Water by Rehan (MIT), modifié pour Le lac de mon père (16 décembre 2026) :
 //  - observateur à 215,7 m (EYE_KM) au lieu de 1,9 km ;
+//  - désaturation du zénith (uniform desat), pour coller au bleu des photos du lac ;
 //  - uniforms ajoutés : gain (luminosité du ciel), cirrusAmount (voile d'altitude), puff (épaisseur
 //    des nuages), cover (couverture), cloudScale (taille des nuages) ; l'horizon bleuit quand le voile baisse.
 import * as T from 'three';
@@ -132,7 +133,7 @@ function weatherMap(n) {
 const fragmentShader=/* glsl */`
   varying vec3 rd;
   uniform vec3 lightDir,solar;
-  uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale;
+  uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale,desat;
   uniform sampler2D weather,scattering;
 
   // Henyey-Greenstein phase density per steradian.
@@ -245,7 +246,11 @@ const fragmentShader=/* glsl */`
     sky=mix(sky,vec3(1.09,1.2,1.24),airlight*hazeBase*.86);
     sky*=1.-dry*(1.-hazeBase)*.43;
     sky+=solar*glow*(.91*pow(face,151.)+23.*disk*(1.-storm));
-    gl_FragColor=vec4(gain*mix(horizon,sky,smoothstep(-.015,.035,d.y)),1.);
+    vec3 outc=gain*mix(horizon,sky,smoothstep(-.015,.035,d.y));
+    // Désaturation (lac de Vesoul) : le bleu des photos est moins vif que le ciel physique ; la luminance est conservée.
+    float lum=dot(outc,vec3(.2126,.7152,.0722));
+    outc=mix(outc,vec3(lum),desat*smoothstep(.0,.5,d.y)*.9)*(1.+desat*.35*smoothstep(.05,.6,d.y));
+    gl_FragColor=vec4(outc,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -254,7 +259,7 @@ const fragmentShader=/* glsl */`
 export function atmosphere(sunDir,low=false) {
   const table=scatteringTable(low);
   const uniforms={
-    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},cirrusAmount:{value:1},puff:{value:1},cover:{value:0},cloudScale:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
+    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},desat:{value:0},cirrusAmount:{value:1},puff:{value:1},cover:{value:0},cloudScale:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
     weather:{value:weatherMap(low?256:512)},scattering:{value:table.lookup},
     solar:{value:table.direct}
   };
