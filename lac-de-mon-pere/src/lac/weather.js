@@ -10,6 +10,7 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
+  cumulus: {label: 'Beau, cumulus', storm: .2, haze: .5, visibility: 35, clouds: .4},
   voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25},
   nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6},
   brume: {label: 'Brume du matin', storm: .18, haze: 2, visibility: 2.2, clouds: .2},
@@ -42,6 +43,7 @@ export function createWeather(scene) {
     u.warm.value = warm;
     u.storm.value = p.storm;
     u.haze.value = p.haze;
+    u.gain.value = p.gain ?? .8;
     // Couleur de l'horizon, même formule que le shader du ciel.
     const h = env.horizon.setRGB(.66, .79, .91).lerp(new T.Color(1.0, .62, .38), warm * .8)
       .lerp(new T.Color(.355, .435, .495), p.storm);

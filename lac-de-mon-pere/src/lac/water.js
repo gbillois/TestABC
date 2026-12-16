@@ -67,7 +67,7 @@ const fragmentShader = /* glsl */`
   uniform sampler2D tDiffuse, windMap, bedMap;
   uniform vec3 color;
   uniform vec4 bedRect;
-  uniform float time, waveScale, windForce, gustiness, kd, roughness2;
+  uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale;
   uniform vec2 windDir, windRot;
   uniform vec3 sunDir, sunColor, skyLight, bodyColor, sandColor, mudColor;
   varying vec4 vMirror;
@@ -93,10 +93,14 @@ const fragmentShader = /* glsl */`
     vec3 V = toEye / dist;
 
     // Fetch local : distance parcourue sur l'eau par le vent avant d'arriver ici.
+    // Marche vers l'amont ; le passage à la terre est interpolé entre deux pas (pas de paliers).
     float fetch = 400.;
-    for (int i = 1; i <= 12; i++) {
-      float d = 3. * float(i * i);
-      if (depthAt(p - windDir * d) <= 0.) { fetch = min(fetch, d); }
+    float dPrev = 0., hPrev = max(.01, depthAt(p));
+    for (int i = 1; i <= 14; i++) {
+      float d = 2.2 * float(i * i);
+      float h = depthAt(p - windDir * d);
+      if (h <= 0. && fetch >= 400.) fetch = mix(dPrev, d, hPrev / max(1e-3, hPrev - h));
+      dPrev = d; hPrev = h;
     }
     float shelter = smoothstep(4., 160., fetch);
     // Risées : plaques de vent plus fort qui dérivent avec le vent.
@@ -114,12 +118,32 @@ const fragmentShader = /* glsl */`
     slope = slope * R; // retour au repère du monde (transposée)
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
-    // Reflet : rendu miroir de la scène, décalé par les pentes.
-    vec4 mirror = vMirror;
-    mirror.xy += slope * vec2(.6, 2.2) * mirror.w / (1. + .01 * dist);
-    vec3 reflected = texture2DProj(tDiffuse, mirror).rgb;
+    // Reflet : rendu miroir de la scène. Une surface ridée renvoie, pour chaque pixel, la lumière
+    // d'un éventail de directions : les facettes inclinées vers l'observateur montrent le ciel
+    // au-dessus des arbres (Cox et Munk : écart-type des pentes ~ sqrt(0,003 + 0,00512 U)).
+    // On moyenne le miroir sur cet éventail, surtout vers le ciel (vers le bas de l'image miroir).
     float cosV = max(.0001, dot(N, V));
-    float F = .02 + .98 * pow(1. - cosV, 5.);
+    vec2 uv0 = vMirror.xy / vMirror.w;
+    float sigma = .32 * sqrt(roughness2 * 2.) * strength / max(.05, windForce); // pente rms locale (rad)
+    float spread = 2. * sigma * projScale;          // angle doublé à la réflexion, en fraction d'image
+    vec2 jitter = slope * vec2(.5, 1.8) / (1. + .01 * dist);
+    float phase = fract(dot(slope, vec2(23., 41.)) * 6. + .5);
+    vec3 reflected = vec3(0.);
+    float wsum = 0.;
+    for (int k = 0; k < 8; k++) {
+      float t = (float(k) + phase) / 8.;          // 0 -> 1 : de la réflexion directe vers le ciel
+      float off = spread * (t * 3. - .8);
+      float w = exp(-.5 * pow(t * 3. - 1., 2.));
+      vec2 uv = uv0 + jitter + vec2(0., -off);
+      uv = clamp(uv, vec2(.002), vec2(.998));
+      reflected += texture2D(tDiffuse, uv).rgb * w;
+      wsum += w;
+    }
+    reflected /= wsum;
+    // Sur une eau ridée, une part des facettes regarde l'observateur : le Fresnel moyen reste
+    // loin de 1 même au ras de l'eau (angle effectif ~ deux écarts-types de pente).
+    float cosE = sqrt(cosV * cosV + 4. * sigma * sigma);
+    float F = .02 + .98 * pow(1. - min(1., cosE), 5.);
 
     // Colonne d'eau turbide : on voit le fond seulement là où il y a peu d'eau.
     float depth = max(0., depthAt(p));
@@ -160,7 +184,7 @@ export function createWater(data, renderer, {low}) {
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
-      kd: {value: 2}, roughness2: {value: .02}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
+      kd: {value: 2}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(3, 3, 3)}, skyLight: {value: new T.Color(.5, .6, .8)},
       bodyColor: {value: new T.Color()}, sandColor: {value: new T.Color()}, mudColor: {value: new T.Color()},
     }]),
@@ -222,7 +246,9 @@ export function createWater(data, renderer, {low}) {
     return wind.heightAt ? wind.heightAt(qx, qz, 0, state.clock) * scale * force * .8 : 0;
   }
 
-  function update(dt, time, env) {
+  function update(dt, time, env, camera) {
+    // Une pente de 1 rad décale le reflet de cot(fov/2)/2 hauteurs d'image.
+    if (camera) m.uniforms.projScale.value = .5 / Math.tan(camera.fov * Math.PI / 360);
     state.clock += dt / Math.sqrt(state.scale);
     wind.update(state.clock, 0);
     const u = m.uniforms;

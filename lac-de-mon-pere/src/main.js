@@ -61,8 +61,8 @@ async function start() {
 
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water);
-  setupUI({views, controls, weather, water});
   const first = views.find(v => v.id === params.get('view')) || views[0];
+  setupUI({views, controls, weather, water, first});
   controls.go(first);
   $('view').value = first.id;
 
@@ -73,7 +73,7 @@ async function start() {
     time += dt;
     controls.update(dt);
     weather.update(dt, time);
-    water.update(dt, time, weather.env);
+    water.update(dt, time, weather.env, camera);
     features.update(dt, time);
     renderer.render(scene, camera);
   }
@@ -92,7 +92,7 @@ async function start() {
   window.lac = {scene, camera, renderer, data, weather, water, controls, ready: true};
 }
 
-function setupUI({views, controls, weather, water}) {
+function setupUI({views, controls, weather, water, first}) {
   const sel = $('view');
   for (const v of views) sel.add(new Option(v.label, v.id));
   sel.onchange = () => controls.go(views.find(v => v.id === sel.value));
@@ -100,6 +100,13 @@ function setupUI({views, controls, weather, water}) {
   for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name, deg));
   $('windFrom').value = '225';
 
+  // Ambiance propre à la vue de départ (date et météo de la photo de référence), puis valeurs de l'adresse.
+  const amb = first.ambiance || {};
+  if (amb.date) $('date').value = amb.date;
+  if (amb.h != null) $('hour').value = amb.h;
+  if (amb.sky) $('sky').value = amb.sky;
+  if (amb.wind != null) $('wind').value = amb.wind;
+  if (amb.from != null) $('windFrom').value = amb.from;
   // Valeurs initiales depuis l'adresse (utile pour partager une ambiance).
   if (params.get('date')) $('date').value = params.get('date');
   if (params.get('h')) $('hour').value = params.get('h');

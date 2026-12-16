@@ -50,12 +50,13 @@ export async function createBuildings(data, roofColor) {
       for (const p of quad) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
     }
     if (religious && b.h > 8) {
-      // Clocher : flèche au-dessus du bâtiment (forme simplifiée, à affiner sur photo).
-      const tip = [cx, top + .55 * b.h, cz], w = 1.6;
+      // Clocher : tour blanche carrée au-dessus de la nef, coiffée d'une flèche sombre (photo 1).
+      const w = 2.2, tw = top + .35 * b.h, tip = [cx, tw + .5 * b.h, cz];
       const sq = [[cx - w, cz - w], [cx + w, cz - w], [cx + w, cz + w], [cx - w, cz + w]];
       for (let n = 0; n < 4; n++) {
         const [ax, az] = sq[n], [bx, bz] = sq[(n + 1) % 4];
-        for (const p of [[ax, top, az], [bx, top, bz], tip]) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
+        for (const p of [[ax, top, az], [bx, top, bz], [bx, tw, bz], [ax, top, az], [bx, tw, bz], [ax, tw, az]]) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
+        for (const p of [[ax, tw, az], [bx, tw, bz], tip]) { pos.push(...p); col.push(.035, .035, .04); }
       }
     }
     const shape = ring.map(([x, z]) => new T.Vector2(x, z));

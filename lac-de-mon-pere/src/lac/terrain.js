@@ -81,16 +81,28 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           float under=smoothstep(.02,-.12,vLand.y);
           vec3 bed=mix(diffuseColor.rgb*1.6,lakeTint,smoothstep(.15,.9,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
-          // Détail de près : grève de galets au bord de l'eau, herbe ailleurs.
-          float near=smoothstep(90.,8.,distance(cameraPosition,vLand));
+          // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
+          float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
           if(near>0.){
             vec2 q=vLand.xz;
-            float n1=fract(sin(dot(floor(q*14.),vec2(12.99,78.23)))*43758.55);
-            float n2=fract(sin(dot(floor(q*41.),vec2(39.35,11.13)))*24634.63);
-            float shore=gravelBand*smoothstep(.55,.2,vLand.y)*smoothstep(-.35,-.05,vLand.y);
-            vec3 pebble=mix(vec3(.42,.36,.31),vec3(.72,.64,.58),n1)*mix(.75,1.1,n2);
-            pebble*=mix(1.,.62,smoothstep(.05,-.1,vLand.y));
-            vec3 grass=diffuseColor.rgb*(.78+.4*n2)*mix(vec3(1.),vec3(.9,1.08,.86),n1);
+            // Galets : cellules de Voronoï (un galet par cellule de ~6 cm), bombés et ombrés sur les bords.
+            vec2 c=q*16.;vec2 ci=floor(c);float d1=9.;float id=0.;
+            for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
+              vec2 o=vec2(float(a),float(b));vec2 r=ci+o;
+              vec2 h=fract(sin(vec2(dot(r,vec2(127.1,311.7)),dot(r,vec2(269.5,183.3))))*43758.55);
+              float dd=length(o+h-fract(c));if(dd<d1){d1=dd;id=h.x;}
+            }
+            float stone=smoothstep(.62,.25,d1);
+            vec3 pebble=mix(vec3(.52,.42,.30),vec3(.80,.70,.56),id)*(.45+.6*stone);
+            pebble*=mix(1.,.55,smoothstep(.05,-.08,vLand.y));
+            float n1=fract(sin(dot(floor(q*23.),vec2(12.99,78.23)))*43758.55);
+            float n2=fract(sin(dot(floor(q*61.),vec2(39.35,11.13)))*24634.63);
+            float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
+            float n3=fract(sin(dot(floor(q*vec2(140.,38.)),vec2(7.13,91.7)))*17345.2);
+            vec3 lawn=mix(vec3(.075,.12,.024),vec3(.17,.21,.05),n1*.5+blot*.5)*mix(.55,1.35,n2)*mix(.7,1.25,n3);
+            float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
+            vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
+            float shore=gravelBand*smoothstep(.56,.44,vLand.y)*smoothstep(-.4,-.1,vLand.y);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
           }`);
     };

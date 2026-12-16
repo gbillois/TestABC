@@ -9,7 +9,9 @@ export function createViews(data) {
   // Caps : 0 = nord, 90 = est. Positions relevées sur l'orthophoto IGN.
   return [
     // Points de vue des photos de référence (positions GPS ou adresse géocodée), voir docs/REFERENCES.md.
-    {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', x: -710, z: -251, heading: 103, pitch: -3.2, fov: 34},
+    // Photo 1 : à 16 m de l'eau (bord de l'eau à 0,68 de la hauteur de l'image), fin d'après-midi de juin, cumulus, vent faible.
+    {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', x: -714.1, z: -255.0, heading: 103, pitch: -3.2, fov: 34,
+      ambiance: {date: '2026-06-20', h: 17.75, sky: 'cumulus', wind: 2, from: 90}},
     {id: 'roseaux', label: 'Rive nord-ouest, les roseaux', mode: 'pied', x: -706, z: -456, heading: 113, pitch: -2, fov: 60},
     {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -664, z: -335, heading: 150, pitch: -6, fov: 60},
     {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -628, z: -322, heading: 120, pitch: -4},

@@ -24,6 +24,9 @@ os.makedirs(OUT, exist_ok=True)
 
 # Origine du repère du jeu (Lambert 93, EPSG:2154) : centre du lac.
 X0, Y0 = 934024, 6730683
+# Niveau normal du lac (m NGF), voir docs/SOURCES.md.
+WATER_LEVEL = 215.70
+
 # Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac.
 LAKE_AREA_HA = 86.0      # AERMC 2023
 LAKE_VOLUME_M3 = 1.7e6   # AERMC 2023
@@ -128,6 +131,24 @@ def write_u16(name, alt, base):
     v.tofile(os.path.join(OUT, name))
 
 
+def tree_zone(x, z, outline):
+    """Zone où les arbres sont des objets 3D : autour du lac et sur la Motte."""
+    bx0, bx1 = np.min(outline[:, 0]) - 600, np.max(outline[:, 0]) + 600
+    bz0, bz1 = np.min(outline[:, 1]) - 600, np.max(outline[:, 1]) + 600
+    near_lake = (x > bx0) & (x < bx1) & (z > bz0) & (z < bz1)
+    return near_lake | (np.hypot(x - 2650, z - 520) < 900)
+
+
+def mns(level):
+    L = LEVELS[level]
+    x0, y0, x1, y1 = bbox(level)
+    w, h = int(round((x1 - x0) / L['dem'])), int(round((y1 - y0) / L['dem']))
+    url = f"{WMS}&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES.MNS&BBOX={x0},{y0},{x1},{y1}&WIDTH={w}&HEIGHT={h}&FORMAT=image/x-bil;bits=32"
+    a = np.fromfile(fetch(url, f'mns_{level}.bil'), dtype='<f4').reshape(h, w)
+    a[~np.isfinite(a) | (a < -100)] = -1e4
+    return a
+
+
 def canopy(level='near', cell=2.0):
     """Hauteur de la végétation (MNH du LiDAR HD IGN), en tuiles, puis détection des houppiers."""
     x0, y0, x1, y1 = bbox(level)
@@ -175,8 +196,20 @@ def trees_from_chm(chm, origin, mask_fn):
         z = -((ytop - (j + .5) * cell) - Y0)
         if not mask_fn(x, z):
             continue
-        radius = float(np.clip(min(.55 * nearest(n), .2 * h + 1.5), 1.2, 7.5))
-        columnar = h > 16 and radius < .13 * h
+        # Largeur réelle du houppier : distance médiane, sur 8 directions, où le MNH tombe sous 55 % du sommet.
+        reach = []
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)):
+            k = 1
+            while k < 8 and 0 <= j + dj * k < chm.shape[0] and 0 <= i + di * k < chm.shape[1] and chm[j + dj * k, i + di * k] > .55 * h:
+                k += 1
+            reach.append(k * cell * (1.414 if di and dj else 1))
+        width = float(np.median(reach))
+        nn = nearest(n)
+        # Canopée fermée : les houppiers se touchent (rayon ~0,7 x la distance au voisin).
+        radius = float(np.clip(min(.72 * nn, .22 * h + 2), 1.2, 8))
+        columnar = h > 15 and width < .26 * h  # peupliers : rayon mesuré < 26 % de la hauteur
+        if columnar:
+            radius = float(np.clip(min(radius, .11 * h + .6), 1.2, 3.8))
         out.append((round(x, 1), round(z, 1), round(h, 1), round(radius, 1), 1 if columnar else 0))
     return out
 
@@ -200,8 +233,14 @@ def main():
     cell = LEVELS['lake']['dem']
     water_mask = raster_mask([(outline, 1)] + [(r, 0) for r in islands], 'lake').astype(bool)
     inner = ndimage.binary_erosion(water_mask, iterations=10)
-    level = float(np.median(dems['lake'][inner]))
-    print(f'  niveau de l\'eau (médiane du MNT sur le plan d\'eau) : {level:.2f} m NGF')
+    lidar_level = float(np.median(dems['lake'][inner]))
+    ring = ndimage.binary_dilation(water_mask, iterations=3) & ~water_mask
+    bank = float(np.median(dems['lake'][ring]))
+    print(f'  surface de l\'eau vue par le LiDAR : {lidar_level:.2f} m NGF ; rives : {bank:.2f} m NGF (médiane)')
+    # Le LiDAR a survolé un lac abaissé (rives 2,4 m au-dessus de l'eau). Niveau normal retenu :
+    # AERMC « 215 m », grève de galets de la photo 1 juste sous l'herbe -> 215,70 m NGF (à vérifier).
+    level = WATER_LEVEL
+    print(f'  niveau normal retenu : {level:.2f} m NGF')
 
     # Bathymétrie : aucune carte publique trouvée. Profil de gravière calé sur les chiffres officiels :
     # talus depuis la rive puis fond quasi plat, volume total = 1,7 Mm3, maximum ~2,2 m.
@@ -235,6 +274,18 @@ def main():
 
     base = 150.0
     write_u16('lake_dem.bin', lake_dem, base)
+    # Végétation hors des zones d'arbres 3D : on la garde dans le relief (MNS pour le lointain,
+    # MNT + hauteur de végétation pour les environs) afin que les crêtes boisées aient leur vraie silhouette.
+    dems['far'] = np.maximum(dems['far'], mns('far'))
+    chm_near, _ = canopy('near')
+    Ln = LEVELS['near']
+    cn = ndimage.zoom(ndimage.maximum_filter(chm_near, 3), 2.0 / Ln['dem'], order=1)[:dems['near'].shape[0], :dems['near'].shape[1]]
+    zz, xx = np.mgrid[0:dems['near'].shape[0], 0:dems['near'].shape[1]]
+    xw = Ln['cx'] - Ln['hw'] + (xx + .5) * Ln['dem']
+    zw = -(Ln['cy'] + Ln['hh']) + (zz + .5) * Ln['dem']
+    treezone = tree_zone(xw, zw, outline)
+    canopy_add = np.where(treezone, 0, ndimage.gaussian_filter(cn, 1.0))
+    dems['near'] = dems['near'] + np.where(canopy_add > 3, canopy_add * .9, 0)
     # Les niveaux plus grossiers : on enfonce sous l'eau tout ce qui est dans le plan d'eau.
     for k in ('near', 'far'):
         m = raster_mask([(outline, 1)] + [(r, 0) for r in islands], k).astype(bool)
@@ -269,11 +320,12 @@ def main():
 
     print('Arbres (MNH LiDAR HD IGN)')
     chm, origin = canopy('near')
-    lake_bb = (np.min(outline[:, 0]) - 600, np.max(outline[:, 0]) + 600, np.min(outline[:, 1]) - 600, np.max(outline[:, 1]) + 600)
+    # La chapelle de la Motte domine les arbres : on dégage ses abords (12 m) pour qu'elle reste visible.
+    chapels = [np.mean(b['r'], 0) for b in buildings if b['u'] == 'Religieux']
     def keep(x, z):
-        near_lake = lake_bb[0] < x < lake_bb[1] and lake_bb[2] < z < lake_bb[3]
-        motte = math.hypot(x - 2650, z - 520) < 900
-        return near_lake or motte
+        if any(math.hypot(x - c[0], z - c[1]) < 12 for c in chapels):
+            return False
+        return bool(tree_zone(np.array(x), np.array(z), outline))
     trees = trees_from_chm(chm, origin, keep)
     print(f'  {len(trees)} arbres, dont {sum(t[4] for t in trees)} colonnaires (peupliers)')
     with open(os.path.join(OUT, 'trees.json'), 'w') as f:

@@ -11,7 +11,7 @@ Toutes les mesures du jeu viennent de sources publiques officielles. Ce qui n'en
 | Superficie | 86 ha | Agence de l'eau Rhône Méditerranée Corse (AERMC), [suivi 2023](https://rhone-mediterranee.eaufrance.fr/sites/sierm/files/lake_waterbody/43047/2023/rapport_vesoul_2023.pdf) |
 | Volume | ~1,7 million de m³ | AERMC, suivi 2023 |
 | Profondeur maximale | ~2 m (2,2 m mesurés en 2011) | AERMC, suivi 2023 et [synthèse 2011](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/lake_waterbody/43047/2011/Synthese_plansdeau_Vesoul_2011.pdf) |
-| Niveau de l'eau | 214,00 m NGF (médiane du MNT LiDAR sur le plan d'eau) | IGN, RGE ALTI. L'AERMC arrondit à 215 m |
+| Niveau de l'eau | 215,70 m NGF, À vérifier. Le LiDAR voit l'eau à 214,00 m mais les rives à 216,45 m (médiane) : le survol a eu lieu lac abaissé. Niveau calé sur la photo n° 1 (grève de galets juste sous l'herbe). | IGN, RGE ALTI ; AERMC 2011 : « 215 m ». Aucune cote de retenue officielle publiée trouvée |
 | Transparence (disque de Secchi) | 0,3 à 1,2 m selon la saison | AERMC, suivi 2023 |
 | Température de l'eau | 10,4 °C au printemps, 21 à 25 °C l'été | AERMC, suivi 2023 |
 | Création | 1976 à 1978 (déblais pour l'usine PSA) | AERMC, suivi 2023 |

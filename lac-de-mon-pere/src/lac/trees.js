@@ -50,7 +50,9 @@ export async function createTrees(data, {low, orthoColor}) {
     const mesh = new T.InstancedMesh(crown(low ? 0 : 1, k === 1), mat, items.length);
     items.forEach(([x, z, h, r], i) => {
       const ground = data.heightAt(x, z);
-      const base = k === 1 ? .12 * h : Math.min(.45 * h, Math.max(1.5, h - 2.4 * r));
+      let base = k === 1 ? .12 * h : Math.min(.45 * h, Math.max(1.5, h - 2.4 * r));
+      // En bord de lac, les branches basses vont chercher la lumière au-dessus de l'eau : feuillage jusqu'au sol.
+      if (ground < 1.5) base = Math.min(base, .6);
       q.setFromAxisAngle(up, rnd() * Math.PI * 2);
       pos.set(x, ground + base, z);
       scl.set(k === 1 ? Math.max(1.4, r) : r, h - base, k === 1 ? Math.max(1.4, r) : r);
@@ -58,7 +60,7 @@ export async function createTrees(data, {low, orthoColor}) {
       // Teinte prise sur l'orthophoto au sommet de l'arbre, rehaussée (l'ortho est vue d'en haut, à l'ombre en partie).
       orthoColor(x, z, col);
       const l = col.r * .3 + col.g * .59 + col.b * .11;
-      col.lerp(new T.Color(.16, .25, .08), l < .02 ? .8 : .35).multiplyScalar(1.25 + .3 * rnd());
+      col.lerp(new T.Color(.16, .25, .08), l < .02 ? .8 : .35).multiplyScalar(.62 + .22 * rnd());
       mesh.setColorAt(i, col);
       pos.set(x, ground - .3, z);
       scl.set(.12 + .012 * h, base + .6, .12 + .012 * h);

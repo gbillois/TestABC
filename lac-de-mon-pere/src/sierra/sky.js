@@ -2,14 +2,14 @@ import * as T from 'three';
 import {cloudBase} from './cloud-light.js';
 import {rand} from './world.js';
 
-const EYE_KM=.214;
+const EYE_KM=.2157;
 
 // Observer at lake elevation. Heights and distances are in kilometres.
 // Integrate concentric exponential air and aerosol layers on view rays
 // once. The ozone column has a separate, much higher absorption profile.
 function scatteringTable(low) {
   const width=low?96:192, layers=low?14:24;
-  // Modifié pour Le lac de mon père : observateur au niveau du lac de Vesoul-Vaivre (214 m)
+  // Modifié pour Le lac de mon père : observateur au niveau du lac de Vesoul-Vaivre (215,7 m)
   // au lieu du lac de montagne de Sierra Water (1,9 km).
   const radius=6360, eye=radius+EYE_KM, ceiling=radius+86;
   const table=new Float32Array(width*layers*6);
@@ -128,7 +128,7 @@ function weatherMap(n) {
 const fragmentShader=/* glsl */`
   varying vec3 rd;
   uniform vec3 lightDir,solar;
-  uniform float clock,warm,storm,haze;
+  uniform float clock,warm,storm,haze,gain;
   uniform sampler2D weather,scattering;
 
   // Henyey-Greenstein phase density per steradian.
@@ -239,7 +239,7 @@ const fragmentShader=/* glsl */`
     sky=mix(sky,vec3(1.09,1.2,1.24),airlight*hazeBase*.86);
     sky*=1.-dry*(1.-hazeBase)*.43;
     sky+=solar*glow*(.91*pow(face,151.)+23.*disk*(1.-storm));
-    gl_FragColor=vec4(mix(horizon,sky,smoothstep(-.015,.035,d.y)),1.);
+    gl_FragColor=vec4(gain*mix(horizon,sky,smoothstep(-.015,.035,d.y)),1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -248,7 +248,7 @@ const fragmentShader=/* glsl */`
 export function atmosphere(sunDir,low=false) {
   const table=scatteringTable(low);
   const uniforms={
-    lightDir:{value:sunDir},clock:{value:0},warm:{value:0},storm:{value:0},haze:{value:1},
+    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
     weather:{value:weatherMap(low?256:512)},scattering:{value:table.lookup},
     solar:{value:table.direct}
   };

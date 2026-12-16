@@ -11,7 +11,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 1.1 | Collecter les données officielles : AERMC, LPO, INPN, IGN | Fait |
 | 1.2 | Préparation reproductible des données (`tools/bake.py`) : MNT sur 3 niveaux, orthophotos, contour, bâtiments | Fait |
 | 1.3 | Bathymétrie calée sur le volume et les profondeurs officiels | Fait (carte réelle À vérifier) |
-| 1.4 | Moteur : Three.js r180, spectre de vagues et ciel de Sierra Water, niveau d'eau à 214 m | Fait |
+| 1.4 | Moteur : Three.js r180, spectre de vagues et ciel de Sierra Water, niveau d'eau à 215,70 m | Fait (niveau À vérifier) |
 | 1.5 | Eau : vagues JONSWAP limitées par le fetch, abri des rives, risées, reflets, turbidité Secchi | Fait, réglages en cours avec les photos |
 | 1.6 | Soleil réel au-dessus de Vesoul (date, heure, heure d'été) | Fait |
 | 1.7 | Arbres à leur hauteur mesurée (LiDAR HD), peupliers colonnaires | Fait, première version |
@@ -34,7 +34,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | --- | --- | --- |
 | 3.1 | Base de voile : bâtiment, ponton, cale de mise à l'eau, bateaux sur la pelouse | À faire |
 | 3.2 | Plage, Ludolac, camping, chemin du tour du lac (3,5 km), bancs | À faire |
-| 3.3 | Le barrage. Lequel ? Celui de la BD TOPO sur la dérivation du Durgeon, ou la digue côté Durgeon ? | À vérifier avec toi |
+| 3.3 | Le barrage : l'ouvrage de la BD TOPO sur la dérivation du Durgeon, à l'est du lac (confirmé le 16 décembre 2026) | À faire |
 | 3.4 | Le Durgeon et la Vaugine avec leur propre niveau d'eau | À faire |
 | 3.5 | Toits et façades plus fidèles (pentes, tuiles), d'après l'orthophoto | À faire |
 
@@ -61,7 +61,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | # | Action | Statut |
 | --- | --- | --- |
 | 6.1 | Premier dériveur avec physique de voile (vent apparent, gîte, dérive), mise à l'eau depuis la base de voile | À faire |
-| 6.2 | Choix des bateaux : Optimist, Laser, 420, catamaran Dart 16, planche à voile. Lesquels ton père a-t-il menés ? | À vérifier avec toi |
+| 6.2 | Choix des bateaux : Optimist, Laser, 420, catamaran Dart 16, planche à voile. Lesquels ton père a-t-il menés ? | À vérifier avec toi (recherche en cours, 16 décembre 2026) |
 | 6.3 | Respect des zones du plan du lac (voile en D1/D2, zones écologiques interdites) | À faire |
 | 6.4 | Sillage et vagues de proue (modules de Sierra Water) | À faire |
 | 6.5 | Commandes simples pour ton père : tablette, gros boutons | À faire |
@@ -70,4 +70,5 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 
 - Date et heure de la photo n° 1. La vidéo n° IMG_1649 date du 30 mai 2019.
 - Position exacte du ponton de la photo n° 2.
-- Quel bateau ton père menait, à quelle époque, sur quelle partie du lac.
+- Quel bateau ton père menait, à quelle époque, sur quelle partie du lac (tu cherches).
+- Cote normale officielle du lac (m NGF) : à demander à Vesoul Agglomération ou à la mairie de Vaivre-et-Montoille.
