@@ -267,7 +267,8 @@ export function createGangway({len = 6.5, width = 1.25, y0 = .92, y1 = .32, plat
   // Seuil à terre : massif en béton et tôle larmée.
   const conc = new T.Mesh(new T.BoxGeometry(.8, .5, width + .5), new T.MeshStandardMaterial({color: 0x9c9a93, roughness: .95}));
   conc.position.set(-.3, y0 - .27, 0);
-  const plate = new T.Mesh(new T.BoxGeometry(.9, .012, width + .1), new T.MeshStandardMaterial({color: 0xffffff, map: diamondPlate(), roughness: .35, metalness: .85}));
+  // Tôle larmée galvanisée, ternie : gris clair mat sur IMG_8184 (sans carte d'environnement, un métal poli paraissait noir).
+  const plate = new T.Mesh(new T.BoxGeometry(.9, .012, width + .1), new T.MeshStandardMaterial({color: 0xd8dadc, map: diamondPlate(), roughness: .6, metalness: .25}));
   plate.position.set(-.35, y0 + .006, 0);
   g.add(conc, plate);
   g.userData.threshold = plate;

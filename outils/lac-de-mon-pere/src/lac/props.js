@@ -64,7 +64,8 @@ function createLeaves(data, sites, max) {
   const group = new T.Group();
   const meshes = [];
   const rnd = seeded(123);
-  const colors = [[.52, .3, .12], [.62, .38, .14], [.45, .27, .14], [.7, .5, .2], [.38, .22, .1], [.58, .26, .1]];
+  // Feuilles de platane tombées (IMG_8184) : brun roux à brun tabac, sRGB 110 à 150, 60 à 85, 30 à 45 ; quelques jaunes.
+  const colors = [[.3, .12, .04], [.36, .16, .05], [.24, .1, .04], [.45, .3, .08], [.2, .09, .035], [.33, .14, .04]];
   for (let k = 0; k < 4; k++) {
     const g = geo.clone();
     const uv = g.attributes.uv;
@@ -73,8 +74,9 @@ function createLeaves(data, sites, max) {
     const inst = new T.InstancedMesh(g, mat, Math.ceil(max / 4));
     let n = 0;
     const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s = new T.Vector3(), c = new T.Color();
-    for (const {x, z, heading, radius, spread} of sites) {
-      const per = Math.ceil(max / 4 / sites.length);
+    // share : part du nombre de feuilles ; size : taille (platane 1, peuplier 0,6) ; tone : teinte (brunie si < 1).
+    for (const {x, z, heading, radius, spread, share = 1, size = 1, tone = 1} of sites) {
+      const per = Math.ceil(max / 4 / sites.length * share);
       let tries = 0;
       for (let i = 0; i < per && tries < per * 6; tries++) {
         const a = (heading + (rnd() * 2 - 1) * spread) * deg, r = 1 + Math.pow(rnd(), .7) * radius;
@@ -84,11 +86,11 @@ function createLeaves(data, sites, max) {
         p.set(px, y + .03 + .07 * rnd() * rnd(), pz);
         e.set((rnd() - .5) * .6, rnd() * 6.28, (rnd() - .5) * .6);
         q.setFromEuler(e);
-        const sz = .11 + .11 * rnd();
+        const sz = (.11 + .11 * rnd()) * size;
         s.set(sz, 1, sz * (.8 + .4 * rnd()));
         inst.setMatrixAt(n, m.compose(p, q, s));
         const cc = colors[Math.floor(rnd() * colors.length)];
-        c.setRGB(cc[0], cc[1], cc[2]).multiplyScalar(.8 + .4 * rnd());
+        c.setRGB(cc[0], cc[1] * tone, cc[2] * tone).multiplyScalar((.8 + .4 * rnd()) * (.55 + .45 * tone));
         inst.setColorAt(n, c);
         n++; i++;
       }
@@ -253,6 +255,18 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     avoid.push({x: bx, z: bz, r: 2.2});
   }
 
+  // Le pédalo blanc de la vue « pedalo » (IMG_6511) : le photographe sur le siège gauche (siège à 10 cm en arrière du
+  // centre, 30 cm à gauche), l'avant blanc au premier plan.
+  {
+    const cam = [-645.6, -275.6], h = 301;
+    const [fx, fz] = fwdOf(h), [rx, rz] = fwdOf(h + 90);
+    const x = cam[0] + fx * .2 + rx * .3, z = cam[1] + fz * .2 + rz * .3;
+    const own = put(createPedalo({hull: 0xf4f3ee, hood: 0xf4f3ee}), 'pedalo-photographe');
+    own.position.set(x, -.12, z);
+    own.rotation.y = yawOf(h);
+    bobbers.push({obj: own, x, z, base: -.12, k: .8, phase: 1});
+  }
+
   // Ponton flottant de la base de voile (photo2, orthophoto de l'IGN) : il longe à 4 m la rive nord de la pointe de la
   // base (cap 124, 26 m, 4 cubes de large), puis tourne à droite et revient vers la rive est (cap 214, 3 cubes).
   // Le bras d'amarrage part du bord droit, près du bout ouest, vers un rocher de la berge.
@@ -278,12 +292,14 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     group.userData.pontoon = {W, E, anchor: a, cells: pont.userData.cells};
   }
 
-  // Feuilles mortes au pied des deux pontons (novembre), plus serrées près du photographe.
+  // Feuilles mortes au pied des deux pontons et sur la berge de la rive sud (novembre), plus serrées près du photographe.
   const leaves = createLeaves(data, [
     {x: -557.4, z: 261.1, heading: 10, radius: 8, spread: 80},
-    {x: -557.4, z: 261.1, heading: 10, radius: 4, spread: 70},
+    {x: -556.6, z: 258.6, heading: 10, radius: 4.5, spread: 75, share: 1.6},
     {x: -650.5, z: -350.5, heading: 40, radius: 5, spread: 90},
-  ], low ? 3000 : 9000);
+    // berge de terre de la rive sud (IMG_3092), feuilles de peuplier éparses
+    {x: -368.5, z: 294.8, heading: 40, radius: 6, spread: 100, share: .3, size: .55, tone: .75},
+  ], low ? 3600 : 11000);
   group.add(leaves.group);
 
   // Roseaux, dont quelques tiges au premier plan à gauche de la vue des roseaux (IMG_1649).
@@ -294,6 +310,16 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     clumps.push({x: cam[0] + fx * 6, z: cam[1] + fz * 6, r: 1.9, n: 260, h: [1.1, 1.8]});
     // Sur la vidéo, rien ne masque le lac du milieu au bord droit (caps 109 à 135).
     avoid.push({wedge: [cam[0], cam[1], 109, 140, 40], shoreOnly: true});
+  }
+  // Rive sud (IMG_3092) : l'eau est dégagée du bord gauche au milieu de l'image (caps 8 à 40°) ; roseaux serrés à droite
+  // (caps 45 à 85°, de 1,5 à 6 m) et quelques tiges au premier plan à gauche.
+  {
+    const cam = [-368.5, 294.8];
+    avoid.push({wedge: [cam[0], cam[1], 8, 41, 70]});
+    for (const [h, d, r, n] of [[58, 3.5, 2.2, 420], [75, 3, 1.8, 300], [-2, 2.2, 1, 90]]) {
+      const [fx, fz] = fwdOf(h);
+      clumps.push({x: cam[0] + fx * d, z: cam[1] + fz * d, r, n, h: [2.4, 3.4]});
+    }
   }
   const reeds = createReeds(data, shoreAt, low, {clumps, avoid});
   group.add(reeds.mesh);

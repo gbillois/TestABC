@@ -41,7 +41,7 @@ export function createViews(data) {
     // IMG_3019 (paysage, zoom 2x : 29,1° en hauteur) : la rive de peupliers d'en face à 0,20 de la hauteur. Au cap 100°, la
     // rive opposée est à 1,7 km (bande trop mince) ; aux caps 105 à 140°, elle est à 650 à 870 m, ce que montre la photo.
     {id: 'cygne', label: 'Le cygne dans la brume (novembre)', mode: 'pied', x: -732.9, z: -187.8, eye: 2.4, heading: 122, pitch: -8.8, fov: 29.1,
-      ambiance: {date: '2021-11-12', h: 11.75, sky: 'brume', wind: 1, from: 225, secchi: .45, exposure: 1.5}},
+      ambiance: {date: '2021-11-12', h: 11.75, sky: 'brume', wind: 1, from: 225, secchi: .45, exposure: 1.25}},
     // IMG_3092 (paysage, grand-angle : 54,9° en hauteur) : l'île à la moitié de la largeur (cap 39,7°), l'horizon à 0,26 de la
     // hauteur ; un pas en arrière sur la berge, hors des roseaux.
     {id: 'roseauxsud', label: 'Les roseaux de la rive sud (novembre)', mode: 'pied', x: -368.5, z: 294.8, heading: 39.7, pitch: -13, fov: 54.9,
@@ -58,8 +58,11 @@ export function createViews(data) {
     // IMG_6511 (portrait, 69,4° en hauteur) : le club de la base de voile de face, sur 0,72 de la largeur, à 45 m environ ;
     // sa façade sur le lac regarde au cap 121° (emprise BD TOPO), le pédalo est sur l'eau dans cet axe. Horizon à 0,52.
     // À 45 m le club couvrait 0,86 de la largeur : recul de 8 m dans l'axe (0,72).
-    {id: 'pedalo', label: 'La base de voile vue d\'un pédalo', mode: 'eau', x: -645.6, z: -275.6, heading: 301, pitch: -1, fov: 69.4,
-      ambiance: {date: '2022-05-26', h: 15.13, sky: 'nuageux', wind: 1, from: 225}},
+    // Assis sur le siège gauche d'un pédalo blanc (props.js) : l'avant du pédalo affleure à 0,82 de la hauteur, soit l'œil
+    // à 1,3 m au-dessus de l'eau. Plafond gris sombre et rides de vent nettes sur la photo : vent venu du large (sud-est,
+    // À vérifier), le vent de sud-ouest arrivant ici après 30 à 60 m de terre seulement.
+    {id: 'pedalo', label: 'La base de voile vue d\'un pédalo', mode: 'eau', x: -645.6, z: -275.6, eye: 1.3, heading: 301, pitch: -1, fov: 69.4,
+      ambiance: {date: '2022-05-26', h: 15.13, sky: 'sombre', wind: 3, from: 135}},
     // Sur le trottoir côté lac, en travers de l'avenue : la chaussée, les bordures, le passage piéton et, en face, la maison
     // à étage bleu ciel (cap 286°).
     {id: 'rue', label: 'L\'avenue, en face de l\'aire de camping-cars', mode: 'pied', x: -743.2, z: -232, heading: 287, pitch: 0, fov: 50, ambiance: {date: '2025-05-20', h: 11.5, sky: 'beau', wind: 1, from: 225}},
@@ -70,9 +73,9 @@ export function createViews(data) {
     // regard au cap 93°), portillon à 0,29 (cap 80° : z -248,9 sur la clôture).
     {id: 'hauteur', label: 'En hauteur, depuis une fenêtre de l\'étage', mode: 'vol', x: -778.75, z: -246.4, above: 6, heading: 93, pitch: -10, fov: 49,
       ambiance: {date: '2019-05-31', h: 11.45, sky: 'cumulus', wind: 2, from: 225}},
-    // IMG_8184 (portrait, 69,4° en hauteur) : dans l'axe de la passerelle (props.js : regard au cap 10°, passerelle à 7 m),
-    // la rive d'en face à 0,41 de la hauteur, le début de la passerelle à 0,65 (5,6 m).
-    {id: 'amarrage', label: 'Le ponton d\'amarrage (rive sud)', mode: 'pied', x: -557.16, z: 259.72, heading: 10, pitch: -7, fov: 69.4,
+    // IMG_8184 (portrait, 69,4° en hauteur) : dans l'axe de la passerelle (props.js : regard au cap 10°), la rive d'en face à
+    // 0,41 de la hauteur, le seuil de la passerelle à 0,70 : 20,9° sous l'horizontale, soit 4,3 m (il était à 7,5 m).
+    {id: 'amarrage', label: 'Le ponton d\'amarrage (rive sud)', mode: 'pied', x: -556.6, z: 256.57, heading: 10, pitch: -7, fov: 69.4,
       ambiance: {date: '2025-11-09', h: 11.55, sky: 'bourgeonnant', wind: 0, from: 225, secchi: .45}},
     // Photo de nuit IMG_5277 (sans GPS) : pleine lune à gauche de la Motte, chapelle illuminée. Date et lieu À vérifier :
     // le 11 septembre 2022 à 21 h 10, la Lune pleine est à 3,5° de hauteur et 95° d'azimut, comme sur la photo.
@@ -100,7 +103,7 @@ export function createViews(data) {
 
 export function createControls(camera, dom, data, water, boat) {
   const keys = new Set();
-  const s = {mode: 'pied', x: 0, z: 0, y: 2, heading: 0, pitch: 0, speed: 0, roll: 0, bob: 0, chase: false, eye: 1.65};
+  const s = {mode: 'pied', x: 0, z: 0, y: 2, heading: 0, pitch: 0, speed: 0, roll: 0, bob: 0, chase: false, eye: 1.65, eyeEau: 1.05};
   const touch = {forward: 0, turn: 0};
   let drag = null;
 
@@ -131,7 +134,7 @@ export function createControls(camera, dom, data, water, boat) {
   }, {passive: false});
 
   function go(view) {
-    Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65});
+    Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65, eyeEau: view.eye ?? 1.05});
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') { boat.launch(view.x, view.z, view.heading); s.heading = 0; }
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
@@ -176,7 +179,7 @@ export function createControls(camera, dom, data, water, boat) {
       const wl = water.heightAt(s.x - dz * .8, s.z + dx * .8) - water.heightAt(s.x + dz * .8, s.z - dx * .8);
       s.bob += (w - s.bob) * Math.min(1, dt * 3);
       s.roll += (wl * .35 - s.roll) * Math.min(1, dt * 2);
-      y = 1.05 + s.bob;
+      y = s.eyeEau + s.bob;
     } else {
       const up = (k('KeyE') || k('Space') ? 1 : 0) - (k('KeyC') || (k('KeyQ')) ? 1 : 0);
       s.y = Math.max(ground + 3, s.y + up * dt * max * .6);

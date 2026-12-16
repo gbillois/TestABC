@@ -159,6 +159,9 @@ const stratusFragment = /* glsl */`
     float thick = clamp(dens * 1.15, 0., 1.);
     vec3 col = mix(top, bottom, thick * (.5 + .5 * mix(1., g * .6 + cell * .6, texture_)));
     col *= 1. + .22 * (1. - thick) * texture_;
+    // Relief du plafond (IMG_6511) : cœurs des cellules plus sombres, joints et amincissements plus clairs, même quand
+    // la couche est continue.
+    col *= 1. - .6 * (cell * .55 + g * .45 - .5) * texture_ * thick;
     float d = length(vWorld - cameraPosition);
     col = mix(col, horizon, 1. - exp(-d / (visibility * 1000.) * 1.6));
     gl_FragColor = vec4(col, a);

@@ -28,7 +28,10 @@ export const SKIES = {
   couvert: {label: 'Couvert', storm: .3, haze: 1.2, visibility: 12, clouds: .2, stratus: 1, stratusTexture: .15, stratusBright: 1.05, stratusDark: .15},
   nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6, stratus: .7, stratusTexture: 1, stratusBright: .9, stratusDark: .45,
     cumulus: 1, cumCover: 1, cumSize: 1.7, cumTall: .8, cumGrey: .6},
-  brume: {label: 'Brume', storm: .3, haze: 2, visibility: 7, clouds: .2, stratus: 1, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
+  // Plafond bas de stratocumulus gris sombre, en rouleaux serrés, sans trouée (IMG_6511, 26 mai 2022) : lumière plate.
+  sombre: {label: 'Gris sombre', storm: .5, haze: 1.1, visibility: 16, clouds: .5, stratus: 1, stratusTexture: 1, stratusBright: .72, stratusDark: .95},
+  // Brume de novembre (IMG_3019) : les peupliers d'en face, à 700 m, ne sont plus qu'une silhouette gris bleu (Koschmieder : 3 km).
+  brume: {label: 'Brume', storm: .3, haze: 2, visibility: 3, clouds: .2, stratus: 1, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
   orage: {label: 'Orageux', storm: .85, haze: 1.2, visibility: 9, clouds: 1},
 };
 

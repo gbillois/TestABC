@@ -164,12 +164,15 @@ const reedFragment = /* glsl */`
       float line = smoothstep(.42, .1, abs(fract(k) - .5)) * step(.25, h21(vec2(cell, floor(x * 6.)) + s * 50.));
       float fray = h21(floor(vec2(vU * 60., vT * 120.)) + s * 17.);
       float core = smoothstep(.15, .7, edge);
-      float a = max(core * (.55 + .45 * fray), line * smoothstep(0., .25, edge + .15 * fray) * .9);
+      // En novembre la panicule est un plumet clairsemé de fins rameaux : peu de cœur plein, surtout des brins.
+      float a = max(core * (.28 + .4 * fray), line * smoothstep(0., .25, edge + .15 * fray) * .9);
       a *= smoothstep(0., .08, vT) * smoothstep(1., .9, vT);
       alpha *= a;
-      vec3 purple = vec3(.27, .15, .16), tawny = vec3(.42, .33, .27), silver = vec3(.66, .61, .54);
+      // Mesuré sur IMG_3092 (novembre, ciel blanc) : panicules brun-gris, sRGB 120 à 140, 100 à 115, 80 à 95.
+      vec3 purple = vec3(.2, .11, .11), tawny = vec3(.27, .2, .14), silver = vec3(.32, .26, .2);
       col = mix(mix(purple, tawny, smoothstep(0., .5, d)), silver, smoothstep(.45, 1., d)) * (.8 + .35 * fray);
-      tr = 1.3;
+      // Sèche, la panicule laisse moins passer la lumière : à contre-jour d'un ciel blanc elle reste plus sombre que lui.
+      tr = mix(1.3, .55, d);
       ao = 1.;
     }
     if (alpha < mix(.04, .5, hardAlpha)) discard;

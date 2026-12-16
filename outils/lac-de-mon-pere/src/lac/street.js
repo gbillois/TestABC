@@ -20,7 +20,7 @@ import * as T from 'three';
 // ---------------------------------------------------------------------------------------------
 // Petit atelier de géométrie : tout va dans un seul maillage (couleur et motif par sommet).
 // pat : 0 uni, 1 enrobé, 2 tuiles, 3 enduit, 4 bois, 5 panneau solaire, 6 vitre, 7 béton / granit,
-// 8 brique, 9 feuillage taillé, 10 marquage routier (peinture usée).
+// 8 brique, 9 feuillage taillé, 10 marquage routier (peinture usée), 11 bardage métallique nervuré.
 class Builder {
   constructor() { this.pos = []; this.nrm = []; this.col = []; this.pat = []; this.uv = []; }
   tri(a, b, c, color, pat, ua, ub, uc, normals) {
@@ -233,6 +233,16 @@ float sfbm(vec2 p) { return .5 * sn(p) + .25 * sn(p * 2.03 + 7.) + .125 * sn(p *
   } else if (pt == 10.) {
     float wear = sfbm(vWp.xz * 3.);
     diffuseColor.rgb *= .8 + .25 * wear;
+  } else if (pt == 11.) {
+    // bardage nervuré (club de la base de voile, IMG_6511) : nervures trapézoïdales tous les 25 cm, un flanc éclairé,
+    // l'autre dans l'ombre ; joints de plaques tous les 3 m ; coulures grises sous l'acrotère.
+    float u = fract(vPuv.x / .25);
+    float rib = smoothstep(.0, .06, u) - smoothstep(.16, .22, u);
+    float flank = smoothstep(.22, .26, u) * (1. - smoothstep(.26, .3, u));
+    diffuseColor.rgb *= .9 + .12 * rib - .2 * flank;
+    diffuseColor.rgb *= 1. - .25 * step(.995, fract(vPuv.x / 3.));
+    float drip = sn(vec2(vPuv.x * 3.1, 0.)) * smoothstep(1.2, 4., vPuv.y);
+    diffuseColor.rgb *= 1. - .14 * drip * (.5 + .5 * sn(vPuv * vec2(9., .6)));
   }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + roughAdd, .08, 1.);');
   };
@@ -360,7 +370,7 @@ function house(B, data, o, rnd) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Le club de la base de voile (BD TOPO : bâtiment de plain-pied, 4,9 m, emprise en redans) : enduit blanc, murs légèrement
+// Le club de la base de voile (BD TOPO : bâtiment de plain-pied, 4,9 m, emprise en redans) : bardage nervuré blanc cassé, murs légèrement
 // fruités, toit plat derrière un acrotère. Sur la façade du lac (IMG_6511, regardée comme référence) : deux enseignes
 // violettes « Base de Voile », un panneau de bardeaux de bois, l'entrée vitrée, trois hublots, un mât à drapeau.
 function inPoly(x, z, poly) {
@@ -375,7 +385,8 @@ function clubhouse(B, group, data, ring) {
   let g0 = Infinity, cx = 0, cz = 0;
   for (const [x, z] of ring) { g0 = Math.min(g0, data.heightAt(x, z)); cx += x / ring.length; cz += z / ring.length; }
   const base = g0 - .3, eave = g0 + 3.7, top = eave + .5;
-  const white = srgb(.93, .93, .9), cap = srgb(.62, .62, .6);
+  // bardage blanc cassé un peu gris (IMG_6511 : sRGB 205, 203, 196 à l'ombre du ciel couvert)
+  const white = srgb(.86, .855, .82), cap = srgb(.62, .62, .6);
   // murs fruités : le haut rentre de 12 cm vers l'intérieur
   const inward = ring.map(([x, z]) => { const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1; return [dx / d * .12, dz / d * .12]; });
   const edges = [];
@@ -386,7 +397,7 @@ function clubhouse(B, group, data, ring) {
     if (inPoly((x1 + x2) / 2 + nx * .3, (z1 + z2) / 2 + nz * .3, ring)) { nx = -nx; nz = -nz; }
     edges.push({x1, z1, x2, z2, L, nx, nz, i, j});
     const a = V3(x1, base, z1), b = V3(x2, base, z2), c = V3(x2 + inward[j][0], eave, z2 + inward[j][1]), d = V3(x1 + inward[i][0], eave, z1 + inward[i][1]);
-    B.quad(a, b, c, d, white, 3, [[0, 0], [L, 0], [L, eave - base], [0, eave - base]]);
+    B.quad(a, b, c, d, white, 11, [[0, 0], [L, 0], [L, eave - base], [0, eave - base]]);
     // acrotère (au-dessus du toit plat) et sa couvertine
     const c2 = c.clone().setY(top), d2 = d.clone().setY(top);
     B.quad(d, c, c2, d2, white.clone().multiplyScalar(.97), 3, [[0, 0], [L, 0], [L, .5], [0, .5]]);

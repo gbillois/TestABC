@@ -514,6 +514,9 @@ const leafFragment = lightPars + /* glsl */`
     vec2 g = fwidth(uv * 1024.);
     float lod = max(0., log2(max(g.x, g.y)));
     float alpha = A.a * (1. + .35 * lod);
+    // Ramilles nues : au loin, le lacis de brindilles plus fines qu'un pixel fait une masse grise continue (IMG_3019 :
+    // rideau d'arbres nus sombre dans la brume), pas quelques traits isolés.
+    if (cell > 2.5) alpha *= 1. + .9 * lod;
     vec3 V = normalize(cameraPosition - vWorld);
     vec3 panel = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     alpha *= smoothstep(.06, .3, abs(dot(panel, V)));
@@ -741,7 +744,9 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   function season(month, day) {
     const doy = Math.round((Date.UTC(2001, month, day) - Date.UTC(2001, 0, 1)) / 864e5);
     const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
-    const leaves = doy < 200 ? ramp(95, 130, doy) : 1 - .97 * ramp(282, 318, doy);
+    // Chute des feuilles : les photos du 9 et du 12 novembre (2021, 2025) montrent des peupliers et des saules nus ; au loin,
+    // chaque carte de feuillage restante est agrandie, si bien que 10 % de feuilles suffisaient à faire des boules jaunes.
+    const leaves = doy < 200 ? ramp(95, 130, doy) : 1 - .98 * ramp(275, 310, doy);
     const autumn = doy < 200 ? 0 : ramp(255, 300, doy);
     return {leaves, autumn};
   }

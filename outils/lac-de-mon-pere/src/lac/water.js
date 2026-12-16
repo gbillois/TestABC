@@ -120,7 +120,9 @@ const fragmentShader = /* glsl */`
     // et non plus à 70 m : de loin, vues en raccourci, elles font les traits horizontaux des photos.
     float fw2 = length(fwidth(q / 1.93)), fw3 = length(fwidth(q / .71));
     float k2 = 1. - smoothstep(.25, .9, fw2), k3 = 1. - smoothstep(.25, .9, fw3);
-    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .055 * k2 + s3 * .03 * k3)) * strength;
+    // Les rides fines, quand elles sont résolues (de près), portent l'essentiel de la pente : on les voit comme des
+    // traits clairs et sombres (IMG_6511, vent de 3 à 4 m/s) au lieu d'un flou gris uniforme.
+    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .13 * k2 + s3 * .09 * k3)) * strength;
     // Rides capillaires toujours présentes (même par vent nul, la surface d'un lac frissonne) :
     // elles brisent les reflets en traits horizontaux (IMG_3019) et la traînée de la Lune en taches.
     float calm = ripple * shelter * (.6 + .4 * gust);
@@ -138,6 +140,8 @@ const fragmentShader = /* glsl */`
     // Par calme plat, la division par la force du vent multipliait l'éventail par 20 : la Lune basse tirait une colonne
     // continue jusqu'au rivage (IMG_5277 : un disque et quelques éclats). Plafond : la pente rms de Cox et Munk.
     sigma = min(sigma, sqrt(roughness2 * 2.));
+    // La part des pentes dessinée par les rides résolues ne doit plus être floutée une seconde fois.
+    sigma *= mix(1., .4, k3);
     float spread = 2. * sigma * projScale;          // angle doublé à la réflexion, en fraction d'image
     vec2 jitter = slope * vec2(.5, 1.8) / (1. + .01 * dist);
     float phase = fract(dot(slope, vec2(23., 41.)) * 6. + .5);
@@ -256,7 +260,9 @@ export function createWater(data, renderer, {low}) {
     // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : le bleu est absorbé, la lumière remontante est vert-jaune.
     // Mesuré sur IMG_3019 et photo2 : l'eau proche est gris bleu (sRGB 118, 128, 133), pas olive ; elle ne verdit
     // qu'en efflorescence d'été.
-    m.uniforms.bodyColor.value.setRGB(.072 + .006 * bloom, .082 + .016 * bloom, .09 - .03 * bloom);
+    // Eau turbide sans algues (novembre, IMG_3092) : gris ; le vert ne vient qu'avec une vraie efflorescence (Secchi < 0,4 m).
+    const algae = 1 - T.MathUtils.smoothstep(z, .25, .5);
+    m.uniforms.bodyColor.value.setRGB(.072 + .006 * algae, .082 + .016 * algae, .09 - .03 * algae);
   }
   setWind(4, 225);
   setSecchi(.8);

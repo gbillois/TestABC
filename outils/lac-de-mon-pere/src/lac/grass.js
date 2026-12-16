@@ -4,7 +4,7 @@
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
-import {inGreve, noPave} from './terrain.js';
+import {inGreve, noPave, gravelAt} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
@@ -171,7 +171,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   function grassy(x, z) {
     const y = data.heightAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
-    if (shoreAt(x, z) < 1.1 + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
+    if (shoreAt(x, z) < (gravelAt(x, z) > .5 ? 1.1 : .4) + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets, berge de terre
     if (covered(x, z) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
     // Chemin, route, toit : pas vert sur l'orthophoto, au point et chez au moins trois voisins à 1,2 m. Un pixel isolé
     // (ombre, tache de terre) ne fait plus de carré sans brins dans la pelouse (vérificateur, vue du ponton).
