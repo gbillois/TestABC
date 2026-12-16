@@ -1,6 +1,7 @@
 // Herbe en 3D autour du promeneur : des dizaines de milliers de brins posés sur le relief IGN,
-// devant la caméra, plus denses près d'elle. Ils ondulent au vent du lac. Comme sur les photos de
-// juin : pelouse non tondue de 10 à 30 cm, un brin sur cinq sec, quelques pâquerettes.
+// devant la caméra, plus denses près d'elle. Ils ondulent au vent du lac. Comme sur la photo n° 1
+// (vérificateur, passe 5) : pelouse tondue, brins de 6 à 15 cm, souvent couchés, un sur cinq sec,
+// quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
 
@@ -48,7 +49,7 @@ const fragmentShader = /* glsl */`
     if (dot(N, V) < 0.) N = -N;
     // Teinte : vert sombre au pied (ombre des autres brins), vert-jaune à la pointe, brins secs, pâquerettes.
     float s = vSeed;
-    vec3 green = mix(vec3(.05, .08, .008), vec3(.17, .2, .02), fract(s * 7.13));
+    vec3 green = mix(vec3(.06, .095, .01), vec3(.21, .26, .035), fract(s * 7.13));
     vec3 dry = mix(vec3(.2, .19, .05), vec3(.36, .32, .1), fract(s * 3.7));
     vec3 col = mix(green, dry, step(.8, fract(s * 13.7)));
     float daisy = step(.993, fract(s * 29.3)) * smoothstep(.86, .92, vT);
@@ -57,9 +58,10 @@ const fragmentShader = /* glsl */`
     float NL = max(0., dot(N, sunDir));
     float back = pow(max(0., dot(-V, sunDir)), 3.) * .5;   // lumière à travers le brin
     // Plaques de soleil et d'ombre (relief fin, herbe couchée) : grandes taches douces.
-    vec2 q = vWorld.xz * .35;
-    float sunPatch = .5 + .25 * sin(q.x * 1.3 + sin(q.y * .9) * 1.7) + .25 * sin(q.y * 1.1 - q.x * .4);
-    vec3 light = sunColor * (NL * .8 + back) * mix(.55, 1.25, sunPatch) + skyLight * 1.05;
+    vec2 q = vWorld.xz * 2.4;
+    float sunPatch = .5 + .22 * sin(q.x * 1.3 + sin(q.y * .9) * 1.7) + .18 * sin(q.y * 1.1 - q.x * .4)
+                   + .1 * sin(vWorld.x * .4 + vWorld.z * .3);
+    vec3 light = sunColor * (NL * .8 + back) * mix(.45, 1.35, sunPatch) + skyLight * 1.05;
     gl_FragColor = vec4(col * light * ao, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -67,7 +69,7 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createGrass(data, {low, shoreAt, orthoColor}) {
-  const max = low ? 50000 : 220000;
+  const max = low ? 60000 : 330000;
   const R = low ? 16 : 26;
   // Brin : bande effilée de 4 segments (9 sommets).
   const geo = new T.InstancedBufferGeometry();
@@ -114,7 +116,7 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
   function grassy(x, z) {
     const y = data.heightAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
-    if (shoreAt(x, z) < 1.05 + .5 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
+    if (shoreAt(x, z) < 1.1 + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
     orthoColor(x, z, tmp);
     const green = tmp.g - Math.max(tmp.r, tmp.b) * .92;
     if (green < -.02 && tmp.r + tmp.g + tmp.b > .35) return null;   // chemin, route, toit
@@ -136,7 +138,7 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
         const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
         if (r > R || r < .6) continue;
         if ((dx * hx + dz * hz) / r < Math.cos(Math.PI / 3)) continue;
-        const density = 1500 / (1 + (r / 7) ** 2) * cell * cell;    // brins par cellule
+        const density = 5000 / (1 + (r / 4) ** 2) * cell * cell;    // brins par cellule
         let count = Math.floor(density) + (hash(gx, gz, 1) < density % 1 ? 1 : 0);
         if (!count) continue;
         const y = grassy(px, pz);
@@ -144,11 +146,11 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
         for (let k = 0; k < count && n < max; k++) {
           const bx = px + (hash(gx, gz, 10 + k) - .5) * cell, bz = pz + (hash(gx, gz, 30 + k) - .5) * cell;
           const s = hash(gx, gz, 50 + k);
-          const tall = .07 + .16 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .05 : 0);
+          const tall = .06 + .09 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .03 : 0);
           B[n * 4] = bx; B[n * 4 + 1] = bz; B[n * 4 + 2] = y; B[n * 4 + 3] = tall;
           S[n * 4] = hash(gx, gz, 90 + k) * Math.PI * 2;
-          S[n * 4 + 1] = .25 + .6 * hash(gx, gz, 110 + k);
-          S[n * 4 + 2] = .008 + .01 * hash(gx, gz, 130 + k) + (s > .993 ? .02 : 0);
+          S[n * 4 + 1] = .2 + 1.1 * hash(gx, gz, 110 + k) ** 2;
+          S[n * 4 + 2] = .005 + .006 * hash(gx, gz, 130 + k) + (s > .993 ? .012 : 0);
           S[n * 4 + 3] = s;
           n++;
         }

@@ -134,15 +134,15 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
           if(near>0.){
             vec2 q=vLand.xz;
-            // Galets : cellules de Voronoï (un galet par cellule de ~6 cm), bombés et ombrés sur les bords.
-            vec2 c=q*16.;vec2 ci=floor(c);float d1=9.;float id=0.;
+            // Galets : cellules de Voronoï (un galet par cellule de ~4 cm), bombés et ombrés sur les bords.
+            vec2 c=q*24.;vec2 ci=floor(c);float d1=9.;float id=0.;
             for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
               vec2 o=vec2(float(a),float(b));vec2 r=ci+o;
               vec2 h=vec2(th(r),th(r+17.));
               float dd=length(o+h-fract(c));if(dd<d1){d1=dd;id=h.x;}
             }
-            float stone=smoothstep(.62,.25,d1);
-            vec3 pebble=mix(vec3(.64,.47,.31),vec3(.98,.8,.6),id)*(.6+.5*stone);
+            float stone=smoothstep(.7,.2,d1)*(.75+.5*th(ci*.37));
+            vec3 pebble=mix(vec3(.68,.48,.27),vec3(1.,.81,.56),id)*(.62+.5*stone);
             pebble*=mix(1.,.55,smoothstep(.05,-.08,vLand.y));
             float n1=th(floor(q*23.));
             float n2=th(floor(q*61.)+7.);
@@ -156,7 +156,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
-            float shore=gravelBand*smoothstep(1.,.65,sd)*smoothstep(-1.6,-1.2,sd);
+            float shore=gravelBand*smoothstep(1.3,.95,sd)*smoothstep(-1.6,-1.2,sd);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
           }`);
     };
