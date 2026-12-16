@@ -30,30 +30,61 @@ export function createViews(data) {
       ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225, exposure: .52, secchi: .45}},
     // Photo n° 2 (IMG_8188), même sortie que IMG_8212 d'après la date : lac en miroir, cumulus. Heure À vérifier.
     // Le GPS tombait sur l'eau : position ramenée sur la berge au pied du ponton, la Motte à 0,78 de la largeur.
-    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 85, pitch: -2.7, fov: 74,
+    // Champs : celui de l'appareil le long du grand côté de la photo (portrait : en hauteur). Grand-angle 26 mm : 69,4° sur le
+    // grand côté, 54,9° sur le petit. La photo n° 2 est en portrait (EXIF : rotation 6) : la Motte à 0,80 de la largeur,
+    // l'horizon à 0,47 de la hauteur.
+    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 83, pitch: -2.4, fov: 69.4,
       ambiance: {date: '2025-11-09', h: 12.2, sky: 'bourgeonnant', wind: 0, from: 225, secchi: .45}},
     // Photos du 16 décembre 2026 (Live Photos : date et GPS lus dans la vidéo ; caps calés sur la chapelle de la Motte
     // quand elle est visible, sinon À vérifier par le vérificateur).
-    {id: 'cygne', label: 'Le cygne dans la brume (novembre)', mode: 'pied', x: -732.9, z: -187.8, heading: 100, pitch: -6, fov: 55,
-      ambiance: {date: '2021-11-12', h: 11.75, sky: 'brume', wind: 1, from: 225, secchi: .45}},
-    {id: 'roseauxsud', label: 'Les roseaux de la rive sud (novembre)', mode: 'pied', x: -368.5, z: 293, heading: 20, pitch: -5, fov: 55,
+    // IMG_3019 (paysage, zoom 2x : 29,1° en hauteur) : la rive de peupliers d'en face à 0,20 de la hauteur. Au cap 100°, la
+    // rive opposée est à 1,7 km (bande trop mince) ; aux caps 105 à 140°, elle est à 650 à 870 m, ce que montre la photo.
+    {id: 'cygne', label: 'Le cygne dans la brume (novembre)', mode: 'pied', x: -732.9, z: -187.8, eye: 2.4, heading: 122, pitch: -8.8, fov: 29.1,
+      ambiance: {date: '2021-11-12', h: 11.75, sky: 'brume', wind: 1, from: 225, secchi: .45, exposure: 1.5}},
+    // IMG_3092 (paysage, grand-angle : 54,9° en hauteur) : l'île à la moitié de la largeur (cap 39,7°), l'horizon à 0,26 de la
+    // hauteur ; un pas en arrière sur la berge, hors des roseaux.
+    {id: 'roseauxsud', label: 'Les roseaux de la rive sud (novembre)', mode: 'pied', x: -368.5, z: 294.8, heading: 39.7, pitch: -13, fov: 54.9,
       ambiance: {date: '2021-11-13', h: 11.7, sky: 'couvert', wind: 1, from: 225, secchi: .45}},
-    {id: 'chemin', label: 'Le chemin du bord du lac', mode: 'pied', x: -126.2, z: 333.1, heading: 79.6, pitch: -8, fov: 51,
+    // IMG_1673 (iPhone X, paysage, 28 mm : 51,4° en hauteur) : le GPS tombait sur un toit. Le photographe est sur l'allée
+    // goudronnée qui descend au chemin du bord, face au lac ; la bordure du chemin bétonné fuit vers 0,94 de la largeur
+    // (cap du chemin 85°, soit un regard au cap 56°) et la Motte (cap 95°) est juste hors champ à droite. Horizon à 0,37.
+    {id: 'chemin', label: 'Le chemin du bord du lac', mode: 'pied', x: -131, z: 287.5, heading: 57, pitch: -7, fov: 51.4,
       ambiance: {date: '2019-05-31', h: 10.3, sky: 'cumulus', wind: 1, from: 225}},
-    {id: 'louisette', label: 'La Louisette, le petit canot vert', mode: 'pied', x: -701.28, z: -259.43, heading: 110, pitch: -14, fov: 69,
+    // IMG_6501 (portrait, 69,4° en hauteur) : la chapelle à 0,355 de la largeur (cap 103,1°), l'horizon à 0,29 de la hauteur,
+    // le canot (3,1 m) au milieu de la moitié basse.
+    {id: 'louisette', label: 'La Louisette, le petit canot vert', mode: 'pied', x: -700.81, z: -259.26, heading: 110.7, pitch: -16, fov: 69.4,
       ambiance: {date: '2022-05-26', h: 14.95, sky: 'nuageux', wind: 1, from: 225}},
-    {id: 'pedalo', label: 'La base de voile vue d\'un pédalo', mode: 'eau', x: -680.5, z: -246, heading: 352, pitch: -3, fov: 69,
+    // IMG_6511 (portrait, 69,4° en hauteur) : le club de la base de voile de face, sur 0,72 de la largeur, à 45 m environ ;
+    // sa façade sur le lac regarde au cap 121° (emprise BD TOPO), le pédalo est sur l'eau dans cet axe. Horizon à 0,52.
+    // À 45 m le club couvrait 0,86 de la largeur : recul de 8 m dans l'axe (0,72).
+    {id: 'pedalo', label: 'La base de voile vue d\'un pédalo', mode: 'eau', x: -645.6, z: -275.6, heading: 301, pitch: -1, fov: 69.4,
       ambiance: {date: '2022-05-26', h: 15.13, sky: 'nuageux', wind: 1, from: 225}},
-    {id: 'rue', label: 'L\'avenue, en face de l\'aire de camping-cars', mode: 'pied', x: -755.5, z: -246, heading: 272, pitch: 1, fov: 62, ambiance: {date: '2025-05-20', h: 11.5, sky: 'beau', wind: 1, from: 225}},
+    // Sur le trottoir côté lac, en travers de l'avenue : la chaussée, les bordures, le passage piéton et, en face, la maison
+    // à étage bleu ciel (cap 286°).
+    {id: 'rue', label: 'L\'avenue, en face de l\'aire de camping-cars', mode: 'pied', x: -743.2, z: -232, heading: 287, pitch: 0, fov: 50, ambiance: {date: '2025-05-20', h: 11.5, sky: 'beau', wind: 1, from: 225}},
     {id: 'aire', label: 'L\'arrêt de bus et l\'aire, vers le lac', mode: 'pied', x: -748.6, z: -246.5, heading: 80, pitch: 0, fov: 62, ambiance: {date: '2025-05-20', h: 11.5, sky: 'beau', wind: 1, from: 225}},
-    {id: 'hauteur', label: 'En hauteur, au-dessus de la base de voile', mode: 'vol', x: -773.1, z: -252.9, above: 7, heading: 102.1, pitch: -9, fov: 49,
+    // IMG_0957 (paysage, 49° en hauteur) : prise à la fenêtre de l'étage, sur le pignon est de la maison (emprise BD TOPO :
+    // pignon de (-778,1 ; -250,6) à (-780 ; -242,4)). Mesures sur la photo : horizon à 0,29 (tangage -10°), haut du muret à
+    // 0,66 (17,8° sous l'axe : 14 m de distance, œil à 6 m), passage piéton (z -246) à 0,435 de la largeur (cap 89,3°, donc
+    // regard au cap 93°), portillon à 0,29 (cap 80° : z -248,9 sur la clôture).
+    {id: 'hauteur', label: 'En hauteur, depuis une fenêtre de l\'étage', mode: 'vol', x: -778.75, z: -246.4, above: 6, heading: 93, pitch: -10, fov: 49,
       ambiance: {date: '2019-05-31', h: 11.45, sky: 'cumulus', wind: 2, from: 225}},
-    {id: 'amarrage', label: 'Le ponton d\'amarrage (rive sud)', mode: 'pied', x: -556.5, z: 256.2, heading: 320, pitch: -10, fov: 74,
+    // IMG_8184 (portrait, 69,4° en hauteur) : dans l'axe de la passerelle (props.js : regard au cap 10°, passerelle à 7 m),
+    // la rive d'en face à 0,41 de la hauteur, le début de la passerelle à 0,65 (5,6 m).
+    {id: 'amarrage', label: 'Le ponton d\'amarrage (rive sud)', mode: 'pied', x: -557.16, z: 259.72, heading: 10, pitch: -7, fov: 69.4,
       ambiance: {date: '2025-11-09', h: 11.55, sky: 'bourgeonnant', wind: 0, from: 225, secchi: .45}},
     // Photo de nuit IMG_5277 (sans GPS) : pleine lune à gauche de la Motte, chapelle illuminée. Date et lieu À vérifier :
     // le 11 septembre 2022 à 21 h 10, la Lune pleine est à 3,5° de hauteur et 95° d'azimut, comme sur la photo.
-    {id: 'nuit', label: 'Pleine lune sur la Motte', mode: 'pied', x: -693.8, z: -283.4, heading: 99.5, pitch: 1.5, fov: 16,
-      ambiance: {date: '2022-09-11', h: 21.17, sky: 'beau', wind: 0, from: 225}},
+    // Mesures sur la photo (paysage) : chapelle à (0,69 ; 0,31), Lune à (0,295 ; 0,31), donc même hauteur que la chapelle
+    // (2,8°) et 8,3° à sa gauche : le 11 septembre 2022 vers 21 h 06 (Lune au cap 94,2°). Champ : 0,395 de la largeur pour
+    // 8,3°, soit 21° en largeur, 15,8° en hauteur. Pris depuis l'aire de camping-cars, un peu en hauteur.
+    {id: 'nuit', label: 'Pleine lune sur la Motte', mode: 'pied', x: -730, z: -233, eye: 2.6, heading: 98.6, pitch: 0, fov: 15.8,
+      ambiance: {date: '2022-09-11', h: 21.1, sky: 'beau', wind: 0, from: 225}},
+    // Vues de près pour juger les oiseaux : un couple de colverts à 4 m (accroupi au bord), un cygne à 13 m.
+    {id: 'colvert', label: 'Un couple de colverts, tout près', mode: 'pied', x: -730, z: -200.4, eye: .8, heading: 101, pitch: -10, fov: 38,
+      ambiance: {date: '2026-04-18', h: 10.5, sky: 'cumulus', wind: 1, from: 225}},
+    {id: 'cygne-pres', label: 'Un cygne, de près', mode: 'pied', x: -732, z: -188, heading: 105, pitch: -7, fov: 32,
+      ambiance: {date: '2026-05-10', h: 17, sky: 'voile', wind: 0, from: 225}},
     // La Caravelle (dériveur école de la base de voile) : on part devant le ponton. Cap et vent réglables.
     {id: 'caravelle', label: 'À la barre de la Caravelle', mode: 'bateau', x: -560, z: -300, heading: 120, pitch: -4, fov: 62,
       ambiance: {date: '2026-06-20', h: 15, sky: 'cumulus', wind: 3, from: 225}},
@@ -68,7 +99,7 @@ export function createViews(data) {
 
 export function createControls(camera, dom, data, water, boat) {
   const keys = new Set();
-  const s = {mode: 'pied', x: 0, z: 0, y: 2, heading: 0, pitch: 0, speed: 0, roll: 0, bob: 0, chase: false};
+  const s = {mode: 'pied', x: 0, z: 0, y: 2, heading: 0, pitch: 0, speed: 0, roll: 0, bob: 0, chase: false, eye: 1.65};
   const touch = {forward: 0, turn: 0};
   let drag = null;
 
@@ -99,7 +130,7 @@ export function createControls(camera, dom, data, water, boat) {
   }, {passive: false});
 
   function go(view) {
-    Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0});
+    Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65});
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') { boat.launch(view.x, view.z, view.heading); s.heading = 0; }
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
@@ -136,7 +167,8 @@ export function createControls(camera, dom, data, water, boat) {
     const ground = data.heightAt(s.x, s.z);
     let y;
     if (s.mode === 'pied') {
-      y = Math.max(ground, .2) + 1.65;
+      // Hauteur de l'œil : 1,65 m debout ; une vue peut la régler (accroupi au bord de l'eau, sur un marchepied).
+      y = Math.max(ground, .2) + s.eye;
     } else if (s.mode === 'eau') {
       // Assis dans un dériveur : l'œil suit la houle et tangue légèrement.
       const w = water.heightAt(s.x, s.z);

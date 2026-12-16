@@ -141,12 +141,24 @@ const stratusFragment = /* glsl */`
     float f = fbm(p), g = fbm(p * 3.1 + 4.);
     // Rouleaux de stratocumulus : bandes allongées, plus ou moins marquées (texture_).
     float rolls = .5 + .5 * sin(vWorld.x / 900. + vWorld.z / 2600. + f * 5.);
-    float dens = cover * 1.25 - .25 + (f - .5) * .9 + (rolls - .5) * .35 * texture_;
-    float a = smoothstep(.0, .35, dens);
+    // Cellules de stratocumulus (vérificateur : « dôme gris uniforme ») : des masses arrondies de 300 à 600 m,
+    // jointives, séparées par des amincissements clairs ou des trouées où l'on voit le ciel.
+    vec2 c = p * 4.6 + vec2(f, g) * 1.3;
+    vec2 ci = floor(c);
+    float d1 = 9.;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+      vec2 o = vec2(float(a), float(b));
+      vec2 h = vec2(h2(ci + o), h2(ci + o + 19.));
+      d1 = min(d1, length(o + .15 + .7 * h - fract(c)));
+    }
+    float cell = 1. - smoothstep(.1, .85, d1);
+    float dens = cover * 1.22 - .28 + (f - .5) * .8 + ((cell - .5) * .6 + (rolls - .5) * .2) * texture_;
+    float a = smoothstep(.0, .3, dens);
     if (a < .01) discard;
-    // Dessous plus sombre là où la couche est épaisse, plus clair dans les amincissements.
-    float thick = clamp(dens, 0., 1.);
-    vec3 col = mix(top, bottom, thick * (.55 + .45 * g * texture_ + .45 * (1. - texture_)));
+    // Dessous plus sombre au cœur des cellules épaisses, bords et amincissements plus clairs et translucides.
+    float thick = clamp(dens * 1.15, 0., 1.);
+    vec3 col = mix(top, bottom, thick * (.5 + .5 * mix(1., g * .6 + cell * .6, texture_)));
+    col *= 1. + .22 * (1. - thick) * texture_;
     float d = length(vWorld - cameraPosition);
     col = mix(col, horizon, 1. - exp(-d / (visibility * 1000.) * 1.6));
     gl_FragColor = vec4(col, a);
@@ -176,8 +188,9 @@ export function createStratus() {
     u.time.value = time || 0;
     const L = env.sunColor.r * .3 + env.sunColor.g * .55 + env.sunColor.b * .15;
     const b = (sky.stratusBright ?? 1) * (.25 + .2 * L);
-    u.top.value.setRGB(1, 1, 1.02).multiplyScalar(b * 1.1);
-    u.bottom.value.setRGB(.86, .87, .9).multiplyScalar(b * (1 - .45 * (sky.stratusDark ?? .3)));
+    // Gris légèrement bleuté (mesuré : ciel couvert des photos de novembre, sRGB 209, 221, 233).
+    u.top.value.setRGB(.96, 1, 1.06).multiplyScalar(b * 1.1);
+    u.bottom.value.setRGB(.8, .85, .93).multiplyScalar(b * (1 - .45 * (sky.stratusDark ?? .3)));
     u.horizon.value.copy(env.horizon);
     u.visibility.value = sky.visibility;
     u.texture_.value = sky.stratusTexture ?? .5;

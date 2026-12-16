@@ -66,7 +66,7 @@ const lightsVertex = /* glsl */`
     vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.);
     gl_Position = projectionMatrix * mv;
     // Taille apparente : un halo de quelques pixels qui ne disparaît pas au loin.
-    gl_PointSize = night < .02 ? 0. : clamp(lamp.y * 1100. / -mv.z, 2.2, 9.) * pixelRatio;
+    gl_PointSize = night < .02 ? 0. : clamp(lamp.y * 1300. / -mv.z, 2.6, 10.) * pixelRatio;
     vKind = lamp.x;
     vNight = night * (.65 + .35 * lamp.z);
     #include <logdepthbuf_vertex>
@@ -82,8 +82,8 @@ const lightsFragment = /* glsl */`
     float r = length(c) * 2.;
     float a = exp(-r * r * 5.) + .6 * exp(-r * r * 40.);
     if (a < .02) discard;
-    vec3 col = vKind > .5 ? vec3(1., .95, .85) : vec3(1., .62, .26);
-    gl_FragColor = vec4(col * a * 6. * vNight, a * vNight);
+    vec3 col = vKind > .5 ? vec3(1., .93, .82) : vec3(1., .56, .2);
+    gl_FragColor = vec4(col * a * 8. * vNight, a * vNight);
   }
 `;
 // Chapelle illuminée : panneau vertical lumineux en forme de nef et de clocher pointu.
@@ -99,11 +99,12 @@ const chapelFragment = /* glsl */`
     float spire = step(abs(p.x), .32 * (1. - (p.y - .25) / .75)) * step(.25, p.y);
     float nave = step(abs(p.x), .95) * step(p.y, -.45);
     float shape = max(max(tower, spire), nave);
-    float glow = exp(-dot(p * vec2(1.4, .7), p * vec2(1.4, .7)) * 2.) * .35;
+    float glow = exp(-dot(p * vec2(1.1, .6), p * vec2(1.1, .6)) * 1.6) * .45;
     float a = max(shape, glow) * night;
     if (a < .01) discard;
-    vec3 col = mix(vec3(.75, .85, 1.), vec3(1.), shape);
-    gl_FragColor = vec4(col * (shape * 2.6 + glow), a);
+    // Mise en lumière blanc bleuté (IMG_5277 : la statue se détache, bleutée, au sommet de la colline).
+    vec3 col = mix(vec3(.6, .75, 1.), vec3(.86, .93, 1.), shape);
+    gl_FragColor = vec4(col * (shape * 6. + glow * 1.6), a);
   }
 `;
 
@@ -121,13 +122,16 @@ export async function createNight(data, {low}) {
     if (!r.length) continue;
     const cx = r.reduce((t, p) => t + p[0], 0) / r.length, cz = r.reduce((t, p) => t + p[1], 0) / r.length;
     if (b.u === 'Religieux' && Math.hypot(cx - 2657, cz - 525) < 30) chapel = {x: cx, z: cz, h: b.h || 12};
-    // Une fenêtre ou un lampadaire pour une maison sur deux environ ; plus pour les grands bâtiments.
-    const n = rnd() < .55 ? 1 + (rnd() < .2 ? 1 : 0) : 0;
+    // Fenêtres et lampadaires : trois maisons sur quatre en montrent au moins un (IMG_5277 : un chapelet
+    // de lumières au pied de la Motte et le long de la rive) ; plus pour les grands bâtiments.
+    const area = Math.abs(r.reduce((t, p, k) => { const q = r[(k + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const n = (rnd() < .75 ? 1 + (rnd() < .35 ? 1 : 0) : 0) + Math.min(4, Math.floor(area / 400));
     for (let k = 0; k < n; k++) {
       const p = r[Math.floor(rnd() * r.length)];
       const x = cx + (p[0] - cx) * (.8 + .5 * rnd()), z = cz + (p[1] - cz) * (.8 + .5 * rnd());
       pos.push(x, data.heightAt(x, z) + 3 + 5 * rnd(), z);
-      lamp.push(rnd() < .7 ? 0 : 1, .9 + .9 * rnd(), rnd(), 0);
+      // Éclairage public au sodium (orangé) pour la plupart, quelques blancs (LED, fenêtres).
+      lamp.push(rnd() < .82 ? 0 : 1, 1 + 1.1 * rnd(), rnd(), 0);
     }
   }
   const geo = new T.BufferGeometry();

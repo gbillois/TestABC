@@ -140,6 +140,7 @@ function damselfly(color, len, seed) {
 function dayOfYear(month, day) { return Math.round((Date.UTC(2001, month, day) - Date.UTC(2001, 0, 1)) / 864e5); }
 const between = (d, a, b) => d >= a && d <= b;
 
+const DEG = Math.PI / 180;
 export async function createFauna(data, water, {low, shoreAt} = {}) {
   const group = new T.Group();
   group.name = 'faune';
@@ -198,7 +199,9 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     group.add(mesh);
     return {mesh, anim, pose};
   }
-  function flock(geo, n, name, near = null, {lod = 40, cap = 6} = {}) {
+  // far : au-delà (m), l'oiseau n'est plus dessiné. Un petit oiseau à 200 m tient dans un pixel : dessiné, il ferait
+  // une poussière noire sur l'image (vérificateur, vue des roseaux) ; l'œil, lui, ne le distingue plus.
+  function flock(geo, n, name, near = null, {lod = 40, cap = 6, far = Infinity} = {}) {
     const F = instanced(geo, n, name), N = near ? instanced(near, Math.min(cap, n), name + '-pres') : null;
     const M = new Float32Array(n * 16), vis = new Uint8Array(n), A = new Float32Array(n * 4), P = new Float32Array(n * 4);
     const tmp = new T.Matrix4();
@@ -210,12 +213,13 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     pose(i, yaw = 0, pitch = 0, tail = 0) { P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
     done() {
       let k = 0;
-      const L2 = lod * lod;
+      const L2 = lod * lod, F2 = far * far;
       for (let i = 0; i < n; i++) {
         F.anim.array.set(A.subarray(i * 4, i * 4 + 4), i * 4); F.pose.array.set(P.subarray(i * 4, i * 4 + 4), i * 4);
         if (!vis[i]) { F.mesh.setMatrixAt(i, ZERO); continue; }
         tmp.fromArray(M, i * 16);
         const dx = M[i * 16 + 12] - camPos.x, dy = M[i * 16 + 13] - camPos.y, dz = M[i * 16 + 14] - camPos.z;
+        if (dx * dx + dy * dy + dz * dz > F2) { F.mesh.setMatrixAt(i, ZERO); continue; }
         if (N && k < N.mesh.instanceMatrix.count && dx * dx + dy * dy + dz * dz < L2) {
           N.mesh.setMatrixAt(k, tmp); N.anim.array.set(A.subarray(i * 4, i * 4 + 4), k * 4); N.pose.array.set(P.subarray(i * 4, i * 4 + 4), k * 4);
           F.mesh.setMatrixAt(i, ZERO); k++;
@@ -248,28 +252,34 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     for (const b of list) { b.a = r() * TAU; b.v = speed * (.6 + .8 * r()); b.ph = r() * 100; }
     return dt => {
       list.forEach((b, i) => {
+        // poule d'eau : nage saccadée (la tête va et vient)
+        const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
+        const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
+        if (b.fix) {
+          // oiseau posé pour une vue : il glisse lentement d'avant en arrière sur son cap, sans quitter sa place
+          const f = b.fix, u = Math.sin(time.value * .05 + b.ph) * f.drift;
+          b.x = f.x + Math.cos(f.a) * u; b.z = f.z + Math.sin(f.a) * u; b.a = f.a;
+        } else {
         const d = waterDist(b.x, b.z);
         // revenir dans la bande : on tourne vers le large ou vers le bord (gradient de la distance)
         const gx = waterDist(b.x + 6, b.z) - waterDist(b.x - 6, b.z), gz = waterDist(b.x, b.z + 6) - waterDist(b.x, b.z - 6);
         const want = d < band[0] ? Math.atan2(gz, gx) : d > band[1] ? Math.atan2(-gz, -gx) : null;
         if (want !== null && (gx || gz)) { let da = want - b.a; da = Math.atan2(Math.sin(da), Math.cos(da)); b.a += Math.sign(da) * Math.min(Math.abs(da), dt * .8); }
         else b.a += Math.sin(time.value * .07 + b.ph) * dt * .25;
-        // poule d'eau : nage saccadée (la tête va et vient)
-        const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
-        const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
         const nx = b.x + Math.cos(b.a) * b.v * dt * jerk * pause, nz = b.z + Math.sin(b.a) * b.v * dt * jerk * pause;
         if (waterDist(nx, nz) > .5) { b.x = nx; b.z = nz; } else b.a += Math.PI * .6;
+        }
         // colvert qui barbote : la tête sous l'eau, la queue en l'air, quelques secondes
         let pitch = 0;
         const t = time.value;
-        if (opts.dabble) { const k = Math.sin(t * .21 + b.ph * 3); if (k > .93) pitch = -1.1 * Math.min(1, (k - .93) * 25); }
+        if (opts.dabble && !b.fix?.still) { const k = Math.sin(t * .21 + b.ph * 3); if (k > .93) pitch = -1.1 * Math.min(1, (k - .93) * 25); }
         // la tête : regards de côté (deux sinus lents), et selon l'espèce toilette, plongée du cou, hochement
         let hy = .35 * Math.sin(t * .23 + b.ph) + .25 * Math.sin(t * .61 + b.ph * 2.3), hp = 0, tail = 0;
-        if (opts.kind === 'canard' && !pitch) {
+        if (opts.kind === 'canard' && !pitch && !b.fix?.still) {
           const pr = Math.sin(t * .11 + b.ph * 5);                         // toilette : la tête se tourne vers le dos
           if (pr > .9) { const w = Math.min(1, (pr - .9) * 30); hy = mix(hy, 2.5 * Math.sign(Math.sin(b.ph)) + .15 * Math.sin(t * 7), w); hp = .55 * w; }
         }
-        if (opts.kind === 'cygne') { const fd = Math.sin(t * .08 + b.ph * 4); if (fd > .88) hp = 1.25 * Math.min(1, (fd - .88) * 20); }
+        if (opts.kind === 'cygne' && !b.fix?.still) { const fd = Math.sin(t * .08 + b.ph * 4); if (fd > .88) hp = 1.25 * Math.min(1, (fd - .88) * 20); }
         if (opts.kind === 'poule') {
           const mv = jerk * pause;
           hp = .22 * Math.max(0, Math.sin(t * 9 + b.ph)) * (pause > .5 ? 1 : 0);      // la tête hoche à chaque poussée
@@ -290,12 +300,21 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   const swanList = [];
   for (const [xf, count] of [[.12, 2], [.2, 3], [.29, 2], [.38, 3], [.46, 2], [.53, 2]]) {
     const [cx, cz] = fromPhoto1(xf, 700 + r() * 150);
-    for (let k = 0; k < count; k++) swanList.push({x: cx + (r() - .5) * 8, z: cz + (r() - .5) * 8});
+    // fixés : la file de cygnes de la photo reste le long de la rive d'en face au lieu de se disperser
+    for (let k = 0; k < count; k++) { const x = cx + (r() - .5) * 8, z = cz + (r() - .5) * 8; swanList.push({x, z, fix: {x, z, a: r() * TAU, drift: 2}}); }
   }
-  {
-    const h = 100 * Math.PI / 180;
-    swanList.push({x: -732.9 + Math.sin(h) * 62, z: -187.8 - Math.cos(h) * 62});
-  }
+  // Oiseaux posés pour les vues (camera.js) : à un cap (0 = nord) et une distance (m) du photographe, nageant vers un cap.
+  const at = (x, z, cap, d, vers, drift = 1.2, still = false) => {
+    const c = cap * DEG, v = vers * DEG;
+    return {x: x + Math.sin(c) * d, z: z - Math.cos(c) * d, fix: {x: x + Math.sin(c) * d, z: z - Math.cos(c) * d, a: Math.atan2(-Math.cos(v), Math.sin(v)), drift, still}};
+  };
+  // Vue « cygne » (12 novembre 2021) : le cygne à 37 % de la largeur et 40 % de la hauteur, soit au cap 117° et à
+  // 24 m (œil à 2,2 m au-dessus de l'eau, 5,8° sous l'horizon) ; il nage vers la droite de l'image, son sillage derrière lui.
+  swanList.push(at(-732.9, -187.8, 119, 24, 207, 1.5, true));   // le cou droit, sans fouiller l'eau
+  // Vue « cygne-pres » : un cygne de profil à 13 m du bord.
+  swanList.push(at(-732, -188, 105, 13, 15, .6, true));
+  // Vue du ponton d'amarrage : deux cygnes au loin, à gauche (3 % de la largeur), devant la rive d'en face.
+  swanList.push(at(-557.4, 261.1, 344, 120, 80, 1.5), at(-557.4, 261.1, 345.5, 124, 85, 1.5));
   for (let k = 0; k < 3; k++) { const [x, z] = pick(shoreCells); swanList.push({x, z}, {x: x + 3, z: z + 2}); }
   const swans = flock(swan(0), swanList.length, 'cygnes', low ? null : swan(1), {cap: 4});
   const swanStep = swimmers(swanList, swans, [6, 400], .12, {kind: 'cygne', len: 1.05});
@@ -306,14 +325,17 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const [x, z] = pick(shoreCells), n = 2 + Math.floor(r() * 4);
     for (let k = 0; k < n; k++) (k % 2 ? duckF : duckM).push({x: x + (r() - .5) * 6, z: z + (r() - .5) * 6});
   }
-  const ducksM = flock(mallard(true, 0), duckM.length, 'colverts', low ? null : mallard(true, 1)), ducksF = flock(mallard(false, 0), duckF.length, 'canes', low ? null : mallard(false, 1));
+  // Vue « colvert » : un couple à 3,5 et 4,3 m du photographe accroupi au bord, de profil (ils longent la rive vers le sud).
+  duckM.push(at(-730, -200.4, 97, 3.6, 195, .35, true));
+  duckF.push(at(-730, -200.4, 106, 4.4, 192, .35, true));
+  const ducksM = flock(mallard(true, 0), duckM.length, 'colverts', low ? null : mallard(true, 1), {far: 260}), ducksF = flock(mallard(false, 0), duckF.length, 'canes', low ? null : mallard(false, 1), {far: 260});
   const duckStepM = swimmers(duckM, ducksM, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
   const duckStepF = swimmers(duckF, ducksF, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
 
   // Gallinules poules-d'eau : tout près du bord (roselières, berges), nage saccadée.
   const hens = [];
   for (let k = 0; k < (low ? 8 : 18); k++) { const [x, z] = pick(edgeCells); hens.push({x, z}); }
-  const henMesh = flock(moorhen(0), hens.length, 'poules-d-eau', low ? null : moorhen(1), {cap: 4});
+  const henMesh = flock(moorhen(0), hens.length, 'poules-d-eau', low ? null : moorhen(1), {cap: 4, far: 200});
   const henStep = swimmers(hens, henMesh, [3, 9], .3, {jerky: true, pause: true, kind: 'poule', len: .27});
 
   // ---- Hérons cendrés : colonie sur l'île aux oiseaux (perchés sur les arbres, nids), pêcheurs à l'affût au bord
@@ -344,7 +366,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const spot = perched ? perches[k] : fishSpots[k % fishSpots.length];
     herons.push({mode: 'stand', at: {...spot, y: perched ? spot.y : null}, yaw: r() * TAU, wait: 10 + r() * 120, perched, ph: r() * 100});
   }
-  const heronStand = flock(heronStanding(0), nh, 'herons', low ? null : heronStanding(1), {cap: 3}), heronFly = flock(heronFlying(), nh, 'herons-en-vol');
+  const heronStand = flock(heronStanding(0), nh, 'herons', low ? null : heronStanding(1), {cap: 3}), heronFly = flock(heronFlying(), nh, 'herons-en-vol', null, {far: 450});
   function heronStep(dt, active) {
     herons.forEach((h, i) => {
       if (h.mode === 'stand') {
@@ -386,10 +408,10 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   const starlingGeo = smallFlyer({len: .2, span: .38, body: '#16181a', under: '#202224', wingCol: '#1a1c20', tailFork: false});
   const crowFlyGeo = smallFlyer({len: .46, span: .95, body: '#121316', under: '#16171a', wingCol: '#101114', tailFork: false});
   const NS = low ? 12 : 26, NW = low ? 10 : 22, NST = low ? 20 : 50;
-  const swallows = flock(swallowGeo, NS, 'hirondelles'), swifts = flock(swiftGeo, NW, 'martinets');
-  const kites = flock(kiteFlying(), 2, 'milans'), terns = flock(tern(), 3, 'sternes'), kf = flock(kingfisher(), 1, 'martin-pecheur');
-  const crows = flock(crowStanding(), 6, 'corneilles'), crowsFly = flock(crowFlyGeo, 3, 'corneilles-en-vol'), pigeons = flock(pigeon(), 3, 'pigeons');
-  const starlings = flock(starlingGeo, NST, 'etourneaux');
+  const swallows = flock(swallowGeo, NS, 'hirondelles', null, {far: 140}), swifts = flock(swiftGeo, NW, 'martinets', null, {far: 160});
+  const kites = flock(kiteFlying(), 2, 'milans', null, {far: 350}), terns = flock(tern(), 3, 'sternes', null, {far: 220}), kf = flock(kingfisher(), 1, 'martin-pecheur', null, {far: 80});
+  const crows = flock(crowStanding(), 6, 'corneilles', null, {far: 160}), crowsFly = flock(crowFlyGeo, 3, 'corneilles-en-vol', null, {far: 220}), pigeons = flock(pigeon(), 3, 'pigeons', null, {far: 160});
+  const starlings = flock(starlingGeo, NST, 'etourneaux', null, {far: 260});
   const dragon = [flock(damselfly('#2a6ad8', .035, 41), 10, 'agrions'), flock(damselfly('#8a6a3a', .07, 42), 4, 'aeschnes')];
   const fly = (n, w0) => Array.from({length: n}, () => ({p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], w: w0 * (.7 + .6 * r()), k: r()}));
   const swA = fly(NS, .35), swfA = fly(NW, .25), stA = fly(NST, 1);

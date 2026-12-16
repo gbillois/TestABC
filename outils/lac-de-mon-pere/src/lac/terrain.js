@@ -4,6 +4,14 @@ import * as T from 'three';
 
 const order = ['lake', 'near', 'far'];
 
+// Grèves de terre et de galets sans herbe, vues sur les photos (x, z, rayon en m).
+// IMG_6501 : sous la Louisette, terre sombre couverte de paille, galets calcaires rose-gris, pas de pelouse.
+export const GREVES = [{x: -698.6, z: -258.6, r: 6.5}];
+export function inGreve(x, z, margin = 0) {
+  for (const g of GREVES) if (Math.hypot(x - g.x, z - g.z) < g.r * .82 + margin) return true;
+  return false;
+}
+
 function buildGrid(g, stride, skirt) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
@@ -113,12 +121,13 @@ export function createTerrain(data, {low, loader, anisotropy}) {
     mat.onBeforeCompile = shader => {
       shader.uniforms.hole = {value: hole};
       shader.uniforms.gravelBand = {value: name === 'lake' ? 1 : 0};
+      shader.uniforms.greves = {value: GREVES.map(g => new T.Vector3(g.x, g.z, g.r))};
       Object.assign(shader.uniforms, shared);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec3 greves[' + GREVES.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -150,12 +159,16 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float n1=vn(q*2.3);
             float n2=vn(q*6.1+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
-            // Brins : cellules longues dans l'axe de la visée (x), fines en travers ; 20 % de brins secs.
-            vec2 bq=q*vec2(26.,150.);
-            float n3=th(floor(bq)+vec2(0.,floor(th(vec2(floor(bq.y),3.))*4.)));
-            float dry=step(.8,th(floor(bq*vec2(1.,1.))+19.));
-            vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.45,1.5,n3)*mix(.8,1.15,n2);
-            lawn=mix(lawn,vec3(.3,.28,.1)*mix(.6,1.3,n3),dry*.85);
+            // Brins : bruit lisse étiré, filtré selon la taille du pixel au sol (fwidth) : plus de carrés
+            // pixelisés de près ni de moiré de loin (vérificateur, vue de la Louisette).
+            float fw=length(fwidth(q));
+            float fine=1.-smoothstep(.006,.03,fw);
+            float mid=1.-smoothstep(.03,.12,fw);
+            float n3=mix(.5,.55*vn(q*vec2(11.,47.))+.45*vn(q*vec2(29.,113.)+3.),fine);
+            float n4=mix(.5,vn(q*vec2(3.1,9.)+5.),mid);
+            float dry=smoothstep(.74,.86,vn(q*vec2(7.,29.)+19.))*fine+(1.-fine)*.08;
+            vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.62,1.32,n3)*mix(.85,1.12,n4)*mix(.85,1.12,n2);
+            lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
@@ -164,6 +177,31 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float wet=smoothstep(.45,.1,sd)*smoothstep(-.7,-.35,sd);
             pebble*=mix(vec3(1.),vec3(.55,.5,.45),wet);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
+            // Grèves de terre (IMG_6501) : terre sombre, paille couchée, galets calcaires rose-gris.
+            for(int k=0;k<${GREVES.length};k++){
+              float gd=distance(vLand.xz,greves[k].xy)/greves[k].z+.18*(n1-.5)+.12*(n2-.5);
+              float gm=smoothstep(1.,.78,gd)*(1.-under);
+              if(gm>0.){
+                vec3 mud=mix(vec3(.06,.052,.035),vec3(.12,.105,.062),vn(q*3.7))*mix(.8,1.15,n2);
+                // Paille : brins fins couchés dans tous les sens (deux réseaux croisés).
+                float st1=smoothstep(.93,.99,vn(q*vec2(3.,60.)+vec2(0.,vn(q*1.3)*8.)));
+                float st2=smoothstep(.93,.99,vn(mat2(.6,.8,-.8,.6)*q*vec2(3.,55.)+11.));
+                mud=mix(mud,vec3(.36,.29,.15)*mix(.7,1.1,n3),max(st1,st2)*fine*.9);
+                // Galets de 3 à 5 cm, gris rosé, joints de terre : par plaques.
+                vec2 cg=q*30.+vec2(vn(q*9.),vn(q*9.+4.))*.6;vec2 gi=floor(cg);float g1=9.;float gid=0.;
+                for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
+                  vec2 o=vec2(float(a),float(b));vec2 h=vec2(th(gi+o+5.),th(gi+o+23.));
+                  float dd=length(o+h-fract(cg));if(dd<g1){g1=dd;gid=h.x;}
+                }
+                float pst=smoothstep(.72,.25,g1);
+                // Couleur mesurée sur IMG_6501 (galets : sRGB 132, 120, 112) : gris beige, un sur trois rosé.
+                vec3 peb=mix(vec3(.16,.14,.125),vec3(.3,.27,.24),gid)*mix(vec3(1.),vec3(1.1,.94,.93),step(.66,fract(gid*7.)))*(.6+.55*pst);
+                // Les galets forment des plaques (un tiers de la grève) ; ailleurs terre et paille.
+                float plaque=smoothstep(.6,.7,vn(q*.7+31.)*.75+vn(q*2.3+7.)*.25);
+                vec3 bank=mix(mud,mix(mud*.8,peb,smoothstep(.0,.35,pst)),plaque);
+                diffuseColor.rgb=mix(diffuseColor.rgb,bank,gm*near);
+              }
+            }
           }`);
     };
     const mesh = new T.Mesh(geo, mat);

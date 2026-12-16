@@ -75,7 +75,7 @@ class Builder {
   // touffe de graminées : lames fines en éventail, pointes arquées
   tuft(x, y, z, h, r, color, rnd, n = 26) {
     for (let k = 0; k < n; k++) {
-      const a = rnd() * Math.PI * 2, lean = .25 + .6 * rnd(), hh = h * (.6 + .5 * rnd()), w = .006 + .007 * rnd();
+      const a = rnd() * Math.PI * 2, lean = .25 + .6 * rnd(), hh = h * (.6 + .5 * rnd()), w = .008 + .008 * rnd();
       const dx = Math.cos(a), dz = Math.sin(a);
       const b0 = V3(x + dx * r * rnd() * .4 - dz * w, y, z + dz * r * rnd() * .4 + dx * w);
       const b1 = V3(b0.x + dz * 2 * w, y, b0.z - dx * 2 * w);
@@ -83,8 +83,11 @@ class Builder {
       const tip = V3(x + dx * hh * lean, y + hh * (.95 - .3 * lean), z + dz * hh * lean);
       const c = color.clone().multiplyScalar(.75 + .5 * rnd());
       const up = V3(dx * .3, 1, dz * .3).normalize();
-      this.tri(b0, b1, m, c.clone().multiplyScalar(.7), 0, [0, 0], [1, 0], [0, 1], [up, up, up]);
-      this.tri(b0, m, tip, c, 0, [0, 0], [0, 1], [0, 2], [up, up, up]);
+      // une feuille étroite : la base (2w), le milieu (1,5w), la pointe ; pas un éventail de la base à la pointe
+      const m0 = V3(m.x - dz * .75 * w, m.y, m.z + dx * .75 * w), m1 = V3(m.x + dz * .75 * w, m.y, m.z - dx * .75 * w);
+      this.tri(b0, b1, m1, c.clone().multiplyScalar(.7), 0, [0, 0], [1, 0], [1, 1], [up, up, up]);
+      this.tri(b0, m1, m0, c.clone().multiplyScalar(.85), 0, [0, 0], [1, 1], [0, 1], [up, up, up]);
+      this.tri(m0, m1, tip, c, 0, [0, 1], [1, 1], [0, 2], [up, up, up]);
     }
   }
   // cylindre (poteaux), éventuellement effilé
@@ -120,6 +123,46 @@ const icoCache = [];
 const ico = detail => icoCache[detail] ??= new T.IcosahedronGeometry(1, detail).getAttribute('position');
 const srgb = (r, g, b) => new T.Color().setRGB(r, g, b, T.SRGBColorSpace);
 const V3 = (x, y, z) => new T.Vector3(x, y, z);
+
+// Cylindre d'axe quelconque (roues, mâts couchés) : de p0 à p1, rayon r.
+function cylAxis(B, p0, p1, r, color, pat = 0, n = 12, caps = true) {
+  const ax = new T.Vector3().subVectors(p1, p0).normalize();
+  const t = Math.abs(ax.y) < .9 ? V3(0, 1, 0) : V3(1, 0, 0);
+  const e1 = new T.Vector3().crossVectors(ax, t).normalize(), e2 = new T.Vector3().crossVectors(ax, e1);
+  const ring = (c, a) => c.clone().addScaledVector(e1, Math.cos(a) * r).addScaledVector(e2, Math.sin(a) * r);
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+    B.quad(ring(p0, a0), ring(p0, a1), ring(p1, a1), ring(p1, a0), color, pat);
+    if (caps) { B.tri(p0, ring(p0, a1), ring(p0, a0), color, pat, [0, 0], [1, 0], [0, 1]); B.tri(p1, ring(p1, a0), ring(p1, a1), color, pat, [0, 0], [1, 0], [0, 1]); }
+  }
+}
+
+// Panneau écrit (texte dessiné dans un canevas au chargement : aucune image fournie).
+function signMesh(lines, {w, h, bg = '#5b2a86', fg = '#ffffff', border = null, sizes = null, weight = '700', align = 'center', picto = null}) {
+  const k = 256, cv = document.createElement('canvas');
+  cv.width = Math.round(k * w); cv.height = Math.round(k * h);
+  const g = cv.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
+  if (border) { g.strokeStyle = border; g.lineWidth = cv.height * .06; g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, cv.width - g.lineWidth, cv.height - g.lineWidth); }
+  if (picto) picto(g, cv.width, cv.height);
+  g.fillStyle = fg; g.textAlign = align; g.textBaseline = 'middle';
+  lines.forEach((t, i) => {
+    const sz = (sizes ? sizes[i] : .6 / lines.length) * cv.height;
+    g.font = `${weight} ${sz}px "Helvetica Neue", Arial, sans-serif`;
+    const y = cv.height * (i + .5) / lines.length;
+    g.fillText(t, align === 'center' ? cv.width / 2 : cv.height * .12, y, cv.width * .92);
+  });
+  const tex = new T.CanvasTexture(cv);
+  tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({map: tex, roughness: .6}));
+  return m;
+}
+// Pose un panneau face à la direction (nx, nz), son centre en (x, y, z).
+function placeSign(m, x, y, z, nx, nz) {
+  m.position.set(x, y, z);
+  m.rotation.y = Math.atan2(nx, nz);
+  return m;
+}
 
 // Motifs procéduraux, calculés au pixel dans le matériau standard (éclairé par le soleil et le ciel de la scène).
 function patterned(material) {
@@ -316,6 +359,130 @@ function house(B, data, o, rnd) {
   return {eave, ridge, floor};
 }
 
+// ---------------------------------------------------------------------------------------------
+// Le club de la base de voile (BD TOPO : bâtiment de plain-pied, 4,9 m, emprise en redans) : enduit blanc, murs légèrement
+// fruités, toit plat derrière un acrotère. Sur la façade du lac (IMG_6511, regardée comme référence) : deux enseignes
+// violettes « Base de Voile », un panneau de bardeaux de bois, l'entrée vitrée, trois hublots, un mât à drapeau.
+function inPoly(x, z, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+function clubhouse(B, group, data, ring) {
+  let g0 = Infinity, cx = 0, cz = 0;
+  for (const [x, z] of ring) { g0 = Math.min(g0, data.heightAt(x, z)); cx += x / ring.length; cz += z / ring.length; }
+  const base = g0 - .3, eave = g0 + 3.7, top = eave + .5;
+  const white = srgb(.93, .93, .9), cap = srgb(.62, .62, .6);
+  // murs fruités : le haut rentre de 12 cm vers l'intérieur
+  const inward = ring.map(([x, z]) => { const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1; return [dx / d * .12, dz / d * .12]; });
+  const edges = [];
+  for (let i = 0; i < ring.length; i++) {
+    const j = (i + 1) % ring.length, [x1, z1] = ring[i], [x2, z2] = ring[j];
+    const L = Math.hypot(x2 - x1, z2 - z1);
+    let nx = (z2 - z1) / L, nz = -(x2 - x1) / L;
+    if (inPoly((x1 + x2) / 2 + nx * .3, (z1 + z2) / 2 + nz * .3, ring)) { nx = -nx; nz = -nz; }
+    edges.push({x1, z1, x2, z2, L, nx, nz, i, j});
+    const a = V3(x1, base, z1), b = V3(x2, base, z2), c = V3(x2 + inward[j][0], eave, z2 + inward[j][1]), d = V3(x1 + inward[i][0], eave, z1 + inward[i][1]);
+    B.quad(a, b, c, d, white, 3, [[0, 0], [L, 0], [L, eave - base], [0, eave - base]]);
+    // acrotère (au-dessus du toit plat) et sa couvertine
+    const c2 = c.clone().setY(top), d2 = d.clone().setY(top);
+    B.quad(d, c, c2, d2, white.clone().multiplyScalar(.97), 3, [[0, 0], [L, 0], [L, .5], [0, .5]]);
+    B.quad(d2, c2, c2.clone().add(V3(-nx * .25, .04, -nz * .25)), d2.clone().add(V3(-nx * .25, .04, -nz * .25)), cap, 7);
+    // soubassement gris, salissures du bas de mur
+    B.quad(a, b, V3(x2 + inward[j][0] * .1, base + .55, z2 + inward[j][1] * .1), V3(x1 + inward[i][0] * .1, base + .55, z1 + inward[i][1] * .1), srgb(.6, .6, .58), 7);
+  }
+  // toit plat (gravillons), un peu sous l'acrotère
+  const shape = ring.map(([x, z]) => new T.Vector2(x, z));
+  for (const f of T.ShapeUtils.triangulateShape(shape, [])) {
+    const [a, b, c] = f.map(k => V3(ring[k][0] + inward[k][0], top - .35, ring[k][1] + inward[k][1]));
+    B.tri(a, c, b, srgb(.33, .33, .32), 7, [a.x, a.z], [c.x, c.z], [b.x, b.z]);
+  }
+  // façade du lac : arêtes dont la normale regarde vers 121° (± 45°), repérées le long de l'axe du bâtiment (cap 31°)
+  const facing = 121 * Math.PI / 180, ax = Math.sin(31 * Math.PI / 180), az = -Math.cos(31 * Math.PI / 180);
+  const lake = edges.filter(e => e.L > 1.5 && (e.nx * Math.sin(facing) - e.nz * Math.cos(facing)) > Math.cos(45 * Math.PI / 180));
+  const sp = (x, z) => x * ax + z * az;
+  let s0 = Infinity, s1 = -Infinity;
+  for (const [x, z] of ring) { s0 = Math.min(s0, sp(x, z)); s1 = Math.max(s1, sp(x, z)); }
+  // point de façade : fraction f de l'axe (0 au sud, 1 au nord), hauteur y au-dessus du sol, décalage d hors du mur
+  const onFacade = (f, y, d = .04) => {
+    const s = s0 + f * (s1 - s0);
+    let best = null;
+    for (const e of lake) {
+      const a = sp(e.x1, e.z1), b = sp(e.x2, e.z2);
+      const t = (s - a) / (b - a);
+      const tt = Math.max(0, Math.min(1, t)), miss = Math.abs(t - tt) * e.L;
+      if (!best || miss < best.miss) best = {e, t: tt, miss};
+    }
+    const {e, t} = best, fr = (y - (base + .3)) / (eave - base - .3);
+    // le mur fruité rentre avec la hauteur
+    const x = e.x1 + (e.x2 - e.x1) * t - e.nx * .12 * Math.max(0, fr) + e.nx * d, z = e.z1 + (e.z2 - e.z1) * t - e.nz * .12 * Math.max(0, fr) + e.nz * d;
+    return {p: V3(x, g0 + y, z), e};
+  };
+  const panel = (f0, f1, y0, y1, color, pat, d = .05) => {
+    const a = onFacade(f0, y0, d), b = onFacade(f1, y0, d), c = onFacade(f1, y1, d), dd = onFacade(f0, y1, d);
+    const w = a.p.distanceTo(b.p);
+    B.quad(a.p, b.p, c.p, dd.p, color, pat, [[0, 0], [w, 0], [w, y1 - y0], [0, y1 - y0]]);
+  };
+  // panneau de bardeaux de bois (rangs de bardeaux : motif bois, teinte chaude)
+  panel(.375, .53, .3, 3.3, srgb(.5, .34, .2), 4);
+  for (let k = 0; k < 12; k++) panel(.375, .53, .3 + k * .25, .32 + k * .25, srgb(.28, .18, .1), 0, .06);
+  // entrée vitrée, cadre alu
+  panel(.53, .63, 0, 2.6, srgb(.55, .56, .57), 0, .05);
+  panel(.537, .623, .05, 2.5, srgb(.1, .12, .14), 6, .06);
+  panel(.578, .585, .05, 2.5, srgb(.55, .56, .57), 0, .07);
+  // trois hublots
+  for (const f of [.7, .755, .81]) {
+    const c = onFacade(f, 1.75, .06), e = c.e;
+    const ux = (e.x2 - e.x1) / e.L, uz = (e.z2 - e.z1) / e.L;
+    const P = (a, r) => V3(c.p.x + ux * Math.cos(a) * r, c.p.y + Math.sin(a) * r, c.p.z + uz * Math.cos(a) * r);
+    for (let i = 0; i < 20; i++) {
+      const a0 = i / 20 * Math.PI * 2, a1 = (i + 1) / 20 * Math.PI * 2;
+      B.quad(P(a0, .3), P(a1, .3), P(a1, .38), P(a0, .38), srgb(.7, .71, .72), 0);
+      B.tri(c.p, P(a0, .3), P(a1, .3), srgb(.12, .15, .18), 6, [.3, .3], [.3 + .3 * Math.cos(a0), .3 + .3 * Math.sin(a0)], [.3 + .3 * Math.cos(a1), .3 + .3 * Math.sin(a1)]);
+    }
+  }
+  // deux enseignes violettes « Base de Voile »
+  for (const [f, w] of [[.14, 2.6], [.745, 3]]) {
+    const c = onFacade(f, 3.05, .08);
+    const m = signMesh(['Base de Voile'], {w, h: w * .2, bg: '#5c2a83', fg: '#ffffff', sizes: [.62]});
+    group.add(placeSign(m, c.p.x, c.p.y, c.p.z, c.e.nx, c.e.nz));
+  }
+  // mât à drapeau devant l'aile nord, drapeau tricolore
+  {
+    const c = onFacade(.95, 0, 2.2), y = data.heightAt(c.p.x, c.p.z);
+    B.cyl(c.p.x, y, c.p.z, .055, .035, 9, srgb(.86, .86, .86), 0, 8);
+    const e = c.e, ux = (e.x2 - e.x1) / e.L, uz = (e.z2 - e.z1) / e.L;
+    ['#1d3f8f', '#f4f4f2', '#c8202f'].forEach((col, k) => {
+      const a = V3(c.p.x + ux * (.05 + k * .45), y + 8.95, c.p.z + uz * (.05 + k * .45)), b = a.clone().add(V3(ux * .45, 0, uz * .45));
+      const sag = V3(0, -.04 * k, 0);
+      B.quad(a.clone().add(V3(0, -.9, 0)).add(sag), b.clone().add(V3(0, -.9, 0)).add(sag).add(V3(0, -.04, 0)), b.clone().add(sag), a.clone().add(sag), new T.Color(col).convertSRGBToLinear(), 0);
+    });
+  }
+}
+
+// Kiosque de l'aire (BD TOPO : petit bâtiment de 2,4 m) : bardage de bois à claire-voie, toit plat débordant.
+function kiosk(B, data, ring) {
+  let g0 = Infinity, cx = 0, cz = 0;
+  for (const [x, z] of ring) { g0 = Math.min(g0, data.heightAt(x, z)); cx += x / ring.length; cz += z / ring.length; }
+  const r = minRect(ring), y0 = g0 - .2, H = 2.7;
+  const wood = srgb(.5, .37, .24);
+  B.box(r.cx, y0, r.cz, r.L, H + .2, r.W, r.ang, wood, 4, false);
+  // lames verticales (ombres entre les lames)
+  const ca = Math.cos(r.ang), sa = Math.sin(r.ang);
+  for (const side of [-1, 1]) for (let k = -r.L / 2 + .15; k < r.L / 2; k += .15) {
+    B.box(r.cx + ca * k - sa * side * (r.W / 2 + .01), y0 + .1, r.cz + sa * k + ca * side * (r.W / 2 + .01), .025, H, .02, r.ang, srgb(.22, .15, .09), 0);
+  }
+  // guichet sur la face ouest (vers l'avenue)
+  const side = Math.sin(r.ang) > 0 ? 1 : -1;
+  B.box(r.cx - sa * side * (r.W / 2 + .03), y0 + 1.1, r.cz + ca * side * (r.W / 2 + .03), 1.4, .9, .03, r.ang, srgb(.08, .09, .1), 6);
+  // toit plat débordant, rive sombre
+  B.box(r.cx, y0 + H + .2, r.cz, r.L + .7, .22, r.W + .7, r.ang, srgb(.25, .25, .25), 7);
+  return {cx, cz, g0};
+}
+
 // Rectangle d'aire minimale d'un contour (axe le plus long = faîtage).
 function minRect(ring) {
   let best = null;
@@ -435,8 +602,11 @@ export function createStreet(data, {low} = {}) {
   for (let i = iE0 + 2; i < iE1 - 2; i += 2) {
     const [x, z] = off(i, HALF + 4.4 + (rnd() - .5) * 1.2);
     const y = roadY[i] + .24, r = rnd();
-    if (r < .6) B.blob(x, y, z, .9 + .4 * rnd(), .55 + .35 * rnd(), .9 + .4 * rnd(), srgb(.19, .3, .09).multiplyScalar(.8 + .4 * rnd()), rnd, 9, 2);
-    else B.tuft(x, y, z, 1.1 + .5 * rnd(), .5, srgb(.5, .52, .22), rnd, 90);   // graminées
+    // massif varié : arbustes (deux verts), graminées (paille, vert bleuté), lavandes (gris-vert), petit buis
+    if (r < .3) B.blob(x, y, z, .7 + .4 * rnd(), .5 + .35 * rnd(), .7 + .4 * rnd(), (rnd() < .5 ? srgb(.19, .3, .09) : srgb(.26, .34, .14)).multiplyScalar(.8 + .4 * rnd()), rnd, 9, 2);
+    else if (r < .65) B.tuft(x, y, z, .9 + .6 * rnd(), .5, rnd() < .5 ? srgb(.55, .5, .3) : srgb(.38, .46, .36), rnd, 150);
+    else if (r < .85) { B.tuft(x, y, z, .55, .45, srgb(.42, .47, .4), rnd, 110); for (let q = 0; q < 6; q++) B.blob(x + (rnd() - .5) * .6, y + .5, z + (rnd() - .5) * .6, .05, .09, .05, srgb(.42, .36, .62), rnd, 0, 0); }
+    else B.blob(x, y, z, .4, .38, .4, srgb(.14, .25, .07), rnd, 9, 2);
   }
   // l'aire : enrobé et places de camping-cars (lignes blanches)
   band(iE0, iE1, HALF + 6.35, HALF + 21, (i, d) => Math.max(roadY[i], ground(...off(i, d))) + .1, srgb(.4, .4, .39), 1);
@@ -452,11 +622,11 @@ export function createStreet(data, {low} = {}) {
     const y = Math.max(ground(x, z), roadY[sAtZ(z)] + .2);
     B.box(x, y, z, 1.2, .7, 1.2, rot, srgb(.4, .25, .15), 4);
     B.box(x, y + .7, z, 1.28, .06, 1.28, rot, srgb(.36, .22, .13), 4);
-    for (let k = 0; k < 5; k++) {
-      const a = rnd() * 6.28, r = rnd() * .35;
-      const c = rnd() < .3 ? srgb(.3, .12, .2) : srgb(.24, .38, .12);
-      if (k < 2) B.blob(x + Math.cos(a) * r, y + .7, z + Math.sin(a) * r, .25 + .1 * rnd(), .35 + .2 * rnd(), .25 + .1 * rnd(), c, rnd, 9, 1);
-      else B.tuft(x + Math.cos(a) * r, y + .72, z + Math.sin(a) * r, .7 + .3 * rnd(), .2, c, rnd, 40);
+    // un buis taillé en boule et des graminées (fétuque, pennisetum) en touffes fines
+    B.blob(x, y + .72, z, .34, .32, .34, srgb(.16, .27, .08), rnd, 9, 2);
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4 * 6.28 + rnd(), r = .38 + .08 * rnd();
+      B.tuft(x + Math.cos(a) * r, y + .72, z + Math.sin(a) * r, .45 + .25 * rnd(), .18, k % 2 ? srgb(.5, .48, .3) : srgb(.36, .45, .25), rnd, 70);
     }
   };
   planter(-760.5, -243.5, .2);
@@ -492,41 +662,113 @@ export function createStreet(data, {low} = {}) {
     B.cyl(x, y, z, .045, .045, 2.6, yellow, 0, 6);
     B.box(x, y + 2.05, z, .06, .55, .45, Math.atan2(S[i].nz, S[i].nx), srgb(.95, .85, .2), 0);
     B.box(x, y + 1.55, z, .07, .4, .3, Math.atan2(S[i].nz, S[i].nx), srgb(.9, .9, .88), 0);
+    // les deux faces du panneau : « BUS » sur un pictogramme d'autocar, « Arrêt » dessous ; fiche horaire en lignes grises
+    const bus = (g, W, H) => {
+      g.fillStyle = '#1d2a3a'; const bw = W * .56, bh = H * .3, bx = (W - bw) / 2, by = H * .08;
+      g.fillRect(bx, by, bw, bh); g.fillStyle = '#f2d43a'; for (let q = 0; q < 3; q++) g.fillRect(bx + bw * (.08 + q * .3), by + bh * .15, bw * .24, bh * .4);
+      g.fillStyle = '#1d2a3a'; for (const u of [.22, .78]) { g.beginPath(); g.arc(bx + bw * u, by + bh, bh * .16, 0, 7); g.fill(); }
+    };
+    const horaire = (g, W, H) => { g.fillStyle = '#9aa0a4'; for (let q = 0; q < 9; q++) g.fillRect(W * .1, H * (.22 + q * .075), W * (.5 + .3 * ((q * 7) % 5) / 5), H * .025); };
+    for (const e of [1, -1]) {
+      const nx = S[i].nx * e, nz = S[i].nz * e;
+      group.add(placeSign(signMesh(['', 'BUS', 'Arrêt'], {w: .43, h: .53, bg: '#f2d43a', fg: '#1d2a3a', sizes: [.2, .2, .15], picto: bus}),
+        x + nx * .032, y + 2.05 + .275, z + nz * .032, nx, nz));
+      group.add(placeSign(signMesh(['Horaires', '', '', '', '', ''], {w: .28, h: .38, bg: '#f4f4f1', fg: '#2a2f33', sizes: [.1, .01, .01, .01, .01, .01], picto: horaire}),
+        x + nx * .037, y + 1.55 + .2, z + nz * .037, nx, nz));
+    }
   }
 
-  // --- camping-cars (cellule blanche, cabine, vitres, roues)
-  const camper = (x, z, rot, c) => {
+  // --- camping-cars « profilés » : cellule, cabine de fourgon au capot court et pare-brise incliné, roues et passages de
+  // roue, baies à cadre sombre, porte, lanterneau et climatiseur sur le toit, échelle et feux à l'arrière, bandes décoratives.
+  const camper = (x, z, rot, c, stripe = srgb(.25, .27, .3)) => {
     const y = Math.max(ground(x, z), roadY[sAtZ(z)]) + .1;
     const ca = Math.cos(rot), sa = Math.sin(rot);
-    const at = (u, w) => [x + u * ca - w * sa, z + u * sa + w * ca];
-    const B3 = (u, yy, w, sx, sy, sz, col, pat = 0) => { const [a, b] = at(u, w); B.box(a, y + yy, b, sx, sy, sz, rot, col, pat); };
-    B3(-1, .45, 0, 5, 2.55, 2.3, c);                                   // cellule
-    B3(1.75, 2.2, 0, 1.1, .75, 2.2, c.clone().multiplyScalar(.97));    // capucine au-dessus de la cabine
-    B3(2.35, .45, 0, 1.6, 1.15, 2.1, srgb(.9, .9, .9));                // cabine (bas)
-    B3(2.15, 1.6, 0, 1.2, .62, 2.04, srgb(.08, .09, .1), 6);           // pare-brise et vitres de cabine
-    B3(3.1, .5, 0, .2, .45, 2.0, srgb(.15, .15, .16));                 // calandre
-    B3(-1, .4, 0, 5.2, .12, 2.34, srgb(.6, .62, .65));                 // jupe
-    B3(-1, 1.5, 0, 5.04, .1, 2.34, srgb(.55, .58, .62));               // bande décorative
-    for (const [u, w] of [[-2, 1], [2.3, 1], [-2, -1], [2.3, -1]]) {
-      const [wx, wz] = at(u, w);
-      B.box(wx, y + .02, wz, .72, .66, .28, rot, srgb(.04, .04, .04), 0);
+    const P = (u, yy, w) => V3(x + u * ca - w * sa, y + yy, z + u * sa + w * ca);
+    const B3 = (u, yy, w, sx, sy, sz, col, pat = 0) => { const p = P(u, 0, w); B.box(p.x, y + yy, p.z, sx, sy, sz, rot, col, pat); };
+    const W2 = 1.15;
+    // cellule (de l'arrière u = -3.4 au montant de cabine u = 1.6)
+    B3(-.9, .45, 0, 5, 2.5, 2.3, c);
+    B3(-.9, 2.95, 0, 4.9, .08, 2.22, c.clone().multiplyScalar(.95));
+    // cabine : capot et pare-brise incliné, côtés en trapèze
+    const cab = [[1.6, 2.95], [2.55, 1.35], [3.2, 1.15], [3.3, .55], [1.6, .55]];
+    for (const s of [-1, 1]) for (let k = 1; k < cab.length - 1; k++)
+      B.tri(P(cab[0][0], cab[0][1], s * W2 * .96), P(cab[k][0], cab[k][1], s * W2 * .96), P(cab[k + 1][0], cab[k + 1][1], s * W2 * .96), c, 0, [0, 0], [1, 0], [0, 1]);
+    for (let k = 0; k < cab.length - 1; k++) {
+      const [u0, y0] = cab[k], [u1, y1] = cab[k + 1];
+      B.quad(P(u0, y0, -W2 * .96), P(u1, y1, -W2 * .96), P(u1, y1, W2 * .96), P(u0, y0, W2 * .96), k === 0 ? srgb(.06, .07, .08) : c, k === 0 ? 6 : 0);
     }
-    for (const [u, w, l] of [[-1.8, 1.16, 1.2], [.2, 1.16, .7], [-1.8, -1.16, 1.2], [-3.52, 0, 1]]) {
-      const [wx, wz] = at(u, w);
-      B.box(wx, y + 1.75, wz, w ? l : .03, .55, w ? .03 : l, rot, srgb(.09, .1, .11), 6);
+    // vitres latérales de cabine
+    for (const s of [-1, 1]) B.quad(P(1.75, 1.35, s * W2 * .97), P(2.4, 1.38, s * W2 * .97), P(1.75, 2.35, s * W2 * .97), P(1.75, 2.35, s * W2 * .97), srgb(.06, .07, .08), 6);
+    // calandre, phares, pare-chocs
+    B3(3.27, .6, 0, .06, .4, 1.5, srgb(.12, .12, .13));
+    for (const w of [-.8, .8]) B3(3.25, .88, w, .08, .14, .34, srgb(.85, .86, .88), 6);
+    B3(3.2, .3, 0, .25, .3, 2.25, srgb(.18, .18, .19));
+    B3(-3.42, .3, 0, .2, .3, 2.25, srgb(.18, .18, .19));
+    // roues (pneu et jante) et passages de roue sombres
+    for (const u of [-2.1, 2.5]) for (const s of [-1, 1]) {
+      B3(u, .1, s * 1.1, .95, .7, .12, srgb(.05, .05, .05));
+      cylAxis(B, P(u, .36, s * 1.02), P(u, .36, s * 1.2), .36, srgb(.06, .06, .06), 0, 16);
+      cylAxis(B, P(u, .36, s * 1.2), P(u, .36, s * 1.21), .2, srgb(.62, .63, .65), 0, 12);
     }
-    const [dx, dz] = at(-.4, 1.16);
-    B.box(dx, y + .55, dz, .6, 1.85, .03, rot, srgb(.85, .85, .85), 0);   // porte de la cellule
+    // jupe, bandes décoratives
+    for (const s of [-1, 1]) {
+      B.quad(P(-3.4, .45, s * 1.16), P(1.6, .45, s * 1.16), P(1.6, .75, s * 1.16), P(-3.4, .75, s * 1.16), srgb(.55, .57, .6), 0);
+      B.quad(P(-3.4, 1.15, s * 1.165), P(1.6, 1.45, s * 1.165), P(1.6, 1.52, s * 1.165), P(-3.4, 1.22, s * 1.165), stripe, 0);
+      B.quad(P(-3.4, 2.7, s * 1.165), P(-1.2, 2.7, s * 1.165), P(.2, 2.82, s * 1.165), P(-3.4, 2.82, s * 1.165), stripe.clone().multiplyScalar(1.4), 0);
+    }
+    // baies (cadre sombre, vitre fumée), porte de cellule
+    for (const [u0, u1, s] of [[-2.9, -1.9, 1], [-.9, .2, 1], [-2.9, -1.7, -1], [-.6, .6, -1]]) {
+      B.quad(P(u0 - .05, 1.55, s * 1.17), P(u1 + .05, 1.55, s * 1.17), P(u1 + .05, 2.25, s * 1.17), P(u0 - .05, 2.25, s * 1.17), srgb(.1, .1, .11), 0);
+      B.quad(P(u0, 1.6, s * 1.175), P(u1, 1.6, s * 1.175), P(u1, 2.2, s * 1.175), P(u0, 2.2, s * 1.175), srgb(.05, .06, .07), 6);
+    }
+    B.quad(P(-1.6, .6, 1.17), P(-1, .6, 1.17), P(-1, 2.35, 1.17), P(-1.6, 2.35, 1.17), c.clone().multiplyScalar(.93), 0);
+    B3(-1.3, .2, 1.3, .7, .06, .35, srgb(.5, .5, .5));                  // marchepied
+    // toit : lanterneau, climatiseur, antenne
+    B3(-.4, 3.03, 0, .75, .12, .75, srgb(.55, .56, .58), 6);
+    B3(-2.3, 3.03, 0, .95, .26, .7, srgb(.9, .9, .9));
+    B.cyl(P(.8, 0, .6).x, y + 3, P(.8, 0, .6).z, .02, .02, .45, srgb(.2, .2, .2), 0, 5);
+    // arrière : feux et échelle
+    for (const w of [-1, 1]) B3(-3.42, .75, w * .95, .05, .55, .2, srgb(.6, .05, .04));
+    for (const w of [-.25, .25]) cylAxis(B, P(-3.45, .8, w), P(-3.45, 2.95, w), .015, srgb(.6, .62, .64), 0, 5, false);
+    for (let k = 0; k < 7; k++) cylAxis(B, P(-3.45, .95 + k * .3, -.25), P(-3.45, .95 + k * .3, .25), .012, srgb(.6, .62, .64), 0, 5, false);
+  };
+  // --- voitures garées (berline, citadine, break) : caisse, habitacle vitré, roues
+  const car = (x, z, rot, c, L = 4.2) => {
+    const y = Math.max(ground(x, z), roadY[sAtZ(z)]) + .1;
+    const ca = Math.cos(rot), sa = Math.sin(rot);
+    const P = (u, yy, w) => V3(x + u * ca - w * sa, y + yy, z + u * sa + w * ca);
+    const h = L / 2, Wc = .88;
+    const prof = [[-h, .35], [h, .35], [h, .78], [h * .55, .92], [h * .2, 1.42], [-h * .6, 1.45], [-h * .92, .98], [-h, .9]];
+    for (const s of [-1, 1]) for (let k = 1; k < prof.length - 1; k++)
+      B.tri(P(prof[0][0], prof[0][1], s * Wc), P(prof[k][0], prof[k][1], s * Wc), P(prof[k + 1][0], prof[k + 1][1], s * Wc), c, 0, [0, 0], [1, 0], [0, 1]);
+    for (let k = 0; k < prof.length; k++) {
+      const [u0, y0] = prof[k], [u1, y1] = prof[(k + 1) % prof.length];
+      const glassK = k === 3 || k === 5;
+      B.quad(P(u0, y0, -Wc * (y0 > 1.3 ? .85 : 1)), P(u1, y1, -Wc * (y1 > 1.3 ? .85 : 1)), P(u1, y1, Wc * (y1 > 1.3 ? .85 : 1)), P(u0, y0, Wc * (y0 > 1.3 ? .85 : 1)), glassK ? srgb(.05, .06, .07) : c, glassK ? 6 : 0);
+    }
+    for (const s of [-1, 1]) {
+      // vitres latérales
+      B.quad(P(-h * .82, 1.0, s * Wc * 1.005), P(h * .45, 1.0, s * Wc * 1.005), P(h * .2, 1.36, s * Wc * .91), P(-h * .55, 1.38, s * Wc * .91), srgb(.05, .06, .07), 6);
+      for (const u of [-h * .62, h * .62]) {
+        cylAxis(B, P(u, .31, s * .8), P(u, .31, s * .92), .31, srgb(.05, .05, .05), 0, 14);
+        cylAxis(B, P(u, .31, s * .92), P(u, .31, s * .925), .18, srgb(.6, .61, .63), 0, 10);
+      }
+    }
+    for (const w of [-.6, .6]) { const p = P(h + .01, .7, w); B.box(p.x, p.y, p.z, .04, .1, .3, rot, srgb(.85, .86, .88), 6); const q = P(-h - .01, .72, w); B.box(q.x, q.y, q.z, .04, .1, .3, rot, srgb(.55, .04, .03), 0); }
   };
   camper(-726.5, -237, 1.45, srgb(.92, .92, .9));
-  camper(-728.5, -228, 1.5, srgb(.94, .93, .9));
-  camper(-731.5, -218.5, 1.55, srgb(.9, .9, .88));
+  camper(-728.5, -228, 1.5, srgb(.94, .93, .9), srgb(.45, .12, .1));
+  camper(-731.5, -218.5, 1.55, srgb(.9, .9, .88), srgb(.12, .22, .35));
+  // voitures sur l'aire, côté nord (places des véhicules légers)
+  car(-725.3, -258.5, 1.4, srgb(.5, .05, .05));
+  car(-724.6, -254.2, 1.45, srgb(.62, .64, .66), 3.9);
+  car(-760.6, -262.4, Math.PI, srgb(.12, .14, .18), 4.5);
 
   // --- maisons en face de l'aire (BD TOPO), refaites : les contours remplacés sont rendus à buildings.js
   const replaced = new Set(), replacedObjs = new Set();
   const specs = {
     // maison à étage, pignon sur l'avenue : la « maison bleue », enduit bleu ciel
-    '-786,-248': {storeys: 2, eave: 5.6, pitch: .7, wall: new T.Color(.47, .62, .78), roof: srgb(.38, .17, .12), shut: 1, doorFace: 0, doorAt: 1,
+    '-786,-248': {storeys: 2, eave: 5.6, pitch: .7, wall: new T.Color(.47, .62, .78), roof: srgb(.38, .17, .12), doorFace: 'avenue', doorAt: 0,
       chimneys: [[-3, -1.2], [-4.3, -1.2]], attic: true},
     // maison basse aux panneaux solaires, pignon sur l'avenue
     '-776,-265': {storeys: 1, eave: 3, pitch: .66, wall: srgb(.95, .94, .9), roof: srgb(.6, .27, .16), doorFace: 1, doorAt: 1,
@@ -546,7 +788,9 @@ export function createStreet(data, {low} = {}) {
     const r = minRect(ring);
     if (r.L * r.W > 260 || r.W < 6) continue;
     const key = `${Math.round(cx)},${Math.round(cz)}`;
-    const sp = specs[key] || {
+    const sp0 = specs[key];
+    if (sp0 && sp0.doorFace === 'avenue') sp0.doorFace = Math.cos(r.ang) > 0 ? 3 : 2;   // le pignon qui regarde l'est
+    const sp = sp0 || {
       storeys: b.h > 6.2 ? 2 : 1, eave: b.h > 6.2 ? 5.4 : 3, pitch: .62 + .12 * rnd(), attic: b.h > 5,
       wall: srgb(.9, .87, .8).multiplyScalar(.92 + .1 * rnd()), roof: srgb(.55, .25, .16).multiplyScalar(.75 + .35 * rnd()),
       doorFace: rnd() < .5 ? 0 : 1, doorAt: 0, chimneys: [[r.L * (rnd() - .5) * .5, r.W * .1]],
@@ -554,6 +798,24 @@ export function createStreet(data, {low} = {}) {
     house(B, data, {...r, ...sp}, rnd);
     replaced.add(bi);
     replacedObjs.add(b);
+  }
+  // le club de la base de voile et le kiosque de l'aire, refaits ici
+  for (let bi = 0; bi < data.buildings.length; bi++) {
+    const b = data.buildings[bi];
+    let ring = b.r;
+    if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
+    let cx = 0, cz = 0;
+    for (const [x, z] of ring) { cx += x / ring.length; cz += z / ring.length; }
+    if (Math.hypot(cx + 694.2, cz + 304.2) < 3 && b.u === 'Commercial et services') { clubhouse(B, group, data, ring); replaced.add(bi); replacedObjs.add(b); }
+    else if (Math.hypot(cx + 727.9, cz + 259.4) < 2 && b.h < 3) {
+      const k = kiosk(B, data, ring); replaced.add(bi); replacedObjs.add(b);
+      // trois mâts à drapeaux devant le kiosque (vue en hauteur IMG_0957)
+      [['#1d3f8f', '#f4f4f2', '#c8202f'], ['#1f4aa8', '#1f4aa8', '#1f4aa8'], ['#e9b318', '#2f7d3a', '#e9b318']].forEach((cols, n) => {
+        const x = k.cx + 3.2 + n * 1.6, z = k.cz - 2.5 - n * .3, y = data.heightAt(x, z);
+        B.cyl(x, y, z, .045, .03, 7, srgb(.86, .86, .86), 0, 6);
+        cols.forEach((col, q) => B.quad(V3(x, y + 6.1, z + q * .33), V3(x, y + 6.1, z + (q + 1) * .33), V3(x, y + 6.95, z + (q + 1) * .33 + .02), V3(x, y + 6.95, z + q * .33), new T.Color(col).convertSRGBToLinear(), 0));
+      });
+    }
   }
   // annexe accolée à la maison basse du nord (garage) : toit plat
   // (gardée telle que la BD TOPO la décrit par buildings.js)
@@ -595,7 +857,12 @@ export function createStreet(data, {low} = {}) {
   };
   const fz = z => [fenceX(z), z];
   // devant la maison à étage (de z -251 à -226), puis le long de la rue transversale
-  fence([[-764.7, -251], [-764.4, -226.5], [-766.5, -224.8], [-778, -224.5]]);
+  // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
+  fence([[-764.7, -251], [-764.4, -226.5], [-766.5, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2]]);
+  for (let k = 0; k < 3; k++) {
+    const x = -765.4 - k * .35, z = -248.9;
+    B.box(x, ground(x, z) - .1, z, .36, .12 + k * .14, 1.3, 0, srgb(.62, .6, .56), 3);
+  }
   // décroché, puis devant la maison basse aux panneaux (portillon et portail)
   fence([[-764.7, -251], [-757.4, -251.3], fz(-278.5)], [[-761.3, -251.15, 1.1, 0], [-757.2, -262.5, 3, Math.PI / 2]]);
   // muret simple à piliers chapeautés de brique devant la maison du nord
@@ -611,13 +878,28 @@ export function createStreet(data, {low} = {}) {
       B.box(x, y + 1.1, z, .55, .12, .55, rot, srgb(.55, .3, .2), 8);
     }
   }
+  // boîtes aux lettres sur les piliers des portails, côté rue
+  for (const [x, z, rot] of [[-761.3 + .75, -251.15 - .2, 0], [-757.2 - .2, -262.5 - 1.95, Math.PI / 2]]) {
+    const y = ground(x, z) + .95;
+    B.box(x, y, z, .38, .34, .16, rot, srgb(.28, .3, .31), 0);
+    B.box(x, y + .34, z, .4, .04, .2, rot, srgb(.22, .24, .25), 0);
+    B.box(x + .1, y + .2, z - .085, .15, .02, .01, rot, srgb(.9, .9, .88), 0);
+  }
   // --- haies, arbustes, arbuste taillé en dôme
   const hedge = (pts, h, w, c) => {
     for (let k = 0; k < pts.length - 1; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / .9));
-      for (let j = 0; j <= n; j++) {
-        const t = j / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-        B.blob(x, ground(x, z) - .1, z, w * (.85 + .3 * rnd()), h * (.92 + .1 * rnd()), w * (.85 + .3 * rnd()), c.clone().multiplyScalar(.85 + .3 * rnd()), rnd, 9, 1);
+      // haie taillée : un volume continu à faces planes (motif de feuillage), coins adoucis, dessus un peu bosselé
+      const rot = Math.atan2(z1 - z0, x1 - x0);
+      for (let j = 0; j < n; j++) {
+        const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = ground(x, z) - .1;
+        const cc = c.clone().multiplyScalar(.9 + .15 * rnd());
+        B.box(x, y, z, l / n + .02, h * (.97 + .05 * rnd()), w * 1.7, rot, cc, 9);
+        B.box(x, y + h * .98, z, l / n + .02, .12, w * 1.45, rot, cc.clone().multiplyScalar(1.08), 9);
+      }
+      for (let j = 0; j < n * 2; j++) {
+        const t = rnd(), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        B.blob(x, ground(x, z) + h * .95, z, .25 + .2 * rnd(), .14, .25 + .2 * rnd(), c.clone().multiplyScalar(1 + .2 * rnd()), rnd, 9, 1);
       }
     }
   };

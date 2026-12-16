@@ -16,7 +16,8 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
-  beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
+  // Grand beau : quelques petits cumulus, un voile d'altitude léger (vérificateur : nuages étirés en traînées).
+  beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0, cover: -.17, cirrus: .35, puff: .75},
   cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1, cumCover: .78, cumSize: 1.2},
   // Cumulus bourgeonnants à base grise (photo du ponton, 9 novembre 2025) : la moitié du ciel.
   bourgeonnant: {label: 'Gros cumulus', storm: .2, haze: .6, visibility: 30, clouds: .5, cirrus: .2, puff: 1, cover: -.05, gain: .7,
@@ -25,7 +26,7 @@ export const SKIES = {
   voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25, stratus: .9, stratusTexture: 1, stratusBright: 1.15, stratusDark: .35},
   // Couvert blanc de novembre (IMG_3092) : plafond uniforme et clair.
   couvert: {label: 'Couvert', storm: .3, haze: 1.2, visibility: 12, clouds: .2, stratus: 1, stratusTexture: .15, stratusBright: 1.05, stratusDark: .15},
-  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6, stratus: .75, stratusTexture: .8, stratusBright: .8, stratusDark: .8,
+  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6, stratus: .7, stratusTexture: 1, stratusBright: .9, stratusDark: .45,
     cumulus: 1, cumCover: 1, cumSize: 1.7, cumTall: .8, cumGrey: .6},
   brume: {label: 'Brume', storm: .3, haze: 2, visibility: 7, clouds: .2, stratus: 1, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
   orage: {label: 'Orageux', storm: .85, haze: 1.2, visibility: 9, clouds: 1},
@@ -43,6 +44,12 @@ export function createWeather(scene) {
   const sun = new T.DirectionalLight(0xffffff, 3);
   const hemi = new T.HemisphereLight(0x9fb8d8, 0x4a4a3a, 1);
   scene.add(sun, sun.target, hemi);
+  // Ombres portées du soleil : une boîte de 180 m qui suit le promeneur (maisons, avenue, bateaux, pontons).
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 1400});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.bias = -.0004;
+  sun.shadow.normalBias = .04;
   scene.fog = new T.FogExp2(0xb8c8d8, 0);
 
   const state = {year: 2026, month: 5, day: 20, hours: 17, sky: 'beau', solar: null};
@@ -71,7 +78,7 @@ export function createWeather(scene) {
     const st = p.stratus || 0;
     // Couleur de l'horizon, même formule que le shader du ciel.
     const h = env.horizon.setRGB(.66, .79, .91).lerp(new T.Color(1.0, .62, .38), warm * .8 * (1 - st))
-      .lerp(new T.Color(.355, .435, .495), p.storm).lerp(new T.Color(.74, .76, .78), st * .85);
+      .lerp(new T.Color(.355, .435, .495), p.storm).lerp(new T.Color(.66, .74, .84), st * .85);
     const night = T.MathUtils.smoothstep(elev, -3, 6);
     h.multiplyScalar(.15 + .85 * night);
     // Vraie nuit (soleil sous -9°) : ciel sombre, Lune, lumières.
@@ -81,7 +88,8 @@ export function createWeather(scene) {
     state.moon = moon;
     const md = moon.direction;
     const moonUp = T.MathUtils.smoothstep(moon.elevation, -1, 3);
-    const moonCol = new T.Color(1, .55, .26).lerp(new T.Color(.92, .94, 1), T.MathUtils.smoothstep(moon.elevation, 2, 25)).multiplyScalar(moon.phase * moonUp);
+    // Lune basse : rougie par 10 à 30 masses d'air (IMG_5277 : disque orange à une dizaine de degrés).
+    const moonCol = new T.Color(1, .5, .2).lerp(new T.Color(.92, .94, 1), T.MathUtils.smoothstep(moon.elevation, 6, 38)).multiplyScalar(moon.phase * moonUp);
     u.night.value = dark;
     u.moonDir.value.set(md.x, md.y, md.z);
     u.moonColor.value.copy(moonCol);
@@ -106,8 +114,22 @@ export function createWeather(scene) {
       if (dark > .5 && moon.elevation > -1) env.sunDir.set(md.x, Math.max(.02, md.y), md.z).normalize();
       sun.color.copy(env.sunColor).multiplyScalar(1 / 3.2);
     }
-    sun.position.copy(env.sunDir).multiplyScalar(1000);
-    env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).lerp(new T.Color(.52, .53, .55), st)
+    // Boîte d'ombre centrée 50 m devant la caméra, calée sur la grille des texels (pas de scintillement).
+    {
+      const c = lastCamera ? lastCamera.position : new T.Vector3();
+      const f = lastCamera ? lastCamera.getWorldDirection(new T.Vector3()) : new T.Vector3(0, 0, -1);
+      f.y = 0;
+      if (f.lengthSq() > 1e-6) f.normalize();
+      const texel = 180 / 2048;
+      const tx = Math.round((c.x + f.x * 50) / texel) * texel, tz = Math.round((c.z + f.z * 50) / texel) * texel;
+      sun.target.position.set(tx, Math.max(0, c.y - 30), tz);
+      sun.position.copy(sun.target.position).addScaledVector(env.sunDir, 650);
+      sun.target.updateMatrixWorld();
+    }
+    // Ombres seulement quand le soleil éclaire vraiment (ni nuit, ni plafond épais, ni soleil rasant).
+    const shadows = dark < .5 && cover > .25 && elev > 1.5;
+    if (sun.castShadow !== shadows) sun.castShadow = shadows;
+    env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).lerp(new T.Color(.49, .53, .58), st)
       .multiplyScalar((.25 + .75 * night) * (1 + .3 * p.storm + .5 * st));
     env.skyLight.multiplyScalar(1 - .97 * dark).add(new T.Color(.006, .0045, .003).multiplyScalar(dark));
     hemi.color.copy(env.skyLight).multiplyScalar(1.6);

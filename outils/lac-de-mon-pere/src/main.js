@@ -30,6 +30,9 @@ async function start() {
   renderer.setSize(innerWidth, innerHeight, false);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  // Ombres portées douces (soleil seulement ; boîte de 180 m autour du promeneur, voir weather.js).
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(55, innerWidth / innerHeight, .3, 60000);
 
@@ -63,7 +66,7 @@ async function start() {
   scene.add(water.mesh);
   const features = createFeatures(data, water);
   scene.add(features.group);
-  const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor});
+  const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor, covers: [street.group]});
   scene.add(grass.mesh);
   const boat = createBoat(data, water);
   const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
@@ -76,6 +79,13 @@ async function start() {
   const night = await createNight(data, {low});
   scene.add(night.group);
   scene.add(boat.group);
+  // Qui porte une ombre et qui la reçoit : les objets en dur (maisons, avenue, pontons, bateaux) ;
+  // le sol la reçoit. Les matériaux faits à la main (ciel, eau, herbe, arbres) restent à part.
+  const solid = o => o.isMesh && (o.material?.isMeshStandardMaterial || o.material?.isMeshLambertMaterial || o.material?.isMeshPhongMaterial);
+  for (const g of [street.group, scene.getObjectByName('batiments'), props.group, boat.group]) {
+    g?.traverse(o => { if (solid(o) && o.name !== 'ombre-contact') { o.castShadow = true; o.receiveShadow = true; } });
+  }
+  terrain.group.traverse(o => { if (o.isMesh && o.name !== 'terrain-far') o.receiveShadow = true; });
 
   await new Promise(resolve => {
     if (!manager.isLoading) return resolve();

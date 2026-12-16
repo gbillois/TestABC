@@ -4,6 +4,7 @@
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
+import {inGreve} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
@@ -55,8 +56,9 @@ const fragmentShader = /* glsl */`
     vec3 col = mix(green, dry, step(.8, fract(s * 13.7)));
     float daisy = step(.993, fract(s * 29.3)) * smoothstep(.86, .92, vT);
     col = mix(col, vec3(.85, .85, .8), daisy * (1. - dull));
-    // Hiver et fin d'automne : herbe plus sombre et olive, moins saturée.
-    col = mix(col, col * vec3(.9, .92, .75) * .8, dull);
+    // Hiver et fin d'automne : herbe plus sombre, olive et nettement moins saturée.
+    float lum = dot(col, vec3(.3, .59, .11));
+    col = mix(col, mix(vec3(lum), col, .45) * vec3(1., .97, .8) * .85, dull);
     float ao = mix(.1, 1., smoothstep(0., .9, vT));
     float NL = max(0., dot(N, sunDir));
     float back = pow(max(0., dot(-V, sunDir)), 3.) * .5;   // lumière à travers le brin
@@ -71,8 +73,58 @@ const fragmentShader = /* glsl */`
   }
 `;
 
-export function createGrass(data, {low, shoreAt, orthoColor}) {
-  const max = low ? 60000 : 330000;
+// Masque des surfaces dures (enrobé, trottoirs, bordures, aire des camping-cars) : les faces presque
+// horizontales des objets donnés, rastérisées en cellules de 20 cm. Aucun brin n'y pousse.
+function coverMask(objects) {
+  const cell = .2, tris = [];
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3();
+  for (const root of objects) {
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (!o.isMesh || !o.geometry?.attributes.position || o.isInstancedMesh) return;
+      const p = o.geometry.attributes.position, idx = o.geometry.index;
+      const n = idx ? idx.count : p.count;
+      for (let k = 0; k + 2 < n; k += 3) {
+        const i0 = idx ? idx.getX(k) : k, i1 = idx ? idx.getX(k + 1) : k + 1, i2 = idx ? idx.getX(k + 2) : k + 2;
+        a.fromBufferAttribute(p, i0).applyMatrix4(o.matrixWorld);
+        b.fromBufferAttribute(p, i1).applyMatrix4(o.matrixWorld);
+        c.fromBufferAttribute(p, i2).applyMatrix4(o.matrixWorld);
+        e1.subVectors(b, a); e2.subVectors(c, a); e1.cross(e2);
+        const len = e1.length();
+        if (len < 1e-6 || Math.abs(e1.y) / len < .6) continue;
+        tris.push(a.x, a.z, b.x, b.z, c.x, c.z);
+        x0 = Math.min(x0, a.x, b.x, c.x); x1 = Math.max(x1, a.x, b.x, c.x);
+        z0 = Math.min(z0, a.z, b.z, c.z); z1 = Math.max(z1, a.z, b.z, c.z);
+      }
+    });
+  }
+  if (!tris.length) return () => false;
+  const W = Math.ceil((x1 - x0) / cell) + 1, H = Math.ceil((z1 - z0) / cell) + 1;
+  if (W * H > 4e7) return () => false;
+  const m = new Uint8Array(W * H);
+  for (let t = 0; t < tris.length; t += 6) {
+    const [ax, az, bx, bz, cx, cz] = tris.slice(t, t + 6);
+    const i0 = Math.floor((Math.min(ax, bx, cx) - x0) / cell), i1 = Math.ceil((Math.max(ax, bx, cx) - x0) / cell);
+    const j0 = Math.floor((Math.min(az, bz, cz) - z0) / cell), j1 = Math.ceil((Math.max(az, bz, cz) - z0) / cell);
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-9) continue;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = x0 + (i + .5) * cell, pz = z0 + (j + .5) * cell;
+      const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
+      // Marge d'une demi-cellule : pas de brin qui dépasse au bord de la bordure.
+      if (l1 > -.08 && l2 > -.08 && l1 + l2 < 1.08) m[i + j * W] = 1;
+    }
+  }
+  return (x, z) => {
+    const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell);
+    return i >= 0 && j >= 0 && i < W && j < H && m[i + j * W] === 1;
+  };
+}
+
+export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
+  const covered = coverMask(covers);
+  const max = low ? 60000 : 380000;
   const R = low ? 16 : 26;
   // Brin : bande effilée de 4 segments (9 sommets).
   const geo = new T.InstancedBufferGeometry();
@@ -120,6 +172,7 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
     const y = data.heightAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
     if (shoreAt(x, z) < 1.1 + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
+    if (covered(x, z) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
     orthoColor(x, z, tmp);
     const green = tmp.g - Math.max(tmp.r, tmp.b) * .92;
     if (green < -.02 && tmp.r + tmp.g + tmp.b > .35) return null;   // chemin, route, toit
@@ -134,14 +187,19 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
     const cell = .25;                       // tirage par cellules de 25 cm, plusieurs brins par cellule
     const span = Math.ceil(R / cell);
     const hx = Math.sin(heading), hz = -Math.cos(heading);
+    // Densité réglée pour tenir dans le budget : sinon le tirage, fait rangée par rangée, s'arrêtait net
+    // sur une ligne droite (bandes claires sans brins). Intégrale de la densité sur le secteur de ±85°.
+    const sector = 2 * Math.PI * .47;
+    const expected = 5000 * sector * 8 * Math.log((1 + (R / 4) ** 2) / (1 + (.6 / 4) ** 2));
+    const fit = Math.min(1, max * .92 / expected);
     for (let j = -span; j <= span && n < max; j++) {
       for (let i = -span; i <= span && n < max; i++) {
         const gx = Math.floor(x0 / cell) + i, gz = Math.floor(z0 / cell) + j;
         const px = (gx + .5) * cell, pz = (gz + .5) * cell;
         const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
         if (r > R || r < .6) continue;
-        if ((dx * hx + dz * hz) / r < Math.cos(Math.PI / 3)) continue;
-        const density = 5000 / (1 + (r / 4) ** 2) * cell * cell;    // brins par cellule
+        if ((dx * hx + dz * hz) / r < Math.cos(Math.PI * .47)) continue;
+        const density = 5000 / (1 + (r / 4) ** 2) * cell * cell * (r < 4 ? 1 : fit);    // brins par cellule
         let count = Math.floor(density) + (hash(gx, gz, 1) < density % 1 ? 1 : 0);
         if (!count) continue;
         const y = grassy(px, pz);

@@ -52,7 +52,8 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
       const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
       const quad = [[x1, base, z1], [x2, base, z2], [x2, top, z2], [x1, base, z1], [x2, top, z2], [x1, top, z1]];
       // façade : abscisse le long du mur (m), hauteur au-dessus du sol (m), genre (1 habitation, 2 autre), graine
-      const L = Math.hypot(x2 - x1, z2 - z1), kind = industrial || religious ? 2 : 1, sd = rnd();
+      // genre et hauteur du mur dans la même valeur : 1 + h/100 (maison) ou 2 + h/100 (autre), h < 49 m
+      const L = Math.hypot(x2 - x1, z2 - z1), kind = (industrial || religious ? 2 : 1) + Math.min(.49, (top - base - .6) / 100), sd = rnd();
       const uv = [[0, -.6], [L, -.6], [L, top - base - .6], [0, -.6], [L, top - base - .6], [0, top - base - .6]];
       for (let q = 0; q < 6; q++) { pos.push(...quad[q]); col.push(wall.r, wall.g, wall.b); fac.push(uv[q][0], uv[q][1], kind, sd); }
     }
@@ -72,9 +73,17 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     if (!industrial && !religious && area < 600 && ring.length <= 12) {
       // Maison : toit à quatre pans vers le centre (pente ~35°), visible depuis la rive.
       const rise = Math.min(5, Math.max(1.5, .32 * Math.sqrt(area)));
+      // Débord de toit : le pan descend de 45 cm au-delà du mur (même pente) ; sous-face sombre, dans l'ombre.
+      const out = ring.map(([x, z]) => {
+        const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1, o = .45;
+        return [x + dx / d * o, top - rise * o / d, z + dz / d * o];
+      });
       for (let n = 0; n < ring.length; n++) {
-        const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
-        for (const p of [[x1, top, z1], [x2, top, z2], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); fac.push(0, 0, -1, 0); }
+        const m = (n + 1) % ring.length;
+        for (const p of [out[n], out[m], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); fac.push(0, 0, -1, 0); }
+        const [x1, z1] = ring[n], [x2, z2] = ring[m];
+        const soffit = [[x1, top, z1], out[m], out[n], [x1, top, z1], [x2, top, z2], out[m]];
+        for (const p of soffit) { pos.push(...p); col.push(wall.r * .45, wall.g * .45, wall.b * .45); fac.push(0, 0, -3, 0); }
       }
       continue;
     }
@@ -103,27 +112,77 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (vFacade.z > .5) {
         float u = vFacade.x, v = vFacade.y, sd = vFacade.w;
-        // soubassement gris
-        diffuseColor.rgb *= mix(.55, 1., step(.45, v));
         bool house = vFacade.z < 1.5;
+        float H = fract(vFacade.z) * 100.;
+        // Lissage des bords à la taille du pixel (plus de crénelage ni de grésillement au bord des fenêtres) ;
+        // au loin, quand un pixel couvre plus de 12 cm de mur, les détails se fondent dans leur teinte moyenne.
+        float px = max(fwidth(u), fwidth(v));
+        #define S(e, x) smoothstep((e) - px * .7, (e) + px * .7, (x))
+        #define BOX(x0, x1, y0, y1) (S(x0, fu) * (1. - S(x1, fu)) * S(y0, fv) * (1. - S(y1, fv)))
+        float detail = 1. - smoothstep(.06, .16, px);
+        vec3 wallC = diffuseColor.rgb;
+        vec3 c = wallC;
+        // soubassement gris, un peu en retrait (ligne d'ombre au-dessus)
+        float plinth = 1. - S(.45, v);
+        c = mix(c, wallC * .55 + vec3(.02), plinth);
+        c *= 1. - .25 * (S(.45, v) * (1. - S(.52, v)));
+        // débord du toit : ombre portée sous l'égout et gouttière (zinc) en haut du mur
+        c *= mix(1., .62, S(H - .55, v));
+        float gut = S(H - .16, v);
+        c = mix(c, vec3(.42, .43, .42), gut * (house ? 1. : .5));
         float bay = house ? 3.4 : 4.2, fl = house ? 2.7 : 3.4;
         float cell = floor(u / bay), fu = fract(u / bay) * bay;
         float floorI = floor((v - .9) / fl), fv = (v - .9) - floorI * fl;
-        float present = step(.25, hb(cell * 7.1 + floorI * 3.3 + sd * 50.));
+        float hs = hb(sd * 71.3);
+        float present = step(.2, hb(cell * 7.1 + floorI * 3.3 + sd * 50.)) * step(0., v - .9) * step(v, H - .7);
         float ww = house ? 1.1 : 2.2, wh = house ? 1.35 : 1.6;
-        float x0 = (bay - ww) * .5;
-        float inW = step(x0, fu) * step(fu, x0 + ww) * step(0., fv) * step(fv, wh) * step(0., v - .9);
-        float frame = inW * (1. - step(x0 + .08, fu) * step(fu, x0 + ww - .08) * step(.08, fv) * step(fv, wh - .08));
-        float shutter = inW * step(wh * (.55 + .4 * hb(cell + sd * 13.)), fv);
-        vec3 glass = vec3(.025, .03, .035) + .05 * vec3(.5, .6, .7) * step(.5, fract(fu * .9 + fv * .4));
-        vec3 c = diffuseColor.rgb;
-        c = mix(c, glass, inW * present);
-        c = mix(c, vec3(.55, .55, .53), shutter * present);
-        c = mix(c, vec3(.8), frame * present);
-        // une porte pleine au rez-de-chaussée, au milieu d'une travée sur trois
-        float door = house ? step(abs(fu - bay * .5), .5) * step(v, 2.1) * step(-.5, v) * step(.66, hb(cell * 2.3 + sd * 31.)) * step(floorI, 0.) : 0.;
-        c = mix(c, vec3(.16, .11, .07), door);
+        float x0 = (bay - ww) * .5, x1 = x0 + ww;
+        float inW = BOX(x0, x1, 0., wh);
+        // embrasure : ombre de 8 cm en haut et à gauche (le mur a 30 cm d'épaisseur)
+        float reveal = inW * (1. - S(x0 + .1, fu) * (1. - S(wh - .12, fv)));
+        // vitre : reflet du ciel plus clair en haut, voilage derrière, croisillon central et traverse
+        vec3 glass = mix(vec3(.03, .035, .045), vec3(.16, .19, .24), smoothstep(0., wh, fv));
+        glass = mix(glass, vec3(.32, .31, .29), .35 * step(.45, hb(cell * 5.7 + floorI + sd * 9.)) * S(.15, fv) * (1. - S(wh - .25, fv)));
+        float sash = BOX(x0, x1, 0., wh) * (1. - BOX(x0 + .07, x1 - .07, .07, wh - .07));
+        float mull = BOX((x0 + x1) * .5 - .035, (x0 + x1) * .5 + .035, 0., wh);
+        vec3 frameC = vec3(.86, .86, .84);
+        // volets : roulants (baissés en partie), battants ouverts de part et d'autre, ou aucun, selon la maison
+        float kindS = house ? floor(hs * 3.) : 0.;
+        float roll = inW * (kindS < .5 ? 1. : 0.) * S(wh * (.45 + .55 * hb(cell + floorI * 1.7 + sd * 13.)), fv);
+        vec3 shutC = vec3(.62, .62, .6);
+        float leaves = (kindS > .5 && kindS < 1.5) ? (BOX(x0 - ww * .5 - .04, x0 - .04, 0., wh) + BOX(x1 + .04, x1 + ww * .5 + .04, 0., wh)) : 0.;
+        vec3 leafC = hb(sd * 3.1) < .33 ? vec3(.33, .42, .45) : hb(sd * 3.1) < .66 ? vec3(.36, .44, .3) : vec3(.72, .7, .64);
+        float slats = .85 + .15 * step(.5, fract(fv * 9.));
+        // appui en pierre claire sous la fenêtre, plus large, avec son ombre
+        float sill = BOX(x0 - .1, x1 + .1, -.1, -.02);
+        float sillSh = BOX(x0 - .1, x1 + .1, -.2, -.1);
+        vec3 w = c;
+        w = mix(w, glass, inW);
+        w = mix(w, w * .55, reveal);
+        w = mix(w, frameC, max(sash, mull) * inW);
+        w = mix(w, shutC * (.9 + .1 * step(.5, fract(fv * 14.))), roll);
+        w = mix(w, leafC * slats, min(1., leaves));
+        w = mix(w, w * .7, sillSh);
+        w = mix(w, vec3(.78, .76, .72), sill);
+        c = mix(c, w, present);
+        // porte au rez-de-chaussée (une travée sur trois) : encadrement, panneau, seuil
+        if (house) {
+          float isDoor = step(.66, hb(cell * 2.3 + sd * 31.)) * step(floorI, 0.);
+          float dx = abs(fu - bay * .5);
+          float doorF = isDoor * (1. - S(.55, dx)) * (1. - S(2.25, v)) * S(.25, v);
+          float doorIn = isDoor * (1. - S(.47, dx)) * (1. - S(2.17, v)) * S(.3, v);
+          vec3 doorC = hb(sd * 17.) < .5 ? vec3(.2, .13, .08) : vec3(.32, .36, .38);
+          c = mix(c, frameC, doorF);
+          c = mix(c, doorC * (.85 + .15 * S(.9, v) * (1. - S(1.95, v))), doorIn);
+          c = mix(c, c * .35, doorIn * (1. - S(.4, v)) * .5);
+        }
+        // descente d'eau pluviale près d'un angle (une façade sur deux)
+        float pipe = step(.5, hb(sd * 23.)) * (1. - S(.5, abs(u - .35) * 20.)) * (1. - gut);
+        c = mix(c, vec3(.5, .5, .49), pipe * step(.0, v) * (1. - S(H - .1, v)));
+        c = mix(wallC * mix(1., .78, plinth) * (1. - .12 * step(.9, v) * step(v, H)), c, detail);
         diffuseColor.rgb = c;
+        #undef S
+        #undef BOX
       }`);
   };
   const mesh = new T.Mesh(geo, mat);

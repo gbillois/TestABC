@@ -67,7 +67,7 @@ const fragmentShader = /* glsl */`
   uniform sampler2D tDiffuse, windMap, bedMap;
   uniform vec3 color;
   uniform vec4 bedRect;
-  uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale;
+  uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
   uniform vec2 windDir, windRot;
   uniform vec3 sunDir, sunColor, skyLight, bodyColor, sandColor, mudColor;
   varying vec4 vMirror;
@@ -116,7 +116,15 @@ const fragmentShader = /* glsl */`
     vec2 s2 = texture2D(windMap, mat2(.8, .6, -.6, .8) * q / 1.93).ba - .5;
     // Vaguelettes de près (vérificateur : l'eau proche doit casser les reflets des nuages).
     vec2 s3 = texture2D(windMap, mat2(.6, -.8, .8, .6) * q / .71).rg - .5;
-    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .055 + s3 * .03) * smoothstep(70., 4., dist)) * strength;
+    // Les deux bandes fines s'éteignent quand une ride devient plus petite qu'un pixel (pas de moiré),
+    // et non plus à 70 m : de loin, vues en raccourci, elles font les traits horizontaux des photos.
+    float fw2 = length(fwidth(q / 1.93)), fw3 = length(fwidth(q / .71));
+    float k2 = 1. - smoothstep(.25, .9, fw2), k3 = 1. - smoothstep(.25, .9, fw3);
+    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .055 * k2 + s3 * .03 * k3)) * strength;
+    // Rides capillaires toujours présentes (même par vent nul, la surface d'un lac frissonne) :
+    // elles brisent les reflets en traits horizontaux (IMG_3019) et la traînée de la Lune en taches.
+    float calm = ripple * shelter * (.6 + .4 * gust);
+    slope += (s1 * .05 + s2 * .07 * k2 + s3 * .06 * k3) * calm;
     slope = slope * R; // retour au repère du monde (transposée)
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
@@ -152,7 +160,8 @@ const fragmentShader = /* glsl */`
     float depth = max(0., depthAt(p)) + .12;
     float cosT = sqrt(1. - (1. - cosV * cosV) / 1.777);
     float Tr = exp(-kd * (depth + depth / cosT));
-    vec3 light = sunColor * max(0., sunDir.y) + skyLight;
+    // Lumière qui entre dans l'eau : soleil direct et tout le ciel (sous un ciel couvert, le ciel entier éclaire).
+    vec3 light = sunColor * max(0., sunDir.y) + skyLight * 1.25;
     vec3 body = bodyColor * light;
 
     // Scintillement du soleil : rugosité non résolue (Cox et Munk).
@@ -187,7 +196,7 @@ export function createWater(data, renderer, {low}) {
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
-      kd: {value: 2}, glintScale: {value: 1}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
+      kd: {value: 2}, glintScale: {value: 1}, ripple: {value: .3}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(3, 3, 3)}, skyLight: {value: new T.Color(.5, .6, .8)},
       bodyColor: {value: new T.Color()}, sandColor: {value: new T.Color()}, mudColor: {value: new T.Color()},
     }]),
@@ -230,6 +239,8 @@ export function createWater(data, renderer, {low}) {
     state.force = Math.pow(T.MathUtils.clamp((U - .2) / 9, 0, 1.2), .9);
     // Cox et Munk : variance des pentes = 0,003 + 0,00512 U ; la moitié n'est pas résolue par la texture.
     m.uniforms.roughness2.value = .0006 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2);
+    // Frisson de surface : faible par calme plat (le miroir reste), plus marqué dès une brise légère.
+    m.uniforms.ripple.value = T.MathUtils.clamp(.22 + .35 * U, .22, 1);
   }
   function setSecchi(z) {
     state.secchi = z;
@@ -238,7 +249,9 @@ export function createWater(data, renderer, {low}) {
     // Plus l'eau est chargée (efflorescence), plus elle est verte.
     const bloom = 1 - T.MathUtils.smoothstep(z, .3, 1.2);
     // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : le bleu est absorbé, la lumière remontante est vert-jaune.
-    m.uniforms.bodyColor.value.setRGB(.068 + .004 * bloom, .072 + .012 * bloom, .064 - .01 * bloom);
+    // Mesuré sur IMG_3019 et photo2 : l'eau proche est gris bleu (sRGB 118, 128, 133), pas olive ; elle ne verdit
+    // qu'en efflorescence d'été.
+    m.uniforms.bodyColor.value.setRGB(.072 + .006 * bloom, .082 + .016 * bloom, .09 - .03 * bloom);
   }
   setWind(4, 225);
   setSecchi(.8);
