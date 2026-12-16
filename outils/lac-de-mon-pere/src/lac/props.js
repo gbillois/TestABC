@@ -165,7 +165,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   const avoid = [];   // zones sans roseaux (objets, devant les photographes)
   const clumps = [];  // touffes de roseaux vues sur les photos
   // Pas de roseau sur les pieds des photographes des vues de référence.
-  for (const [x, z] of [[-697.2, -452.3], [-660.5, -328.9], [-649, -321.5], [-732.9, -187.8], [-368.5, 293], [-701.28, -259.43],
+  for (const [x, z] of [[-697.2, -452.3], [-660.5, -328.9], [-657, -348.5], [-732.9, -187.8], [-368.5, 293], [-701.28, -259.43],
     [-556.5, 256.2], [-557.4, 261.1], [-693.8, -283.4]]) avoid.push({x, z, r: 2.2});
   const put = (obj, name) => { obj.name = name; group.add(obj); return obj; };
   const beach = (obj, name, x, z, heading, lift = 0) => {

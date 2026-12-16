@@ -85,7 +85,8 @@ export function createFloatingPontoon(data, legs, {minDepth = .3} = {}) {
       if (row === 0 && i > 1) break;
     }
   }
-  const inst = new T.InstancedMesh(new RoundedBoxGeometry(.49, .4, .49, 2, .045), cubeMaterial(), cells.length);
+  // Arrondi à un segment (chanfrein) : 108 triangles par cube au lieu de 300 ; le relief fin est calculé par pixel.
+  const inst = new T.InstancedMesh(new RoundedBoxGeometry(.49, .4, .49, 1, .045), cubeMaterial(), cells.length);
   inst.name = 'ponton-cubes';
   const m = new T.Matrix4(), q = new T.Quaternion(), sc = V(1, 1, 1), up = V(0, 1, 0);
   const rnd = seeded(5);
@@ -109,7 +110,7 @@ export function createFloatingPontoon(data, legs, {minDepth = .3} = {}) {
     }
   }
   const nodeList = [...nodes.values()];
-  const pin = new T.InstancedMesh(new T.CylinderGeometry(.055, .06, .03, 14), new T.MeshStandardMaterial({color: 0x2e3135, roughness: .35}), nodeList.length);
+  const pin = new T.InstancedMesh(new T.CylinderGeometry(.055, .06, .03, 10), new T.MeshStandardMaterial({color: 0x2e3135, roughness: .35}), nodeList.length);
   const ear = new T.InstancedMesh(new T.CylinderGeometry(.05, .05, .3, 10), new T.MeshStandardMaterial({color: 0x1f2225, roughness: .5}), nodeList.length);
   let ne = 0;
   nodeList.forEach((n, i) => {

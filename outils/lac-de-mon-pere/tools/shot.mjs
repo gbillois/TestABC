@@ -3,7 +3,8 @@ import {createRequire} from 'node:module';
 const {chromium} = createRequire(import.meta.url)('playwright');
 const [base = 'http://localhost:4173/', out = 'shots', ...list] = process.argv.slice(2);
 const shots = list.length ? list : ['ponton', 'eau', 'plage', 'survol', 'motte'];
-const browser = await chromium.launch({args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
+// GPU=1 : rendu par la carte graphique (bien plus rapide) au lieu du rendu logiciel SwiftShader.
+const browser = await chromium.launch({args: process.env.GPU ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 const [vw, vh] = (process.env.VP || '1280x720').split('x').map(Number);
 const page = await browser.newPage({viewport: {width: vw, height: vh}, deviceScaleFactor: 1});
 const logs = [];

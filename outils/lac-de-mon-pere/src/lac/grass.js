@@ -173,10 +173,24 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     if (y < .12) return null;                                   // eau ou rive mouillée
     if (shoreAt(x, z) < 1.1 + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets
     if (covered(x, z) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
-    orthoColor(x, z, tmp);
+    // Chemin, route, toit : pas vert sur l'orthophoto, au point et chez au moins trois voisins à 1,2 m. Un pixel isolé
+    // (ombre, tache de terre) ne fait plus de carré sans brins dans la pelouse (vérificateur, vue du ponton).
+    if (!bare(x, z)) return y;
+    if (paved) return null;
+    let n = 0;
+    for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) n += bare(x + dx, z + dz);
+    return n >= 3 ? null : y;
+  }
+  let paved = false;
+  function bare(x, z) {
+    // Point lu décalé au hasard de ±40 cm : le bord des allées n'est plus en escalier de pixels de l'orthophoto.
+    orthoColor(x + .8 * (hash(x * 31, z * 31, 11) - .5), z + .8 * (hash(x * 37, z * 37, 13) - .5), tmp);
+    // Enrobé et béton : gris clair peu saturé (même règle que le sol, terrain.js).
+    const mx = Math.max(tmp.r, tmp.g, tmp.b), mn = Math.min(tmp.r, tmp.g, tmp.b);
+    paved = (mx - mn) / Math.max(mx, 1e-3) < .15 && (tmp.r * .3 + tmp.g * .59 + tmp.b * .11) > .3;
+    if (paved) return 1;
     const green = tmp.g - Math.max(tmp.r, tmp.b) * .92;
-    if (green < -.02 && tmp.r + tmp.g + tmp.b > .35) return null;   // chemin, route, toit
-    return y;
+    return green < -.02 && tmp.r + tmp.g + tmp.b > .35 ? 1 : 0;
   }
 
   // Remplit un secteur de ±60° devant la caméra ; densité décroissante avec la distance.

@@ -29,11 +29,12 @@ export function createViews(data) {
     {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -660.5, z: -328.9, heading: 150, pitch: .8, fov: 70,
       ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225, exposure: .52, secchi: .45}},
     // Photo n° 2 (IMG_8188), même sortie que IMG_8212 d'après la date : lac en miroir, cumulus. Heure À vérifier.
-    // Le GPS tombait sur l'eau : position ramenée sur la berge au pied du ponton, la Motte à 0,78 de la largeur.
+    // Le GPS tombait sur l'eau. Le ponton est posé d'après l'orthophoto (props.js : il longe la rive nord de la pointe) :
+    // le photographe est sur cette berge, à 3 m du rocher du bras d'amarrage ; la Motte (cap 104,8°) à 0,80 de la largeur.
     // Champs : celui de l'appareil le long du grand côté de la photo (portrait : en hauteur). Grand-angle 26 mm : 69,4° sur le
     // grand côté, 54,9° sur le petit. La photo n° 2 est en portrait (EXIF : rotation 6) : la Motte à 0,80 de la largeur,
     // l'horizon à 0,47 de la hauteur.
-    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -649, z: -321.5, heading: 83, pitch: -2.4, fov: 69.4,
+    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -657, z: -348.5, heading: 88, pitch: -2.4, fov: 69.4,
       ambiance: {date: '2025-11-09', h: 12.2, sky: 'bourgeonnant', wind: 0, from: 225, secchi: .45}},
     // Photos du 16 décembre 2026 (Live Photos : date et GPS lus dans la vidéo ; caps calés sur la chapelle de la Motte
     // quand elle est visible, sinon À vérifier par le vérificateur).

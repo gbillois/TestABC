@@ -133,6 +133,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <map_fragment>', `#include <map_fragment>
           // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
           float lum0=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+          vec3 raw=diffuseColor.rgb;
           diffuseColor.rgb=max(vec3(0.),mix(vec3(lum0),diffuseColor.rgb,1.45))*1.12;
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
@@ -170,7 +171,16 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.62,1.32,n3)*mix(.85,1.12,n4)*mix(.85,1.12,n2);
             lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
+            // Enrobé et béton (chemin du bord, allées, parkings) : gris clair peu saturé sur l'orthophoto. On les garde,
+            // avec un grain fin de gravillons, au lieu de les couvrir de pelouse (vérificateur, vue du chemin).
+            float mx=max(raw.r,max(raw.g,raw.b)),mn=min(raw.r,min(raw.g,raw.b));
+            float paved=smoothstep(.2,.1,(mx-mn)/max(mx,1e-3))*smoothstep(.3,.45,lum0)*(1.-under);
+            float grit=mix(.5,.6*vn(q*90.)+.4*th(floor(q*140.)),fine);
+            // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
+            // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
+            vec3 asphalt=mix(vec3(.1,.1,.102),vec3(.24,.235,.225),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
+            grass=mix(grass,asphalt,paved);
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float shore=gravelBand*smoothstep(1.3,.95,sd)*smoothstep(-1.6,-1.2,sd);
             // Ligne mouillée au ras de l'eau : galets plus sombres et plus bruns.
