@@ -23,7 +23,7 @@ export const CARAVELLE = {
   mastHeight: 6.4, boom: 2.9, ceHeight: 2.3,
 };
 
-const RHO_AIR = 1.2;
+import {sailDrive} from './sailing.js';
 const deg = Math.PI / 180;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -258,70 +258,6 @@ function shapeSail(sail, side, depth, twist, flutter, leechFlick, time) {
   geo.attributes.position.needsUpdate = true;
   geo.computeVertexNormals();
 }
-
-// Coefficients d'une voile souple selon l'incidence (degrés) : maximum vers 20°, décrochage ensuite.
-function coeffs(alpha) {
-  const a = Math.max(0, alpha) * deg;
-  const CL = alpha <= 0 ? 0 : 1.45 * Math.sin(2 * a) * (alpha < 22 ? 1 : .8 + .2 * Math.cos(Math.min(1, (alpha - 22) / 40) * Math.PI));
-  const CD = .12 + 1.25 * Math.sin(a) ** 2;
-  return {CL, CD};
-}
-
-// ---------- Écume et sillage ----------
-const wakeVertex = /* glsl */`
-  varying vec2 vLocal, vWorldXZ;
-  #include <common>
-  #include <logdepthbuf_pars_vertex>
-  void main() {
-    vLocal = position.xz;
-    vec4 w = modelMatrix * vec4(position, 1.);
-    vWorldXZ = w.xz;
-    gl_Position = projectionMatrix * viewMatrix * w;
-    #include <logdepthbuf_vertex>
-  }`;
-const wakeFragment = /* glsl */`
-  uniform float speed, wl[25];
-  uniform vec3 light;
-  varying vec2 vLocal, vWorldXZ;
-  #include <common>
-  #include <logdepthbuf_pars_fragment>
-  float h2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-    return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-  float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * vn(p); p = p * 2.1 + 7.3; a *= .5; } return s; }
-  float halfW(float x) {
-    float f = clamp((x + 2.4) / 4.8 * 24., 0., 23.999);
-    int i = int(floor(f));
-    return mix(wl[i], wl[i + 1], fract(f));
-  }
-  void main() {
-    #include <logdepthbuf_fragment>
-    float x = vLocal.x, az = abs(vLocal.y);
-    float W = halfW(x);
-    if (az < W - .015) discard;                       // pas d'eau dessinée dans le bateau
-    float spd = clamp(speed / 2.6, 0., 1.3);
-    float n = fbm(vWorldXZ * 3.2), n2 = fbm(vWorldXZ * 9. + 3.);
-    // Contact : liseré d'écume et ombre douce le long de la flottaison.
-    float ring = W > .01 ? exp(-pow((az - W) / (.035 + .05 * spd), 2.)) : 0.;
-    float shade = W > .01 ? exp(-pow((az - W) / .12, 2.)) * .22 : 0.;
-    // Moustache d'étrave, plus forte avec la vitesse.
-    float bow = ring * smoothstep(.6, 1.7, x) * (.15 + 1.6 * spd);
-    // Eau brassée derrière le tableau.
-    float xs = -2.35 - x;
-    float sw = .55 + .09 * max(xs, 0.);
-    float stern = step(0., xs) * smoothstep(sw, sw * .2, az) * exp(-xs / (1.2 + 5. * spd)) * spd * .85;
-    // Bras du sillage de Kelvin (19,5°) partis de l'étrave.
-    float db = 2.1 - x;
-    float arm = step(0., db) * exp(-pow((az - .354 * db - .45) / (.16 + .06 * db), 2.)) * exp(-db / (2. + 8. * spd)) * spd * smoothstep(.35, .7, n);
-    float foam = (ring * .25 + bow + stern + arm * .55) * (.35 + 1.3 * n) * (.6 + .6 * n2);
-    foam = smoothstep(.15, .9, foam);
-    float alpha = clamp(foam * .85 + shade * (1. - foam), 0., .92);
-    if (alpha < .01) discard;
-    vec3 col = mix(vec3(0.), light * vec3(.93, .95, .96), foam / max(alpha, 1e-3) * .85 + .15 * step(.5, foam));
-    gl_FragColor = vec4(col, alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`;
 
 export function createBoat(data, water) {
   const group = new T.Group();
@@ -576,143 +512,18 @@ export function createBoat(data, water) {
   const extension = new T.Mesh(unitCyl, black); hull.add(extension);
   const extGrip = new T.Mesh(new T.SphereGeometry(.018, 8, 6), black); hull.add(extGrip);
 
-  // ---------- Sillage ----------
-  const wl = [];
-  for (let i = 0; i <= 24; i++) {
-    const x = -2.4 + 4.8 * i / 24, t = tOfX(x);
-    wl.push(t < 0 || t > 1 ? 0 : halfWidthAt(t, 0));
+  const drive = sailDrive(data,water,'caravelle'), s = drive.state;
+  const tmpV=new T.Vector3(), tmpM=new T.Matrix4();
+  let time=0;
+  function launch(x,z,heading,u=0){
+    group.visible=true;
+    drive.reset(x,z,heading,u);
   }
-  const wakeMat = new T.ShaderMaterial({
-    uniforms: {speed: {value: 0}, wl: {value: wl}, light: {value: new T.Color(1, 1, 1)}},
-    vertexShader: wakeVertex, fragmentShader: wakeFragment, transparent: true, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-  });
-  const wakeG = new T.PlaneGeometry(24, 18, 1, 1);
-  wakeG.rotateX(-Math.PI / 2);
-  wakeG.translate(-9, 0, 0);
-  const wake = new T.Mesh(wakeG, wakeMat);
-  wake.renderOrder = 2;
-  wake.frustumCulled = false;
-  group.add(wake);
-  let sunLight = null, hemiLight = null;
-
-  // État de navigation. Cap en degrés (0 = nord), comme les vues.
-  const s = {
-    x: -560, z: -300, heading: 120, u: 0, v: 0, r: 0, heel: 0, pitch: 0, y: 0,
-    rudder: 0, sheet: .55, auto: true, boomAngle: 0, side: 1, jibAngle: 0,
-    awa: 0, twa: 0, aws: 0, tws: 0, alpha: 0, drive: 0, luff: 0, gust: 1,
-  };
-  const depth = (x, z) => -data.heightAt(x, z);
-  // Place le bateau sur l'eau libre la plus proche (au moins 0,8 m de fond).
-  // Le bateau n'apparaît qu'une fois mis à l'eau (vue « À la barre ») : les vues des photos n'en ont pas.
-  group.visible = false;
-  function launch(x, z, heading) {
-    group.visible = true;
-    for (let r = 0; r < 400; r += 4) {
-      for (let a = 0; a < 360; a += 15) {
-        const px = x + r * Math.sin(a * deg), pz = z - r * Math.cos(a * deg);
-        if (depth(px, pz) > .8) { Object.assign(s, {x: px, z: pz, heading, u: 0, v: 0, r: 0}); return; }
-      }
-    }
-  }
-  launch(s.x, s.z, s.heading);
-  group.visible = false;
-
-  const fwd = new T.Vector2(), stb = new T.Vector2(), tw = new T.Vector2(), aw = new T.Vector2();
-  const tmpV = new T.Vector3(), tmpM = new T.Matrix4();
-  let time = 0;
-  // input : rudder -1 (bâbord) à 1 (tribord), sheet -1 (border) à 1 (choquer)
-  // Sans input : bateau au mouillage, voiles choquées en grand, il ne bouge que sur les vagues.
-  function update(dt, input) {
-    time += dt;
-    const idle = !input;
-    input ||= {rudder: 0, sheet: 0};
-    const h = s.heading * deg;
-    fwd.set(Math.sin(h), -Math.cos(h));
-    stb.set(Math.cos(h), Math.sin(h));
-    // Vent réel avec risées (période de 20 à 60 s, ±25 % par vent irrégulier).
-    const W = water.state;
-    const gust = 1 + W.gustiness * .25 * (Math.sin(time * .19 + 1.3) * .6 + Math.sin(time * .071 + .4) * .4 + Math.sin(time * .43) * .2);
-    s.gust = gust;
-    tw.copy(W.dir).multiplyScalar(W.U * gust);
-    s.tws = W.U * gust;
-    // Vitesse du bateau en repère monde, puis vent apparent (l'air qui passe sur la voile).
-    const vx = fwd.x * s.u + stb.x * s.v, vz = fwd.y * s.u + stb.y * s.v;
-    aw.set(tw.x - vx, tw.y - vz);
-    s.aws = aw.length();
-    // Angle du vent apparent : d'où il vient, par rapport à l'avant, + = vient de tribord.
-    const fromX = -aw.x, fromZ = -aw.y;
-    s.awa = Math.atan2(fromX * stb.x + fromZ * stb.y, fromX * fwd.x + fromZ * fwd.y) / deg;
-    s.twa = Math.atan2(-tw.x * stb.x - tw.y * stb.y, -tw.x * fwd.x - tw.y * fwd.y) / deg;
-    // La bôme passe sous le vent ; changement de bord (virement ou empannage) avec un peu d'hystérésis.
-    const want = s.awa >= 0 ? -1 : 1; // -1 : bôme à bâbord (vent de tribord)
-    if (want !== s.side && Math.abs(s.awa) > 4 && Math.abs(s.awa) < 176) s.side = want;
-    if (Math.abs(s.awa) >= 176 && Math.random() < dt * .4) s.side = want; // empannage spontané vent arrière
-    const awaAbs = Math.abs(s.awa);
-    // Écoute : angle maximal de la bôme. En réglage automatique, incidence visée 17°.
-    if (input.sheet) { s.auto = false; s.sheet = T.MathUtils.clamp(s.sheet + input.sheet * dt * .35, 0, 1); }
-    const maxBoom = idle ? 88 : s.auto ? T.MathUtils.clamp(awaAbs - 17, 4, 85) : 4 + s.sheet * 81;
-    // Libre, la bôme se met dans le lit du vent ; l'écoute la retient.
-    const free = Math.min(awaAbs, 88);
-    const target = Math.min(maxBoom, free);
-    s.boomAngle += (target - s.boomAngle) * Math.min(1, dt * 2.5);
-    s.alpha = awaAbs - s.boomAngle;
-    s.luff = T.MathUtils.clamp(1 - s.alpha / 6, 0, 1);
-    // Forces aérodynamiques (grand-voile + foc ensemble).
-    const {CL, CD} = coeffs(s.alpha);
-    const heelK = Math.cos(s.heel) ** 2;
-    const q = .5 * RHO_AIR * s.aws * s.aws * CARAVELLE.sail * heelK;
-    const ad = aw.clone().normalize();
-    // Corde de la voile (du mât vers le point d'écoute) et sa normale côté où le vent pousse.
-    const bd = s.boomAngle * deg;
-    const chord = new T.Vector2(-fwd.x * Math.cos(bd) + stb.x * s.side * Math.sin(bd), -fwd.y * Math.cos(bd) + stb.y * s.side * Math.sin(bd));
-    const normal = new T.Vector2(-chord.y, chord.x);
-    if (normal.dot(ad) < 0) normal.negate();
-    // Portance perpendiculaire au vent apparent, du côté de cette normale (l'extrados de la voile).
-    const lift = new T.Vector2(-ad.y, ad.x);
-    if (lift.dot(normal) < 0) lift.negate();
-    const Fx = q * (CL * lift.x + CD * ad.x), Fz = q * (CL * lift.y + CD * ad.y);
-    const Fdrive = idle ? 0 : Fx * fwd.x + Fz * fwd.y;
-    const Fside = idle ? 0 : Fx * stb.x + Fz * stb.y;
-    s.drive = Fdrive;
-    // Coque : traînée de frottement et de vague (la vitesse de carène est vers 2,6 m/s, soit 5 nœuds).
-    const M = CARAVELLE.mass + CARAVELLE.crew;
-    const u = s.u;
-    const hullSpeed = 2.6;
-    const Rx = Math.sign(u) * (28 * u * u + 6 * Math.abs(u) + 260 * Math.max(0, Math.abs(u) - hullSpeed * .85) ** 2);
-    // Plan antidérive : la dérive retient d'autant mieux que le bateau avance.
-    const Ry = s.v * (260 + 520 * Math.min(Math.abs(u), 3)) + 120 * s.v * Math.abs(s.v);
-    s.u += (Fdrive - Rx) / (M * 1.1) * dt;
-    s.v += (Fside - Ry) / (M * 1.6) * dt;
-    // Gîte : moment de la force latérale à 2,3 m contre le rappel de l'équipage et la stabilité de forme.
-    const heelTarget = T.MathUtils.clamp(Fside * CARAVELLE.ceHeight / 3400, -.55, .55);
-    s.heel += (heelTarget - s.heel) * Math.min(1, dt * 1.5);
-    // Barre : rotation proportionnelle à la vitesse (un bateau arrêté ne se dirige plus guère).
-    s.rudder += (T.MathUtils.clamp(input.rudder, -1, 1) - s.rudder) * Math.min(1, dt * 4);
-    const steer = s.rudder * 32 * deg;
-    const flow = Math.abs(s.u) + .15;
-    // Ardent quand le bateau gîte : il remonte un peu au vent.
-    const weatherHelm = Math.sign(s.awa) * Math.abs(s.heel) * .06 * Math.min(1, Math.abs(s.u));
-    // Bout au vent, le bateau recule un peu et abat de lui-même (plus indulgent pour débuter).
-    const irons = Math.abs(s.awa) < 30 ? -Math.sign(s.awa) * (30 - Math.abs(s.awa)) / 30 * .12 : 0;
-    const rTarget = (Math.sign(s.u || 1) * flow * Math.tan(steer) / 1.9) + weatherHelm * flow + (idle ? 0 : irons);
-    s.r += (rTarget - s.r) * Math.min(1, dt * 2.2);
-    s.heading = (s.heading + s.r / deg * dt + 360) % 360;
-    // Déplacement, puis échouage sur les rives (fond de moins de 0,35 m sous l'étrave).
-    const nh = s.heading * deg;
-    const nfx = Math.sin(nh), nfz = -Math.cos(nh);
-    let nx = s.x + (nfx * s.u + Math.cos(nh) * s.v) * dt;
-    let nz = s.z + (nfz * s.u + Math.sin(nh) * s.v) * dt;
-    if (depth(nx + nfx * 2.3 * Math.sign(s.u || 1), nz + nfz * 2.3 * Math.sign(s.u || 1)) < .35) {
-      nx = s.x; nz = s.z; s.u *= -.15; s.v *= .3;
-    }
-    s.x = nx; s.z = nz;
-    // Flottaison sur les vagues : pilonnement et tangage.
-    const w0 = water.heightAt(s.x, s.z);
-    const wb = water.heightAt(s.x + nfx * 1.8, s.z + nfz * 1.8) - water.heightAt(s.x - nfx * 1.8, s.z - nfz * 1.8);
-    s.y += (w0 - s.y) * Math.min(1, dt * 3);
-    s.pitch += (Math.atan2(wb, 3.6) - s.pitch) * Math.min(1, dt * 2.5);
-
+  group.visible=false;
+  function update(dt,input) {
+    time+=dt;
+    drive.update(dt,input);
+    const nh=s.heading*deg, steer=s.rudder*32*deg;
     // ---------- Pose de l'objet 3D ----------
     group.position.set(s.x, s.y, s.z);
     group.rotation.order = 'YXZ';
@@ -748,23 +559,12 @@ export function createBoat(data, water) {
     stretch(lazySheet, clew, [windLead[0] - .3, FLOOR + .02, windLead[2] * .7], .005);
     // Stick de barre : vers le barreur, assis au vent.
     const tipT = toHull(tiller, 1.1, 0, 0);
-    const grip = [tipT[0] - .15, tipT[1] + .32, -s.side * .62];
+    const grip = [-1.43+.094*s.rudder, .866, -s.side*.304];
     stretch(extension, tipT, grip, .007);
     extGrip.position.set(...grip);
+    s.grip=grip;
 
-    // Sillage : vitesse, lumière du ciel, posé sur l'eau (le groupe suit la houle).
-    wakeMat.uniforms.speed.value = Math.hypot(s.u, s.v);
-    wake.position.y = -s.y + .012;
-    if (!sunLight && group.parent) {
-      group.parent.traverse(o => { if (o.isDirectionalLight) sunLight = o; if (o.isHemisphereLight) hemiLight = o; });
-    }
-    if (sunLight) {
-      const L = wakeMat.uniforms.light.value;
-      L.copy(sunLight.color).multiplyScalar(sunLight.intensity * .22);
-      if (hemiLight) L.add(tmpColor.copy(hemiLight.color).multiplyScalar(hemiLight.intensity * .5));
-    }
   }
-  const tmpColor = new T.Color();
 
   // Point de vue : à la barre (assis au vent, à l'arrière) ou en poursuite.
   const tmp = new T.Vector3();
@@ -788,5 +588,5 @@ export function createBoat(data, water) {
     camera.rotation.z = -s.heel * .8;
   }
 
-  return {group, update, eye, launch, state: s};
+  return {group,deck:hull,update,eye,launch,state:s};
 }

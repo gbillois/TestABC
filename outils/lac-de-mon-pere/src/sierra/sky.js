@@ -1,4 +1,5 @@
 // Sierra Water by Rehan (MIT), modifié pour Le lac de mon père (16 décembre 2026) :
+//  - nuages volumétriques du lac dans la table angulaire calculée par lac/clouds.js ;
 //  - observateur à 215,7 m (EYE_KM) au lieu de 1,9 km ;
 //  - nuit : ciel sombre, halo des villes, Lune (uniforms night, moonDir, moonColor) ;
 //  - désaturation du zénith (uniform desat), pour coller au bleu des photos du lac ;
@@ -136,7 +137,10 @@ const fragmentShader=/* glsl */`
   uniform vec3 lightDir,solar;
   uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale,desat,night;
   uniform vec3 moonDir,moonColor;
-  uniform sampler2D weather,scattering;
+  uniform sampler2D weather,scattering,cloudLut;
+  uniform vec2 cloudOffset;
+  uniform float mist;
+  uniform vec4 cloudLook;
 
   // Henyey-Greenstein phase density per steradian.
   float phase(float mu,float g) {
@@ -195,71 +199,46 @@ const fragmentShader=/* glsl */`
     sky+=cirrusAmount*veil*(.058+.088*face)*mix(vec3(.96,1.,1.08),vec3(1.38,.76,.52),warm)
          *smoothstep(.08,.42,h)*(1.-.85*storm);
 
-    // Convective tops grow in stronger heating. Keep the deck thin
-    // close to the horizon so the marching steps remain unresolved.
-    float trans=1.,lit=0.;
-    float thickness=puff*(.017+.013*highSun+.015*storm)*(.51+.49*smoothstep(.08,.34,h));
-    vec2 ray=horizontal*thickness;
-    vec2 toSun=lightDir.xz*thickness/max(.31,lightDir.y+.09);
-    base+=.013*(eddies.ga-.5);
-    float threshold=.589-cover-.194*storm-.016*warm-.023*highSun-.080*(eddies.b-.5)-.056*(eddies.a-.5);
-    float extinction=(1.49+1.26*storm)/(float(LAYERS)*(.24+.53*h));
-    // Integrate a footprint at least one third of a ray step across.
-    // A long grazing ray can cover several texels between two strata.
-    vec2 ax=dFdx(base),ay=dFdy(base);
-    float footprint=max(max(dot(ax,ax),dot(ay,ay)),.11*dot(ray,ray)/float(LAYERS*LAYERS));
-    float size=float(textureSize(weather,0).x);
-    float lod=.5*log2(max(1.,footprint*size*size));
-    for(int i=0;i<LAYERS;i++) {
-      float level=(float(i)+.5)/float(LAYERS);
-      vec2 p=base+ray*level;
-      vec4 w=textureLod(weather,p,lod);
-      float extent=w.r+.077*(w.g-.5)+(.041+.048*level)*(w.a-.5)-threshold;
-      float eroded=extent-.045*level-.143*level*level;
-      float depth=smoothstep(-.021,.065,eroded);
-      float weight=trans*(1.-exp(-depth*extinction));
-      // Estimate the optical thickness sunward within the same two
-      // texture reads per layer as the view march.
-      vec4 block=textureLod(weather,p+toSun*(.64-.51*level),lod);
-      float shadow=smoothstep(-.025,.15,block.r+.044*(block.a-.5)-threshold-.188*level);
-      shadow=max(shadow,.66*smoothstep(.04,.22,eroded));
-      float direct=.09+.91/(1.+9.1*shadow*shadow*(1.-.72*level));
-      lit+=weight*direct*(.67+.54*level+.45*(w.a-.5));
-      trans-=weight;
-    }
-    float coverage=1.-trans;
-    vec3 ambient=mix(vec3(.186,.246,.344),vec3(.105,.141,.249),warm);
-    ambient*=1.-.66*storm;
-    vec3 sunbeam=solar+mix(vec3(.26,.245,.27),.586*chroma+vec3(.035,.042,.048),warm);
-    vec3 cloud=coverage*ambient+sunbeam*lit*(1.29+.60*phase(mu,.68))*(1.-.68*storm);
-    // Forward scattering brightens thin, backlit edges most strongly.
-    cloud+=tint*(.54+.90*trans)*coverage*arc*(1.-.80*storm);
-    float aerial=smoothstep(.057,.244+.026*visibility,h);
-    sky=mix(sky,sky*trans+cloud,aerial);
-    float glow=(1.-.72*coverage)*(1.-.968*storm);
-    float disk=smoothstep(.999967,.999993,mu);
-    // Forward sky behind a low inversion. A slant ray crosses more of
-    // the illuminated mist before it reaches the clear blue sky above.
-    float morning=(1.-smoothstep(.27,.45,lightDir.y))*(1.-.82*warm)*(1.-storm);
-    float dry=morning*(1.-smoothstep(.82,.972,face))*min(1.,visibility);
-    float optical=visibility*.34/max(.042,h);
-    float airlight=morning*smoothstep(.145,.60,face)*(1.-exp(-optical));
-    float hazeBase=1.-smoothstep(.185,.399,h);
-    sky=mix(sky,vec3(1.09,1.2,1.24),airlight*hazeBase*.86);
-    sky*=1.-dry*(1.-hazeBase)*.43;
-    sky+=solar*glow*(.91*pow(face,151.)+23.*disk*(1.-storm));
+    float coverage=0.;
+    vec3 advect=normalize(d+vec3(cloudOffset.x,0.,cloudOffset.y)*h);
+    vec2 polar=vec2(.5+atan(advect.z,advect.x)*.15915494,asin(clamp(advect.y,0.,1.))*.63661977);
+    vec4 v=textureLod(cloudLut,polar,0.);
+    float st=cloudLook.x;
+    float glow=1.-.93*storm;
+    float disk=smoothstep(.999976,.999994,mu);
+    float lightThrough=.75*pow(face,151.)+23.*disk*(1.-storm);
+    sky+=solar*glow*lightThrough;
+    sky*=mix(vec3(1.),vec3(.69,.85,1.18),smoothstep(.05,.46,h)*(1.-st));
+    // Lumière indirecte froide des bases, diffusion avant et argenture sur les bords.
+    float lit=v.r/max(.01,.8*v.a), ht=v.g/max(.01,v.a);
+    float powder=v.b/max(.01,v.a);
+    vec3 baseLight=mix(vec3(.246,.293,.375),vec3(.31,.339,.386),st);
+    float scatter=.53+.67*ht+.44*powder;
+    vec3 masses=baseLight*scatter+solar*(lit*(1.9+.85*ht)+powder*.14);
+    masses+=tint*arc*(.42+.33*lit+powder*.5);
+    float altitude=smoothstep(.03,.24,h);
+    vec3 distant=mix(horizon,vec3(.72,.79,.91),.54);
+    masses=mix(distant,masses,.43+.57*altitude);
+    masses*=cloudLook.y;
+    coverage=v.a*smoothstep(.03,.086,h);
+    sky=mix(sky,masses,coverage);
+    // Le plafond d'hiver se confond progressivement avec le voile devant les arbres.
+    float shade=clamp(.24+lit*.92+ht*.55+powder*.22,.0,1.4);
+    vec3 flatLight=mix(vec3(.68,.785,.92),vec3(.86,.89,.95),cloudLook.z);
+    vec3 deck=mix(distant,flatLight*cloudLook.y*mix(1.,.32+shade*.71,cloudLook.w),smoothstep(.012,.29,h));
+    sky=mix(sky,deck,st*st);
     vec3 outc=gain*mix(horizon,sky,smoothstep(-.015,.035,d.y));
+    outc=mix(outc,mix(vec3(.410,.493,.596),vec3(.633,.77,.94),smoothstep(.015,.096,h)),mist);
     // Désaturation (lac de Vesoul) : le bleu des photos est moins vif que le ciel physique ; la luminance est conservée.
     float lum=dot(outc,vec3(.2126,.7152,.0722));
     outc=mix(outc,vec3(lum),desat*smoothstep(.0,.5,d.y)*.9)*(1.+desat*.35*smoothstep(.05,.6,d.y));
     // Nuit (lac de Vesoul) : ciel sombre, halo orangé des villes à l'horizon, disque et halo de la Lune.
     if(night>0.){
-      vec3 nsky=mix(vec3(.016,.012,.008),vec3(.0015,.002,.004),smoothstep(-.02,.35,d.y));
+      vec3 nsky=mix(vec3(.034,.031,.023),vec3(.002,.003,.006),smoothstep(-.025,.28,d.y));
       float mm=dot(normalize(d),moonDir);
       float ang=acos(clamp(mm,-1.,1.));
-      // Disque peu poussé : avec l'exposition de nuit, plus fort il saturait en blanc ; il garde ainsi l'orange de la Lune basse.
-      // Halo serré, ciel sombre autour (IMG_5277).
-      nsky+=moonColor*(smoothstep(.999984,.999992,mm)*.14+exp(-ang*70.)*.16+exp(-ang*12.)*.004);
+      // Disque surexposé et diffusion de la lumière dans l'air au-dessus de la ville.
+      nsky+=moonColor*(smoothstep(.999984,.999992,mm)*4.5+exp(-ang*87.)*.25+exp(-ang*19.)*.023);
       outc=mix(outc,nsky,night);
     }
     gl_FragColor=vec4(outc,1.);
@@ -277,7 +256,6 @@ export function atmosphere(sunDir,low=false) {
   };
   const material=new T.ShaderMaterial({
     name:'Sierra atmosphere',uniforms,side:T.BackSide,depthWrite:false,
-    defines:{LAYERS:low?4:7},
     vertexShader:/* glsl */`
       varying vec3 rd;
       void main() {

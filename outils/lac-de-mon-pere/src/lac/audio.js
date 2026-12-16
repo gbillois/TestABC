@@ -9,6 +9,7 @@
 // et les voix des espèces du rapport LPO (audio/voices.js), selon la saison, l'heure et la nuit.
 import { clamp, smooth, rand, noise } from '../sierra/world.js'
 import { impact, rain, band, bubbles } from './audio/sierra-synth.js'
+import { outboard } from './audio/outboard.js'
 import { makePaddleBank } from './audio/paddle-sound.js'
 import * as V from './audio/voices.js'
 import { SKIES } from './weather.js'
@@ -145,6 +146,7 @@ export function createAudio(data, opts = {}) {
   const places = createPlaces(data)
   let ac, bus, master, enabled = false, wanted = true, last = -1, suspendTimer
   let nextField = 0, nextRipple = 0, nextTap = 0, nextTink = 0, nextSlap = 0, geoClock = -1
+  let wetSide=0
   const pools = {}, beds = {}, calls = SPECIES.map(s => ({ ...s, next: 0, pos: null, until: 0 }))
   const geo = { shore: { d: 1e3, x: 0, z: 0 }, onWater: false, reeds: 0, canopy: { all: 0, poplar: 0 } }
   const levels = {}   // dernier gain demandé par couche (pour les mesures)
@@ -282,6 +284,7 @@ export function createAudio(data, opts = {}) {
     const dry = V.rustle(ac, random)
     for (const kind of ['drops', 'lap', 'splash']) pools[kind] = Array.from({ length: 4 }, () => impact(ac, random, kind))
     const paddle = makePaddleBank(ac, random)
+    pools.paddle = paddle
     pools.slap = [...paddle.catch, ...paddle.pull]
     pools.halyard = Array.from({ length: 5 }, () => V.halyard(ac, random))
     for (const side of [-1, 1]) {
@@ -296,6 +299,8 @@ export function createAudio(data, opts = {}) {
     beds.vent = layer('vent', gust, 700)
     beds.bulles = layer('bulles', gurgle, 4100)
     beds.voile = layer('voile', V.flog(ac, random), 2600)
+    beds.engine = layer('moteur',outboard(ac,rand(214372)),930)
+    beds.propeller = layer('hélice',rush,1200)
     const now = ac.currentTime
     for (const c of calls) c.next = now + 1 + 6 * random()
     return true
@@ -357,6 +362,46 @@ export function createAudio(data, opts = {}) {
     }
   }
 
+  // Un seul impact à l'entrée de la pale et un chapelet de gouttes à sa
+  // sortie. Coordonnées et transition sèche/mouillée communes avec l'eau.
+  function propulsion(b) {
+    const motor=b?.type==='moteur'
+    const hand=b?.id==='kayak'
+    if(!motor){
+      mix(beds.engine,0,0)
+      mix(beds.propeller,0,0)
+    }
+    if(!hand)wetSide=0
+    if(!motor&&!hand)return
+    const a=b.heading*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a)
+    if(motor){
+      const large=b.id==='zodiac'
+      const stern=locate(b.x-fx*b.length*.48,b.y+.24,b.z-fz*b.length*.48)
+      const throttle=Math.abs(b.throttle)
+      const speed=clamp(Math.abs(b.u)/(large?12.4:5.39),0,1)
+      const load=throttle*.58+speed*.42
+      const rpm=(large?886:1080)+(large?4610:3710)*load
+      const distance=1/Math.hypot(1,stern.distance/11)
+      const vol=(large?.049:.044)+throttle*.047+speed*.021
+      mix(beds.engine,vol*distance,stern.pan,430+1470*load,rpm/1920,.129)
+      mix(beds.propeller,(.004+throttle*.043)*distance,stern.pan,617+1094*load,1+.32*speed,.08)
+    }
+    if(hand){
+      const side=b.bladeWet>.07?b.bladeSide:0
+      if(side!==wetSide){
+        const part=(name,lateral,level,delay=0)=>shot('pagaie',pick(pools.paddle[name]),
+          b.x+fx*b.bladeX-fz*lateral,b.y,b.z+fz*b.bladeX+fx*lateral,
+          level*(.49+.51*b.stroke),{ref:9,delay})
+        if(wetSide)part('release',wetSide,.086)
+        if(side){
+          part('catch',b.bladeZ,.124)
+          part('pull',b.bladeZ,.113,.057)
+        }
+        wetSide=side
+      }
+    }
+  }
+
   // Bateau : vague d'étrave, bulles le long de la coque, clapot contre le bordé, voile qui faseye.
   function sailing(now, b, U, Hs, Tp, gust) {
     const u = Math.abs(b.u || 0), h = (b.heading || 0) * Math.PI / 180
@@ -387,6 +432,7 @@ export function createAudio(data, opts = {}) {
     if (now - last < .027) return
     last = now
     const p = cam.position
+    propulsion(boat)
     const U = water?.U ?? 3, Hs = water?.sea?.Hs ?? .05, Tp = water?.sea?.Tp ?? 1.2, gustiness = water?.gustiness ?? .6
     const sky = SKIES[state?.sky] || {}
     const storm = clamp(sky.storm ?? 0, 0, 1), wet = smooth(.6, .85, storm)

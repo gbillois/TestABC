@@ -31,6 +31,17 @@ export function birdMaterial(time) {
             float pitch = aRig.x > 0. ? -iPose.y * w : iPose.z * w;
             float yaw = aRig.x > 0. ? iPose.x * w : 0.;
             vec3 q = rigPos - aPiv;
+            // Courbure du cou du cygne. La nuque pivote sous le crâne,
+            // le milieu du cou recule et l'épaule reste solidaire du corps.
+            if(iPose.w>0.) {
+              float f=iPose.w*smoothstep(.04,.44,q.y);
+              q.x-=f*(.181-.1*w);
+              q.y-=f*.137;
+              float nod=f*.38;
+              vec2 hinge=vec2(.082,.485)-f*vec2(.081,.137);
+              q.xy=hinge+rot2(-nod)*(q.xy-hinge);
+              objectNormal.xy=rot2(-nod)*objectNormal.xy;
+            }
             q.xy = rot2(pitch) * q.xy; objectNormal.xy = rot2(pitch) * objectNormal.xy;
             q.xz = rot2(-yaw) * q.xz; objectNormal.xz = rot2(-yaw) * objectNormal.xz;
             rigPos = aPiv + q;
@@ -133,7 +144,6 @@ export function birdMaterial(time) {
   m.customProgramCacheKey = () => 'oiseau-4';
   return m;
 }
-
 // Le remous autour d'un nageur : l'ombre de contact sur l'eau tout contre la coque, des rides qui s'éloignent
 // (plus serrées devant et en V derrière quand il nage). Un disque par oiseau, posé sur l'eau.
 // iWake : (vitesse m/s, phase, longueur de l'oiseau, opacité)

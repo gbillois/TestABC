@@ -3,6 +3,9 @@
 export const VESOUL = {lat: 47.6350, lon: 6.1173};
 
 const rad = Math.PI / 180;
+// Convergence des méridiens du Lambert 93 au centre du lac.
+// Le nord du quadrillage IGN diffère du nord vrai de 2,26°.
+export const convergence = .725607765 * (VESOUL.lon - 3);
 
 // Heure légale française : UTC+1, UTC+2 du dernier dimanche de mars au dernier dimanche d'octobre.
 function lastSunday(year, month) {
@@ -44,7 +47,7 @@ export function sunPosition(year, month, day, hours, {lat, lon} = VESOUL) {
   const c = Math.cos(elevation);
   return {
     elevation: elevation / rad, azimuth: azimuth / rad,
-    direction: {x: c * Math.sin(azimuth), y: Math.sin(elevation), z: -c * Math.cos(azimuth)},
+    direction: {x: c * Math.sin(azimuth - convergence*rad), y: Math.sin(elevation), z: -c * Math.cos(azimuth - convergence*rad)},
   };
 }
 

@@ -22,6 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
+import {distantTrees} from './canopy.js';
 
 // ---------------------------------------------------------------------------------------------
 // Hasard reproductible
@@ -513,14 +514,14 @@ const leafFragment = lightPars + /* glsl */`
     vec4 A = texture2D(albedo, uv, mix(-.4, .2, fade));
     vec2 g = fwidth(uv * 1024.);
     float lod = max(0., log2(max(g.x, g.y)));
-    float alpha = A.a * (1. + .35 * lod);
+    float alpha = A.a * (1. + .07 * lod);
     // Ramilles nues : au loin, le lacis de brindilles plus fines qu'un pixel fait une masse grise continue (IMG_3019 :
     // rideau d'arbres nus sombre dans la brume), pas quelques traits isolés.
     if (cell > 2.5) alpha *= 1. + .9 * lod;
     vec3 V = normalize(cameraPosition - vWorld);
     vec3 panel = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     alpha *= smoothstep(.06, .3, abs(dot(panel, V)));
-    if (alpha < .5) discard;
+    if (alpha < .24) discard;
     vec3 Ns = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
     vec3 Tt = normalize(vT - Ns * dot(vT, Ns));
     vec3 Bt = cross(Tt, Ns);
@@ -529,13 +530,15 @@ const leafFragment = lightPars + /* glsl */`
     vec3 Nl = normalize(-Bt * r.x + Tt * r.y + Ns * max(.2, r.z));
     vec3 N = normalize(mix(vCrown, Nl, .5));
     float ao = vData.x;
+    float pockets = sin(vWorld.x*3.1+sin(vWorld.z*5.)) * sin(vWorld.y*3.9+vSeed);
+    ao *= .78 + .22 * pockets;
     // ombre propre du houppier : le côté tourné vers le soleil est éclairé, l'autre l'est par la lumière qui traverse
-    float self = smoothstep(-.55, .45, dot(vCrown, sunDir)) * mix(.35, 1., ao);
+    float self = smoothstep(-.55, .45, dot(vCrown, sunDir)) * mix(.14, .74, ao);
     float NL = dot(N, sunDir);
     float diffuse = max(0., NL * .7 + .3);
     float back = pow(max(0., dot(-V, sunDir)), 3.) * (.35 + .65 * (1. - self)) * .55;
     vec3 H = normalize(sunDir + V);
-    float spec = pow(max(0., dot(Nl, H)), 40.) * .18 * self;
+    float spec = pow(max(0., dot(Nl, H)), 40.) * .085 * self;
     vec3 col;
     if (A.b > .5) {
       col = vec3(.13, .115, .1) * (.6 + 1.2 * A.r);
@@ -552,12 +555,12 @@ const leafFragment = lightPars + /* glsl */`
     vec3 trans = col * vec3(1.15, 1.25, .6);
     back *= .8 - .5 * fade;
     vec3 light = sunColor * (diffuse * self * .8 * (1. - .3 * fade) + spec) + sunColor * back * trans / max(col, vec3(.02))
-               + skyLight * ao * (.55 + .45 * N.y) * 1.25;
+               + skyLight * (.18 + .82 * ao) * (.68 + .32 * N.y);
     vec3 outC = col * light;
     // la cuticule renvoie la lumière blanche du ciel sur les feuilles les plus éclairées
     float luma = dot(outC, vec3(.21, .72, .07));
     outC = mix(outC, vec3(luma), .04 + .1 * smoothstep(.12, .45, luma));
-    gl_FragColor = vec4(outC, 1.);
+    gl_FragColor = vec4(outC, smoothstep(.2,.82,alpha));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -617,12 +620,36 @@ const woodFragment = lightPars + /* glsl */`
 `;
 
 // ---------------------------------------------------------------------------------------------
+// La passe de profondeur reprend le vent, la feuillaison et l'instanciation
+// de la passe visible, y compris les trous entre les feuilles du même rameau.
+function treeShadow(mesh, leaves) {
+  const {uniforms, vertexShader} = mesh.material;
+  const fragmentShader = /* glsl */ `
+    #include <packing>
+    uniform sampler2D albedo;
+    varying vec2 vUv;
+    varying float vCell;
+    void main() {
+      #ifdef LEAVES
+        vec2 st = clamp(vUv,.004,.996);
+        float cell = floor(vCell+.5);
+        vec2 uv = (vec2(mod(cell,2.),floor(cell*.5)) + vec2(st.x,1.-st.y))*.5;
+        float opacity = texture2D(albedo,uv).a;
+        if(opacity < (cell > 2.5 ? .075 : .36)) discard;
+      #endif
+      gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+    }`;
+  mesh.customDepthMaterial = new T.ShaderMaterial({
+    uniforms, vertexShader, fragmentShader, defines: leaves ? {LEAVES: 1} : {},
+  });
+  mesh.castShadow = true;
+}
+
 // Niveaux de détail : distance maximale et part des rameaux dessinés.
 const LODS = [
-  {d: 110, keep: 1, wood: 3},
-  {d: 380, keep: .18, wood: 2},
-  {d: 1300, keep: .06, wood: 1},
-  {d: 1e9, keep: .03, wood: 0},
+  {d: 37, keep: 1, wood: 3},
+  {d: 79, keep: .36, wood: 2},
+  {d: 145, keep: .155, wood: 1},
 ];
 
 export function buildSpecies(low) {
@@ -636,7 +663,9 @@ export function buildSpecies(low) {
 }
 
 export async function createTrees(data, {low, orthoColor, list: given}) {
-  const list = given || await (await fetch(data.url('trees.json'))).json();
+  // Deux maxima LiDAR sont des toitures et non des arbres.
+  const list = given || (await (await fetch(data.url('trees.json'))).json()).filter(([x,z]) =>
+    !(x === -783 && z === -247 || x === -779 && z === -267 || x === -731 && z === -311));
   const group = new T.Group();
   group.name = 'arbres';
   const atlas = sprayAtlas(low ? 512 : 1024);
@@ -651,7 +680,39 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   // Choix de l'espèce : peupliers pour les houppiers étroits et hauts (classe 1 du LiDAR) ;
   // au bord de l'eau, aulnes et saules ; ailleurs, petit ou grand feuillu selon la hauteur.
   const r = rng(99);
-  const trees = list.map(([x, z, h, rad, kind, forced]) => {
+  // Lisières de la berge : sous-étage absent de la détection des cimes LiDAR.
+  // Les petites cépées restent sur le sol émergé, dans les zones boisées de l'ortho.
+  if (!given) {
+    const gen = rng(826), sample = new T.Color(), under = [];
+    for (const [x, z, h, rad] of list) {
+      if (h < 8 || x < -640 || x > 730 || z < -590 || z > 480 || data.heightAt(x,z) > 5) continue;
+      for (let n = 0; n < 4; n++) {
+        const a = gen() * TAU, d = rad * (.68 + gen());
+        const u = x + d * Math.cos(a), v = z + d * Math.sin(a);
+        if (data.heightAt(u,v) < .12) continue;
+        orthoColor(u, v, sample);
+        if (sample.g < sample.r || sample.g < sample.b || sample.r > .19) continue;
+        const height = 3 + gen() * Math.min(9, h * .61);
+        under.push([u,v,height,height * (.35 + gen() * .23),0, gen() > .5 ? 2 : 7]);
+      }
+    }
+    list.push(...under,
+      [-762,-318.21,6.8,3.44,0,0],[-773,-322.7,12,5,0,7],
+      [-748.04,-323.8,4.2,2.1,0,1],[-741.61,-320.6,6.6,3.6,0,1],
+      [-736.5,-301,7.9,3.27,0,7],[-732.5,-298,7,3.68,0,2],
+      [-756.83,-284.04,8,4.31,0,3,true],[-756.39,-280.61,8.7,3.65,0,3,true],
+      [-738.73,-278.79,7.59,4.37,0,2],[-697.35,-337,11,4,0,1],
+      [-682.34,-337,8.74,4.38,0,2],[-687,-339.2,7.64,4,0,0],
+      [-772,-236,6.2,3.6,0,0],[-782,-237,4,2,0,0],[-792,-241,4.2,2,0,2],
+      [-800,-232,9,4,0,6],[-780,-275,13,5.9,0,3,true],[-771,-272,11,4.4,0,3,true],
+      [-759,-283,8,4,0,7],[-773,-287,13,5,0,1],[-738,-303,9,4,0,6],
+      [-727,-277,8,4.5,0,0],[-724,-280,9.3,4,0,0],[-721,-277,8,4,0,0],
+      [-713,-251,6,3.8,0,7],[-723,-254,4.4,2.4,0,2]);
+    // Saules de l'anse et de la rive en face de la passerelle.
+    list.push([-588,-455,14,7.8,0,3,true],[-493,-438,16,8,0,3,true],
+      [-459,-435,15,7,0,3,true],[-46,79,13,6.4,0,3,true]);
+  }
+  const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = data.heightAt(x, z);
     let k;
     if (forced != null) k = forced;
@@ -675,11 +736,16 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
     col.r *= s.tint[0]; col.g *= s.tint[1]; col.b *= s.tint[2];
     // saule blanc : feuillage gris-vert argenté (revers des feuilles soyeux)
     if (s.silver) col.lerp(new T.Color(.15, .17, .13), s.silver);
-    return {k, x, y: ground, z, rot: r() * TAU, sx, sy, seed: r(), col};
+    // Un toit clair ou un reflet dans la cellule IGN ne doit pas blanchir le feuillage.
+    col.lerp(new T.Color(.053, .098, .025), .48);
+    col.multiplyScalar(Math.min(1, .147 / col.g));
+    return {k, x, y: ground, z, h, rad, willow, rot: r() * TAU, sx, sy, seed: r(), col};
   });
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs
   // attributs d'instance (refaits quand la caméra s'est déplacée).
+  const distant = distantTrees(trees, {...shared, ...fog, ...leafShared}, low);
+  group.add(distant);
   const buckets = [];
   species.forEach((s, k) => {
     const n = trees.filter(t => t.k === k).length;
@@ -699,7 +765,7 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
       lg.boundingSphere = new T.Sphere(new T.Vector3(), 1e6);
       const lm = new T.ShaderMaterial({
         uniforms: {...leafUniforms, lodScale: {value: Math.min(5, 1 / Math.sqrt(keep / s.leaves.count))}},
-        vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
+        alphaToCoverage: !low, vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
       });
       const leaves = new T.Mesh(lg, lm);
       leaves.frustumCulled = false;
@@ -715,20 +781,29 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
       const wood = new T.Mesh(wg, wm);
       wood.frustumCulled = false;
       group.add(wood);
+      if (li === 0 || (li === 1 && !low)) {
+        treeShadow(wood, false);
+        treeShadow(leaves, true);
+      }
       buckets.push({k, li, iPos, iSize, iTint, geos: [lg, wg]});
     });
   });
 
   const last = new T.Vector3(1e9, 0, 0);
+  let previousLimit = 0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
-    if (Math.hypot(cx - last.x, cz - last.z) < 12 && Math.abs(camera.position.y - last.y) < 12) return;
+    const limit = low ? 75 : T.MathUtils.clamp(5200 / camera.fov, 96, 145);
+    if (Math.hypot(cx - last.x, cz - last.z) < 3 && Math.abs(camera.position.y - last.y) < 3 && Math.abs(limit - previousLimit) < 1) return;
+    previousLimit = limit;
+    distant.material.uniforms.limit.value = limit;
     last.copy(camera.position);
     const fill = buckets.map(() => 0);
     for (const t of trees) {
-      const d = Math.hypot(t.x - cx, t.z - cz, (t.y - camera.position.y) * .5);
+      const d = Math.hypot(t.x - cx, t.z - cz, t.y - camera.position.y);
+      if (d > limit + 4) continue;
       let li = 0;
-      while (d > LODS[li].d) li++;
+      while (li < LODS.length - 1 && d > LODS[li].d) li++;
       const bi = t.k * LODS.length + li, b = buckets[bi], i = fill[bi]++;
       b.iPos.array.set([t.x, t.y, t.z, t.rot], i * 4);
       b.iSize.array.set([t.sx, t.sy, t.seed, 0], i * 4);

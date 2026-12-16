@@ -1,17 +1,22 @@
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
+import {polish} from './lac/models.js';
+import {createOptics} from './lac/optics.js';
 import {loadData} from './lac/data.js';
 import {createTerrain} from './lac/terrain.js';
 import {createBuildings, orthoSampler} from './lac/buildings.js';
 import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
-import {createBoat, CARAVELLE} from './lac/boat.js';
+import {createFleet} from './lac/fleet.js';
+import {createChart} from './lac/chart.js';
+import {navigationUI} from './lac/instruments.js';
 import {createProps} from './lac/props.js';
 import {createNight} from './lac/night.js';
 import {createFauna} from './lac/fauna.js';
 import {createFlora} from './lac/flora.js';
 import {createStreet} from './lac/street.js';
+import {createSpray} from './lac/spray.js';
 import {createWater} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
@@ -26,11 +31,17 @@ const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 1
 async function start() {
   const canvas = $('scene');
   const renderer = new T.WebGLRenderer({canvas, antialias: !low, logarithmicDepthBuffer: true, powerPreference: 'high-performance'});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2));
-  renderer.setSize(innerWidth, innerHeight, false);
+  function resizeScreen() {
+    // Conserver une taille raisonnable pour le miroir et les tampons HDR sur un écran Retina.
+    const maxPixels = low ? 1700000 : 3900000;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (innerWidth * innerHeight))));
+    renderer.setSize(innerWidth, innerHeight, false);
+  }
+  resizeScreen();
+  renderer.info.autoReset = false;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
-  // Ombres portées douces (soleil seulement ; boîte de 180 m autour du promeneur, voir weather.js).
+  // Ombres portées douces (soleil seulement ; boîte de 116 m autour du promeneur, voir weather.js).
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   const scene = new T.Scene();
@@ -60,15 +71,18 @@ async function start() {
   const trees = await createTrees(data, {low, orthoColor});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
-  const weather = createWeather(scene);
+  const weather = createWeather(scene, renderer, low);
   progress(.7, "L'eau du lac");
-  const water = createWater(data, renderer, {low});
-  scene.add(water.mesh);
+  const water = createWater(data, renderer, {low, sun:weather.sun});
+  const spray=createSpray(low);
+  scene.add(water.mesh,spray.drops);
   const features = createFeatures(data, water);
   scene.add(features.group);
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor, covers: [street.group]});
   scene.add(grass.mesh);
-  const boat = createBoat(data, water);
+  const boat = createFleet(data, water);
+  $('crew').checked=boat.showCrew=params.has('barreur');
+  $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
   const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(props.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
@@ -109,85 +123,90 @@ async function start() {
   controls.go(first);
   $('view').value = first.id;
 
+  const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
+  const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
+  scene.add(chart.group);
+  const reflections = polish(scene, low);
+  const optics = createOptics(renderer, camera, low || params.has('direct'));
   const clock = new T.Clock();
   let time = 0, hudClock = 0;
   function frame() {
-    const dt = Math.min(.1, clock.getDelta());
+    renderer.info.reset();
+    const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     controls.update(dt);
     weather.update(dt, time, camera);
-    water.update(dt, time, weather.env, camera);
-    features.update(dt, time, weather.state.night || 0);
+    reflections(weather.env);
+    water.update(dt, time, weather.env, camera, boat);
+    spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height);
+    features.update(dt, time, weather.state.night || 0, weather.env.mist);
     trees.update(weather.env, weather.state, camera);
-    props.update(dt, time, weather.env, weather.state);
+    props.update(dt, time, weather.env, weather.state, camera);
     fauna.update(dt, time, weather.env, weather.state, camera);
     flora.update(weather.env, weather.state, camera);
     night.update(weather.state.night || 0);
-    street.update(weather.env, weather.state);
+    street.update(weather.env, weather.state, time, dt);
     // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache et
     // quelques éclats (IMG_5277). Avec l'exposition de nuit, un scintillement plus fort saturait en trait blanc continu.
+    water.mesh.material.uniforms.dusk.value = weather.state.night || 0;
     water.mesh.material.uniforms.glintScale.value = (1 - .997 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
     // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
     renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
-    grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water, weather.state);
+    grass.update(camera, -camera.rotation.y, time, weather.env, water, weather.state);
     audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null);
-    if ((hudClock += dt) > .25) { hudClock = 0; hud(controls.state, boat.state); }
-    renderer.render(scene, camera);
+    camera.updateMatrixWorld();
+    chart.update(dt,time);
+    if ((hudClock += dt) > .075) { hudClock = 0; instruments.refresh(); }
+    optics.render(scene);
   }
   renderer.setAnimationLoop(frame);
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight, false);
+    resizeScreen();
     const s = new T.Vector2();
     renderer.getDrawingBufferSize(s);
     water.resize(s.x, s.y);
+    optics.resize(s.x, s.y);
   });
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
-}
-
-// Tableau de bord du bateau : vitesse, cap, vent apparent, écoute, gîte.
-const BORDS = ['bâbord', 'tribord'];
-function hud(c, b) {
-  const el = $('hud');
-  const on = c.mode === 'bateau';
-  if (el.hidden === on) el.hidden = !on;
-  if (!on) return;
-  const kn = b.u * 1.9438;
-  const aw = Math.abs(b.awa), tw = Math.abs(b.twa);
-  // Allure d'après le vent réel, comme on la nomme à bord.
-  const allure = tw < 35 ? 'face au vent' : tw < 60 ? 'au près' : tw < 80 ? 'au bon plein' : tw < 105 ? 'vent de travers' : tw < 160 ? 'au largue' : 'vent arrière';
-  const amures = BORDS[b.awa >= 0 ? 1 : 0];
-  $('hudSpeed').textContent = `${kn.toFixed(1).replace('.', ',')} nœuds`;
-  $('hudCap').textContent = `cap ${Math.round(b.heading)}°`;
-  $('hudAllure').textContent = `${allure}, amures à ${amures}`;
-  $('hudWind').textContent = `vent apparent ${Math.round(b.aws * 3.6)} km/h, ${Math.round(aw)}°`;
-  $('hudSheet').textContent = b.luff > .5 ? 'la voile faseye : border' : b.auto ? 'écoute réglée seule (R)' : `écoute ${Math.round(b.sheet * 100)} % choquée`;
-  $('hudHeel').textContent = `gîte ${Math.round(Math.abs(b.heel) * 57.3)}°`;
+  window.lac = {chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {
   const sel = $('view');
-  for (const v of views) sel.add(new Option(v.label, v.id));
+  for (const [label,filter] of [
+    ['Navigation',v=>['depart','passerelle'].includes(v.id)||v.mode==='bateau'],
+    ['Autour du lac',v=>!['depart','passerelle'].includes(v.id)&&v.mode!=='bateau']
+  ]){
+    const group=document.createElement('optgroup');
+    group.label=label;
+    for(const v of views.filter(filter))group.append(new Option(v.label,v.id));
+    sel.append(group);
+  }
   // Exposition propre à chaque photo de référence (un téléphone règle la sienne : contre-jour, ciel couvert).
   const expose = v => { baseExposure.value = v.ambiance?.exposure ?? 1; };
-  sel.onchange = () => { const v = views.find(v => v.id === sel.value); controls.go(v); expose(v); };
+  sel.onchange = () => {
+    const v = views.find(v => v.id === sel.value);
+    controls.go(v); expose(v); sel.blur();
+    // Les vues photographiques doivent se retrouver avec leur éclairage même en venant d'une autre vue.
+    if (v.ambiance) { preset(v.ambiance); apply(); }
+  };
   expose(first);
   for (const [k, s] of Object.entries(SKIES)) $('sky').add(new Option(s.label, k));
   for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name, deg));
   $('windFrom').value = '225';
 
   // Ambiance propre à la vue de départ (date et météo de la photo de référence), puis valeurs de l'adresse.
-  const amb = first.ambiance || {};
-  if (amb.date) $('date').value = amb.date;
-  if (amb.h != null) $('hour').value = amb.h;
-  if (amb.sky) $('sky').value = amb.sky;
-  if (amb.wind != null) $('wind').value = amb.wind;
-  if (amb.from != null) $('windFrom').value = amb.from;
-  if (amb.secchi != null) $('secchi').value = amb.secchi;
+  const defaultSecchi = $('secchi').value;
+  function preset(amb) {
+    for (const [input, key] of Object.entries({date:'date',hour:'h',sky:'sky',wind:'wind',windFrom:'from'}))
+      if (amb[key] != null) $(input).value = amb[key];
+    $('secchi').value = amb.secchi ?? defaultSecchi;
+  }
+  preset(first.ambiance || {});
   // Valeurs initiales depuis l'adresse (utile pour partager une ambiance).
   if (params.get('date')) $('date').value = params.get('date');
   if (params.get('h')) $('hour').value = params.get('h');
@@ -203,7 +222,7 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     const hour = $('hour');
     // Toute la journée et la nuit (clair de lune, lumières de la ville).
     hour.min = 0;
-    hour.max = 23.95;
+    hour.max = 23.99;
     const h = Math.min(+hour.max, Math.max(+hour.min, +hour.value));
     $('hourText').textContent = fmt(h);
     weather.set({year: y, month: m - 1, day: d, hours: h, sky: $('sky').value});
@@ -213,6 +232,7 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     const U = BEAUFORT[bft];
     water.setWind(U, +$('windFrom').value);
     weather.state.windSpeed = U;
+    weather.state.windFrom = +$('windFrom').value;
     water.state.gustiness = bft >= 2 ? .65 : .3;
     $('windText').textContent = `force ${bft} (${Math.round(U * 3.6)} km/h), vagues ~${Math.round(water.state.sea.Hs * 100)} cm`;
     const z = +$('secchi').value;
@@ -221,15 +241,13 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
   }
   for (const id of ['date', 'hour', 'sky', 'wind', 'windFrom', 'secchi']) $(id).addEventListener('input', apply);
   apply();
-  $('fold').onclick = () => $('panel').classList.toggle('folded');
+  $('fold').onclick = () => {
+    const folded=$('panel').classList.toggle('folded');
+    $('fold').setAttribute('aria-expanded',String(!folded));
+    $('fold').blur();
+  };
   barre(apply, audio);
-  for (const b of document.querySelectorAll('#pad button')) {
-    const on = () => { controls.touch.forward = +(b.dataset.forward || 0); controls.touch.turn = +(b.dataset.turn || 0); };
-    const off = () => { controls.touch.forward = 0; controls.touch.turn = 0; };
-    b.addEventListener('pointerdown', on);
-    b.addEventListener('pointerup', off);
-    b.addEventListener('pointerleave', off);
-  }
+
 }
 
 // Barre de boutons ronds (comme dans Les Voyageurs du temps) : chaque appui passe à la saison,

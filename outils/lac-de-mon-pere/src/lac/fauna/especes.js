@@ -258,14 +258,17 @@ export function mallard(male, q = 1) {
 // bec orange au tubercule noir, lorums noirs, onglet noir ; tête et cou parfois teintés de roux.
 export function swan(q = 1) {
   // Cou épais jusqu'à la tête (IMG_3019 : à 13 m, un cou trop fin donnait un air de jouet), 7 à 8 cm de diamètre en haut.
-  const neck = [[.28, .14, 0, .09], [.38, .26, 0, .07], [.4, .38, 0, .056], [.36, .48, 0, .048], [.37, .58, 0, .043], [.42, .64, 0, .039]];
+  const neck = [[.272,.107,0,.097],[.353,.197,0,.07],[.39,.317,0,.054],
+    [.372,.432,0,.045],[.34,.523,0,.039],[.361,.6,0,.036],[.42,.64,0,.036]];
+  // Dos bombé, les rémiges retombent vers une queue étroite qui effleure l'eau.
+  // La silhouette n'a pas de bourrelet vertical à l'arrière.
   const S = new Sculpt()
-    .add('corps', E([0, .1, 0], [.4, .17, .21]))
-    .add('poitrine', E([.2, .09, 0], [.17, .155, .17]), .1)
-    .add('poupe', E([-.3, .17, 0], [.16, .11, .14], {rz: -.45}), .08)
-    .add('queue', E([-.43, .285, 0], [.07, .024, .062], {rz: -.8}), .04)
-    .add('aile', E([-.06, .215, .1], [.36, .09, .11], {rz: -.14, ry: .07, mirror: true}), .06)
-    .add('voute', E([-.2, .285, .05], [.24, .075, .075], {rz: -.3, ry: .04, mirror: true}), .07)
+    .add('corps', E([0,.058,0],[.408,.162,.213]))
+    .add('poitrine', E([.238,.073,0],[.157,.13,.166]),.076)
+    .add('poupe', E([-.294,.089,0],[.142,.101,.142],{rz:.13}),.063)
+    .add('queue', E([-.414,.105,0],[.065,.021,.064],{rz:-.19}),.023)
+    .add('aile', E([-.05,.156,.102],[.345,.107,.116],{rz:.012,ry:.07,mirror:true}),.05)
+    .add('voute', E([-.092,.206,.068],[.267,.087,.076],{rz:.038,ry:.13,mirror:true}),.034)
     .add('cou', chain(neck), .06)
     .add('tete', E([.47, .655, 0], [.075, .042, .036], {rz: -.45}), .03)
     .add('tubercule', E([.521, .667, 0], [.024, .018, .014], {rz: -.6}), .008);
@@ -281,7 +284,7 @@ export function swan(q = 1) {
     }};
   const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.49, .648, 0], [0, 0, 1]);
   const eyeR = .0065, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .5];
-  const white = col('#f0eee6');
+  const white = col('#fffef9').map(v => 1.26*v);
   sculpt(B, S, [-.56, -.1, -.3, .6, .72, .3], res(q, .011, .04), (x, y, z, n, part) => {
     let c = white, f = [.2, 0, 0, 0], rig = [0, 0], dens = 80;
     if (part === 'cou') { rig = [sstep(.2, .55, y), 0]; f = [.15, .2, 0, 0]; dens = 220; if (y > .5) c = mixc(white, col('#e6dac4'), .3 * sstep(.5, .64, y)); }
@@ -304,9 +307,9 @@ export function swan(q = 1) {
     }, sdf);
   }
   // les tertiaires relevées sur le dos, au bord net, en tuiles ; leurs pointes se soulèvent vers l'arrière
-  poser(B, (x, y, z) => S.d(x, y, z), [0, 1, 2].map(k => ({
-    path: [[-.06 - k * .07, .1 - k * .014], [-.2 - k * .05, .088 - k * .014], [-.36 - k * .03, .06 - k * .012]],
-    w: plumeW(.05, .5), e: .0045, lift: t => .0025 + k * .002 + .012 * t * t, tilt: .18, c: '#f1efe8', bord: '#e6e2d8', tige: '#dcd8cc'})), q, {dens: 45});
+  poser(B, (x, y, z) => S.d(x, y, z), Array.from({length: 6}, (_,k)=>k).map(k => ({
+    path: [[.113-k*.054,.18-k*.022],[-.103-k*.037,.173-k*.021],[-.258-k*.032,.126-k*.018]],
+    w: plumeW(.05, .5), e: .0045, lift: t => .003 + k * .001 + .032 * t * t, tilt: .275, c: '#f1efe8', bord: '#e6e2d8', tige: '#dcd8cc'})), q, {dens: 45});
   const bg = billGeo(bill, q);
   B.pushGeo(bg.g, (x, y, z, n, p) => {
     const [t, a] = p, top = Math.sin(a) > 0, side = Math.abs(Math.sin(a));
@@ -321,9 +324,9 @@ export function swan(q = 1) {
   for (const sz of [1, -1]) { const ec = [eye[0], eye[1], eye[2] * sz]; B.pushGeo(eyeGeo(ec, eyeR, q), (x, y, z) => ({...eyePaint(ec, '#241810', .7)(x, y, z), rig: [1, 0], piv})); }
   const geo = B.geometry();
   const tip = [bill.base[0] + Math.cos(bill.dir) * bill.L, bill.base[1] + Math.sin(bill.dir) * bill.L];
-  geo.userData = {tris: B.tris, name: 'cygne', spine: [[-.49, .33], ...neck.map(p => [p[0], p[1]]), [.47, .655], tip],
+  geo.userData = {tris: B.tris, name: 'cygne', spine: [[-.479,.117], ...neck.map(p => [p[0], p[1]]), [.47, .655], tip],
     bill: {tip, dir: bill.dir, o: bill}, expect: {len: [1.4, 1.6], bill: [.07, .11], ratio: [.33, .5], neckBase: [2.2, 3]}, foot: [.6, .26], sdf: (x, y, z) => S.d(x, y, z),
-    body: {sdf: S.only(['corps', 'poitrine', 'poupe', 'aile', 'voute']), c: [0, .1], ang: 0}, neckR: [neck[0][3], neck[neck.length - 1][3]]};
+    body: {sdf: S.only(['corps', 'poitrine', 'poupe', 'aile', 'voute']), c: [0, .058], ang: 0}, neckR: [neck[0][3], neck[neck.length - 1][3]]};
   return geo;
 }
 

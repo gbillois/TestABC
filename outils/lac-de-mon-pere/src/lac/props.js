@@ -10,6 +10,7 @@
 // Dimensions estimées sur les photos (À vérifier), positions d'après le GPS des photos, l'orthophoto et le relief IGN.
 // Les constructeurs sont dans props/ : bateaux.js, flotteurs.js, roseaux.js, outils.js.
 import * as T from 'three';
+import {pier,south,footbridge,berth,entrance} from './dock.js';
 import {deg, fwdOf, yawOf, seeded, dayOfYear, ramp, triangles} from './props/outils.js';
 import {createDinghy, createPedalo, createOptimist, createCatamaran} from './props/bateaux.js';
 import {createFloatingPontoon, createArm, createRock, createGangway} from './props/flotteurs.js';
@@ -41,7 +42,27 @@ function leafAtlas() {
     }
     g.fill();
     g.strokeStyle = 'rgba(90,70,50,.7)';
-    g.lineWidth = 1.5;
+    g.save();
+    g.clip();
+    for(let i=0;i<64;i++){
+      g.fillStyle='rgba(68,53,24,' + (.06+.32*rnd())+')';
+      g.beginPath();
+      g.ellipse(47*rnd()-23,54*rnd()-27,.4+4*rnd()**3,.3+5*rnd()**2,4*rnd(),0,Math.PI*2);
+      g.fill();
+    }
+    for(let i=0;i<7;i++){
+      g.lineWidth=.64;
+      g.strokeStyle='rgba(90,64,27,.56)';
+      for(const sign of [-1,1]){
+        g.beginPath();
+        g.moveTo(0,20-6*i);
+        g.quadraticCurveTo(6*sign,17-6*i,21*sign,7-6*i);
+        g.stroke();
+      }
+    }
+    g.restore();
+    g.strokeStyle='rgba(90,67,31,.7)';
+    g.lineWidth = 1.3;
     g.beginPath(); g.moveTo(0, 26); g.lineTo(0, -24); g.stroke();
     g.restore();
   }
@@ -56,7 +77,7 @@ function createLeaves(data, sites, max) {
   geo.rotateX(-Math.PI / 2);
   {
     const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, .22 * x * x + .12 * z * z + .06 * x * z); }
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, .22 * x * x + .23 * z * z + .27 * x * z + .019*Math.sin(x*11+z*2)); }
     geo.computeVertexNormals();
   }
   // Coordonnées de texture remappées par instance : une des quatre feuilles de l'atlas (via 4 maillages).
@@ -76,21 +97,29 @@ function createLeaves(data, sites, max) {
     const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s = new T.Vector3(), c = new T.Color();
     // share : part du nombre de feuilles ; size : taille (platane 1, peuplier 0,6) ; tone : teinte (brunie si < 1).
     for (const {x, z, heading, radius, spread, share = 1, size = 1, tone = 1} of sites) {
-      const per = Math.ceil(max / 4 / sites.length * share);
+      const per = Math.min(inst.instanceMatrix.count - n, Math.ceil(max / 4 / sites.length * share));
       let tries = 0;
       for (let i = 0; i < per && tries < per * 6; tries++) {
         const a = (heading + (rnd() * 2 - 1) * spread) * deg, r = 1 + Math.pow(rnd(), .7) * radius;
         const px = x + Math.sin(a) * r, pz = z - Math.cos(a) * r;
-        const y = data.heightAt(px, pz);
-        if (y < .12) continue;
-        p.set(px, y + .03 + .07 * rnd() * rnd(), pz);
-        e.set((rnd() - .5) * .6, rnd() * 6.28, (rnd() - .5) * .6);
+        const y = data.groundAt(px, pz);
+        if (y < .055) continue;
+        // Les pas dégagent le milieu du sentier, le vent accumule les feuilles sur les bords.
+        let heap = 0;
+        if (px < -530 && pz > 215) {
+          const side = Math.abs(px + 555.86 + .175 * (pz - 252.34));
+          const dist = pz - 252.34 + .175 * (px+555.86);
+          if (side < .75 && (dist < .82 || rnd() < .9 - .31 * side)) continue;
+          heap = T.MathUtils.smoothstep(side, .45, 1.07) * rnd() ** 2;
+        }
+        const sz = (.103 + .162 * rnd()) * size;
+        p.set(px, y + .004 + .026 * heap, pz);
+        e.set((rnd()-.5)*(.17+.71*heap),rnd()*6.28,(rnd()-.5)*(.25+.7*heap),'YXZ');
         q.setFromEuler(e);
-        const sz = (.11 + .11 * rnd()) * size;
-        s.set(sz, 1, sz * (.8 + .4 * rnd()));
+        s.set(sz, sz * (.5+1.4*rnd()), sz * (.77 + .46 * rnd()));
         inst.setMatrixAt(n, m.compose(p, q, s));
         const cc = colors[Math.floor(rnd() * colors.length)];
-        c.setRGB(cc[0], cc[1] * tone, cc[2] * tone).multiplyScalar((.8 + .4 * rnd()) * (.55 + .45 * tone));
+        c.setRGB(cc[0], cc[1] * tone, cc[2] * tone).multiplyScalar((.38 + 1.14 * rnd()) * (.55 + .45 * tone) * (.85 + .8 * heap));
         inst.setColorAt(n, c);
         n++; i++;
       }
@@ -127,12 +156,31 @@ function restOnGround(data, obj, x, z, heading, halfL, halfW, lift) {
   obj.rotation.x = -Math.atan2(stbd - port, 2 * halfW);
   // Posé pour de vrai : la quille s'enfonce de quelques centimètres dans l'herbe ou les galets, quelle que soit
   // la hauteur de l'origine du modèle, et une ombre de contact (lumière du ciel bouchée sous la coque) l'ancre au sol.
-  const ground = obj.position.y - lift;
+  const groundAt = data.groundAt ?? data.heightAt;
   obj.updateMatrixWorld(true);
-  const box = new T.Box3().setFromObject(obj);
-  obj.position.y += ground - .09 - box.min.y;
-  const shadow = contactShadow(halfL, halfW);
-  shadow.position.y = ground + .05 - obj.position.y;
+  // Chercher le contact réel des quilles. Un minimum sur la boîte englobante
+  // laissait parfois toute une extrémité du bateau suspendue au-dessus du sol.
+  const v = new T.Vector3();
+  let clearance=Infinity;
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    const pos=o.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);
+      clearance=Math.min(clearance,v.y-groundAt(v.x,v.z));
+    }
+  });
+  obj.position.y+=lift-clearance-.024;
+  obj.updateMatrixWorld(true);
+  const shadow=contactShadow(halfL,halfW);
+  const inv=obj.matrixWorld.clone().invert();
+  const pos=shadow.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);
+    v.y=groundAt(v.x,v.z)+.007;
+    v.applyMatrix4(inv);
+    pos.setXYZ(i,v.x,v.y,v.z);
+  }
   obj.add(shadow);
 }
 
@@ -143,19 +191,16 @@ function contactShadow(halfL, halfW) {
     const n = 64, d = new Uint8Array(n * n * 4);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const u = (i + .5) / n * 2 - 1, v = (j + .5) / n * 2 - 1;
-      const r = Math.hypot(u, v);
-      const a = Math.pow(Math.max(0, 1 - r), 1.6);
+      const r = (Math.abs(u)**3+Math.abs(v)**3)**(1/3);
+      const a = 1 - T.MathUtils.smoothstep(r, .43, .97);
       d.set([0, 0, 0, Math.round(255 * a)], (i + j * n) * 4);
     }
     contactTex = new T.DataTexture(d, n, n);
     contactTex.needsUpdate = true;
     contactTex.magFilter = contactTex.minFilter = T.LinearFilter;
   }
-  const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({map: contactTex, transparent: true, opacity: .85, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -4}));
+  const m = new T.Mesh(new T.PlaneGeometry(halfL*2.52, halfW*2.84, 15, 11).rotateX(-Math.PI/2), new T.MeshBasicMaterial({map: contactTex, transparent: true, opacity: .85, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -4}));
   m.name = 'ombre-contact';
-  m.rotation.x = -Math.PI / 2;
-  // Le repère de l'objet : x le long de la coque (cap), z en travers.
-  m.scale.set(halfL * 2.5, halfW * 2.9, 1);
   m.renderOrder = 1;
   return m;
 }
@@ -167,8 +212,8 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   const avoid = [];   // zones sans roseaux (objets, devant les photographes)
   const clumps = [];  // touffes de roseaux vues sur les photos
   // Pas de roseau sur les pieds des photographes des vues de référence.
-  for (const [x, z] of [[-697.2, -452.3], [-660.5, -328.9], [-657, -348.5], [-732.9, -187.8], [-368.5, 293], [-701.28, -259.43],
-    [-556.5, 256.2], [-557.4, 261.1], [-693.8, -283.4]]) avoid.push({x, z, r: 2.2});
+  for (const [x, z] of [[-697.2, -452.3], [-664.58, -334.97], [-657, -348.5], [-732.9, -187.8], [-368.5, 293], [-701.28, -259.43],
+    [-556.5, 256.2], [-557.4, 261.1], [-703.18, -271.8]]) avoid.push({x, z, r: 2.2});
   const put = (obj, name) => { obj.name = name; group.add(obj); return obj; };
   const beach = (obj, name, x, z, heading, lift = 0) => {
     const {halfL, halfW} = obj.userData.size;
@@ -179,19 +224,38 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
 
   // La Louisette (IMG_6501) : posée sur la grève, au sec juste au bord de l'eau, parallèle à la rive. Sur la photo,
   // l'avant rond est le bout le plus proche, en bas à gauche, et le tableau (planche, tôle larmée) le plus loin, en haut
-  // à droite : l'avant vers le nord-nord-ouest (cap 330). Le photographe est 2,5 m derrière, regard au cap 110 : il voit
+  // à droite : l'avant vers le nord-nord-ouest (cap 309). Le photographe est 2,5 m derrière, regard au cap 110 : il voit
   // le flanc bâbord et le nom. Le pédalo Blumarine tiré à terre à gauche, des roseaux à droite.
   {
-    const x = -697.9, z = -258.2, H = 330;
+    const x = -697.94, z = -258.06, H = 311;
     const lou = beach(createDinghy({name: true}), 'Louisette', x, z, H);
     const [cx, cz] = fwdOf(110);
-    const cam = [x - cx * 2.5, z - cz * 2.5];
+    const cam = [x - cx * 2.97, z - cz * 2.97];
     avoid.push({seg: [cam, [x, z]], r: 1.5});
-    const [px, pz] = fwdOf(70);
-    beach(createPedalo({hull: 0xf2f1ec, hood: 0xc8202c, number: 1, flag: true}), 'pedalo-greve', cam[0] + px * 4.6, cam[1] + pz * 4.6, 30);
+    const [px, pz] = fwdOf(85.7);
+    beach(createPedalo({hull: 0xf2f1ec, hood: 0xc8202c, number: 1, flag: true}), 'pedalo-greve', cam[0] + px * 4.22, cam[1] + pz * 4.22, 111);
     // Roseaux derrière, à droite du canot, au bord de l'eau.
-    const [rx, rz] = fwdOf(140);
-    clumps.push({x: cam[0] + rx * 5.6, z: cam[1] + rz * 5.6, r: 1.5, n: 260, h: [1.4, 2.2]});
+    const [rx, rz] = fwdOf(136);
+    clumps.push({x: cam[0] + rx * 5.6, z: cam[1] + rz * 5.6, r: 1.33, n: 680, h: [1.97, 2.67], lush: true});
+    // Chaîne galvanisée, du piton de proue à la grève. Les maillons alternent
+    // d'un quart de tour et suivent le sol une fois la coque dépassée.
+    lou.updateMatrixWorld(true);
+    const start = lou.localToWorld(lou.userData.towing.clone());
+    const links = new T.InstancedMesh(new T.TorusGeometry(.0164,.0032,6,12).scale(1.54,1,1),
+      new T.MeshStandardMaterial({color:0x88877b,metalness:.65,roughness:.393}),36);
+    const link = new T.Object3D();
+    let a = start;
+    for(let i=0;i<links.count;i++) {
+      const t=(i+1)*.039, dx=-(.083*t+.913*Math.max(0,t-.11));
+      const x=start.x+dx,z=start.z-.277*t+.11*Math.sin(5.1*t);
+      const b=new T.Vector3(x,Math.max(start.y-t,(data.groundAt ?? data.heightAt)(x,z)+.016),z);
+      link.position.copy(a).lerp(b,.5);
+      link.quaternion.setFromUnitVectors(new T.Vector3(1,0,0),b.clone().sub(a).normalize());
+      link.rotateX((i%2)*Math.PI*.5+.32);
+      link.updateMatrix();links.setMatrixAt(i,link.matrix);
+      a=b;
+    }
+    group.add(links);
     lou.userData.camera = cam;
   }
 
@@ -200,7 +264,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   {
     const along = 30, toWater = 120;
     const [ax, az] = fwdOf(along);
-    const x0 = -686, z0 = -283;
+    const x0 = -684.08, z0 = -285.1;
     const hulls = [0xb0215a, 0x2f9e44, 0xcc2027, 0x2f9e44, 0xb0215a, 0xf0c419, 0xcc2027, 0xf0c419];
     // Point de la rive (sol à +5 cm) sur la normale qui passe par (x, z).
     const waterline = (x, z, h = .05) => {
@@ -213,7 +277,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
       const [x, z] = waterline(x0 + ax * o, z0 + az * o);
       const [bx, bz] = fwdOf(toWater + 180);
       // Avant vers la terre, à moitié tiré sur la grève.
-      beach(createPedalo({hull: c, hood: 0xf3f3ef}), `pedalo${i}`, x + bx * .7, z + bz * .7, toWater + 180 + (i % 3 - 1) * 4);
+      beach(createPedalo({hull: c, hood: 0xf3f3ef, detail: false, number: i+2}), `pedalo${i}`, x + bx * .16, z + bz * .16, toWater + 180 + (i % 3 - 1) * 4);
     });
     for (let i = 0; i < 9; i++) {
       const o = 9 + i * 1.35;
@@ -235,34 +299,31 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   // Ponton d'amarrage de la rive sud (IMG_8184) : seuil en haut de la berge (+0,9 m), passerelle de 6,5 m qui descend
   // vers le large (cap 10), plateforme flottante en T au bout (plus large à gauche). Bateau rouge à moteur à droite.
   {
-    const cam = [-557.4, 261.1], h = 10;
+    const cam = [-557.4, 261.1], h = south.heading;
     const [fx, fz] = fwdOf(h), [rx, rz] = fwdOf(h + 90);
-    const start = 8.9;
-    const x0 = cam[0] + fx * start, z0 = cam[1] + fz * start;
+    const {x:x0,z:z0}=south;
     const gw = put(createGangway({len: 6.5, width: 1.25, y0: data.heightAt(x0, z0) + .04, y1: .32}), 'ponton-amarrage');
     gw.position.set(x0, 0, z0);
     gw.rotation.y = yawOf(h);
     avoid.push({seg: [[x0, z0], [x0 + fx * 10, z0 + fz * 10]], r: 1.4}, {seg: [cam, [x0, z0]], r: 1.8});
     avoid.push({seg: [[x0 + fx * 6.5 - rx * 4.4, z0 + fz * 6.5 - rz * 4.4], [x0 + fx * 6.5 + rx * 2, z0 + fz * 6.5 + rz * 2]], r: 2.4});
     // Roseaux à droite de la passerelle, contre la berge.
-    clumps.push({x: x0 + rx * 2.4 + fx * 2.2, z: z0 + rz * 2.4 + fz * 2.2, r: 1.4, n: 260, h: [1.2, 1.9]});
+    clumps.push({x: x0 + rx * 2.46 + fx * 1.29, z: z0 + rz * 2.46 + fz * 1.29, r: 1.23, n: 199, h: [.52, .98], spent:true});
     // Bateau rouge amarré à droite, le moteur côté passerelle.
-    const bx = x0 + rx * 5.2 + fx * 4.2, bz = z0 + rz * 5.2 + fz * 4.2;
-    const red = put(createDinghy({L: 3.1, B: .72, color: 0xc4161e, inner: 0xa81a20, motor: true, plank: false, hump: false}), 'bateau-rouge');
-    red.position.set(bx, 0, bz);
-    red.rotation.y = yawOf(h + 90 + 8);
-    bobbers.push({obj: red, x: bx, z: bz, base: -.06, k: .9, phase: 2});
+    const bx = x0 + rx * 4.83 + fx * 6.72, bz = z0 + rz * 4.83 + fz * 6.72;
+    // La coque elle-même fait partie de la flotte pilotable.
     avoid.push({x: bx, z: bz, r: 2.2});
   }
 
   // Le pédalo blanc de la vue « pedalo » (IMG_6511) : le photographe sur le siège gauche (siège à 10 cm en arrière du
   // centre, 30 cm à gauche), l'avant blanc au premier plan.
   {
-    const cam = [-645.6, -275.6], h = 301;
+    const cam = [-651, -272], h = 309;
     const [fx, fz] = fwdOf(h), [rx, rz] = fwdOf(h + 90);
-    const x = cam[0] + fx * .2 + rx * .3, z = cam[1] + fz * .2 + rz * .3;
+    const x = cam[0] + fx * .155 + rx * .209, z = cam[1] + fz * .155 + rz * .209;
     const own = put(createPedalo({hull: 0xf4f3ee, hood: 0xf4f3ee}), 'pedalo-photographe');
     own.position.set(x, -.12, z);
+    own.userData.observer = true;
     own.rotation.y = yawOf(h);
     bobbers.push({obj: own, x, z, base: -.12, k: .8, phase: 1});
   }
@@ -271,7 +332,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   // base (cap 124, 26 m, 4 cubes de large), puis tourne à droite et revient vers la rive est (cap 214, 3 cubes).
   // Le bras d'amarrage part du bord droit, près du bout ouest, vers un rocher de la berge.
   {
-    const W = [-648, -358], hN = 124, lenN = 26, wN = 2, wS = 1.5;
+    const W = [pier.x,pier.z], hN = pier.heading, lenN = 26, wN = 2, wS = 1.5;
     const [fx, fz] = fwdOf(hN), [rx, rz] = fwdOf(hN + 90);
     const E = [W[0] + fx * (lenN - wS / 2) + rx * wN / 2, W[1] + fz * (lenN - wS / 2) + rz * wN / 2];
     const pont = put(createFloatingPontoon(data, [
@@ -289,13 +350,16 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     rock.position.set(a[0], ay + .05, a[1]);
     const arm = put(createArm([a[0], ay + .32, a[1]], [P[0], .27, P[1]]), 'bras-ponton');
     avoid.push({seg: [P, a], r: 1.5});
+    group.add(footbridge());
+    const from = pier.at(berth,entrance), to = pier.at(berth,.55);
+    avoid.push({seg:[[from.x,from.z],[to.x,to.z]],r:1.55});
     group.userData.pontoon = {W, E, anchor: a, cells: pont.userData.cells};
   }
 
   // Feuilles mortes au pied des deux pontons et sur la berge de la rive sud (novembre), plus serrées près du photographe.
   const leaves = createLeaves(data, [
     {x: -557.4, z: 261.1, heading: 10, radius: 8, spread: 80},
-    {x: -556.6, z: 258.6, heading: 10, radius: 4.5, spread: 75, share: 1.6},
+    {x: -556.65, z: 256.66, heading: 10, radius: 3.35, spread: 57, share: 1.6},
     {x: -650.5, z: -350.5, heading: 40, radius: 5, spread: 90},
     // berge de terre de la rive sud (IMG_3092), feuilles de peuplier éparses
     {x: -368.5, z: 294.8, heading: 40, radius: 6, spread: 100, share: .3, size: .55, tone: .75},
@@ -311,6 +375,8 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     // Sur la vidéo, rien ne masque le lac du milieu au bord droit (caps 109 à 135).
     avoid.push({wedge: [cam[0], cam[1], 109, 140, 40], shoreOnly: true});
   }
+  // Quelques chaumes recourbés au bord du cadre du téléobjectif (IMG_3019).
+  clumps.push({x: -728.33, z: -188.43, r: .74, n: 38, h: [.97, 1.61], spent: true});
   // Rive sud (IMG_3092) : l'eau est dégagée du bord gauche au milieu de l'image (caps 8 à 40°) ; roseaux serrés à droite
   // (caps 45 à 85°, de 1,5 à 6 m) et quelques tiges au premier plan à gauche.
   {
@@ -331,7 +397,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   group.userData.triangles = () => triangles(group);
   group.userData.reedsAt = reeds.at;
 
-  function update(dt, time, env, state) {
+  function update(dt, time, env, state, camera) {
     const u = reeds.uniforms;
     reeds.select();
     u.time.value = time;
@@ -355,6 +421,8 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     leaves.group.visible = f > 0;
     // Flottaison des bateaux et du ponton.
     for (const b of bobbers) {
+      // Seul le photographe embarqué amène son pédalo sur le lac.
+      if (b.obj.userData.observer && camera) b.obj.visible = Math.hypot(camera.position.x-b.x,camera.position.z-b.z) < 3;
       const w = water.heightAt(b.x, b.z);
       b.obj.position.y = b.base + w * b.k + .01 * Math.sin(time * 1.1 + b.phase);
     }

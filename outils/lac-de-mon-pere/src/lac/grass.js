@@ -15,11 +15,12 @@ const vertexShader = /* glsl */`
   varying float vT, vSeed;
   #include <common>
   #include <logdepthbuf_pars_vertex>
+  #include <shadowmap_pars_vertex>
   void main() {
     float t = position.y;                       // 0 au pied, 1 à la pointe
     vec2 dir = vec2(cos(shape.x), sin(shape.x));
     vec3 side = vec3(-dir.y, 0., dir.x);
-    vec3 base = vec3(blade.x, blade.z - .03, blade.y);
+    vec3 base = vec3(blade.x, blade.z - .012, blade.y);
     float d = distance(cameraPosition.xz, base.xz);
     float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d));
     // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
@@ -32,7 +33,10 @@ const vertexShader = /* glsl */`
     vWorld = p;
     vT = t;
     vSeed = shape.w;
-    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+    vec4 worldPosition = vec4(p, 1.);
+    vec3 transformedNormal = mat3(viewMatrix) * vNormal;
+    #include <shadowmap_vertex>
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
     #include <logdepthbuf_vertex>
   }
 `;
@@ -44,6 +48,10 @@ const fragmentShader = /* glsl */`
   varying float vT, vSeed;
   #include <common>
   #include <logdepthbuf_pars_fragment>
+  #include <packing>
+  uniform bool receiveShadow;
+  #include <shadowmap_pars_fragment>
+  #include <shadowmask_pars_fragment>
   void main() {
     #include <logdepthbuf_fragment>
     vec3 N = normalize(vNormal);
@@ -66,7 +74,8 @@ const fragmentShader = /* glsl */`
     vec2 q = vWorld.xz * 2.4;
     float sunPatch = .5 + .22 * sin(q.x * 1.3 + sin(q.y * .9) * 1.7) + .18 * sin(q.y * 1.1 - q.x * .4)
                    + .1 * sin(vWorld.x * .4 + vWorld.z * .3);
-    vec3 light = sunColor * (NL * .85 + back) * mix(.28, 1.55, smoothstep(.15, .85, sunPatch)) + skyLight * 1.05;
+    float direct = getShadowMask();
+    vec3 light = direct * sunColor * (.13 + NL * .75 + back) * mix(.66, 1.36, smoothstep(.15, .85, sunPatch)) + skyLight * .84;
     gl_FragColor = vec4(col * light * ao, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -126,17 +135,10 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   const covered = coverMask(covers);
   const max = low ? 60000 : 380000;
   const R = low ? 16 : 26;
-  // Brin : bande effilée de 4 segments (9 sommets).
+  // Un pli suffit pour la courbure à cette échelle, même au premier plan.
   const geo = new T.InstancedBufferGeometry();
-  const pos = [], idx = [];
-  for (let i = 0; i <= 4; i++) {
-    const t = i / 4;
-    if (i < 4) pos.push(-.5, t, 0, .5, t, 0); else pos.push(0, 1, 0);
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-    if (i < 3) idx.push(a, b, c, b, d, c); else idx.push(a, b, c);
-  }
+  const pos = [-.5,0,0, .5,0,0, -.5,.58,0, .5,.58,0, 0,1,0];
+  const idx = [0,1,2, 1,3,2, 2,3,4];
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   const blade = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
@@ -148,7 +150,9 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   geo.boundingSphere = new T.Sphere(new T.Vector3(), 1e5);
 
   const mat = new T.ShaderMaterial({
+    lights: true,
     uniforms: {
+      ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
       fadeStart: {value: R * .7}, fadeEnd: {value: R},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0},
@@ -157,6 +161,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   });
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'herbe';
+  mesh.receiveShadow = true;
   mesh.frustumCulled = false;
 
   const tmp = new T.Color();
@@ -169,7 +174,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   };
 
   function grassy(x, z) {
-    const y = data.heightAt(x, z);
+    const y = data.groundAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
     if (shoreAt(x, z) < (gravelAt(x, z) > .5 ? 1.1 : .4) + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets, berge de terre
     if (covered(x, z) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
@@ -223,7 +228,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
           const bx = px + (hash(gx, gz, 10 + k) - .5) * cell, bz = pz + (hash(gx, gz, 30 + k) - .5) * cell;
           const s = hash(gx, gz, 50 + k);
           const tall = .06 + .09 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .03 : 0);
-          B[n * 4] = bx; B[n * 4 + 1] = bz; B[n * 4 + 2] = y; B[n * 4 + 3] = tall;
+          B[n * 4] = bx; B[n * 4 + 1] = bz; B[n * 4 + 2] = data.groundAt(bx,bz); B[n * 4 + 3] = tall;
           S[n * 4] = hash(gx, gz, 90 + k) * Math.PI * 2;
           S[n * 4 + 1] = .2 + 1.1 * hash(gx, gz, 110 + k) ** 2;
           S[n * 4 + 2] = .005 + .006 * hash(gx, gz, 130 + k) + (s > .993 ? .012 : 0);

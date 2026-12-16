@@ -1,6 +1,7 @@
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
 import * as T from 'three';
+import {soilGLSL,soilMap,shoreDetail} from './soil.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -9,7 +10,7 @@ const order = ['lake', 'near', 'far'];
 // p : part de plaques de galets (1 : un tiers de la grève ; 0 : terre seule).
 // IMG_3092 : rive sud, berge de terre tassée et feuilles mortes, dalle calcaire au bord de l'eau, sans galets.
 // p > 1 : gravier continu (IMG_6501 : le premier plan gauche, aux pieds du photographe, est tout en gravier rose-gris).
-export const GREVES = [{x: -698.6, z: -258.6, r: 6.5, p: 1}, {x: -367.6, z: 297.2, r: 7, p: 0}, {x: -699.4, z: -259.9, r: 1.9, p: 2}];
+export const GREVES = [{x: -698.6, z: -258.6, r: 6.5, p: 1}, {x: -367.6, z: 297.2, r: 7, p: 0}, {x: -699.4, z: -259.9, r: 1.9, p: 2}, {x: -556.3, z: 254.1, r: 2.45, p: 1.38}];
 export function inGreve(x, z, margin = 0) {
   for (const g of GREVES) if (Math.hypot(x - g.x, z - g.z) < g.r * .82 + margin) return true;
   return false;
@@ -17,7 +18,7 @@ export function inGreve(x, z, margin = 0) {
 
 // Bandes où l'orthophoto montre des bateaux blancs garés sur la rive (pédalos de la base de voile) : leur blanc n'est pas
 // de l'enrobé (vérificateur, vue photo1). Segments [x0, z0, x1, z1] et demi-largeur (m).
-export const NOPAVE = [[-680, -307, -693, -261.4, 3.5]];
+export const NOPAVE = [[-680, -307, -693, -261.4, 3.5], [-694, -293, -701, -263, 9.47], [-666, -335, -654, -315, 6.7], [-725,-239,-742,-205,11], [-718.6,-254.1,-725,-239,8.5]];
 export function noPave(x, z) {
   for (const [x0, z0, x1, z1, r] of NOPAVE) {
     const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
@@ -33,10 +34,19 @@ export function gravelAt(x, z) {
   return Math.min(1, ss(-590, -620, x) + ss(180, 140, Math.hypot(x - 790, z - 470)));
 }
 
-function buildGrid(g, stride, skirt) {
+function buildGrid(g, stride, skirt, inner, low) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
-  const pos = new Float32Array((w * h + extra) * 3), uv = new Float32Array((w * h + extra) * 2);
+  // Raffinement local de la grève. Les côtés partagés gardent leurs hauteurs.
+  const refine=low?2:4;
+  const shore=new Uint8Array(w*h);
+  let subdivide=0;
+  if(stride===1)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
+    const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
+    if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
+  }
+  const cap=w*h+extra+subdivide*(refine+1)**2;
+  const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
   const W = g.x1 - g.x0, H = g.z1 - g.z0;
   let k = 0;
   const put = (i, j, drop) => {
@@ -46,13 +56,49 @@ function buildGrid(g, stride, skirt) {
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
-  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6);
+  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1));
   let q = 0;
-  const tri = (...v) => { for (const x of v) index[q++] = x; };
-  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) {
-    const a = i + j * w, b = a + 1, c = a + w, d = c + 1;
-    tri(a, c, b, b, c, d);
+  function tri(a,b,c,d,e,f){
+    index[q++]=a;index[q++]=b;index[q++]=c;
+    index[q++]=d;index[q++]=e;index[q++]=f;
   }
+  // Découpage spatial pour que le GPU ne traite pas la moitié du lac
+  // derrière la caméra. Les indices et les volumes sont propres à la tuile,
+  // les sommets et normales restent partagés jusqu'au raccord.
+  const tiles=[],size=!inner?86:104;
+  for(let z0=0;z0<h-1;z0+=size)for(let x0=0;x0<w-1;x0+=size){
+    const from=q,x1=Math.min(x0+size,w-1),z1=Math.min(z0+size,h-1);
+    let ymin=Infinity,ymax=-Infinity;
+    for(let j=z0;j<z1;j++)for(let i=x0;i<x1;i++){
+      const a=i+j*w,b=a+1,c=a+w,d=c+1;
+      if(inner&&pos[a*3]>inner.x0+inner.cell&&pos[d*3]<inner.x1-inner.cell&&
+        pos[a*3+2]>inner.z0+inner.cell&&pos[d*3+2]<inner.z1-inner.cell)continue;
+      const A=pos[a*3+1],B=pos[b*3+1],C=pos[c*3+1],D=pos[d*3+1];
+      ymin=Math.min(ymin,A,B,C,D);ymax=Math.max(ymax,A,B,C,D);
+      if(!shore[a]){tri(a,c,b,b,c,d);continue;}
+      const start=k;
+      for(let nz=0;nz<=refine;nz++)for(let nx=0;nx<=refine;nx++){
+        const u=nx/refine,v=nz/refine, x=pos[a*3]+u*g.cell,z=pos[a*3+2]+v*g.cell;
+        const y=(1-v)*(A+(B-A)*u)+v*(C+(D-C)*u);
+        const noise=.037*Math.sin(6*x+4*z)+.028*Math.cos(11*x-8*z)+.02*Math.sin(3*x+z*2);
+        pos[k*3]=x;
+        pos[k*3+1]=y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
+        pos[k*3+2]=z;
+        uv[k*2]=(x-g.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
+      }
+      for(let dz=0;dz<refine;dz++)for(let dx=0;dx<refine;dx++){
+        const r=start+dx+dz*(refine+1),t=r+refine+1;
+        tri(r,t,r+1,r+1,t,t+1);
+      }
+    }
+    if(q>from){
+      const lo=new T.Vector3(pos[x0*3],ymin-.13,pos[z0*w*3+2]);
+      const hi=new T.Vector3(pos[x1*3],ymax+.13,pos[z1*w*3+2]);
+      const bounds=new T.Box3(lo,hi);
+      tiles.push({from,to:q,bounds,sphere:bounds.getBoundingSphere(new T.Sphere())});
+    }
+  }
+  const last=q;
   if (skirt) {
     // Jupe verticale : masque les fentes entre deux niveaux de détail.
     const edge = (list) => {
@@ -71,8 +117,17 @@ function buildGrid(g, stride, skirt) {
   geo.setAttribute('uv', new T.BufferAttribute(uv.subarray(0, k * 2), 2));
   geo.setIndex(new T.BufferAttribute(index.subarray(0, q), 1));
   geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
+  if(q>last){
+    geo.computeBoundingSphere();tiles.push({from:last,to:q,sphere:geo.boundingSphere});
+  }
+  return tiles.map(({from,to,bounds,sphere})=>{
+    const mesh=new T.BufferGeometry();
+    for(const [key,value] of Object.entries(geo.attributes))mesh.setAttribute(key,value);
+    mesh.setIndex(new T.BufferAttribute(index.subarray(from,to),1));
+    mesh.boundingSphere=sphere;
+    if(bounds)mesh.boundingBox=bounds;
+    return mesh;
+  });
 }
 
 // Distance horizontale (m) à l'eau sur la grille du lac, par chanfrein 3-4 : sert à poser une grève
@@ -124,14 +179,15 @@ export function createTerrain(data, {low, loader, anisotropy}) {
   group.name = 'terrain';
   const shared = {
     lakeTint: {value: new T.Color(0x1c2117)},
+    soilMap: {value: soilMap(low)},
     shoreMap: {value: shore.tex},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
   };
   order.forEach((name, n) => {
     const g = data.levels[name];
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
-    const stride = low ? (name === 'far' ? 2 : 2) : (name === 'far' ? 1 : 1);
-    const geo = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0);
+    const stride = name === 'far' ? (low ? 5 : 3) : name === 'near' ? (low ? 3 : 2) : 1;
+    const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low);
     const map = loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = anisotropy;
@@ -150,11 +206,12 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
+          float groundRelief=0.;
           float lum0=dot(diffuseColor.rgb,vec3(.3,.59,.11));
           vec3 raw=diffuseColor.rgb;
           diffuseColor.rgb=max(vec3(0.),mix(vec3(lum0),diffuseColor.rgb,1.45))*1.12;
@@ -166,18 +223,14 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
-          if(near>0.){
+          if(near>0.&&vLand.y>-.51){
             vec2 q=vLand.xz;
-            // Galets : cellules de Voronoï (un galet par cellule de ~4 cm), bombés et ombrés sur les bords.
-            vec2 c=q*24.;vec2 ci=floor(c);float d1=9.;float id=0.;
-            for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
-              vec2 o=vec2(float(a),float(b));vec2 r=ci+o;
-              vec2 h=vec2(th(r),th(r+17.));
-              float dd=length(o+h-fract(c));if(dd<d1){d1=dd;id=h.x;}
-            }
-            float stone=smoothstep(.7,.2,d1)*(.75+.5*th(ci*.37));
-            // Galets calcaires jaunes (vérificateur : B-R -57, G-R -23), joints sombres, contraste marqué.
-            vec3 pebble=mix(vec3(.74,.56,.27),vec3(1.,.86,.5),id)*(.42+.78*stone);
+            // Deux échelles de terre et de gravillon. Hauteur et couleur sont corrélées.
+            vec4 earth=texture2D(soilMap, q*.34);
+            vec4 grain=texture2D(soilMap,mat2(.8,.6,-.6,.8)*q*.925);
+            float crumbs=.36+.38*earth.b+.33*grain.g+.36*grain.b+.48*grain.a;
+            vec3 stones=clasts(q*22.,earth.rgb);
+            vec3 pebble=mix(vec3(.24,.18,.092),vec3(.54,.447,.29),stones.y)*(.24+.78*stones.z)*crumbs;
             pebble*=mix(1.,.4,smoothstep(.05,-.12,vLand.y));
             // Bruits lissés : plus de mosaïque de petits carrés sous les brins d'herbe.
             float n1=vn(q*2.3);
@@ -208,7 +261,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
             vec3 asphalt=mix(vec3(.08,.08,.082),vec3(.17,.166,.158),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
-            grass=mix(grass,asphalt,paved);
+            grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
             float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
@@ -220,9 +273,11 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             bankMud=mix(bankMud,lawn*.85,smoothstep(.1,.45,sd+.3*(vn(q*1.7)-.5))*(1.-gw));
             pebble=mix(bankMud,pebble,gw);
             // Ligne mouillée au ras de l'eau : galets plus sombres et plus bruns.
-            float wet=smoothstep(.45,.1,sd)*smoothstep(-.7,-.35,sd);
+            float wet=1.-smoothstep(.0,.194,vLand.y+.05*(earth.g-.5));
             pebble*=mix(vec3(1.),vec3(.55,.5,.45),wet);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
+            float relief=.00195*grain.b+.0026*earth.b+.0052*earth.g+.003*earth.r;
+            groundRelief=near*(relief+.007*stones.z*shore*gw);
             // Grèves de terre (IMG_6501) : terre sombre, paille couchée, galets calcaires rose-gris.
             for(int k=0;k<${GREVES.length};k++){
               float gd=distance(vLand.xz,greves[k].xy)/greves[k].z+.18*(n1-.5)+.12*(n2-.5);
@@ -235,27 +290,27 @@ export function createTerrain(data, {low, loader, anisotropy}) {
                 float st1=smoothstep(.93,.99,vn(q*vec2(3.,60.)+vec2(0.,vn(q*1.3)*8.)));
                 float st2=smoothstep(.93,.99,vn(mat2(.6,.8,-.8,.6)*q*vec2(3.,55.)+11.));
                 mud=mix(mud,vec3(.36,.29,.15)*mix(.7,1.1,n3),max(st1,st2)*fine*.9);
-                // Galets de 3 à 5 cm, gris rosé, joints de terre : par plaques.
-                vec2 cg=q*30.+vec2(vn(q*9.),vn(q*9.+4.))*.6;vec2 gi=floor(cg);float g1=9.;float gid=0.;
-                for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
-                  vec2 o=vec2(float(a),float(b));vec2 h=vec2(th(gi+o+5.),th(gi+o+23.));
-                  float dd=length(o+h-fract(cg));if(dd<g1){g1=dd;gid=h.x;}
-                }
-                float pst=smoothstep(.72,.25,g1);
-                // Couleur mesurée sur IMG_6501 (galets : sRGB 132, 120, 112) : gris beige, un sur trois rosé.
-                vec3 peb=mix(vec3(.16,.14,.125),vec3(.3,.27,.24),gid)*mix(vec3(1.),vec3(1.1,.94,.93),step(.66,fract(gid*7.)))*(.6+.55*pst);
-                // Les galets forment des plaques (un tiers de la grève) ; ailleurs terre et paille.
-                float plaque=clamp(smoothstep(.6,.7,vn(q*.7+31.)*.75+vn(q*2.3+7.)*.25)*min(greves[k].w,1.)+greves[k].w-1.,0.,1.);
-                vec3 bank=mix(mud,mix(mud*.8,peb,smoothstep(.0,.35,pst)),plaque);
+                mud*=(.355+.46*earth.g+.29*grain.r+.31*earth.r)*crumbs;
+                vec3 peb=mix(vec3(.132,.12,.099),vec3(.32,.273,.245),stones.y);
+                peb*=mix(vec3(1.),vec3(1.14,.91,.93),step(.7,fract(stones.y*7.)));
+                peb*=(.45+.73*stones.z)*crumbs*(.55+.81*earth.g);
+                float blend=vn(q*.7+31.)*.44+vn(q*2.3+7.)*.2+.2*earth.g+.16*grain.g;
+                float plaque=clamp(smoothstep(.51,.68,blend)*min(greves[k].w,1.)+max(0.,greves[k].w-1.),0.,1.);
+                vec3 bank=mix(mud,mix(mud*.62,peb,stones.x),plaque)*mix(1.,.52,wet);
+                groundRelief=mix(groundRelief,near*(relief+.0015*grain.r+.0069*stones.z*plaque),gm);
                 diffuseColor.rgb=mix(diffuseColor.rgb,bank,gm*near);
               }
             }
-          }`);
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };
-    const mesh = new T.Mesh(geo, mat);
-    mesh.name = `terrain-${name}`;
-    mesh.receiveShadow = false;
-    group.add(mesh);
+    for(const geo of tiles){
+      const mesh=new T.Mesh(geo,mat);
+      mesh.name='terrain-'+name;
+      group.add(mesh);
+    }
   });
+  group.add(shoreDetail(data,low,shore.at));
   return {group, shared, shoreAt: shore.at};
 }

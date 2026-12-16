@@ -10,6 +10,8 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {makeWind} from '../sierra/capillary.js';
 import {waveBands} from '../sierra/spectrum.js';
 
+import {createTrail} from './trail.js';
+
 const g = 9.81;
 const HEADING = waveBands[0].heading; // direction de propagation du spectre dans sa tuile
 
@@ -64,8 +66,16 @@ const vertexShader = /* glsl */`
 `;
 
 const fragmentShader = /* glsl */`
-  uniform sampler2D tDiffuse, windMap, bedMap;
+  uniform sampler2D tDiffuse, windMap, bedMap, shipMap, shadeMap;
+  uniform vec4 shipRect;
+  uniform vec4 hull[8], lengthBeam[8];
+  uniform int hullCount;
+  uniform mat4 shadeMatrix;
+  uniform float shadeScale;
   uniform vec3 color;
+  uniform int wakeCount;
+  uniform vec4 swimmers[8], strokes[8];  // xz, cap ; longueur, vitesse, phase, distance
+  uniform float dusk, mist, whiteSky;
   uniform vec4 bedRect;
   uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
   uniform vec2 windDir, windRot;
@@ -73,16 +83,94 @@ const fragmentShader = /* glsl */`
   varying vec4 vMirror;
   varying vec3 vWorld;
   #include <common>
+  #include <packing>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
 
   float depthAt(vec2 p) { return texture2D(bedMap, (p - bedRect.xy) / bedRect.zw).r; }
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // Sans sinus à très grand argument, pour préserver les microbulles à 1 km.
+  float salt(vec2 p){
+    vec3 n=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+    n+=dot(n,n.yzx+33.33);
+    return fract((n.x+n.y)*n.z);
+  }
   float vnoise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     f = f * f * (3. - 2. * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+
+  // Le miroir garde ses propres ombres. Sur le lac on masque uniquement
+  // le soleil direct, pas le reflet du ciel au-dessus d'une zone d'ombre.
+  float sunlight(vec3 p){
+    if(shadeScale<=0.)return 1.;
+    vec3 uv=(shadeMatrix*vec4(p,1.)).xyz;
+    vec2 d=abs(uv.xy-.5);
+    float edge=max(d.x,d.y);
+    if(edge>.497)return 1.;
+    vec2 offset=vec2(.884,.353)*shadeScale;
+    float sum=0.;
+    for(int k=0;k<4;k++){
+      float z=unpackRGBAToDepth(texture2D(shadeMap,uv.xy+offset));
+      sum+=smoothstep(-.00029,.00014,z-uv.z+.000195);
+      offset=vec2(-offset.y,offset.x);
+    }
+    return mix(.25*sum,1.,smoothstep(.425,.497,edge));
+  }
+
+  // Ombre de contact sous les bordés et liseré de tension de surface.
+  float vesselShade(vec2 p,inout vec2 slope){
+    float shade=0.;
+    for(int i=0;i<8;i++){
+      if(i>=hullCount)break;
+      vec2 off=p-hull[i].xy;
+      if(dot(off,off)>14.)continue;
+      vec4 lb=lengthBeam[i];
+      vec2 f=hull[i].zw, right=vec2(-f.y,f.x);
+      float x=dot(off,f), z=dot(off,right);
+      float d=abs(z)-lb.z;
+      // lb.z est la distance de chaque flotteur à l'axe du catamaran.
+      float u=(x-.024*lb.x)/lb.x;
+      float radius=lb.y*(1.-.53*pow(max(u,0.),2.)-.13*max(-u,0.));
+      vec2 q=vec2(abs(x)-lb.x,abs(d)-max(.09,radius));
+      float dist=length(max(q,0.))+min(0.,max(q.x,q.y));
+      float edge=exp(-max(0.,dist)*4.37);
+      shade=max(shade,.66*edge);
+      slope+=right*sign(z*d)*edge*lb.w*.035;
+    }
+    return shade;
+  }
+
+  // Ondes transverses derrière les oiseaux. On modifie la pente qui
+  // réfracte le reflet lui-même plutôt que de peindre une traînée dessus.
+  vec2 wash(vec2 p,float pixel,out float shade){
+    vec2 deltaSlope=vec2(0.);
+    shade=0.;
+    for(int i=0;i<8;i++){
+      if(i>=wakeCount) break;
+      vec4 bird=swimmers[i], swim=strokes[i];
+      vec2 rel=(p-bird.xy)/swim.x;
+      if(dot(rel,rel)>100.)continue;
+      vec2 side=vec2(-bird.w,bird.z);
+      float x=-dot(rel,bird.zw),y=dot(rel,side);
+      float edge=length(vec2(x*2.35,y*4.86));
+      float contact=exp(-abs(edge-1.)*7.);
+      float trail=smoothstep(-.43,.34,x)*(1.-smoothstep(3.,9.,x));
+      float amp=trail*smoothstep(.01,.23,swim.y);
+      float arm=abs(y)-(.183+max(0.,x)*.252);
+      float freq=31./(1.+max(x,0.)*.095);
+      float ripple=arm*freq+.57*sin(x*5.-time*2.4+swim.z);
+      float crest=exp(-abs(arm)*4.7);
+      float wheel=exp(-abs(y)*2.5)*sin(x*15.-time*4.7+swim.z);
+      float wave=amp*(crest*sin(ripple)+.31*wheel);
+      float bow=sin(edge*9.-time*3.3)*exp(-abs(edge-1.)*1.23);
+      float reduce=1.-smoothstep(.085,.56,pixel/swim.x);
+      deltaSlope+=((side*sign(y)+bird.zw*.28)*wave*.036+normalize(rel+vec2(.0001))*bow*.024)*reduce;
+      shade+=reduce*(.47*contact+.17*amp*crest+.19*wave+.095*bow+.13*amp*exp(-abs(y)*6.));
+    }
+    return deltaSlope;
   }
 
   void main() {
@@ -102,7 +190,7 @@ const fragmentShader = /* glsl */`
       if (h <= 0. && fetch >= 400.) fetch = mix(dPrev, d, hPrev / max(1e-3, hPrev - h));
       dPrev = d; hPrev = h;
     }
-    float shelter = smoothstep(4., 160., fetch);
+    float shelter = .14 + .86*smoothstep(1., 146., fetch);
     // Risées : plaques de vent plus fort qui dérivent avec le vent.
     vec2 g = p - windDir * time * 4.2;
     float gust = .62 * vnoise(g / 95.) + .38 * vnoise(g / 37. + 11.);
@@ -125,9 +213,52 @@ const fragmentShader = /* glsl */`
     vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .13 * k2 + s3 * .09 * k3)) * strength;
     // Rides capillaires toujours présentes (même par vent nul, la surface d'un lac frissonne) :
     // elles brisent les reflets en traits horizontaux (IMG_3019) et la traînée de la Lune en taches.
-    float calm = ripple * shelter * (.6 + .4 * gust);
+    float calm = ripple * (.22+.78*shelter) * (.3 + .95 * gust);
     slope += (s1 * .05 + s2 * .07 * k2 + s3 * .06 * k3) * calm;
     slope = slope * R; // retour au repère du monde (transposée)
+    // Petite houle résiduelle même dans le dévent de la rive. Trains de rides
+    // filtrés d'après leur empreinte pour garder des filets fins en perspective.
+    float pixel=length(fwidth(p));
+    float flow=dot(windDir,p),crossFlow=dot(vec2(-windDir.y,windDir.x),p);
+    float waveA=flow*13.4+crossFlow*3.8-time*4.7+1.6*sin(crossFlow*1.4+time*.34);
+    float waveB=flow*23.2-crossFlow*5.2-time*6.6+1.24*sin(crossFlow*2.4+time*.67);
+    float modulate=.55+.45*sin(.67*flow+.47*crossFlow-time*.38);
+    float trains=sin(waveA)*(1.-smoothstep(1.7,4.6,fwidth(waveA)))+
+                 .72*sin(waveB)*(1.-smoothstep(1.7,4.6,fwidth(waveB)));
+    float ridges=trains*modulate*(.0011+.021*strength+.004*calm);
+    slope+=windDir*ridges;
+    // Petites ondes longues vues en raccourci. Elles restent résolues dans un
+    // téléobjectif, même lorsque les rides capillaires deviennent subpixel.
+    float slow = flow*3.3+crossFlow*.74-time*2.15+.76*sin(flow*1.1+crossFlow*1.93);
+    float swell = flow*1.94-crossFlow*.37-time*1.39+.72*sin(crossFlow*.58);
+    slope += windDir*(sin(slow)*(1.-smoothstep(2.,5.,fwidth(slow)))*.0027
+              +sin(swell)*(1.-smoothstep(2.,5.,fwidth(swell)))*.0019)*(.74+.75*modulate);
+
+    float shadowWake;
+    slope+=wash(p,pixel,shadowWake);
+    float contact=0.;
+    if(dist<95.&&hullCount>0)contact=vesselShade(p,slope);
+    float foam=0., crest=0., wakePower=0.;
+    vec2 field=(p-shipRect.xy)*shipRect.z;
+    vec2 extent=abs(field-.5);
+    float radius=max(extent.x,extent.y);
+    if(shipRect.w>.5 && radius<.489){
+      float fade=1.-smoothstep(.356,.489,radius);
+      vec4 value=texture2D(shipMap,field);
+      vec2 change=(value.rg-128./255.)*1.157*fade;
+      crest=(value.a-128./255.)*fade;
+      wakePower=min(1.,length(change)*8.+abs(crest)*1.3);
+      vec2 broken=p+change*.41+vec2(s1)*.34+sin(p.yx*6.+time*1.1)*.027;
+      float cells=vnoise(broken*3.1+vec2(time*.31,0.));
+      float spray=salt(floor(127.*broken));
+      float fleck=salt(floor(38.*broken+time*.31));
+      float froth=value.b*fade;
+      vec2 chop=(s0*1.27+s1+s2*1.76+s3*1.86);
+      slope+=change+chop*(.62*froth+.147*wakePower);
+      float bubbles=froth*(.23+.72*cells+.36*fleck+.41*spray)+max(crest,0.)*.16;
+      foam=clamp((.32+.61*spray)*bubbles*smoothstep(.086,.95,bubbles+.21*fleck),0.,1.);
+    }
+    float lightMask=dist<155.?sunlight(vWorld):1.;
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
     // Reflet : rendu miroir de la scène. Une surface ridée renvoie, pour chaque pixel, la lumière
@@ -141,22 +272,30 @@ const fragmentShader = /* glsl */`
     // continue jusqu'au rivage (IMG_5277 : un disque et quelques éclats). Plafond : la pente rms de Cox et Munk.
     sigma = min(sigma, sqrt(roughness2 * 2.));
     // La part des pentes dessinée par les rides résolues ne doit plus être floutée une seconde fois.
-    sigma *= mix(1., .4, k3);
+    sigma *= mix(.57, .2, k3);
+    sigma *= 1.-.86*clamp(shadowWake*4.,0.,1.);
     float spread = 2. * sigma * projScale;          // angle doublé à la réflexion, en fraction d'image
-    vec2 jitter = slope * vec2(.5, 1.8) / (1. + .01 * dist);
+    // La pente longitudinale déplace le reflet verticalement. La pente
+    // transversale le déplace peu lorsque le regard rase la surface.
+    vec2 forward = normalize(V.xz+vec2(.00001));
+    vec2 across = vec2(-forward.y,forward.x);
+    vec2 jitter = vec2(dot(across,slope)*(.035+.19*V.y),dot(forward,slope)*1.34)
+                * projScale / (1.+.008*dist);
+    jitter=clamp(jitter,vec2(-.026,-.12),vec2(.026,.12));
     float phase = fract(dot(slope, vec2(23., 41.)) * 6. + .5);
     vec3 reflected = vec3(0.);
     float wsum = 0.;
     for (int k = 0; k < 8; k++) {
       float t = (float(k) + phase) / 8.;          // 0 -> 1 : de la réflexion directe vers le ciel
       float off = spread * (t * 3. - .8);
-      float w = exp(-.5 * pow(t * 3. - 1., 2.));
+      float w = exp(-.5 * (t * 3. - 1.) * (t * 3. - 1.));
       vec2 uv = uv0 + jitter + vec2(0., -off);
       uv = clamp(uv, vec2(.002), vec2(.998));
       reflected += texture2D(tDiffuse, uv).rgb * w;
       wsum += w;
     }
     reflected /= wsum;
+    reflected *= 1. - mist * (.49 + .19*smoothstep(.04,.21,V.y));
     // Sur une eau ridée, une part des facettes regarde l'observateur : le Fresnel moyen reste
     // loin de 1 même au ras de l'eau (angle effectif ~ deux écarts-types de pente).
     float cosE = sqrt(cosV * cosV + 14. * sigma * sigma);
@@ -168,8 +307,12 @@ const fragmentShader = /* glsl */`
     float cosT = sqrt(1. - (1. - cosV * cosV) / 1.777);
     float Tr = exp(-kd * (depth + depth / cosT));
     // Lumière qui entre dans l'eau : soleil direct et tout le ciel (sous un ciel couvert, le ciel entier éclaire).
-    vec3 light = sunColor * max(0., sunDir.y) + skyLight * 1.25;
-    vec3 body = bodyColor * light;
+    vec3 light = sunColor * max(0., sunDir.y) * (.135+.865*lightMask) + skyLight * 1.25;
+    vec3 body = bodyColor * light * (1. - .51*mist);
+    // Diffusion en eau libre. La profondeur teinte le vert et absorbe le rouge.
+    float blue=smoothstep(.15,1.43,depth)*smoothstep(.5,.8,bodyColor.b*8.);
+    body*=mix(vec3(1.),vec3(.385,.694,.749),blue*(1.-mist));
+    body = mix(body,vec3(.43,.44,.407)*skyLight, whiteSky*whiteSky);
 
     // Scintillement du soleil : rugosité non résolue (Cox et Munk).
     vec3 H = normalize(sunDir + V);
@@ -181,7 +324,13 @@ const fragmentShader = /* glsl */`
     float Fs = .02 + .98 * pow(1. - max(0., dot(H, V)), 5.);
     vec3 glint = sunColor * Fs * D * NL / max(.05, 4. * cosV * max(NL, .05)) * smoothstep(-.02, .06, sunDir.y) * glintScale;
 
-    vec3 colorOut = F * reflected + (1. - F) * body + glint;
+    // Un polynôme de Schlick sous-estime légèrement les angles intermédiaires
+    // sur l'eau chargée. La fraction transmise est diffusée par la colonne d'eau.
+    float varLight=clamp(dot(forward,slope)*3.9-ridges*5.9+crest*.69,-.38,.47);
+    F=mix(F,max(F,.053+.09*wakePower),smoothstep(.225,.52,cosV));
+    vec3 colorOut = (F*reflected+(1.-F)*body) * (1.+varLight) + glint*(1.-dusk)*lightMask;
+    colorOut *= (1.-clamp(shadowWake,-.25,.78))*(1.-contact);
+    colorOut=mix(colorOut,light*vec3(.397,.464,.504),foam*.94);
     float alpha = F + (1. - F) * (1. - Tr);
     // Le fond (rendu par le terrain) apparaît à travers l'eau peu profonde.
     gl_FragColor = vec4(colorOut / max(alpha, 1e-3), clamp(alpha, 0., 1.));
@@ -191,7 +340,7 @@ const fragmentShader = /* glsl */`
   }
 `;
 
-export function createWater(data, renderer, {low}) {
+export function createWater(data, renderer, {low,sun}) {
   const {lake} = data.meta;
   const toV2 = ([x, z]) => new T.Vector2(x, -z);
   const shape = new T.Shape(expand(lake.outline.map(toV2), 1.5));
@@ -200,6 +349,13 @@ export function createWater(data, renderer, {low}) {
   const shader = {
     name: 'Lac de Vesoul-Vaivre',
     uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
+      shipMap:{value:null}, shipRect:{value:new T.Vector4()},
+      shadeMap:{value:null}, shadeMatrix:{value:new T.Matrix4()},shadeScale:{value:0},
+      hull:{value:Array.from({length:8},()=>new T.Vector4())},
+      lengthBeam:{value:Array.from({length:8},()=>new T.Vector4())},hullCount:{value:0},
+      wakeCount:{value:0}, dusk:{value:0}, mist:{value:0}, whiteSky:{value:0},
+      swimmers:{value:Array.from({length:8},()=>new T.Vector4())},
+      strokes:{value:Array.from({length:8},()=>new T.Vector4())},
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
@@ -219,6 +375,10 @@ export function createWater(data, renderer, {low}) {
   mirror.rotation.x = -Math.PI / 2;
   mirror.name = 'lac';
   const m = mirror.material;
+  const trail=createTrail(low);
+  m.uniforms.shipMap.value=trail.map;
+  m.uniforms.shipRect.value=trail.rect;
+  if(sun)m.uniforms.shadeMatrix.value=sun.shadow.matrix;
   m.fog = true;
   m.transparent = true;
   m.uniforms.color.value = new T.Color(1, 1, 1);
@@ -274,13 +434,47 @@ export function createWater(data, renderer, {low}) {
     return wind.heightAt ? wind.heightAt(qx, qz, 0, state.clock) * scale * force * .8 : 0;
   }
 
-  function update(dt, time, env, camera) {
+  // Garde les huit nageurs les plus proches sans allocation par image.
+  const eye = new T.Vector3();
+  function wake(x,z,a,length,speed,phase) {
+    const u=m.uniforms, n=u.wakeCount.value;
+    const d2=(x-eye.x)**2+(z-eye.z)**2;
+    if(d2>90**2) return;
+    let i=n;
+    if(n===8) {
+      i=0;
+      for(let j=1;j<n;j++)if(u.strokes.value[j].w>u.strokes.value[i].w)i=j;
+      if(u.strokes.value[i].w<=d2)return;
+    } else u.wakeCount.value++;
+    u.swimmers.value[i].set(x,z,Math.cos(a),Math.sin(a));
+    u.strokes.value[i].set(length,speed,phase,d2);
+  }
+
+  function update(dt, time, env, camera, fleet) {
+    const active=fleet?.current;
+    trail.update(dt,active?fleet.state:null);
+    const mat=m.uniforms;
+    mat.shadeMap.value=sun?.shadow.map?.texture??null;
+    mat.shadeScale.value=sun?.castShadow&&mat.shadeMap.value?1/sun.shadow.mapSize.x:0;
+    let count=0;
+    for(const entry of fleet?.entries||[]){
+      const b=entry.boat.state, a=b.heading*Math.PI/180;
+      if(Math.hypot(b.x-camera.position.x,b.z-camera.position.z)>89)continue;
+      mat.hull.value[count].set(b.x,b.z,Math.sin(a),-Math.cos(a));
+      const cat=b.id==='dart';
+      mat.lengthBeam.value[count++].set(.473*b.length,cat?.127:b.beam*.393,cat?1.09:0,1.0);
+    }
+    mat.hullCount.value=count;
+    m.uniforms.wakeCount.value=0;
+    eye.copy(camera.position);
     // Une pente de 1 rad décale le reflet de cot(fov/2)/2 hauteurs d'image.
     if (camera) m.uniforms.projScale.value = .5 / Math.tan(camera.fov * Math.PI / 360);
     state.clock += dt / Math.sqrt(state.scale);
     wind.update(state.clock, 0);
     const u = m.uniforms;
     u.time.value = time;
+    u.mist.value = env.mist || 0;
+    u.whiteSky.value = env.whiteSky || 0;
     u.waveScale.value = state.scale;
     u.windForce.value = state.force;
     u.gustiness.value = state.gustiness;
@@ -295,5 +489,5 @@ export function createWater(data, renderer, {low}) {
     mirror.getRenderTarget().setSize(Math.round(w * scale), Math.round(h * scale));
   }
 
-  return {mesh: mirror, update, setWind, setSecchi, heightAt, resize, state};
+  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, state};
 }

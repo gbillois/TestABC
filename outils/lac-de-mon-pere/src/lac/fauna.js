@@ -21,7 +21,7 @@
 import * as T from 'three';
 import {fromPhoto1} from './camera.js';
 import {mallard, swan, moorhen, heronStanding, heronFlying, kiteFlying, smallFlyer, crowStanding} from './fauna/especes.js';
-import {birdMaterial, wakeMaterial} from './fauna/matiere.js';
+import {birdMaterial} from './fauna/matiere.js';
 
 function rng(seed) {
   let a = (seed * 2654435761) >>> 0 || 1;
@@ -210,7 +210,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       if (pitch || roll) q.multiply(qb.setFromEuler(new T.Euler(roll, 0, pitch, 'ZXY')));
       m4.compose(p.set(x, y, z), q, sc.set(s, s, s)).toArray(M, i * 16); vis[i] = 1;
     }, hide(i) { vis[i] = 0; }, flap(i, w, amp, ph, rest) { A[i * 4] = w; A[i * 4 + 1] = amp; A[i * 4 + 2] = ph; A[i * 4 + 3] = rest; },
-    pose(i, yaw = 0, pitch = 0, tail = 0) { P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
+    pose(i, yaw = 0, pitch = 0, tail = 0, bend = 0) { P[i*4+3]=bend; P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
     done() {
       let k = 0;
       const L2 = lod * lod, F2 = far * far;
@@ -229,21 +229,6 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       if (N) { N.mesh.count = k; N.mesh.instanceMatrix.needsUpdate = true; N.anim.needsUpdate = true; N.pose.needsUpdate = true; }
     }};
   }
-  // Les remous des nageurs : un disque posé sur l'eau par oiseau proche (moins de 120 m).
-  const NWAKE = 96, wakeGeo = new T.PlaneGeometry(6, 6).rotateX(-Math.PI / 2);
-  const wakeAttr = new T.InstancedBufferAttribute(new Float32Array(NWAKE * 4), 4);
-  wakeGeo.setAttribute('iWake', wakeAttr);
-  const wakes = new T.InstancedMesh(wakeGeo, wakeMaterial(time), NWAKE);
-  wakes.name = 'remous'; wakes.frustumCulled = false; wakes.renderOrder = 2; wakes.count = 0;
-  group.add(wakes);
-  function wake(x, y, z, yaw, len, speed, ph) {
-    const k = wakes.count;
-    if (k >= NWAKE || (x - camPos.x) ** 2 + (z - camPos.z) ** 2 > 120 * 120) return;
-    q.setFromAxisAngle(up, yaw);
-    wakes.setMatrixAt(k, m4.compose(p.set(x, y + .004, z), q, sc.set(len, 1, len)));
-    wakeAttr.setXYZW(k, speed, ph, len, 1);
-    wakes.count = k + 1;
-  }
   // Cap d'un oiseau : son x local suit la direction (dx, dz) ; yaw = rotation autour de y.
   const yawOf = (dx, dz) => Math.atan2(-dz, dx);
 
@@ -255,7 +240,16 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         // poule d'eau : nage saccadée (la tête va et vient)
         const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
         const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
-        if (b.fix) {
+        let velocity = b.v * jerk * pause;
+        if (b.fix && opts.kind === 'cygne') {
+          // Boucle elliptique, avec le cap tangent à la trajectoire : pas de marche arrière.
+          const f=b.fix,t=time.value*.083+(f.still?0:b.ph);
+          const along=f.drift*Math.sin(t), across=.31*f.drift*(1-Math.cos(t));
+          b.x=f.x+Math.cos(f.a)*along-Math.sin(f.a)*across;
+          b.z=f.z+Math.sin(f.a)*along+Math.cos(f.a)*across;
+          b.a=f.a+Math.atan2(.31*Math.sin(t),Math.cos(t));
+          velocity=.083*f.drift*Math.hypot(Math.cos(t),.31*Math.sin(t));
+        } else if (b.fix) {
           // oiseau posé pour une vue : il glisse lentement d'avant en arrière sur son cap, sans quitter sa place
           const f = b.fix, u = Math.sin(time.value * .05 + b.ph) * f.drift;
           b.x = f.x + Math.cos(f.a) * u; b.z = f.z + Math.sin(f.a) * u; b.a = f.a;
@@ -279,7 +273,15 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
           const pr = Math.sin(t * .11 + b.ph * 5);                         // toilette : la tête se tourne vers le dos
           if (pr > .9) { const w = Math.min(1, (pr - .9) * 30); hy = mix(hy, 2.5 * Math.sign(Math.sin(b.ph)) + .15 * Math.sin(t * 7), w); hp = .55 * w; }
         }
-        if (opts.kind === 'cygne' && !b.fix?.still) { const fd = Math.sin(t * .08 + b.ph * 4); if (fd > .88) hp = 1.25 * Math.min(1, (fd - .88) * 20); }
+        let bend=0;
+        if (opts.kind === 'cygne') {
+          const rest=.5+.5*Math.sin(b.ph*1.72+t*.22);
+          bend = b.fix?.still && b.fix.drift>3 ? .09 : .13+.86*rest;
+          hp=.026*Math.sin(b.ph+t*1.6)+.071*rest;
+          const fd=Math.sin(t*.08+b.ph*4);
+          if(!b.fix?.still && fd>.88) hp+=1.38*T.MathUtils.smoothstep(fd,.88,.97);
+          pitch=.009*Math.sin(t*2.7+b.ph);
+        }
         if (opts.kind === 'poule') {
           const mv = jerk * pause;
           hp = .22 * Math.max(0, Math.sin(t * 9 + b.ph)) * (pause > .5 ? 1 : 0);      // la tête hoche à chaque poussée
@@ -288,15 +290,15 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         }
         const yaw = yawOf(Math.cos(b.a), Math.sin(b.a)), wy = waterY(b.x, b.z);
         mesh.set(i, b.x, wy - (opts.sink || 0), b.z, yaw, pitch, 0, b.s || 1);
-        mesh.pose(i, hy, hp, tail);
-        wake(b.x, wy, b.z, yaw, opts.len || .45, b.v * jerk * pause, b.ph);
+        mesh.pose(i,hy,hp,tail,bend);
+        water?.wake?.(b.x,b.z,b.a,opts.len || .45,velocity,b.ph);
       });
       mesh.done();
     };
   }
 
   // Cygnes tuberculés : les groupes de la photo n° 1 (une dizaine, entre 700 et 850 m), plus le cygne de la photo
-  // du 12 novembre 2021 (vue « cygne », à une soixantaine de mètres dans l'axe), plus quelques couples ailleurs.
+  // du 12 novembre 2021 (vue « cygne », à une trentaine de mètres dans l'axe), plus quelques couples ailleurs.
   const swanList = [];
   for (const [xf, count] of [[.12, 2], [.2, 3], [.29, 2], [.38, 3], [.46, 2], [.53, 2]]) {
     const [cx, cz] = fromPhoto1(xf, 700 + r() * 150);
@@ -308,16 +310,14 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const c = cap * DEG, v = vers * DEG;
     return {x: x + Math.sin(c) * d, z: z - Math.cos(c) * d, fix: {x: x + Math.sin(c) * d, z: z - Math.cos(c) * d, a: Math.atan2(-Math.cos(v), Math.sin(v)), drift, still}};
   };
-  // Vue « cygne » (12 novembre 2021) : le cygne à 37 % de la largeur et 40 % de la hauteur, soit au cap 117° et à
-  // 24 m (œil à 2,2 m au-dessus de l'eau, 5,8° sous l'horizon) ; il nage vers la droite de l'image, son sillage derrière lui.
-  swanList.push(at(-732.9, -187.8, 119, 24, 207, 1.5, true));   // le cou droit, sans fouiller l'eau
-  // Vue « cygne-pres » : un cygne de profil à 13 m du bord.
-  swanList.push(at(-732, -188, 105, 13, 15, .6, true));
+  // Le cygne de novembre nage de gauche à droite devant l'alignement LiDAR des peupliers.
+  swanList.push(at(-732.9,-187.8,101.2,28.5,194,3.8,true));
+  swanList.push(at(-732,-177,98,11.8,7,1.94,true));
   // Vue du ponton d'amarrage : deux cygnes au loin, à gauche (3 % de la largeur), devant la rive d'en face.
   swanList.push(at(-557.4, 261.1, 344, 120, 80, 1.5), at(-557.4, 261.1, 345.5, 124, 85, 1.5));
   for (let k = 0; k < 3; k++) { const [x, z] = pick(shoreCells); swanList.push({x, z}, {x: x + 3, z: z + 2}); }
   const swans = flock(swan(0), swanList.length, 'cygnes', low ? null : swan(1), {cap: 4});
-  const swanStep = swimmers(swanList, swans, [6, 400], .12, {kind: 'cygne', len: 1.05});
+  const swanStep = swimmers(swanList, swans, [6, 400], .17, {kind: 'cygne', len: 1.05, sink: .039});
 
   // Canards colverts : couples et petits groupes près des rives (mâles et femelles).
   const duckM = [], duckF = [];
@@ -564,13 +564,11 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   function update(dt, t, env, state, camera) {
     time.value = t;
     if (camera) camPos.copy(camera.position);
-    wakes.count = 0;
     const doy = dayOfYear(state.month ?? 5, state.day ?? 20);
     const day = (state.night || 0) < .5 && (env?.sunDir ? env.sunDir.y > -.05 : true);
     swanStep(dt); duckStepM(dt); duckStepF(dt); henStep(dt);
     heronStep(dt, day);
     airStep(dt, t, camera, doy, day);
-    wakes.instanceMatrix.needsUpdate = true; wakeAttr.needsUpdate = true;
   }
   return {group, update};
 }

@@ -1,0 +1,279 @@
+// La flotte reste physiquement amarrée au ponton. Toutes les coques ont le
+// même repère. Seule l'embarcation choisie est libérée et reçoit les commandes.
+import * as T from 'three';
+import {createCrew} from './crew.js';
+import {createBoat} from './boat.js';
+import {sailDrive} from './sailing.js';
+import {inflatable,kayak,sailingDinghy} from './props/navigation.js';
+import {createPedalo,createDinghy} from './props/bateaux.js';
+import {deg,fwdOf,yawOf} from './props/outils.js';
+import {pier,south,deckAt,pierDistance} from './dock.js';
+import {model} from './models.js';
+
+export const vessels=[
+  {id:'caravelle',name:'Caravelle',type:'voile',slot:3.1,length:4.6,beam:1.8,seat:1.12,y:0},
+  {id:'dart',name:'Dart 16',type:'voile',slot:7.84,length:5.1,beam:2.72,seat:1.29,y:-.171},
+  {id:'optimist',name:'Optimist',type:'voile',slot:11.86,length:2.31,beam:1.13,seat:.949,y:-.091},
+  {id:'kayak',name:'Kayak',type:'pagaie',slot:14.86,length:4.08,beam:.66,seat:.886,y:-.052},
+  {id:'zodiac',name:'Zodiac',type:'moteur',slot:18.46,length:4.93,beam:2.21,seat:1.277,y:0},
+  {id:'pedales',name:'Pédalo',type:'pédales',slot:22.49,length:2.88,beam:1.58,seat:1.19,y:-.12},
+  {id:'barque',name:'Canot rouge',type:'moteur',south:true,length:3.23,beam:1.45,seat:1.04,y:-.057},
+];
+const clamp=T.MathUtils.clamp;
+const damp=(x,y,r,dt)=>T.MathUtils.damp(x,y,r,dt);
+const wrap=a=>((a+540)%360+360)%360-180;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+
+function smallCraft(id){
+  if(id==='kayak')return kayak();
+  if(id==='zodiac')return inflatable();
+  if(id==='pedales')return {group:createPedalo({hull:0xf2eee6,hood:0x9f2737,number:12,pilot:true})};
+  if(id==='barque')return {group:createDinghy({L:3.1,B:.72,color:0xc4161e,inner:0xa81a20,motor:true,plank:true,hump:false})};
+  return sailingDinghy(id);
+}
+
+function powerDrive(water,spec) {
+  const motor=spec.type==='moteur', paddle=spec.type==='pagaie';
+  const limit=spec.id==='zodiac'?12.4:motor?5.39:paddle?3.46:2.19;
+  const s={};
+  function reset(x,z,heading,u=0){
+    Object.assign(s,{x,z,u,v:0,heading,heel:0,pitch:0,y:0,phase:0,stroke:0,rudder:0,
+      throttle:0,r:0,bladeWet:0,bladeSide:1,planing:0,reverse:false,auto:false});
+  }
+  function update(dt,input) {
+    const drive=input?.forward||0;
+    s.rudder=damp(s.rudder,input?.rudder||0,5.6,dt);
+    const speed=Math.abs(s.u);
+    const load=drive<0&&s.u>.34 || drive>0&&s.u<-.34;
+    s.throttle=damp(s.throttle,drive,load?7:motor?2.36:4.7,dt);
+    // Temps mort entre deux coups de pagaie, puis poussée quand la pale est immergée.
+    s.stroke=damp(s.stroke,Math.abs(drive),drive?8:3.41,dt);
+    s.phase=(s.phase+dt*s.throttle*(paddle?4.71:5.47))%(Math.PI*2);
+    const acceleration=motor?limit*.472:paddle?2.91:1.85;
+    const power=paddle?.12+1.76*Math.sin(s.phase)**2:1;
+    const drag=acceleration/(limit*limit);
+    const brake=load?2.1:drive?0:motor?.54:.16;
+    s.u+=dt*(s.throttle*power*acceleration*(s.throttle<0?.65:1)-s.u*(speed*drag+brake));
+    s.u=clamp(s.u,-limit*.37,limit*1.04);
+    if(!input)s.u=0;
+    if(!drive&&Math.abs(s.u)<.008)s.u=0;
+    // Le moteur vire par la poussée du hors-bord. La pagaie permet de pivoter
+    // à l'arrêt. En marche arrière l'effet de barre s'inverse.
+    const helm=motor?(.293+.585*Math.min(1,speed/3.2)):paddle?1.31:.664;
+    const movingBack=s.u<-.08&&!paddle;
+    const yaw=helm*s.rudder*(movingBack?-1:1);
+    s.r=damp(s.r,input?yaw:0,motor?3.69:5.71,dt);
+    const heading=(s.heading+s.r*dt/deg+360)%360;
+    const course=(heading*deg)-s.r*Math.min(.22,speed*.024);
+    const x=s.x+Math.sin(course)*s.u*dt,z=s.z-Math.cos(course)*s.u*dt;
+    if(!input?.clear||input.clear(x,z,heading)){
+      s.x=x; s.z=z; s.heading=heading;
+    }else{
+      s.u*=.08;
+      if(input.clear(s.x,s.z,heading))s.heading=heading;
+    }
+    const [fx,fz]=fwdOf(s.heading);
+    const d=spec.length*.377;
+    const waterHeight=(u,v)=>water.heightAt(s.x+fx*u-fz*v,s.z+fz*u+fx*v);
+    const slope=(waterHeight(d,0)-waterHeight(-d,0))/(2*d);
+    const roll=(waterHeight(0,-.441)-waterHeight(0,.441))/.882;
+    const planing=motor?T.MathUtils.smoothstep(s.u,1.7,8.6):0;
+    const rise=planing*.126;
+    const trim=motor?.098*Math.sin(Math.PI*planing)+.031*planing+.027*(s.throttle-s.u/limit):0;
+    s.planing=planing;
+    s.y=damp(s.y,waterHeight(0,0)+rise,motor?6.14:9.32,dt);
+    s.pitch=damp(s.pitch,clamp(slope,-.28,.28)+trim,5.34,dt);
+    s.heel=damp(s.heel,clamp(roll,-.174,.174)+s.r*s.u*(motor?.015:.038)
+      +(paddle?.091*s.stroke*Math.sin(s.phase):0),4.8,dt);
+  }
+  return {state:s,reset,update};
+}
+
+function craft(data,water,spec) {
+  if(spec.id==='caravelle')return createBoat(data,water);
+  const mesh=smallCraft(spec.id);
+  const drive=spec.type==='voile'?sailDrive(data,water,spec.id):powerDrive(water,spec);
+  const group=new T.Group();
+  group.add(mesh.group);
+  const s=drive.state;
+  const eyePos=new T.Vector3();
+  function update(dt,input){
+    drive.update(dt,input);
+    group.position.set(s.x,s.y,s.z);group.rotation.y=yawOf(s.heading);
+    mesh.group.position.y=spec.y;
+    mesh.group.rotation.set(s.heel,0,s.pitch,'XZY');
+    mesh.pose?.(s,dt);
+    mesh.group.userData.spin?.(s.phase);
+  }
+  function eye(camera,look){
+    const sail=spec.type==='voile';
+    eyePos.set(spec.id==='kayak'?-.36:spec.id==='pedales'?-.249:-spec.length*.268,
+      spec.seat-spec.y,sail?-s.side*spec.beam*.296:spec.id==='pedales'?-.274:spec.id==='zodiac'?-.119:0);
+    mesh.group.localToWorld(eyePos);
+    camera.position.copy(eyePos);
+    camera.rotation.set((look.pitch*deg+s.pitch*.49),-(s.heading+look.heading)*deg,-s.heel*.56,'YXZ');
+  }
+  return {group,deck:mesh.group,state:s,launch:drive.reset,update,eye};
+}
+
+export function createFleet(data,water) {
+  const group=new T.Group();
+  group.name='flotte';
+  let showCrew=false;
+  let voyage=0,active=null,elapsed=0,blocking=false,followYaw=0,orbitTime=0;
+  let previousLook=0,previousPitch=0;
+  const entries=vessels.map(spec=>{
+    const loc=spec.south?south.at(6.72,4.83):pier.at(spec.slot,-1.47-spec.length*.5);
+    const heading=spec.south?108:pier.heading-90;
+    const boat=craft(data,water,spec);
+    boat.group.name=spec.name;
+    Object.assign(boat.state,{id:spec.id,type:spec.type,length:spec.length,beam:spec.beam});
+    boat.launch(loc.x,loc.z,heading);boat.update(0);
+    const rope=model();
+    if(!spec.south){
+      for(const side of [-1,1]){
+        const a=pier.at(spec.slot+side*(spec.beam*.44+.361),-.88);
+        const b=pier.at(spec.slot+side*spec.beam*.271,-1.58);
+        rope.line([[a.x,.383,a.z],[(a.x+b.x)*.5,.226,(a.z+b.z)*.5],[b.x,.374,b.z]],.013,0xb7af8e,'rubber');
+      }
+    }
+    const lines=rope.finish('amarres');
+    group.add(boat.group,lines);
+    return {spec,boat,loc,heading,lines};
+  });
+  const base=entries[0];
+  const crew=createCrew();
+  group.add(crew.root);crew.hide();
+  const local=(x,z)=>Math.hypot(x-pier.x,z-pier.z)<52;
+  function moor(){
+    if(!active)return;
+    const {boat,loc,heading,lines}=active;
+    boat.launch(loc.x,loc.z,heading);boat.update(0);
+    crew.hide();
+    lines.visible=true;active=null;blocking=false;
+  }
+  function enter(id,x,z,heading) {
+    moor();
+    voyage++;
+    const next=entries.find(e=>e.spec.id===id)||base;
+    elapsed=0; active=next;next.lines.visible=false;next.boat.group.visible=true;
+    const here=x==null?next.loc:{x,z};
+    followYaw=heading??next.heading;
+    previousLook=0;previousPitch=-6;orbitTime=0;
+    next.boat.launch(here.x,here.z,followYaw,x==null?1.48:0);
+    crew.mount(next.boat.deck,next.boat.state);
+  }
+  // Contrôle la proue, le milieu et le tableau, sur la largeur de la coque.
+  function clear(x,z,heading) {
+    const {length,beam}=active.spec;
+    const [fx,fz]=fwdOf(heading);
+    const near=local(x,z);
+    for(const a of [-.424,0,.434]){
+      const u=x+fx*length*a,v=z+fz*length*a;
+      if(deckAt(u,v,beam*.35)!=null || data.groundAt(u,v)>-.19)return false;
+      for(const sign of [-1,1]){
+        const d=beam*(a===0?.391:.247)*sign;
+        if(data.groundAt(u-fz*d,v+fx*d)>-.134)return false;
+      }
+      if(near){
+        const [along,across]=pier.local(u,v);
+        for(const other of entries) {
+          if(other===active||other.spec.south)continue;
+          if(Math.abs(along-other.spec.slot)<.42*(beam+other.spec.beam)
+            && across< -1.38 && across> -1.5-other.spec.length)return false;
+        }
+      }
+    }
+    return true;
+  }
+  function update(dt,input,view) {
+    for(const e of entries){
+      if(e===active)continue;
+      if(view){
+        const d=distance(e.loc,view);
+        e.boat.group.visible=e.lines.visible=d<480;
+        if(d>160)continue;
+      }
+      e.boat.update(dt);
+    }
+    if(!active||!input)return;
+    elapsed+=dt;
+    blocking=false;
+    const drive={...input,clear(x,z,h){
+      const valid=clear(x,z,h);
+      if(!valid)blocking=true;
+      return valid;
+    }};
+    // Lancer dans l'axe tant que l'arrière n'a pas dégagé les autres coques.
+    const b=active.boat.state, [a,t]=pier.local(b.x,b.z);
+    const inRow=local(b.x,b.z)&&a>=0&&a<=26&&t>-7.21&&t<-1;
+    if(inRow&&elapsed<6){
+      drive.rudder*=.062;
+      if(active.spec.type==='voile'||drive.forward>=0){
+        b.u=Math.max(b.u,1.28);
+        b.v=0;
+      }
+    }
+    active.boat.update(dt,drive);
+  }
+  function eye(camera,look,chase,dt) {
+    if(!active)return;
+    const {boat,spec}=active,s=boat.state;
+    crew.pose(spec,s,dt,chase,showCrew);
+    if(!chase){
+      boat.eye(camera,look,false);
+      if(showCrew)camera.position.copy(crew.cameraPosition());
+      return;
+    }
+    // Caméra amortie. On suit le lacet court au passage du nord et on
+    // laisse un délai après une rotation manuelle avant le recentrage.
+    if(Math.abs(look.heading-previousLook)+Math.abs(look.pitch-previousPitch)>.01)orbitTime=2.1;
+    orbitTime=Math.max(0,orbitTime-dt);
+    if(!orbitTime) {
+      look.heading=damp(wrap(look.heading),0,2.1,dt);
+      look.pitch=damp(look.pitch,-6,2.1,dt);
+    }
+    previousLook=look.heading;previousPitch=look.pitch;
+    followYaw+=wrap(s.heading-followYaw)*(1-Math.exp(-dt*5.7));
+    const a=deg*(followYaw+look.heading);
+    const sail=spec.type==='voile', fast=Math.abs(s.u);
+    const boom=(sail?spec.id==='optimist'?7.66:12.3:spec.id==='kayak'?6.89:8.42)+fast*.119;
+    const dist=boom*Math.max(1,Math.min(1.46,1.06/camera.aspect));
+    const pitch=clamp(look.pitch,-47,53)*deg;
+    const targetHeight=sail?spec.id==='optimist'?1.06:2.12:.671;
+    const phi=clamp(.268-pitch,.062,1.24);
+    const x=s.x-Math.sin(a)*dist*Math.cos(phi),z=s.z+Math.cos(a)*dist*Math.cos(phi);
+    const y=Math.max(targetHeight+dist*Math.sin(phi)+s.y*.32,data.groundAt(x,z)+1.2);
+    camera.position.set(x,y,z);
+    const frame=camera.aspect>1.92?-.081*dist:0;
+    camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
+  }
+  function boarding(x,z){
+    const [a,b]=pier.local(x,z);
+    if(pierDistance(x,z)<13.4 && b>=-1.42 && b<13.36&&a>-8&&a<31){
+      const near=entries.slice(0,-1).reduce((p,e)=>Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,base);
+      return {id:near.spec.id,south:false};
+    }
+    const [u,v]=south.local(x,z);
+    if(u>=-5.22&&u<10.26&&Math.abs(v)<4.4)return {id:'barque',south:true};
+    return null;
+  }
+  function disembark(){
+    const place=active?.spec;
+    const where=place?.south?south.at(7.5,.57):pier.at(place?.slot??3.1,.12);
+    moor();
+    return {...where,heading:place?.south?190:114,pitch:-9,mode:'pied',fov:66};
+  }
+  function home(){
+    if(!active)return null;
+    const v=active.spec.south?south.at(7.37,1):pier.at(active.spec.slot,-1);
+    const s=active.boat.state;
+    const bearing=(Math.atan2(v.x-s.x,s.z-v.z)/deg+360)%360;
+    return {bearing,distance:distance(v,s),bearingOffset:wrap(bearing-s.heading)};
+  }
+  return {group,entries,update,eye,enter,moor,disembark,boarding,home,
+    get state(){return (active||base).boat.state;},
+    set showCrew(value){showCrew=!!value;},get showCrew(){return showCrew;},
+    get voyage(){return voyage;},
+    get current(){return active?.spec;},get blocking(){return blocking;}};
+}

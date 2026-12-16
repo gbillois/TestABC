@@ -67,9 +67,9 @@ export function createFeatures(data, water) {
   group.add(b);
   // night : 0 le jour, 1 la nuit. Le jet est coupé la nuit (IMG_5277 : pas de jet devant la Motte) ; sa matière
   // n'est pas éclairée par la scène, si bien qu'allumé il brillait en trait blanc dans l'axe de la Lune.
-  function update(dt, t, night = 0) {
+  function update(dt, t, night = 0, mist = 0) {
     jet.update(t);
-    jet.group.visible = night < .3;
+    jet.group.visible = night < .3 && !mist;
     b.position.y = water.heightAt(b.position.x, b.position.z) - .05;
   }
   return {group, update};

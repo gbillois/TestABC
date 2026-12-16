@@ -14,13 +14,40 @@ async function grid(name, info, meta) {
 }
 
 // Interpolation bilinéaire sur les centres des cellules.
-function sampleGrid(g, x, z) {
+function sampleGrid(g, x, z, triangles=false) {
   const fx = (x - g.x0) / g.cell - .5, fz = (z - g.z0) / g.cell - .5;
   if (fx < 0 || fz < 0 || fx > g.w - 1 || fz > g.h - 1) return null;
   const i = Math.min(g.w - 2, Math.floor(fx)), j = Math.min(g.h - 2, Math.floor(fz));
   const u = fx - i, v = fz - j, k = i + j * g.w;
   const a = g.y[k], b = g.y[k + 1], c = g.y[k + g.w], d = g.y[k + g.w + 1];
+  // Pour les très petits objets, suivre exactement les deux triangles
+  // (a,c,b) et (b,c,d) tracés par terrain.js sur la grille du lac.
+  if (triangles) return u+v<=1 ? a+(b-a)*u+(c-a)*v : d+(c-d)*(1-u)+(b-d)*(1-v);
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+// Le masque de bathymétrie a une maille de 2 m. Lisser uniquement les
+// cellules traversées par la ligne d'eau évite les marches en dents de scie
+// sur les talus. La grille IGN sur disque reste inchangée.
+export function shoreProfile(g){
+  const w=g.w,values=g.y;
+  for(let pass=0;pass<2;pass++){
+    const y=values.slice();
+    for(let j=1;j<g.h-1;j++)for(let i=1;i<w-1;i++){
+      const n=j*w+i,mid=y[n];
+      if(mid>1.3||mid<-.77)continue;
+      let min=mid,max=mid,sum=0;
+      for(let z=-1;z<=1;z++)for(let x=-1;x<=1;x++){
+        const val=y[n+z*w+x];
+        if(val<min)min=val;
+        if(val>max)max=val;
+        sum+=val*(z?1:2)*(x?1:2);
+      }
+      if(max<-.035||min>.012)continue;
+      const weight=Math.min(.93,(max-min)*.88)*(pass?.63:1);
+      values[n]=mid+weight*(sum/16-mid);
+    }
+  }
 }
 
 export async function loadData(progress) {
@@ -30,7 +57,9 @@ export async function loadData(progress) {
     grid(`${k}_dem.bin`, meta.levels[k], meta)));
   progress?.(.2, 'Bâtiments de la BD TOPO');
   const buildings = await (await fetch(url('buildings.json'))).json();
+  shoreProfile(lake);
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
-  return {meta, levels, buildings, heightAt, url};
+  const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);
+  return {meta, levels, buildings, heightAt, groundAt, url};
 }

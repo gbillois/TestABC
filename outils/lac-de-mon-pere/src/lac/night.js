@@ -5,7 +5,7 @@
 //  - éclairage public : quelques points lumineux par bâtiment de la BD TOPO (orangés ou blancs) ;
 //  - chapelle de la Motte : mise en lumière blanche (projecteurs), d'après la photo.
 import * as T from 'three';
-import {VESOUL, parisOffset} from './sun.js';
+import {VESOUL, convergence, parisOffset} from './sun.js';
 
 const rad = Math.PI / 180;
 const rev = x => ((x % 360) + 360) % 360;
@@ -51,9 +51,11 @@ export function moonPosition(year, month, day, hours, {lat, lon} = VESOUL) {
   const az = rev(Math.atan2(y, xhor) / rad + 180);
   const elong = Math.acos(Math.cos((lon_m - Ls) * rad) * Math.cos(lat_m * rad)) / rad;
   const phase = (1 - Math.cos(elong * rad)) / 2;
-  const c = Math.cos(alt * rad);
+  // Réfraction atmosphérique approchée au ras de l’horizon (en degrés).
+  if (alt > -1 && alt < 85) alt += 1.02 / (60*Math.tan((alt+10.3/(alt+5.11))*rad));
+  const gridAz = (az-convergence)*rad, c = Math.cos(alt * rad);
   return {elevation: alt, azimuth: az, phase,
-    direction: {x: c * Math.sin(az * rad), y: Math.sin(alt * rad), z: -c * Math.cos(az * rad)}};
+    direction: {x: c * Math.sin(gridAz), y: Math.sin(alt * rad), z: -c * Math.cos(gridAz)}};
 }
 
 const lightsVertex = /* glsl */`
@@ -66,7 +68,7 @@ const lightsVertex = /* glsl */`
     vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.);
     gl_Position = projectionMatrix * mv;
     // Taille apparente : un halo de quelques pixels qui ne disparaît pas au loin.
-    gl_PointSize = night < .02 ? 0. : clamp(lamp.y * 1300. / -mv.z, 2.6, 10.) * pixelRatio;
+    gl_PointSize = night < .02 ? 0. : clamp(lamp.y * 1280. * projectionMatrix[1][1] / -mv.z, 4.7, 17.) * pixelRatio;
     vKind = lamp.x;
     vNight = night * (.65 + .35 * lamp.z);
     #include <logdepthbuf_vertex>
@@ -80,9 +82,9 @@ const lightsFragment = /* glsl */`
     #include <logdepthbuf_fragment>
     vec2 c = gl_PointCoord - .5;
     float r = length(c) * 2.;
-    float a = exp(-r * r * 5.) + .6 * exp(-r * r * 40.);
+    float a = exp(-r*r*14.) + .16*exp(-r*r*2.7);
     if (a < .02) discard;
-    vec3 col = vKind > .5 ? vec3(1., .93, .82) : vec3(1., .56, .2);
+    vec3 col = vKind > .5 ? vec3(1., .93, .82) : vec3(1., .5, .091);
     gl_FragColor = vec4(col * a * 8. * vNight, a * vNight);
   }
 `;
@@ -129,7 +131,7 @@ export async function createNight(data, {low}) {
     for (let k = 0; k < n; k++) {
       const p = r[Math.floor(rnd() * r.length)];
       const x = cx + (p[0] - cx) * (.8 + .5 * rnd()), z = cz + (p[1] - cz) * (.8 + .5 * rnd());
-      pos.push(x, data.heightAt(x, z) + 3 + 5 * rnd(), z);
+      pos.push(x, data.heightAt(x, z) + 3.5 + 6.5 * rnd(), z);
       // Éclairage public au sodium (orangé) pour la plupart, quelques blancs (LED, fenêtres).
       lamp.push(rnd() < .82 ? 0 : 1, 1 + 1.1 * rnd(), rnd(), 0);
     }
@@ -145,7 +147,7 @@ export async function createNight(data, {low}) {
 
   if (chapel) {
     const h = chapel.h * 2.4;
-    const quad = new T.PlaneGeometry(chapel.h * 1.1, h);
+    const quad = new T.PlaneGeometry(chapel.h * 1.72, h);
     const chapelMat = new T.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       vertexShader: 'varying vec2 vUv;\n#include <common>\n#include <logdepthbuf_pars_vertex>\nvoid main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n#include <logdepthbuf_vertex>\n}',
       fragmentShader: chapelFragment});

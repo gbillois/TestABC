@@ -14,18 +14,20 @@
     <div class="bar"><i id="progress"></i></div>
     <p id="status">Préparation…</p>
   </div>
-  <aside id="panel" hidden>
+  <aside id="panel" class="folded" hidden>
     <header>
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><path fill="currentColor" d="M17 2 4 25l13-3ZM20 5l1 17 10 2Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M2 29Q9 25 17 28T34 27M7 33q4-3 10-1t10 0"/></svg>
       <h2>Le lac de mon père</h2>
-      <button id="fold" title="Replier">–</button>
+      <button id="fold" aria-label="Régler la météo et le vent" title="Régler la météo et le vent" aria-expanded="false" aria-controls="settings">
+        <svg viewBox="0 0 24 24"><path d="M3 6h7m4 0h7M3 12h12m4 0h2M3 18h3m4 0h11"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>
+      </button>
     </header>
-    <div class="body">
-      <label>Se rendre
-        <select id="view"></select>
-      </label>
+    <select aria-label="Choisir le départ ou une vue" id="view"></select>
+    <div class="body" id="settings">
+      <label class="barreur"><input id="crew" type="checkbox"> Afficher le barreur à bord</label>
       <label>Date <input id="date" type="date" value="2026-06-20"></label>
       <label>Heure <span id="hourText"></span>
-        <input id="hour" type="range" min="5" max="22" step="0.05" value="17">
+        <input id="hour" type="range" min="0" max="23.99" step="0.001" value="17">
       </label>
       <label>Ciel <select id="sky"></select></label>
       <label>Vent <span id="windText"></span>
@@ -35,7 +37,8 @@
       <label>Transparence de l'eau <span id="secchiText"></span>
         <input id="secchi" type="range" min="0.3" max="1.2" step="0.05" value="0.8">
       </label>
-      <p class="help">Glisser pour regarder. Z/W, S, Q/A, D ou flèches pour avancer. Molette : zoom. En vol : E monter, C descendre, Maj plus vite.</p>
+      <p class="help">Glisse pour regarder et tourne la molette pour zoomer. Marche avec ZQSD, WASD ou les flèches. Maintiens Maj pour courir. En vol, E monte et C descend.</p>
+      <p class="help">Au ponton, choisis un bateau puis embarque avec E. En mer, tourne avec les flèches. Sur un voilier, ↑ borde, ↓ choque, R rétablit le réglage automatique et Espace permet de godiller. V change de vue. P te ramène au ponton.</p>
       <p id="sunText" class="help"></p>
       <details>
         <summary>Sources et crédits</summary>
@@ -52,13 +55,71 @@
     <button class="rond" id="bSon" title="Couper ou remettre les sons (M)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="onde" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="barre" d="M16 9l6 6M22 9l-6 6"/></svg></button>
     <output id="toast" aria-live="polite"></output>
   </nav>
-  <div id="hud" hidden>
-    <b id="hudSpeed"></b> <span id="hudCap"></span>
-    <div id="hudAllure"></div><div id="hudWind"></div><div id="hudSheet"></div><div id="hudHeel"></div>
-    <p>Barre : ◀ ▶ (ou Q, D). Écoute : ▲ border, ▼ choquer. R : écoute automatique. V : vue de poursuite.</p>
+  <div id="atlas" hidden>
+    <button id="chartOpen" class="glass" aria-label="Carte et parcours" title="Carte et parcours (N)">
+      <svg viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></svg>
+      <span>Carte et parcours</span>
+    </button>
+    <button id="leg" class="glass" hidden>
+      <svg viewBox="0 0 28 28"><path d="M14 2 24 25 14 19 4 25Z"/></svg>
+      <span><b id="legName"></b><small id="legDesc"></small></span><time id="elapsed"></time>
+    </button>
+    <output id="routeTip" class="glass" aria-live="polite" hidden></output>
+    <div id="pin" hidden></div>
+    <dialog id="chart" class="glass" aria-labelledby="chartTitle">
+      <header><h2 id="chartTitle">Carte du lac</h2><button id="closeChart" aria-label="Fermer">×</button></header>
+      <div class="chartLayout">
+        <div class="drawing">
+          <button id="zoomMap">Agrandir le parcours</button>
+          <canvas width="1140" height="800" id="map" aria-label="Carte de jeu. Touche le lac pour placer une destination."></canvas>
+          <div class="legend"><span>▲ Position</span><span id="mapWind"></span><span id="mapDistance"></span></div>
+        </div>
+        <div id="routes">
+          <p>Choisis un parcours ou place une destination sur l’eau.</p>
+          <div id="routeList"></div>
+          <p id="routeInfo"></p>
+          <button id="setCourse" class="primary">Prendre le départ</button>
+          <button id="clearCourse">Navigation libre</button>
+        </div>
+      </div>
+    </dialog>
+  </div>
+  <div id="navigation" hidden>
+    <section id="dock" class="glass" aria-label="Choix du bateau" hidden>
+      <div id="vessels" role="group" aria-label="Flotte du ponton"></div>
+      <div class="actionRow">
+        <div class="dockText"><strong id="dockName"></strong><small id="dockHelp"></small></div>
+        <button id="board" class="primary"><kbd>E</kbd> Embarquer</button>
+      </div>
+    </section>
+    <section id="hud" class="glass" aria-label="Navigation" hidden>
+      <div class="readings">
+        <div id="dial" aria-label="Le vent vient du côté de la flèche">
+          <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="31"/><circle class="graduation" cx="36" cy="36" r="28.65"/><path id="noGo" d="M20 14A27 27 0 0 1 52 14"/>
+            <g id="windNeedle"><path d="M30 3h12l-6 10Z"/></g>
+            <path class="keel" d="M36 17q10 16 6.5 31h-13Q26 33 36 17Z"/>
+            <path id="boom" d="M36 30v17"/>
+          </svg>
+        </div>
+        <div class="meter"><small>Vitesse</small><span><b id="hudSpeed"></b> nd</span></div>
+        <div class="meter"><small>Cap</small><b id="hudCap"></b></div>
+        <div class="meter wind"><small id="windLabel">Vent</small><span id="hudWind"></span></div>
+        <div class="trim"><strong id="hudAllure"></strong><small id="hudSheet"></small></div>
+      </div>
+      <div id="steering">
+        <small id="hint"></small>
+        <button id="auto"><kbd>R</kbd> Auto</button>
+        <button id="changeView"><kbd>V</kbd> <span>À bord</span></button>
+        <button id="land"><kbd>P</kbd> <span>Ponton</span></button>
+      </div>
+    </section>
+    <button id="back" class="glass" hidden><kbd>P</kbd> Rejoindre le ponton</button>
   </div>
   <div id="pad" hidden>
-    <button data-turn="-1">◀</button><button data-forward="1">▲</button><button data-forward="-1">▼</button><button data-turn="1">▶</button>
+    <div><button data-turn="-1" aria-label="À gauche">◀</button><button data-turn="1" aria-label="À droite">▶</button></div>
+    <div><button id="scull" data-scull="1" hidden>Godille</button><button id="fast" data-fast="1">Courir</button>
+      <button data-forward="-1" aria-label="Reculer ou choquer">▼</button><button data-forward="1" aria-label="Avancer ou border">▲</button>
+    </div>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

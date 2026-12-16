@@ -59,7 +59,7 @@ const reedVertex = /* glsl */`
     vLeaf = 0.;
     if (part < .5) {
       float t = position.y;
-      float w = 2. * rshape.w * (1. - .6 * t), we = max(w, pix);
+      float w = 2. * abs(rshape.w) * (1. - .6 * t), we = max(w, pix);
       vCov = w / we;
       p = stemAt(t, base, H, bend) + side * position.x * we;
       vT = t;
@@ -70,16 +70,16 @@ const reedVertex = /* glsl */`
       if (hs * .7 + (1. - at) * .3 > leafAmount) drop = true;
       float az = seed * 6.2832 + rp.z + (hs - .5) * .7;
       vec2 d = normalize(vec2(cos(az), sin(az)) + windDir * windForce * gust * .55);
-      float L = rp.w * (.8 + .4 * h11(seed * 3.1 + at));
-      float th0 = .32 + .4 * hs;
-      float droop = 1. + .9 * h11(seed * 7.7 + at * 5.) + .7 * dry;
+      float L = rp.w * (.87 + .52 * h11(seed * 3.1 + at)) * (rshape.w < 0. ? 1.36 : 1.);
+      float th0 = mix(.32 + .75 * hs, .065+.15*hs, (1.-dry)*smoothstep(.42,.88,at));
+      float droop = .85 + 1.16 * h11(seed * 7.7 + at * 5.) + .73 * dry;
       vec3 tg;
       vec3 q = arc(s, L, d, th0, droop, tg);
       // Limbe : à plat de part et d'autre de la nervure, il vrille un peu le long de la feuille.
       vec3 a0 = vec3(-d.y, 0., d.x);
       float tw = .35 + (hs - .5) * 1.4 * s;
       vec3 across = normalize(a0 * cos(tw) + cross(tg, a0) * sin(tw));
-      float w = (.013 + .012 * hs) * pow(sin(3.1416 * (.05 + .95 * s)), .55) * (1. - .25 * s), we = max(w, pix);
+      float w = (.014 + .014 * hs) * clamp(abs(rshape.w)*238.,1.,1.62) * pow(max(0.,sin(3.14159265 * (.05 + .95 * s))), .55) * (1. - .25 * s), we = max(w, pix);
       vCov = w / we;
       p = stemAt(rp.y, base, H, bend) + q + across * position.x * we;
       n = normalize(cross(tg, across));
@@ -94,17 +94,17 @@ const reedVertex = /* glsl */`
       float hp = h11(seed * 5.3);
       float Lp = (.22 + .13 * hp) * clamp(H / 2.2, .75, 1.2);
       vec3 tg;
-      vec3 q = arc(t, Lp, nd, acos(clamp(st.y, -1., 1.)) * .8, .5 + .7 * hp, tg);
+      vec3 q = arc(t, Lp, nd, acos(clamp(st.y, -1., 1.)) + hp*.27, .61 + .89 * hp, tg);
       vec3 o = rp.w > .5 ? side : vec3(cos(rp.z + seed * 9.), 0., sin(rp.z + seed * 9.));
       o = normalize(o - tg * dot(o, tg));
       // Enveloppe : effilée aux deux bouts, la plus large au tiers supérieur ; plus ébouriffée une fois sèche.
-      float env = (.04 + .025 * hp) * (1. + .35 * dry) * pow(sin(3.1416 * pow(t, .7)), .75);
+      float env = (.031 + .017 * hp) * (1. + .19 * dry) * pow(max(0.,sin(3.14159265 * pow(t, .7))), .75);
       float w = 2. * env, we = max(w, pix);
       vCov = w / we;
       p = top + q + o * position.x * we;
       n = normalize(cross(tg, o));
       vT = t;
-      if (plumeAmount < .05) drop = true;
+      if (plumeAmount < .05 || rshape.w < 0. || seed < .31) drop = true;
     }
     if (drop) p = base;
     vU = position.x;
@@ -139,7 +139,7 @@ const reedFragment = /* glsl */`
     float tr = .35, ao = mix(.38, 1., smoothstep(0., .5, vT));
     if (vPart < .5) {
       vec3 green = mix(vec3(.09, .17, .05), vec3(.16, .26, .08), fract(s * 3.7));
-      vec3 straw = mix(vec3(.47, .38, .22), vec3(.63, .52, .32), fract(s * 5.3));
+      vec3 straw = mix(vec3(.19, .103, .043), vec3(.55, .431, .201), fract(s * 5.3));
       col = mix(green, straw, d);
       // Nœuds de la tige, plus sombres.
       col *= 1. - .25 * smoothstep(.93, 1., fract(vT * 9. + s * 3.));
@@ -147,13 +147,13 @@ const reedFragment = /* glsl */`
     } else if (vPart < 1.5) {
       // Les feuilles du bas sèchent les premières ; certaines restent vertes tard en automne.
       float dl = clamp(d + (vLeaf - .5) * .7 + .25 * (1. - vT) * dry, 0., 1.);
-      vec3 green = mix(vec3(.07, .15, .04), vec3(.18, .28, .07), vLeaf);
+      vec3 green = mix(vec3(.027, .071, .009), vec3(.132, .254, .039), vLeaf);
       vec3 yel = mix(vec3(.48, .42, .17), vec3(.55, .45, .22), fract(vLeaf * 3.1));
       vec3 brown = vec3(.37, .28, .16);
       col = mix(green, mix(yel, brown, step(.55, fract(vLeaf * 5.3))), dl);
       // Nervure médiane claire, bords plus sombres.
       float x = abs(vU) * 2.;
-      col *= (1. - .3 * x * x) * (1. + .15 * smoothstep(.12, 0., x));
+      col *= (1. - .3 * x * x) * (1. + .15 * (1. - smoothstep(0., .12, x)));
       tr = .6;
     } else {
       // Panicule : une multitude de fins rameaux soyeux, plus denses près de l'axe, effilochés au bord.
@@ -161,12 +161,12 @@ const reedFragment = /* glsl */`
       float edge = 1. - x;
       float k = vT * 46. - x * 9. + s * 13.;
       float cell = floor(k);
-      float line = smoothstep(.42, .1, abs(fract(k) - .5)) * step(.25, h21(vec2(cell, floor(x * 6.)) + s * 50.));
+      float line = (1.-smoothstep(.1,.42, abs(fract(k) - .5))) * step(.25, h21(vec2(cell, floor(x * 6.)) + s * 50.));
       float fray = h21(floor(vec2(vU * 60., vT * 120.)) + s * 17.);
       float core = smoothstep(.15, .7, edge);
       // En novembre la panicule est un plumet clairsemé de fins rameaux : peu de cœur plein, surtout des brins.
       float a = max(core * (.28 + .4 * fray), line * smoothstep(0., .25, edge + .15 * fray) * .9);
-      a *= smoothstep(0., .08, vT) * smoothstep(1., .9, vT);
+      a *= smoothstep(0., .08, vT) * (1.-smoothstep(.9, 1., vT));
       alpha *= a;
       // Mesuré sur IMG_3092 (novembre, ciel blanc) : panicules brun-gris, sRGB 120 à 140, 100 à 115, 80 à 95.
       vec3 purple = vec3(.2, .11, .11), tawny = vec3(.27, .2, .14), silver = vec3(.32, .26, .2);
@@ -206,9 +206,9 @@ function reedGeometry(level) {
     strip(full ? 6 : 3, 0, 0, 0, 0);
     // Feuilles distiques : deux rangs opposés, de plus en plus courtes vers le haut.
     const leaves = full
-      ? [[.13, .40], [.23, .45], [.33, .45], [.43, .43], [.53, .38], [.63, .31], [.72, .23]]
+      ? [[.13, .40], [.23, .45], [.33, .45], [.43, .43], [.53, .38], [.63, .38], [.72, .385],[.79,.357],[.86,.309],[.92,.261]]
       : [[.2, .44], [.38, .44], [.55, .37], [.7, .26]];
-    leaves.forEach(([at, len], k) => strip(full ? 5 : 3, 1, at, (k % 2) * Math.PI, len));
+    leaves.forEach(([at, len], k) => strip(full ? 8 : 3, 1, at, (k % 2) * Math.PI, len));
     const cards = full ? 3 : 2;
     for (let c = 0; c < cards; c++) strip(full ? 4 : 2, 2, 0, c * Math.PI / cards, 0);
   }
@@ -249,12 +249,12 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
   const rnd = seeded(2024);
   const reedA = new Float32Array(max * 4), shapeA = new Float32Array(max * 4);
   let n = 0;
-  const put = (px, pz, H, above) => {
+  const put = (px, pz, H, above, spent=false, lush=false) => {
     const y = data.heightAt(px, pz);
     // Pour les touffes des photos, la hauteur choisie est celle qui dépasse de l'eau.
     if (above && y < 0) H -= y;
     reedA.set([px, pz, y - .05, H], n * 4);
-    shapeA.set([rnd() * 6.28, .03 + .1 * rnd() * rnd(), rnd(), .0042 + .0022 * rnd()], n * 4);
+    shapeA.set([rnd() * 6.28, .035 + (lush ? .133 : .389) * rnd() * rnd(), rnd(), (spent ? -1 : 1) * (.0037 + .0026 * rnd()) * (lush ? 1.7 : 1)], n * 4);
     n++;
   };
   // Touffes des photos d'abord (elles doivent y être quoi qu'il arrive), en eau peu profonde ou sur la berge humide.
@@ -263,7 +263,7 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
       const a = rnd() * 6.283, r = c.r * Math.sqrt(rnd());
       const px = c.x + Math.cos(a) * r, pz = c.z + Math.sin(a) * r;
       if (blocked(px, pz, true) || data.heightAt(px, pz) < -.75) continue;
-      put(px, pz, c.h[0] + (c.h[1] - c.h[0]) * rnd(), true);
+      put(px, pz, c.h[0] + (c.h[1] - c.h[0]) * rnd(), true, c.spent, c.lush);
     }
   }
   // Puis le long des rives officielles (et de l'île) par pas de 0,5 m, seulement là où le massif est assez dense.

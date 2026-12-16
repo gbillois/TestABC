@@ -9,9 +9,11 @@
 // Dimensions estimées sur les photos et d'après les jauges de série (Optimist : 2,31 x 1,13 m ; catamaran type 16 pieds).
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {loft, tube, bar} from './outils.js';
+import {model} from '../models.js';
+import {loft, tube, bar, seeded} from './outils.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
+const mix = T.MathUtils.lerp;
 
 // ---------------------------------------------------------------- écriture peinte à la main
 // « Louisette » en cursive d'écolier, tracée trait par trait (pas de police : le rendu est le même partout).
@@ -107,126 +109,142 @@ export function diamondPlate() {
 }
 
 // ---------------------------------------------------------------- canot rotomoulé (Louisette, bateau rouge)
-// u : de l'arrière (0) à l'avant (1) ; s : de bâbord (-1) à tribord (1) en passant sous la coque.
-function dinghyShape({L, B, sheer = .4, bowRise = .08}) {
-  const half = u => u < .45 ? B * (.78 + .22 * Math.sin(Math.PI * u / .9)) : B * Math.sqrt(Math.max(0, 1 - Math.pow((u - .45) / .55, 2.3)));
-  const sh = u => sheer + bowRise * u * u;
-  const keel = u => .025 + .14 * Math.pow(Math.max(0, (u - .6) / .4), 2) + .02 * Math.pow(Math.max(0, (.15 - u) / .15), 2);
-  const point = (u, s, out = new T.Vector3()) => {
-    const b = half(u), h = sh(u), k = keel(u), a = Math.abs(s);
-    let y, z;
-    if (a < .5) { y = k + .01 * a; z = b * .74 * s / .5; }
-    else {
-      const t = (a - .5) / .5;
-      y = k + .01 + (h - k - .01) * Math.pow(t, 1.25);
-      // Bouchain arrondi puis flanc évasé ; une petite nervure (liston moulé) aux deux tiers de la hauteur.
-      z = Math.sign(s) * b * (.74 + .26 * Math.sin(t * Math.PI / 2) + .025 * Math.exp(-(((t - .62) / .05) ** 2)));
-    }
-    return out.set((u - .5) * L, y, z);
+// Contour à étrave ronde, fond de coque et retour du plat-bord vers la
+// baignoire. Toutes les bandes suivent la même courbe, du tableau au tableau.
+function dinghyShape(L,B) {
+  const shape = [[.5,0],[.495,.39],[.467,.714],[.405,.904],[.264,.991],[0,1],
+    [-.285,.971],[-.443,.902],[-.498,.761],[-.5,.483],[-.5,0]];
+  const path = new T.CatmullRomCurve3(shape.map(([x,z])=>V(x*L,0,z*B)));
+  path.arcLengthDivisions=512;
+  const length = path.getLength();
+  const point = (t,y,inset=0) => {
+    const p = path.getPointAt(Math.min(1,Math.abs(t)));
+    p.z *= Math.sign(t);
+    const rise = .051*Math.pow(Math.max(0,2*p.x/L),3)+.058*Math.pow(Math.max(0,-2*p.x/L),6);
+    return V(p.x*(1-2*inset/L), y+rise*Math.min(1,1.9*y), p.z*(1-inset/B));
   };
-  return {half, sh, keel, point, L, B};
+  return {point,length};
 }
 
-export function createDinghy({L = 2.35, B = .66, color = 0x1f4632, inner = 0x2f5843, name = false, motor = false, plank = true, hump = true} = {}) {
-  const S = dinghyShape({L, B});
-  const boat = new T.Group();
-  // Polyéthylène rotomoulé vieilli : satiné, sans reflets durs (IMG_6501).
-  const outer = new T.MeshStandardMaterial({color, roughness: .62, side: T.FrontSide});
-  const innerM = new T.MeshStandardMaterial({color: inner, roughness: .6, side: T.BackSide});
-  const shell = loft((u, v) => S.point(.012 + u * .976, v * 2 - 1), 40, 28, [.5, 0, V(0, -1, 0)]);
-  boat.add(new T.Mesh(shell, outer), new T.Mesh(shell, innerM));
-  // Tableau arrière (plat) : éventail fermé sur le bord.
-  {
-    const pts = [];
-    for (let i = 0; i <= 28; i++) pts.push(S.point(.012, i / 14 - 1));
-    const c = V(S.point(.012, 0).x, (S.sh(0) + S.keel(0)) / 2, 0);
-    const pos = [];
-    for (let i = 0; i < 28; i++) pos.push(...c.toArray(), ...pts[i + 1].toArray(), ...pts[i].toArray());
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    boat.add(new T.Mesh(g, new T.MeshStandardMaterial({color, roughness: .45, side: T.DoubleSide})));
+export function createDinghy({L=2.46, B=.858, color=0x304846, inner=0x2d4944, name=false,
+                             motor=false, plank=true, hump=true}={}) {
+  const {point, length} = dinghyShape(L,B);
+  const m = model();
+  // La coque se resserre au-dessus du liston pour laisser le passage du bout.
+  const rail = [
+    [.017,.215],[.029,.161],[.071,.127],[.138,.061],[.186,.027],[.218,.014],
+    [.231,.009],[.238,-.005],[.259,-.004],[.265,.008],[.32,.014],[.392,.03],
+    [.444,.052],[.481,.088],[.501,.13],[.505,.159],[.513,.172],[.537,.18],
+    [.541,.193],[.529,.21],[.48,.21],[.393,.204],[.193,.233],[.127,.254],[.098,.293],
+  ];
+  const band = (a,b,base,kind,inv) => {
+    const g=m.grid((u,v)=>{
+      const f=mix(a,b,v), i=Math.min(b-1,Math.floor(f));
+      const [y,d] = rail[i], [Y,D] = rail[i+1];
+      return point(u*2-1,mix(y,Y,f-i),mix(d,D,f-i));
+    },160,b-a,[inv?-1:1,0,0],base,kind);
+    const c=g.attributes.color;
+    for(let i=0;i<c.count;i++){
+      const y=g.attributes.position.getY(i);
+      const shade = .39+.61*T.MathUtils.smoothstep(y,.07,.5);
+      c.setXYZ(i,c.getX(i)*shade,c.getY(i)*shade,c.getZ(i)*shade);
+    }
+  };
+  band(0,6,color,'trim',false);
+  band(6,19,color,'body',false);
+  band(19,24,inner,'body',true);
+  // Sole, moulures antidérapantes et nervures du fond.
+  for(const [h,d] of [[.017,.215],[.098,.293]]){
+    m.grid((u,v)=>{
+      const p=point(u*2-1,h,d);
+      return V(p.x*v,p.y,p.z*v);
+    },128,4,[0,h>.05?1:-1,0],h>.05?inner:color,'trim');
   }
-  // Gros plat-bord roulé tout autour (boudin moulé), un peu débordant.
-  const rimPts = [];
-  for (let i = 0; i <= 48; i++) { const p = S.point(.012 + .976 * i / 48, 1); p.z += .022; p.y += .005; rimPts.push(p); }
-  for (let i = 48; i >= 0; i--) { const p = S.point(.012 + .976 * i / 48, -1); p.z -= .022; p.y += .005; rimPts.push(p); }
-  boat.add(new T.Mesh(tube(rimPts, .042, 10, true, 3), outer));
-  // Fond intérieur : caillebotis moulé.
-  const ribs = textTexture((g, w, h) => {
-    g.fillStyle = '#3d6a52'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#244634';
-    for (let y = 0; y < h; y += 12) for (let x = (y / 12) % 2 ? 6 : 0; x < w; x += 12) g.fillRect(x, y, 6, 5);
-  }, 64, 64);
-  ribs.wrapS = ribs.wrapT = T.RepeatWrapping;
-  ribs.repeat.set(4, 7);
-  const floor = loft((u, v) => { const p = S.point(.1 + u * .72, (v * 2 - 1) * .42); p.y += .03; return p; }, 20, 6, [.5, .5, V(0, 1, 0)], true);
-  boat.add(new T.Mesh(floor, new T.MeshStandardMaterial({color: new T.Color(color).lerp(new T.Color(0xffffff), .25), map: ribs, roughness: .75})));
-  const innerSolid = new T.MeshStandardMaterial({color: inner, roughness: .55});
-  // Banc arrière moulé dans le tableau.
-  {
-    const w = 2 * S.half(.1) * .92, g = new RoundedBoxGeometry(.32, .12, w, 3, .045);
-    const m = new T.Mesh(g, innerSolid);
-    m.position.set((.09 - .5) * L, S.sh(.09) - .12, 0);
-    boat.add(m);
+  for(const s of [-1,1]) for(let i=0;i<6;i++) {
+    m.box([-.037,.104,s*(.211+i*.044)],[1.624-i*.068,.018,.021],inner,'body',.008);
   }
-  // Bosse de banc au milieu, dans l'axe : un bloc moulé arrondi.
-  if (hump) {
-    const g = new RoundedBoxGeometry(.78, .28, .4, 4, .1);
-    const m = new T.Mesh(g, innerSolid);
-    m.position.set((.46 - .5) * L, S.keel(.46) + .03 + .14, 0);
-    boat.add(m);
+  m.box([-L*.421,.236,0],[.233,.331,B*1.35],inner,'body',.084);
+  if(hump) {
+    // Caisson longitudinal galbé, avec gorges à la jonction au plancher.
+    m.box([.084,.224,0],[1.421,.28,.369],inner,'body',.099);
+    m.box([.074,.12,0],[1.471,.069,.439],color,'body',.031);
+    m.box([.175,.371,0],[1.185,.043,.337],inner,'body',.021);
   }
-  // Planche de bois posée en travers sur le plat-bord, une cale en dessous.
-  if (plank) {
-    const wood = new T.MeshStandardMaterial({color: 0xa3825a, roughness: .8});
-    const w = 2 * S.half(.2) + .1;
-    const p = new T.Mesh(new T.BoxGeometry(.17, .032, w), wood);
-    p.position.set((.2 - .5) * L, S.sh(.2) + .06, 0);
-    p.rotation.y = .03;
-    const c = new T.Mesh(new T.BoxGeometry(.08, .05, .7), wood);
-    c.position.set((.2 - .5) * L - .05, S.sh(.2) + .02, -w / 2 + .45);
-    boat.add(p, c);
-    // Tôle larmée sur le tableau.
-    const plate = new T.Mesh(new T.BoxGeometry(.12, .006, .32), new T.MeshStandardMaterial({color: 0xffffff, map: diamondPlate(), roughness: .35, metalness: .8}));
-    plate.position.set((.01 - .5) * L + .05, S.sh(0) + .045, .28);
-    boat.add(plate);
+  for(const side of [-1,1]) {
+    m.box([-L*.46,.509,side*.389],[.185,.177,.289],color,'body',.049);
+    const x=-L*.456;
+    m.cylinder([x,.595,side*.379],[x,.607,side*.379],.039,0x939b95,'chrome');
+    m.cylinder([x,.607,side*.379],[x,.609,side*.379],.027,0x161b1f,'rubber');
   }
-  // Oreilles moulées sous le plat-bord, et le cordage blanc qui y passe en festons tout autour.
-  const lugU = [.1, .34, .58, .8];
-  const lugMat = outer;
-  const lugGeo = new T.SphereGeometry(.05, 12, 8);
-  const lugAt = (u, side) => { const p = S.point(u, side * .965); p.z += side * .035; p.y -= .015; return p; };
-  for (const side of [-1, 1]) for (const u of lugU) {
-    const m = new T.Mesh(lugGeo, lugMat);
-    m.position.copy(lugAt(u, side));
-    m.scale.set(1.3, .8, .75);
-    boat.add(m);
-  }
-  const rope = [];
-  const sag = (a, b, d) => { const m = a.clone().lerp(b, .5); m.y -= d; return m; };
-  const L1 = lugU.map(u => lugAt(u, -1)), R1 = lugU.map(u => lugAt(u, 1));
-  rope.push(V(L1[0].x - .02, L1[0].y - .02, L1[0].z - .015));
-  for (let i = 0; i < L1.length; i++) { rope.push(L1[i]); if (i < L1.length - 1) rope.push(sag(L1[i], L1[i + 1], .075)); }
-  const bow = S.point(.985, 0); bow.y = S.sh(1) - .02; bow.x += .03;
-  rope.push(sag(L1[L1.length - 1], bow, .05), bow, sag(bow, R1[R1.length - 1], .05));
-  for (let i = R1.length - 1; i >= 0; i--) { rope.push(R1[i]); if (i > 0) rope.push(sag(R1[i], R1[i - 1], .075)); }
-  rope.push(V(R1[0].x - .04, R1[0].y - .1, R1[0].z + .02), V(R1[0].x - .02, R1[0].y - .28, R1[0].z + .03));
-  boat.add(new T.Mesh(tube(rope, .0085, 6, false, 6), new T.MeshStandardMaterial({color: 0xe2e2d8, roughness: .9})));
-  // Nom peint à la main au milieu du flanc tribord (le côté vu sur la photo), sous le cordage.
-  if (name) {
-    const tex = nameTexture();
-    const mat = new T.MeshStandardMaterial({map: tex, transparent: true, alphaTest: .3, roughness: .55, polygonOffset: true, polygonOffsetFactor: -2});
-    for (const side of [1, -1]) {
-      const strip = loft((u, v) => {
-        const uu = side > 0 ? .2 + .6 * u : .8 - .6 * u;
-        const p = S.point(uu, side * (.6 + .34 * v));
-        p.z += side * .004;
-        return p;
-      }, 30, 6, [.5, .5, V(0, 0, side)], true);
-      boat.add(new T.Mesh(strip, mat));
+  // Les oreilles et le cordage font le tour de la proue, au-dessus du nom.
+  const eyes = [-.797,-.578,-.36,-.247,-.14,.074,.226,.36,.578,.797];
+  const off = (t,bias=0) => point(t,.489+bias,.074+bias*.93);
+  const rope=[];
+  for(let i=0;i<eyes.length;i++){
+    const a=eyes[i],b=eyes[i+1],p=off(a);
+    m.add(new T.SphereGeometry(1,14,9).scale(.041,.045,.041),color,'body',p.toArray());
+    m.cylinder(point(a,.49,.032),point(a,.49,.026),.019,0x253534,'trim',14);
+    if(b!=null)for(let k=0;k<12;k++) {
+      const t=k/12, sag=(Math.abs(a)<.15&&Math.abs(b)<.15 ? .009 : .026)*Math.sin(t*Math.PI);
+      const q=off(mix(a,b,t),-sag);
+      q.x*=1.011; q.z*=1.016;
+      rope.push(q);
     }
   }
+  rope.push(off(eyes.at(-1)));
+  m.line(rope,.0086,0xe6e1d4,'rubber',7);
+  for(const t of [-.346,.346]) {
+    const a=point(t,.524,.105);
+    m.cylinder(a,a.clone().add(V(0,.026,0)),.037,0xb6b8af,'chrome',18);
+    m.cylinder(a.clone().add(V(0,.026,0)),a.clone().add(V(0,.028,0)),.021,0x192329,'rubber');
+  }
+  const towing = point(.071,.207,-.006);
+  m.add(new T.TorusGeometry(.034,.009,9,24),0xadb4b5,'chrome',towing.toArray(),[0,-.31,0]);
+  const boat = m.finish('canot');
+  if (name) {
+    const mat=new T.MeshStandardMaterial({map:nameTexture(),alphaTest:.42,side:T.DoubleSide,
+      roughness:.49,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+    const label=loft((u,v)=>{
+      const y=.249+v*.191;
+      const i=v<.08?8:v<.36?9:v<.71?10:v<.947?11:12;
+      const [a,d]=rail[i],[b,e]=rail[i+1];
+      // Le nom suit l'arrondi du nez et se lit de gauche à droite depuis la berge.
+      return point((.5-u)*.713/length-.066,y,mix(d,e,(y-a)/(b-a))-.004);
+    },52,19,[.5,.5,V(1,0,0)],true);
+    boat.add(new T.Mesh(label,mat));
+    boat.userData.towing=towing;
+  }
+  if (plank) {
+    const woodMap = textTexture((c,w,h)=>{
+      const r=seeded(566);
+      c.fillStyle='#b79877';c.fillRect(0,0,w,h);
+      for(let j=0;j<800;j++){
+        c.strokeStyle=r()<.5?'rgba(75,49,26,.17)':'rgba(224,190,141,.28)';
+        c.lineWidth=.2+r()*1.14;
+        const x=r()*w, y=r()*h;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+r()*w*.22,y+r()*4-2);c.stroke();
+      }
+    },512,88);
+    const wood=new T.MeshStandardMaterial({map:woodMap,roughness:.71});
+    const plankMesh = new T.Mesh(new RoundedBoxGeometry(1.19,.041,.176,2,.009),wood);
+    plankMesh.rotation.y=1.584;
+    plankMesh.position.set(-L*.287,.414,0);
+    boat.add(plankMesh);
+    const plate = new T.Mesh(new RoundedBoxGeometry(.024,.121,.343,2,.008),
+      new T.MeshStandardMaterial({color:0xb1b5b4,map:diamondPlate(),roughness:.48,metalness:.36}));
+    plate.position.set(-L*.5+.207,.471,0);
+    boat.add(plate);
+    const blocks=model();
+    for(const s of [-1,1]) {
+      blocks.box([-L*.287,.364,s*.49],[.147,.071,.213],0x835b3c,'trim',.011);
+      for(const dx of [-.054,.054]){
+        const x=-L*.287+dx;
+        blocks.cylinder([x,.433,s*.514],[x,.437,s*.514],.008,0x807d72,'chrome');
+      }
+    }
+    boat.add(blocks.finish('banc'));
+  }
+  const sternHeight=.511;
   // Moteur hors-bord sur le tableau.
   if (motor) {
     const m = new T.Group();
@@ -242,7 +260,7 @@ export function createDinghy({L = 2.35, B = .66, color = 0x1f4632, inner = 0x2f5
     tiller.rotation.z = Math.PI / 2 - .25;
     tiller.position.set(.22, .3, 0);
     m.add(cowl, band, leg, bracket, tiller);
-    m.position.set(-L / 2 - .05, S.sh(0) - .05, 0);
+    m.position.set(-L / 2 - .05, sternHeight - .05, 0);
     boat.add(m);
   }
   boat.userData.size = {halfL: L / 2, halfW: B + .06};
@@ -250,110 +268,150 @@ export function createDinghy({L = 2.35, B = .66, color = 0x1f4632, inner = 0x2f5
 }
 
 // ---------------------------------------------------------------- pédalo
-// Coque moulée d'un seul tenant (section de « superellipse » : flancs droits, angles très arrondis), pont plat, deux sièges,
-// dosseret en demi-cylindre couché en travers ; numéro sur le dosseret, fanion sur une hampe en option.
-export function createPedalo({hull = 0xf2f1ec, hood = 0xc8202c, number = null, flag = false} = {}) {
-  const g = new T.Group();
-  const L = 2.85, B = .78;
-  const half = u => u < .55 ? B * (.86 + .14 * Math.sin(Math.PI * u / 1.1)) : B * Math.pow(Math.max(0, 1 - Math.pow((u - .55) / .45, 2.2)), .5) * (1 - .25 * (u - .55) / .45) + .0;
-  const top = u => .62 + .1 * Math.pow(Math.max(0, u - .6) / .4, 2);
-  const bottom = u => .04 + .2 * Math.pow(Math.max(0, u - .62) / .38, 2);
-  const e = 3.6;
-  const sp = (x, p) => Math.sign(x) * Math.pow(Math.abs(x), p);
-  const body = loft((u, v) => {
-    const uu = .02 + u * .975, phi = v * Math.PI * 2;
-    const y0 = bottom(uu), y1 = top(uu), hw = Math.max(.01, half(uu));
-    return V((uu - .5) * L, (y0 + y1) / 2 + (y1 - y0) / 2 * sp(Math.sin(phi), 2 / e), hw * sp(Math.cos(phi), 2 / e));
-  }, 36, 40, [.5, .25, V(0, 1, 0)]);
-  const hullMat = new T.MeshStandardMaterial({color: hull, roughness: .32});
-  g.add(new T.Mesh(body, hullMat));
-  // Tableau arrière fermé.
-  {
-    const pos = [], n = 40, uu = .02;
-    const y0 = bottom(uu), y1 = top(uu), hw = half(uu), c = V((uu - .5) * L, (y0 + y1) / 2, 0);
-    const P = k => { const phi = k / n * Math.PI * 2; return V((uu - .5) * L, (y0 + y1) / 2 + (y1 - y0) / 2 * sp(Math.sin(phi), 2 / e), hw * sp(Math.cos(phi), 2 / e)); };
-    for (let k = 0; k < n; k++) pos.push(...c.toArray(), ...P(k + 1).toArray(), ...P(k).toArray());
-    const tg = new T.BufferGeometry();
-    tg.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    tg.computeVertexNormals();
-    g.add(new T.Mesh(tg, new T.MeshStandardMaterial({color: hull, roughness: .32, side: T.DoubleSide})));
+// Deux flotteurs à bouchains souples et pont moulé. La coque remonte sous
+// l'étrave, avec un liston, deux baignoires, la transmission et le capot arrière.
+export function createPedalo({hull=0xf2f1ec, hood=0xc8202c, number=null, flag=false, detail=true, pilot=false}={}) {
+  const m=model();
+  const H=1.41, B=.789, cream=0xf0f0eb, steel=0x9ca7a9, rubber=0x272d31;
+  const lower = new T.Color(hull).multiplyScalar(.82);
+  const dark = new T.Color(hull).multiplyScalar(.43);
+  const pow = (v,p) => Math.sign(v)*Math.pow(Math.abs(v),p);
+  const across = u => Math.sqrt(Math.max(0,1-Math.abs(2*u-1)**8));
+  for (const s of [-1,1]) {
+    const section = (u,v) => {
+      const t=2*u-1, a=v*2*Math.PI;
+      const end=across(u), lift=.218*Math.max(0,t)**3+.06*Math.max(0,-t)**4;
+      const cy=.262+.62*lift;
+      return V(t*H,cy+(.242-lift*.38)*end*pow(Math.sin(a),.634),
+        s*(.488-.057*t*t+.302*end*pow(Math.cos(a),.612)));
+    };
+    m.grid(section,detail ? 56 : 33,detail ? 32 : 20,[0,-1,0],lower,'body');
   }
-  // Baignoire des pieds, plus sombre (ombre du creux), et deux pédaliers.
-  const well = new T.Mesh(new RoundedBoxGeometry(.75, .04, 1.05, 3, .02), new T.MeshStandardMaterial({color: new T.Color(hull).multiplyScalar(.55), roughness: .6}));
-  well.position.set(.45, top(.66) + .005, 0);
-  g.add(well);
-  const dark = new T.MeshStandardMaterial({color: 0x2b2d30, roughness: .7});
-  for (const z of [-.28, .28]) {
-    const p = new T.Mesh(new T.BoxGeometry(.14, .06, .12), dark);
-    p.position.set(.55, top(.66) + .05, z);
-    g.add(p);
+  m.box([-.013,.411,0],[2.655,.208,1.502],hull,'body',.098);
+  m.box([-.012,.512,0],[2.734,.079,1.598],hull,'body',.039);
+  // Liston continu dans le joint des deux demi-coques.
+  for(const s of [-1,1]){
+    const points=[[-1.33,.516,s*.616],[-1.272,.511,s*.742],[-1.17,.503,s*.794],
+      [.724,.503,s*.793],[1.191,.507,s*.791],[1.346,.536,s*.679],[1.397,.544,s*.584]];
+    m.line(points,.0168,rubber,'rubber',6);
+    m.line(points.map(([x,y,z])=>[x,y+.018,z]),.0095,steel,'chrome',5);
+    // Flanc creux et banquette avant avec prises moulées.
+    m.box([.118,.608,s*.729],[2.361,.201,.151],hull,'body',.063);
+    m.box([.989,.664,s*.692],[.511,.211,.144],hull,'body',.068);
+    m.box([-.598,.697,s*.705],[.597,.35,.167],hull,'body',.08,[0,0,-.268]);
+    m.box([-.181,.543,s*.335],[.56,.116,.557],hull,'body',.049);
+    m.box([-.437,.727,s*.338],[.124,.446,.559],hull,'body',.061,[0,0,.207]);
+    m.box([.443,.561,s*.345],[.799,.023,.54],dark,'trim',.011);
+    m.box([.453,.581,s*.345],[.704,.018,.446],lower,'rubber');
+    m.line([[-.894,.826,s*.716],[-.81,.928,s*.723],[-.472,.925,s*.727],
+      [-.349,.777,s*.723]],.015,steel,'chrome',7);
+    if(detail) {
+      for(let j=0;j<9;j++) m.box([.207+j*.061,.593,s*.345],[.018,.012,.379],hull,'trim');
+      for(const x of [-.333,.307,.929]) m.cylinder([x,.581,s*.796],[x,.581,s*.805],.009,steel,'chrome');
+      if(pilot&&s===-1)continue;
+      const crank = s*.071;
+      for(const z of [.203,.472]) {
+        const d=(z<.4 ? -1 : 1);
+        m.cylinder([.475,.762,s*z],[.475+d*crank,.762-.068*d,s*z],.014,steel,'chrome');
+        m.box([.475+d*crank,.762-.068*d,s*z],[.092,.047,.124],rubber,'rubber',.014,[0,0,.17*d]);
+      }
+    }
   }
-  // Deux sièges moulés (assise et dossier d'une pièce), couleur de la coque.
-  for (const z of [-.3, .3]) {
-    const seat = new T.Mesh(new RoundedBoxGeometry(.42, .1, .46, 3, .045), hullMat);
-    seat.position.set(-.1, top(.4) + .06, z);
-    const back = new T.Mesh(new RoundedBoxGeometry(.1, .34, .46, 3, .045), hullMat);
-    back.position.set(-.36, top(.4) + .2, z);
-    back.rotation.z = -.18;
-    g.add(seat, back);
+  m.box([-.998,.611,0],[.73,.178,1.478],hull,'body',.088);
+  m.box([.289,.626,0],[1.708,.247,.165],hull,'body',.078);
+  m.cylinder([.475,.762,-.608],[.475,.762,.608],.019,steel,'chrome');
+  // Coiffe arrondie du pédalier et poignée jaune.
+  m.box([.511,.726,0],[.504,.295,.144],hull,'body',.071);
+  m.line([[.862,.61,.039],[.873,.806,.019],[.839,.891,.012],[.671,.92,.008]],
+    .025,0xe39c21,'body',9);
+  m.cylinder([.626,.93,.003],[.771,.908,.011],.036,0xe4a227,'trim',14);
+  // Pontage avant, puits d'amarrage et gorge du cordage.
+  m.box([1.116,.629,0],[.556,.191,1.473],hull,'body',.095);
+  m.box([1.313,.724,0],[.166,.077,1.269],hull,'body',.038);
+  m.line([[1.217,.735,-.654],[1.339,.761,-.598],[1.352,.764,-.348],
+    [1.352,.767,.347],[1.339,.761,.598],[1.217,.735,.654]],.023,hull,'body',8);
+  if (detail) {
+    for(const z of [-.333,.333]) {
+      // Gorge évasée, rainure noire et bague métallique noyée dans le pontage.
+      m.grid((u,v)=>{
+        const a=u*Math.PI*2,r=.044+.132*v;
+        return V(1.122+r*Math.sin(a)*.95,.725+.042*Math.sin(Math.PI*v),z+r*Math.cos(a));
+      },32,9,[0,1,0],hull,'body');
+      m.cylinder([1.122,.721,z],[1.122,.729,z],.05,rubber,'trim',20);
+      m.add(new T.TorusGeometry(.041,.007,7,21),steel,'chrome',[1.122,.737,z],[Math.PI/2,0,0]);
+      m.cylinder([1.122,.731,z-.024],[1.122,.746,z+.026],.012,steel,'chrome');
+    }
+    m.line([[.46,.658,-.709],[.707,.714,-.66],[.877,.764,-.593],[1.074,.744,-.594],
+      [1.306,.791,-.54],[1.402,.718,-.564],[1.433,.317,-.59]],.013,0xb7af97,'trim',7);
+    m.box([1.291,.771,-.557],[.116,.022,.054],steel,'chrome',.01);
+    m.cylinder([1.29,.784,-.612],[1.289,.785,-.466],.012,steel,'chrome');
   }
-  // Dosseret en demi-cylindre couché en travers, à l'arrière, fermé par deux joues.
-  const hoodMat = new T.MeshStandardMaterial({color: hood, roughness: .3});
-  const R = .46, W = 1.42;
-  const cyl = new T.CylinderGeometry(R, R, W, 28, 1, true, -Math.PI / 2, Math.PI);
-  cyl.rotateX(-Math.PI / 2);  // moitié haute (y ≥ 0), ouverte vers le bas
-  const hoodMesh = new T.Mesh(cyl, hoodMat);
-  const hx = -.88, hy = top(.2) - .04;
-  hoodMesh.position.set(hx, hy, 0);
-  g.add(hoodMesh);
-  for (const z of [-W / 2, W / 2]) {
-    const cap = new T.Mesh(new T.CircleGeometry(R, 20, 0, Math.PI), hoodMat);
-    cap.position.set(hx, hy, z);
-    if (z < 0) cap.rotation.y = Math.PI;
-    g.add(cap);
+  const hx=-.911,hy=.652,R=.367,W=1.361;
+  const capPoint=(t,v,d=0)=>V(hx+(R+d)*Math.sin(t),hy+(R+d)*Math.cos(t),v);
+  function patch(lo,hi,n0,n1,d,tint) {
+    m.grid((u,v)=>capPoint(mix(lo,hi,u),mix(n0,n1,v),d),25,2,[0,1,0],tint,'body');
   }
-  // Main courante inox devant le dosseret.
-  const steel = new T.MeshStandardMaterial({color: 0xd0d3d6, roughness: .25, metalness: .9});
-  g.add(new T.Mesh(bar(V(hx + .36, hy + .32, -.64), V(hx + .36, hy + .32, .64), .016), steel));
-  if (number != null) {
-    // Sur le cylindre couché, u descend de la crête vers l'avant et v (haut de l'image) va vers la droite de qui
-    // regarde l'avant : le chiffre est donc dessiné tourné d'un quart de tour dans la toile.
-    const tex = textTexture((c, w, h) => {
-      c.fillStyle = '#f4f4f2'; c.fillRect(0, 0, w, h);
-      c.setTransform(0, -1, 1, 0, 0, h);
-      c.fillStyle = '#151515'; c.font = 'bold 120px Arial, Helvetica, sans-serif';
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(number), h / 2, w / 2 + 6);
-    }, 160, 160);
-    const patch = new T.CylinderGeometry(R + .004, R + .004, .4, 10, 1, true, .05, .85);
-    patch.rotateX(-Math.PI / 2);
-    const m = new T.Mesh(patch, new T.MeshStandardMaterial({map: tex, roughness: .35}));
-    m.position.set(hx, hy, -.36);
-    g.add(m);
+  patch(-1.571,1.571,-W/2,W/2,0,hood);
+  for(const s of [-1,1]) {
+    m.grid((u,v)=>{
+      const p=capPoint(Math.PI*(u-.5),s*W/2);
+      return V(hx+v*(p.x-hx),hy+(p.y-hy)*v,p.z);
+    },24,3,[0,0,s],hood,'body');
+    patch(-1.571,1.571,s*(W/2-.078),s*(W/2-.058),.0015,new T.Color(hood).multiplyScalar(.74));
+    m.box([hx,.624,s*.665],[.903,.062,.083],hood,'body',.03);
   }
-  if (flag) {
+  m.cylinder([hx+.291,hy+.29,-.665],[hx+.291,hy+.29,.665],.016,steel,'chrome');
+  const g=m.finish('pédalo');
+  if (number!=null) {
+    const tex=textTexture((c,w,h)=>{
+      c.fillStyle='#eeeae5'; c.fillRect(0,0,w,h);
+      c.fillStyle='#151a23'; c.textAlign='center'; c.textBaseline='middle';
+      c.font='900 157px Arial'; c.fillText(String(number),w/2,h*.536);
+    },192,192);
+    const label=loft((u,v)=>capPoint(.98-v*1.11,(u-.5)*.367,.004),4,16,[.5,.5,V(0,1,0)],true);
+    g.add(new T.Mesh(label,new T.MeshStandardMaterial({map:tex,side:T.DoubleSide,roughness:.43})));
+  }
+  if(flag){
     const pole = new T.Group();
-    pole.add(new T.Mesh(bar(V(0, 0, 0), V(0, 1.75, 0), .012), steel));
-    const tex = textTexture((c, w, h) => {
-      c.fillStyle = '#f2f0ea'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#c8202c'; c.beginPath(); c.moveTo(0, h * .25); c.lineTo(w * .62, h * .5); c.lineTo(0, h * .82); c.fill();
-    }, 128, 160);
-    const fg = new T.PlaneGeometry(.42, .55, 8, 4);
-    const p = fg.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + .21; p.setZ(i, .05 * Math.sin(x * 9) * x * 2); }
-    fg.translate(.21, 0, 0);
-    fg.computeVertexNormals();
-    const fm = new T.Mesh(fg, new T.MeshStandardMaterial({map: tex, roughness: .9, side: T.DoubleSide}));
-    fm.position.set(.012, 1.45, 0);
-    fm.rotation.y = .5;
-    pole.add(fm);
-    pole.position.set(1.0, top(.85), .55);
-    pole.rotation.x = .12;
-    pole.rotation.z = -.15;
+    pole.add(new T.Mesh(bar(V(0,0,0),V(0,1.416,0),.011),
+      new T.MeshStandardMaterial({color:steel,roughness:.28,metalness:.61})));
+    const q=loft((u,v)=>V(-u*(.189-.126*v),.651+.762*v,
+      (-.273+.206*v)*u+(.029+.033*u)*Math.sin(7*u+v*2)*u),18,14,null,true);
+    const fabric=textTexture((c,w,h)=>{
+      c.fillStyle='#f6f1e7';c.fillRect(0,0,w,h);
+      c.fillStyle='#b4222c';c.beginPath();c.moveTo(w,.34*h);c.lineTo(0,.63*h);c.lineTo(w,.72*h);c.fill();
+    },128,256);
+    pole.add(new T.Mesh(q,new T.MeshStandardMaterial({map:fabric,side:T.DoubleSide,roughness:.92})));
+    pole.position.set(1.165,.679,.651);pole.rotation.x=-.217;pole.rotation.z=.014;
     g.add(pole);
+    const lettering=textTexture((c,w,h)=>{
+      c.font='bold italic 56px Arial';c.fillStyle='#253851';c.textAlign='center';
+      c.fillText('BLUMARINE',w/2,h*.8,w*.96);
+    },384,78);
+    const badge=new T.Mesh(new T.PlaneGeometry(.384,.086),
+      new T.MeshStandardMaterial({map:lettering,alphaTest:.3,roughness:.56}));
+    badge.position.set(.991,.656,.811);
+    g.add(badge);
   }
-  g.userData.size = {halfL: L / 2, halfW: B};
+  if(pilot){
+    const cranks=[];
+    for(const z of [-.204,-.472]){
+      const arm=model();
+      arm.cylinder([0,0,0],[.097,0,0],.014,steel,'chrome');
+      const crank=arm.finish('Manivelle');
+      crank.position.set(.475,.762,z);
+      const pedal=new T.Mesh(new RoundedBoxGeometry(.092,.044,.124,2,.014),new T.MeshStandardMaterial({color:rubber}));
+      pedal.position.x=.097;crank.add(pedal);g.add(crank);
+      cranks.push([crank,pedal]);
+    }
+    g.userData.spin=phase=>cranks.forEach(([crank,pedal],i)=>{
+      crank.rotation.z=phase+(1-i)*Math.PI;pedal.rotation.z=-crank.rotation.z;
+    });
+  }
+  g.userData.size={halfL:H,halfW:B};
   return g;
 }
+
 
 // ---------------------------------------------------------------- Optimist
 // Prame de 2,31 x 1,13 m : fond plat à bouchains vifs, tableaux plats à l'avant (étroit) et à l'arrière.
@@ -423,7 +481,7 @@ export function createOptimist({trolley = false, hull = 0xf3f3ef} = {}) {
 
 // ---------------------------------------------------------------- catamaran de sport
 // Deux coques de 5 m à forte quête, poutres en aluminium, trampoline noir, mât profilé de 8 m, étai et haubans.
-export function createCatamaran() {
+export function createCatamaran(rigged=false) {
   const g = new T.Group();
   const L = 5.0, beam = 2.3;
   const white = new T.MeshStandardMaterial({color: 0xf4f4f1, roughness: .28});
@@ -458,8 +516,9 @@ export function createCatamaran() {
     stock.position.y = -.08;
     pivot.add(stock);
     const blade = new T.Mesh(new RoundedBoxGeometry(.26, .8, .025, 2, .01).translate(0, -.42, 0), dark);
-    blade.rotation.z = -1.25;
+    blade.rotation.z = rigged ? -.06 : -1.25;
     pivot.add(blade);
+    pivot.name="safran";
     g.add(pivot);
     for (const y of [.12, .42]) {
       const pin = new T.Mesh(new T.BoxGeometry(.09, .035, .05), alu0);
@@ -497,7 +556,7 @@ export function createCatamaran() {
   }
   // Bôme, bordée, posée de travers.
   const boomA = V(xf - .1, mastFoot.y + .7, 0), boomB = V(xf - 2.6, mastFoot.y + .55, .4);
-  g.add(new T.Mesh(bar(boomA, boomB, .035, 8), alu));
+  if(!rigged)g.add(new T.Mesh(bar(boomA, boomB, .035, 8), alu));
   g.userData.size = {halfL: L / 2, halfW: beam / 2 + .2};
   return g;
 }

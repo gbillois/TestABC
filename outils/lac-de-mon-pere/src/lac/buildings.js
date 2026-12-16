@@ -47,7 +47,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     for (const [x, z] of pts) roof.add(roofColor(x, z, tmp));
     roof.multiplyScalar(1 / pts.length);
     // Tuiles de terre cuite pour l'habitat : l'ortho, vue d'en haut et voilée, les rend trop pâles.
-    if (!industrial && !religious && rnd() < .8) roof.lerp(tile.setRGB(.45, .11, .05), .8);
+    if (!industrial && !religious && rnd() < .8) roof.lerp(tile.setRGB(.285, .121, .076), .54);
     for (let n = 0; n < ring.length; n++) {
       const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
       const quad = [[x1, base, z1], [x2, base, z2], [x2, top, z2], [x1, base, z1], [x2, top, z2], [x1, top, z1]];
