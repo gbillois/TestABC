@@ -89,7 +89,7 @@ function powerDrive(water,spec) {
   return {state:s,reset,update};
 }
 
-function craft(data,water,spec) {
+export function craft(data,water,spec) {
   if(spec.id==='caravelle')return createBoat(data,water);
   const mesh=smallCraft(spec.id);
   const drive=spec.type==='voile'?sailDrive(data,water,spec.id):powerDrive(water,spec);

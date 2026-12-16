@@ -9,6 +9,7 @@ import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
+import {createVoisins} from './lac/voisins.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
@@ -82,6 +83,9 @@ async function start() {
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor, covers: [street.group]});
   scene.add(grass.mesh);
   const boat = createFleet(data, water);
+  // D'autres navigateurs sur le lac (bateaux de l'école, planches à voile).
+  const voisins = createVoisins(data, water, {low});
+  scene.add(voisins.group);
   $('crew').checked=boat.showCrew=params.has('barreur');
   $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
   const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
@@ -137,6 +141,7 @@ async function start() {
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     simple.update(dt);
+    voisins.update(dt, camera);
     controls.update(dt);
     weather.update(dt, time, camera);
     reflections(weather.env);
@@ -175,7 +180,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

@@ -7,6 +7,8 @@ export const sailProfiles = {
   caravelle:{length:4.6,mass:360,sail:12,arm:2.3,stiffness:3400,limit:2.6,drag:28,draft:.35},
   dart:{length:5,mass:292,sail:13.6,arm:2.73,stiffness:5740,limit:5.7,drag:14,draft:.28},
   optimist:{length:2.31,mass:96,sail:3.5,arm:1.55,stiffness:678,limit:2.05,drag:14,draft:.27},
+  // Planche à voile école (flotteur large, voile de 6 m²) : le véliplanchiste rappelle en se penchant au vent.
+  planche:{length:2.7,mass:105,sail:6,arm:1.7,stiffness:1500,limit:3.6,drag:11,draft:.25},
 };
 
 // Coefficients d'une voile souple selon l'incidence (degrés) : maximum vers 20°, décrochage ensuite.
