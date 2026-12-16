@@ -35,17 +35,18 @@ export async function createBuildings(data, roofColor) {
     const top = base + .6 + Math.max(2.5, b.h);
     const industrial = b.u === 'Industriel' || b.u === 'Commercial et services' || b.n === 'Industriel, agricole ou commercial';
     const religious = b.u === 'Religieux';
-    if (religious) wall.setHSL(.1, .1, .97);
+    if (religious) wall.setHSL(.1, .08, .98);
     else if (industrial) wall.setHSL(.08, .05, .62 + .12 * rnd());
-    else wall.setHSL(.09 + .03 * rnd(), .22 + .15 * rnd(), .7 + .12 * rnd());
+    else wall.setHSL(.09 + .03 * rnd(), .15 + .15 * rnd(), .62 + .3 * rnd());
     wall.convertSRGBToLinear();
+    if (religious) wall.multiplyScalar(1.6); // enduit blanc en plein soleil, la chapelle se détache sur le ciel
     // Couleur du toit : moyenne de l'ortho sur quelques points intérieurs.
     roof.setRGB(0, 0, 0);
     const pts = [[cx, cz], ...ring.slice(0, 4).map(([x, z]) => [(x * 2 + cx) / 3, (z * 2 + cz) / 3])];
     for (const [x, z] of pts) roof.add(roofColor(x, z, tmp));
     roof.multiplyScalar(1 / pts.length);
     // Tuiles de terre cuite pour l'habitat : l'ortho, vue d'en haut et voilée, les rend trop pâles.
-    if (!industrial && !religious && rnd() < .75) roof.lerp(tile.setRGB(.42, .12, .06), .7);
+    if (!industrial && !religious && rnd() < .8) roof.lerp(tile.setRGB(.45, .11, .05), .8);
     for (let n = 0; n < ring.length; n++) {
       const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
       const quad = [[x1, base, z1], [x2, base, z2], [x2, top, z2], [x1, base, z1], [x2, top, z2], [x1, top, z1]];
@@ -60,6 +61,18 @@ export async function createBuildings(data, roofColor) {
         for (const p of [[ax, top, az], [bx, top, bz], [bx, tw, bz], [ax, top, az], [bx, tw, bz], [ax, tw, az]]) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
         for (const p of [[ax, tw, az], [bx, tw, bz], tip]) { pos.push(...p); col.push(.035, .035, .04); }
       }
+    }
+    let area = 0;
+    for (let n = 0; n < ring.length; n++) { const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length]; area += x1 * z2 - x2 * z1; }
+    area = Math.abs(area) / 2;
+    if (!industrial && !religious && area < 600 && ring.length <= 12) {
+      // Maison : toit à quatre pans vers le centre (pente ~35°), visible depuis la rive.
+      const rise = Math.min(5, Math.max(1.5, .32 * Math.sqrt(area)));
+      for (let n = 0; n < ring.length; n++) {
+        const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
+        for (const p of [[x1, top, z1], [x2, top, z2], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); }
+      }
+      continue;
     }
     const shape = ring.map(([x, z]) => new T.Vector2(x, z));
     const faces = T.ShapeUtils.triangulateShape(shape, []);

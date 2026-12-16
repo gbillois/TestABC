@@ -60,7 +60,7 @@ export async function createTrees(data, {low, orthoColor}) {
       // Teinte prise sur l'orthophoto au sommet de l'arbre, rehaussée (l'ortho est vue d'en haut, à l'ombre en partie).
       orthoColor(x, z, col);
       const l = col.r * .3 + col.g * .59 + col.b * .11;
-      col.lerp(new T.Color(.16, .25, .08), l < .02 ? .8 : .35).multiplyScalar(.62 + .22 * rnd());
+      col.lerp(new T.Color(.16, .25, .08), l < .02 ? .8 : .35).multiplyScalar((x > 1500 ? .85 : .62) + .22 * rnd()); // la Motte : bois clair au soleil du soir
       mesh.setColorAt(i, col);
       pos.set(x, ground - .3, z);
       scl.set(.12 + .012 * h, base + .6, .12 + .012 * h);

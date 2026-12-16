@@ -16,7 +16,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 1.6 | Soleil réel au-dessus de Vesoul (date, heure, heure d'été) | Fait |
 | 1.7 | Arbres à leur hauteur mesurée (LiDAR HD), peupliers colonnaires | Fait, première version |
 | 1.8 | La Motte de Vesoul en 4 m, chapelle (BD TOPO), jet d'eau, bouée, cygnes | Fait, première version |
-| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passe 2 : 6/10) | En cours |
+| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passes 2 et 3 : 6/10 ; point de vue recalé sur l'angle chapelle-jet d'eau) | En cours |
 
 ## Étape 2 : la rive et la vie du lac
 

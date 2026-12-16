@@ -1,6 +1,14 @@
 // Déplacements : à pied sur les rives, sur l'eau (assis dans un bateau) ou en vol libre.
 import * as T from 'three';
 
+// Point de vue de la photo de référence n° 1 (docs/REFERENCES.md). Champ vertical 34°, soit 25,8° en largeur.
+export const PHOTO1 = {x: -695, z: -284, heading: 103.88, pitch: -3.4, fov: 34};
+// Position sur l'eau d'un objet vu sur la photo n° 1 : abscisse (fraction de largeur) et distance (m).
+export function fromPhoto1(xFrac, dist) {
+  const a = (PHOTO1.heading + (xFrac - .5) * 25.83) * Math.PI / 180;
+  return [PHOTO1.x + Math.sin(a) * dist, PHOTO1.z - Math.cos(a) * dist];
+}
+
 export function createViews(data) {
   const isl = data.meta.lake.islands[0] || [[120, -300]];
   const ic = isl.reduce((a, [x, z]) => [a[0] + x / isl.length, a[1] + z / isl.length], [0, 0]);
@@ -9,8 +17,8 @@ export function createViews(data) {
   // Caps : 0 = nord, 90 = est. Positions relevées sur l'orthophoto IGN.
   return [
     // Points de vue des photos de référence (positions GPS ou adresse géocodée), voir docs/REFERENCES.md.
-    // Photo 1 : à 16 m de l'eau (bord de l'eau à 0,68 de la hauteur de l'image), fin d'après-midi de juin, cumulus, vent faible.
-    {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', x: -714.1, z: -255.0, heading: 103, pitch: -3.2, fov: 34,
+    // Photo 1 : point de vue calé sur l'angle chapelle-jet d'eau (8,96°) et le bord de l'eau à 0,66 de la hauteur.
+    {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', ...PHOTO1,
       ambiance: {date: '2026-06-20', h: 17.75, sky: 'cumulus', wind: 2, from: 90}},
     {id: 'roseaux', label: 'Rive nord-ouest, les roseaux', mode: 'pied', x: -706, z: -456, heading: 113, pitch: -2, fov: 60},
     {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -664, z: -335, heading: 150, pitch: -6, fov: 60},

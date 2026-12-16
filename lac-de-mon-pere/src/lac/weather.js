@@ -11,7 +11,7 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
-  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .15, puff: 1, cover: -.06, gain: .74, cumulus: 1},
+  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1},
   voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25},
   nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6},
   brume: {label: 'Brume du matin', storm: .18, haze: 2, visibility: 2.2, clouds: .2},

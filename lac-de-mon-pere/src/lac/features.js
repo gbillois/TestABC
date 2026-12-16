@@ -1,6 +1,7 @@
 // Éléments ponctuels du lac : jet d'eau, bouée de balisage, cygnes.
 // Positions relevées sur photos (À vérifier sur place) : aucune donnée officielle ne les décrit.
 import * as T from 'three';
+import {fromPhoto1} from './camera.js';
 
 function fountain(x, z, height) {
   const group = new T.Group();
@@ -26,7 +27,7 @@ function fountain(x, z, height) {
         float streak=.65+.35*h(floor(vec2(vUv.x*40.,vUv.y*30.-time*14.)));
         float edge=pow(max(0.,abs(normalize(vN).z)),.25);
         float a=edge*streak*smoothstep(1.,.85,vUv.y);
-        gl_FragColor=vec4(vec3(.95,.96,.97)*2.2,min(1.,a*1.3));
+        gl_FragColor=vec4(vec3(.95,.96,.97)*1.8,min(1.,a*.6));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -35,7 +36,7 @@ function fountain(x, z, height) {
   const pts = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12;
-    pts.push(new T.Vector2(.5 + 1.1 * t * t + .3 * Math.sin(t * 3), t * height));
+    pts.push(new T.Vector2(.3 + .6 * t * t + .15 * Math.sin(t * 3), t * height));
   }
   pts.push(new T.Vector2(0, height * 1.02));
   const jet = new T.Mesh(new T.LatheGeometry(pts, 16), mat);
@@ -48,7 +49,7 @@ function fountain(x, z, height) {
 function buoy(x, z) {
   const g = new T.Group();
   g.position.set(x, 0, z);
-  const yellow = new T.MeshStandardMaterial({color: 0xf5ee6a, roughness: .5});
+  const yellow = new T.MeshStandardMaterial({color: 0xfff27a, emissive: 0x3a3510, roughness: .45});
   // Espar jaune : ~0,65 m hors de l'eau, 0,15 m de large (photo n° 1).
   const body = new T.Mesh(new T.CylinderGeometry(.07, .09, 1.1, 10).translate(0, .2, 0), yellow);
   g.add(body);
@@ -74,23 +75,22 @@ export function createFeatures(data, water) {
   const group = new T.Group();
   group.name = 'elements';
   // Jet d'eau : visible (panache et ombre) sur l'orthophoto IGN, position confirmée par recoupement de deux photos.
-  const jet = fountain(325, 139, 18);
+  const jet = fountain(325, 139, 19);
   group.add(jet.group);
-  // Bouée jaune : à 90 m du point de vue de la photo n° 1, relèvement 110°.
-  const b = buoy(-629.6, -224.0);
+  // Bouée jaune : à 0,778 de la largeur de la photo n° 1, pied de l'espar à 1,77° sous l'horizon, soit 74 m.
+  const b = buoy(...fromPhoto1(.778, 74));
   group.add(b);
   // Cygnes tuberculés (espèce nicheuse citée par la fiche ZNIEFF) : un groupe qui dérive lentement.
   const swanMat = new T.MeshStandardMaterial({color: 0xffffff, emissive: 0x303030, roughness: .7});
-  // Sur la photo n° 1 : une dizaine de cygnes en petits groupes, à 600-720 m, relèvements 93° à 105°.
-  const groups = [[93.5, 2], [95.5, 3], [98, 2], [100.5, 3], [103, 2], [105, 2]];
+  // Sur la photo n° 1 : une dizaine de cygnes en petits groupes, entre 0,1 et 0,55 de la largeur, à 700-850 m.
+  const groups = [[.12, 2], [.2, 3], [.29, 2], [.38, 3], [.46, 2], [.53, 2]];
   const n = groups.reduce((a, g) => a + g[1], 0);
   const swans = new T.InstancedMesh(swanGeometry(), swanMat, n);
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const birds = [];
-  for (const [bearing, count] of groups) {
-    const d = 600 + rnd() * 120, a = bearing * Math.PI / 180;
-    const cx = -714.1 + Math.sin(a) * d, cz = -255 - Math.cos(a) * d;
+  for (const [xf, count] of groups) {
+    const [cx, cz] = fromPhoto1(xf, 700 + rnd() * 150);
     for (let k = 0; k < count; k++) birds.push({x: cx + (rnd() - .5) * 8, z: cz + (rnd() - .5) * 8, a: rnd() * 6.28, v: .03 + .05 * rnd(), phase: rnd() * 10});
   }
   group.add(swans);

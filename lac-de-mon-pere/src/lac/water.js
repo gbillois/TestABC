@@ -142,7 +142,7 @@ const fragmentShader = /* glsl */`
     reflected /= wsum;
     // Sur une eau ridée, une part des facettes regarde l'observateur : le Fresnel moyen reste
     // loin de 1 même au ras de l'eau (angle effectif ~ deux écarts-types de pente).
-    float cosE = sqrt(cosV * cosV + 9. * sigma * sigma);
+    float cosE = sqrt(cosV * cosV + 14. * sigma * sigma);
     float F = .02 + .98 * pow(1. - min(1., cosE), 5.);
 
     // Colonne d'eau turbide : on voit le fond seulement là où il y a peu d'eau.
@@ -234,8 +234,8 @@ export function createWater(data, renderer, {low}) {
     m.uniforms.kd.value = 1.7 / z;
     // Plus l'eau est chargée (efflorescence), plus elle est verte.
     const bloom = 1 - T.MathUtils.smoothstep(z, .3, 1.2);
-    // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : gris-vert.
-    m.uniforms.bodyColor.value.setRGB(.028 + .006 * bloom, .034 + .014 * bloom, .028 + .001 * bloom);
+    // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : le bleu est absorbé, la lumière remontante est vert-jaune.
+    m.uniforms.bodyColor.value.setRGB(.04 + .006 * bloom, .045 + .014 * bloom, .026 + .001 * bloom);
   }
   setWind(4, 225);
   setSecchi(.8);

@@ -63,16 +63,16 @@ const fragmentShader = /* glsl */`
     p += .05 * (vec2(fbm(p * 4. + seed), fbm(p * 4. + seed + 9.)) - .5);
     // Le nuage est une grappe de bourgeons, plus hauts au centre, sur une base plate.
     // Corps du nuage : une ellipse large et basse, sur laquelle poussent les bourgeons.
-    vec2 b0 = vec2(p.x / (vAspect * .82), (p.y - .12) / .38);
-    float best = (1. - dot(b0, b0)) * .55; vec3 n = normalize(vec3(b0.x * .5, b0.y, 1.));
+    vec2 b0 = vec2(p.x / (vAspect * .86), (p.y - .1) / .42);
+    float best = (1. - dot(b0, b0)) * .7; vec3 n = normalize(vec3(b0.x * .5, b0.y, 1.));
     for (int i = 0; i < 22; i++) {
       float fi = float(i);
       float hx = hash(vec2(seed, fi)), hy = hash(vec2(fi, seed + 3.)), hr = hash(vec2(seed + 7., fi + 1.));
       float cx = (hx * 2. - 1.) * vAspect * .8;
       float central = 1. - abs(cx) / max(.1, vAspect);
-      float r = (.1 + .17 * hr) * (.55 + .75 * central);
+      float r = (.09 + .15 * hr) * (.55 + .75 * central);
       float cy = min(1. - r, .18 + .5 * central * hy);
-      vec2 d = (p - vec2(cx, cy)) / r;
+      vec2 d = (p - vec2(cx, cy)) / (r * vec2(1.7, 1.));
       float k = 1. - dot(d, d);
       if (k > best) { best = k; n = vec3(d, sqrt(max(0., k))); }
     }
@@ -84,8 +84,9 @@ const fragmentShader = /* glsl */`
     float sun = max(0., dot(N, sunDir)) * smoothstep(-.05, .1, sunDir.y);
     float wrap = .5 + .5 * dot(N, sunDir);
     float shade = .8 + .4 * (fbm(p * 6. + seed * 2.) - .5);
-    float base = smoothstep(0., .5, p.y);
-    vec3 col = ambient * (.42 + .5 * base) + sunColor * (.4 * sun + .08 * wrap) * shade * (.15 + .85 * base * base);
+    // Base plate et grise (ombre propre du nuage), sommets blancs au soleil.
+    float base = smoothstep(.02, .55, p.y);
+    vec3 col = ambient * (.3 + .55 * base) + sunColor * (.48 * sun + .1 * wrap) * shade * base * base;
     // Perspective aérienne : les nuages lointains se fondent dans le bleu pâle de l'horizon.
     float haze = 1. - exp(-vDist / (visibility * 1000.) * 1.2);
     col = mix(col, horizon, haze);
@@ -96,15 +97,15 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createClouds() {
-  const N = 150;
+  const N = 70;
   const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
   const pos = new Float32Array(N * 18), center = new Float32Array(N * 18), size = new Float32Array(N * 18);
   let seed = 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let n = 0; n < N; n++) {
     // Anneau de 2,5 à 24 km autour du lac ; base entre 1 200 et 1 600 m au-dessus du lac.
-    const ang = rnd() * Math.PI * 2, r = 5000 + Math.pow(rnd(), .7) * 21000;
-    const w = 700 + rnd() * 1700, h = w * (.3 + .18 * rnd());
+    const ang = rnd() * Math.PI * 2, r = 7000 + Math.pow(rnd(), .6) * 20000;
+    const w = 1400 + rnd() * 2600, h = w * (.22 + .12 * rnd());
     const c = [Math.cos(ang) * r, 1200 + rnd() * 400, Math.sin(ang) * r], id = Math.floor(rnd() * 997);
     for (let k = 0; k < 6; k++) {
       const i = (n * 6 + k) * 3;

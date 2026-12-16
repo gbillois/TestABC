@@ -161,7 +161,7 @@ const fragmentShader=/* glsl */`
     vec3 afterglow=mix(vec3(.452,.563,.783),vec3(1.13,.515,.24),broad);
     vec3 horizon=mix(vec3(.66,.79,.91),afterglow,warm);
     horizon=mix(horizon,vec3(.355,.435,.495),storm);
-    horizon*=mix(vec3(1.),vec3(.84,.9,1.),1.-cirrusAmount);
+    horizon*=mix(vec3(1.),vec3(.76,.86,1.),1.-cirrusAmount);
     // Above the mountain haze the molecular component is less diluted.
     float crown=smoothstep(.08,.60,h)*(1.-.54*warm);
     vec3 sky=diffuse*mix(vec3(1.),vec3(.70,.81,1.03),crown)+mie*aerosol;

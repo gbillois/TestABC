@@ -48,9 +48,17 @@ function buildGrid(g, stride, skirt) {
 
 // Distance horizontale (m) à l'eau sur la grille du lac, par chanfrein 3-4 : sert à poser une grève
 // de largeur constante le long de la rive (photo n° 1 : 1,5 m de galets entre l'eau et l'herbe).
-function shoreTexture(g) {
+function shoreTexture(g, lake) {
   const {w, h, cell} = g, d = new Float32Array(w * h);
-  for (let i = 0; i < d.length; i++) d[i] = g.y[i] < 0 ? 0 : 1e6;
+  // Masque d'eau : contour officiel du lac (BD TOPO) rastérisé sur la grille, îles exclues.
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d', {willReadFrequently: true});
+  const ring = r => { ctx.beginPath(); r.forEach(([x, z], k) => ctx[k ? 'lineTo' : 'moveTo']((x - g.x0) / cell, (z - g.z0) / cell)); ctx.closePath(); };
+  ctx.fillStyle = '#fff'; ring(lake.outline); ctx.fill();
+  ctx.fillStyle = '#000'; for (const r of lake.islands) { ring(r); ctx.fill(); }
+  const px = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < d.length; i++) d[i] = px[i * 4] > 127 ? 0 : 1e6;
   const a = cell, b = cell * Math.SQRT2;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = i + j * w;
@@ -76,7 +84,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
   group.name = 'terrain';
   const shared = {
     lakeTint: {value: new T.Color(0x2d3422)},
-    shoreMap: {value: shoreTexture(L)},
+    shoreMap: {value: shoreTexture(L, data.meta.lake)},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
   };
   order.forEach((name, n) => {
@@ -103,10 +111,13 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+          // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
+          float lum0=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+          diffuseColor.rgb=max(vec3(0.),mix(vec3(lum0),diffuseColor.rgb,1.45))*1.12;
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
           float under=smoothstep(.02,-.12,vLand.y);
-          vec3 bed=mix(diffuseColor.rgb*1.6,lakeTint,smoothstep(.15,.9,-vLand.y));
+          vec3 bed=mix(diffuseColor.rgb*.9,lakeTint,smoothstep(.1,.6,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
@@ -134,7 +145,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
-            float shore=gravelBand*smoothstep(2.8,2.3,sd)*smoothstep(-.6,-.2,sd)*step(-.3,vLand.y);
+            float shore=gravelBand*smoothstep(1.,.65,sd)*smoothstep(-1.6,-1.2,sd);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
           }`);
     };
