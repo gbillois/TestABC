@@ -1,0 +1,22 @@
+// Captures d'écran de contrôle : node tools/shot.mjs <url de base> <dossier> [vue?params ...]
+import {createRequire} from 'node:module';
+const {chromium} = createRequire(import.meta.url)('playwright');
+const [base = 'http://localhost:4173/', out = 'shots', ...list] = process.argv.slice(2);
+const shots = list.length ? list : ['ponton', 'eau', 'plage', 'survol', 'motte'];
+const browser = await chromium.launch({args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
+const [vw, vh] = (process.env.VP || '1280x720').split('x').map(Number);
+const page = await browser.newPage({viewport: {width: vw, height: vh}, deviceScaleFactor: 1});
+const logs = [];
+page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`));
+page.on('pageerror', e => logs.push(`[pageerror] ${e.message}`));
+for (const s of shots) {
+  const [view, query = ''] = s.split('?');
+  await page.goto(`${base}?high&view=${view}&${query}`);
+  await page.waitForFunction(() => window.lac?.ready, null, {timeout: 240000});
+  await page.waitForTimeout(2500);
+  if (process.env.NOUI) await page.evaluate(() => { for (const id of ['panel', 'pad']) document.getElementById(id).hidden = true; });
+  await page.screenshot({path: `${out}/${view}${query ? '-' + query.replace(/[^a-z0-9]+/gi, '_') : ''}.png`});
+  console.log('ok', s);
+}
+console.log(logs.filter(l => !l.includes('GPU stall')).slice(0, 30).join('\n'));
+await browser.close();

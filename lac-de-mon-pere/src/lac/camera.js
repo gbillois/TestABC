@@ -1,0 +1,100 @@
+// Déplacements : à pied sur les rives, sur l'eau (assis dans un bateau) ou en vol libre.
+import * as T from 'three';
+
+export function createViews(data) {
+  const isl = data.meta.lake.islands[0] || [[120, -300]];
+  const ic = isl.reduce((a, [x, z]) => [a[0] + x / isl.length, a[1] + z / isl.length], [0, 0]);
+  const dam = data.meta.works.find(w => w.nature === 'Barrage');
+  const dc = dam ? dam.line.reduce((a, [x, z]) => [a[0] + x / dam.line.length, a[1] + z / dam.line.length], [0, 0]) : [1029, 192];
+  // Caps : 0 = nord, 90 = est. Positions relevées sur l'orthophoto IGN.
+  return [
+    // Points de vue des photos de référence (positions GPS ou adresse géocodée), voir docs/REFERENCES.md.
+    {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', x: -710, z: -251, heading: 103, pitch: -3.2, fov: 34},
+    {id: 'roseaux', label: 'Rive nord-ouest, les roseaux', mode: 'pied', x: -706, z: -456, heading: 113, pitch: -2, fov: 60},
+    {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -664, z: -335, heading: 150, pitch: -6, fov: 60},
+    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -628, z: -322, heading: 120, pitch: -4},
+    {id: 'eau', label: 'Au milieu du lac', mode: 'eau', x: -180, z: 40, heading: 80, pitch: -3},
+    {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
+    {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
+    {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 25, z: dc[1] + 10, heading: 60, pitch: -6},
+    {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
+    {id: 'motte', label: 'Depuis la Motte de Vesoul', mode: 'vol', x: 2600, z: 520, y: 175, heading: 285, pitch: -6},
+  ];
+}
+
+export function createControls(camera, dom, data, water) {
+  const keys = new Set();
+  const s = {mode: 'pied', x: 0, z: 0, y: 2, heading: 0, pitch: 0, speed: 0, roll: 0, bob: 0};
+  const touch = {forward: 0, turn: 0};
+  let drag = null;
+
+  addEventListener('keydown', e => { if (!e.target.closest?.('input,select')) keys.add(e.code); });
+  addEventListener('keyup', e => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  dom.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY, id: e.pointerId}; dom.setPointerCapture(e.pointerId); });
+  dom.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const k = 120 / dom.clientHeight * (camera.fov / 60);
+    s.heading -= (e.clientX - drag.x) * k * .9;
+    s.pitch = T.MathUtils.clamp(s.pitch - (e.clientY - drag.y) * k * .9, -85, 80);
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const end = e => { if (drag?.id === e.pointerId) drag = null; };
+  dom.addEventListener('pointerup', end);
+  dom.addEventListener('pointercancel', end);
+  dom.addEventListener('wheel', e => {
+    e.preventDefault();
+    camera.fov = T.MathUtils.clamp(camera.fov * Math.exp(e.deltaY * .001), 12, 75);
+    camera.updateProjectionMatrix();
+  }, {passive: false});
+
+  function go(view) {
+    Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0});
+    s.y = view.y ?? 0;
+    camera.fov = view.fov ?? 55;
+    camera.updateProjectionMatrix();
+  }
+
+  const isWater = (x, z) => data.heightAt(x, z) < -.25;
+
+  function update(dt) {
+    const k = c => keys.has(c);
+    const fwd = (k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + touch.forward;
+    const side = (k('KeyD') ? 1 : 0) - (k('KeyA') || k('KeyQ') && s.mode !== 'vol' ? 1 : 0);
+    const turn = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0) + touch.turn;
+    s.heading += turn * dt * 45;
+    const max = s.mode === 'vol' ? (k('ShiftLeft') ? 160 : 45) : s.mode === 'eau' ? 2.2 : (k('ShiftLeft') ? 5 : 1.6);
+    const target = fwd * max;
+    s.speed += (target - s.speed) * Math.min(1, dt * (s.mode === 'eau' ? .8 : 4));
+    const h = s.heading * Math.PI / 180;
+    const dx = Math.sin(h), dz = -Math.cos(h);
+    let nx = s.x + (dx * s.speed + (-dz) * side * max * .6) * dt;
+    let nz = s.z + (dz * s.speed + dx * side * max * .6) * dt;
+    if (s.mode === 'pied' && isWater(nx, nz)) { nx = s.x; nz = s.z; s.speed = 0; }
+    if (s.mode === 'eau' && !isWater(nx, nz)) { nx = s.x; nz = s.z; s.speed = 0; }
+    s.x = nx; s.z = nz;
+    const ground = data.heightAt(s.x, s.z);
+    let y;
+    if (s.mode === 'pied') {
+      y = Math.max(ground, .2) + 1.65;
+    } else if (s.mode === 'eau') {
+      // Assis dans un dériveur : l'œil suit la houle et tangue légèrement.
+      const w = water.heightAt(s.x, s.z);
+      const wl = water.heightAt(s.x - dz * .8, s.z + dx * .8) - water.heightAt(s.x + dz * .8, s.z - dx * .8);
+      s.bob += (w - s.bob) * Math.min(1, dt * 3);
+      s.roll += (wl * .35 - s.roll) * Math.min(1, dt * 2);
+      y = 1.05 + s.bob;
+    } else {
+      const up = (k('KeyE') || k('Space') ? 1 : 0) - (k('KeyC') || (k('KeyQ')) ? 1 : 0);
+      s.y = Math.max(ground + 3, s.y + up * dt * max * .6);
+      y = s.y;
+    }
+    camera.position.set(s.x, y, s.z);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = -h;
+    camera.rotation.x = s.pitch * Math.PI / 180;
+    camera.rotation.z = s.mode === 'eau' ? s.roll : 0;
+  }
+  return {go, update, state: s, touch};
+}

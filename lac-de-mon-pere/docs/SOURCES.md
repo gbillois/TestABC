@@ -1,0 +1,55 @@
+# Sources
+
+Toutes les mesures du jeu viennent de sources publiques officielles. Ce qui n'en vient pas est marqué **À vérifier**.
+
+## Le plan d'eau
+
+| Donnée | Valeur retenue | Source |
+| --- | --- | --- |
+| Nom officiel | Lac de Vaivre, « plan d'eau de gravière » | IGN, BD TOPO V3, couche `plan_d_eau` |
+| Contour, île | Polygone BD TOPO (85,9 ha, île de 0,23 ha) | IGN, BD TOPO V3 |
+| Superficie | 86 ha | Agence de l'eau Rhône Méditerranée Corse (AERMC), [suivi 2023](https://rhone-mediterranee.eaufrance.fr/sites/sierm/files/lake_waterbody/43047/2023/rapport_vesoul_2023.pdf) |
+| Volume | ~1,7 million de m³ | AERMC, suivi 2023 |
+| Profondeur maximale | ~2 m (2,2 m mesurés en 2011) | AERMC, suivi 2023 et [synthèse 2011](https://www.rhone-mediterranee.eaufrance.fr/sites/sierm/files/lake_waterbody/43047/2011/Synthese_plansdeau_Vesoul_2011.pdf) |
+| Niveau de l'eau | 214,00 m NGF (médiane du MNT LiDAR sur le plan d'eau) | IGN, RGE ALTI. L'AERMC arrondit à 215 m |
+| Transparence (disque de Secchi) | 0,3 à 1,2 m selon la saison | AERMC, suivi 2023 |
+| Température de l'eau | 10,4 °C au printemps, 21 à 25 °C l'été | AERMC, suivi 2023 |
+| Création | 1976 à 1978 (déblais pour l'usine PSA) | AERMC, suivi 2023 |
+| Alimentation | Infiltrations, sources, pluie. Trop-plein (moine) côté base de voile | AERMC, suivi 2023 |
+| Orientation | Nord-ouest / sud-est, exposé aux vents | AERMC, suivi 2023 |
+| Zones d'usage (voile, pêche, zones écologiques) | Plan « zone du lac » (Vesoul Agglo) reproduit dans le rapport | AERMC, suivi 2023, figure 4 |
+
+**Bathymétrie : À vérifier.** Aucune carte de profondeur publique trouvée. Le fond est modélisé en gravière : talus de 14 m depuis la rive puis fond presque plat. Ce profil est calé pour retrouver exactement le volume (1,70 Mm³), la profondeur moyenne (1,97 m) et la profondeur maximale (2,14 m) officiels. Une carte bathymétrique de l'Agglo ou de la fédération de pêche permettrait de l'affiner.
+
+## Relief, images, bâtiments, arbres
+
+Toutes ces données viennent de l'IGN, via la Géoplateforme (data.geopf.fr), sous Licence Ouverte Etalab 2.0.
+
+- **Relief :** RGE ALTI, avec un pas de 2 m autour du lac, 4 m jusqu'à la Motte de Vesoul et 30 m sur 24 km pour les vues lointaines.
+- **Images du sol :** orthophotographie BD ORTHO.
+- **Bâtiments :** emprise et hauteur réelles, d'après la BD TOPO V3 (couche `batiment`). La chapelle de la Motte y figure : 12,8 m de haut, sol à 376 m.
+- **Arbres :** modèle numérique de hauteur du LiDAR HD (MNH). Chaque sommet de houppier devient un arbre à sa hauteur mesurée.
+- **Ouvrages :** BD TOPO (`construction_lineaire`). Un barrage de 25 m est relevé sur la dérivation du Durgeon, à l'est du lac.
+
+## Faune et flore
+
+| Donnée | Source |
+| --- | --- |
+| Roselières (phragmitaies) en massifs isolés, au nord-est et le long de la Vaugine. Saules blancs, frênes, aulnes | LPO Franche-Comté, [cahier des charges du refuge LPO du lac](https://cdnfiles2.biolovision.net/franche-comte.lpo.fr/userfiles/publications/CahierdeschargesRefugeLPOduLacdeVesoul-Vaivre.doc.pdf) (2008) |
+| Colonie de hérons cendrés sur l'île. Espèces les plus fréquentes : héron cendré, canard colvert, gallinule poule-d'eau | LPO, même document |
+| Cygne tuberculé, foulque macroule et gallinule poule-d'eau nicheurs | INPN, fiche ZNIEFF « lac et plaine de Vesoul-Vaivre » |
+| ZNIEFF 430002355, arrêté de protection de biotope (rives nord et est) | AERMC, suivi 2023 |
+
+## Lieux
+
+- **Base de voile Jean-Marie Savet :** rive ouest. Fondée en 1981, gérée par le Club Nautique Haut-Saônois. Source : [Haute-Saône Tourisme](https://en.hautesaonetourisme.com/offers/base-de-voile-jean-marie-savet-vaivre-et-montoille-en-4910751/).
+- **Plage, Ludolac, camping :** au sud-est, d'après la BD TOPO (toponymie) et l'orthophoto.
+- **Jet d'eau :** visible sur l'orthophoto IGN (panache et ombre), au milieu du lac. Sa position est confirmée par deux photos de référence. Sa hauteur (18 m) est **À vérifier**.
+- **Bouée jaune :** relevée sur la photo de référence n° 1. **À vérifier.**
+
+## Moteur
+
+L'eau (spectre de vagues FFT) et le ciel (atmosphère, nuages) viennent des modules de [Sierra Water](https://patch.gg/rehan/sierra-water) par Rehan : code sous licence MIT, contenus sous CC BY 4.0. Ils sont copiés dans `src/sierra/`, avec la licence, les crédits et le commit d'origine. Modifications :
+
+- `sky.js` : l'observateur est placé à 214 m (lac de Vesoul) au lieu de 1,9 km ;
+- `world.js` : réduit aux utilitaires génériques, sans la vallée fictive.

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Le lac de mon père</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="loading">
+    <h1>Le lac de mon père</h1>
+    <p class="sub">Lac de Vesoul-Vaivre, Haute-Saône</p>
+    <div class="bar"><i id="progress"></i></div>
+    <p id="status">Préparation…</p>
+  </div>
+  <aside id="panel" hidden>
+    <header>
+      <h2>Le lac de mon père</h2>
+      <button id="fold" title="Replier">–</button>
+    </header>
+    <div class="body">
+      <label>Se rendre
+        <select id="view"></select>
+      </label>
+      <label>Date <input id="date" type="date" value="2026-06-20"></label>
+      <label>Heure <span id="hourText"></span>
+        <input id="hour" type="range" min="5" max="22" step="0.05" value="17">
+      </label>
+      <label>Ciel <select id="sky"></select></label>
+      <label>Vent <span id="windText"></span>
+        <input id="wind" type="range" min="0" max="6" step="1" value="1">
+      </label>
+      <label>Venant du <select id="windFrom"></select></label>
+      <label>Transparence de l'eau <span id="secchiText"></span>
+        <input id="secchi" type="range" min="0.3" max="1.2" step="0.05" value="0.8">
+      </label>
+      <p class="help">Glisser pour regarder. Z/W, S, Q/A, D ou flèches pour avancer. Molette : zoom. En vol : E monter, C descendre, Maj plus vite.</p>
+      <p id="sunText" class="help"></p>
+      <details>
+        <summary>Sources et crédits</summary>
+        <p>Relief, orthophoto, bâtiments : © IGN, Géoplateforme (RGE ALTI, BD ORTHO, BD TOPO), Licence Ouverte Etalab 2.0.</p>
+        <p>Superficie, volume, profondeur, transparence : Agence de l'eau Rhône Méditerranée Corse, suivis 2011 à 2023.</p>
+        <p>Eau et ciel : modules de <a href="https://patch.gg/rehan/sierra-water" target="_blank" rel="noopener">Sierra Water</a> par Rehan (MIT, CC BY 4.0), adaptés au lac de Vesoul.</p>
+      </details>
+    </div>
+  </aside>
+  <div id="pad" hidden>
+    <button data-turn="-1">◀</button><button data-forward="1">▲</button><button data-forward="-1">▼</button><button data-turn="1">▶</button>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
