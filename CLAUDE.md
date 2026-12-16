@@ -14,6 +14,9 @@ Banc d'essai de tests rangés par catégorie. Page d'accueil « My little sandbo
   (partagé avec Le Trône du Dragon : une copie d'ABCDEMO à côté de TestABC, ou `ABCDEMO=<chemin>`). Règles et accords de ces deux jeux : section « Les jeux du panda » plus bas.
 - `lac-de-mon-pere/` — sujet « 3D adventures » : le lac de Vesoul-Vaivre d'après les données IGN, jeu **compilé** (ne pas le modifier à la main) avec ses données `data/`.
   Sources : `outils/lac-de-mon-pere/` (`bash outils/lac-de-mon-pere/fabriquer.sh` réécrit le jeu ; `python3 tools/bake.py` refait les données). Audit de Sierra Water : `lac-de-mon-pere/AUDIT.md`.
+- `broken-sky/` — sujet « 3D adventures » : « The Broken Sky : Dawnglade », adaptation solo en three.js du chapitre 1 du MMO de Stefan Vaskevich
+  (MIT + CC BY 4.0), jeu **compilé** avec ses données `data/`. Sources : `outils/broken-sky/` (`bash outils/broken-sky/fabriquer.sh` ;
+  `node tools/prepare-data.mjs` refait les données depuis la repo figée dans `~/Downloads/BrokenSky/src`). Audit : `broken-sky/AUDIT.md`.
 - `cyber-book/`, `radar-rssi/`, `radar-concepts/` — sujet « The Cyber Book » (radar du RSSI ; `radar-rssi-concepts.html` est une copie de `radar-concepts/`).
 - `assets/` — polices (OFL), `lab.css` (styles partagés), `cards.js` (cartes de tests).
 

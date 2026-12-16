@@ -1,0 +1,1 @@
+{"about":"Relief provisoire cuit par tools/prepare-data.mjs depuis zone_plan.json. height.bin : Uint16, hauteur = valeur / 100 - 200 (m). ground.bin : RGBA8 (route, champ, bois, eau). Ligne 0 = nord.","size":2048,"extent_m":2040,"source":"zone_plan"}
