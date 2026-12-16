@@ -26,3 +26,8 @@ details a { color: #e9d79a; }
 #pad { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; }
 #pad button { width: 52px; height: 52px; border-radius: 50%; border: 1px solid #ffffff44; background: #0d1a1fb0; color: #fff; font-size: 18px; touch-action: none; }
 @media (max-width: 600px) { #panel { width: calc(100% - 24px); } }
+#hud { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: #0d1a1fcc; backdrop-filter: blur(6px);
+  border: 1px solid #ffffff22; border-radius: 12px; padding: 8px 14px; font-size: 13px; text-align: center; min-width: 260px; }
+#hud b { font-size: 20px; font-family: Georgia, serif; }
+#hud p { margin: 4px 0 0; font-size: 11px; opacity: .7; }
+@media (pointer: coarse) { #hud { left: 12px; transform: none; bottom: 84px; } }

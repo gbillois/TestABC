@@ -6,6 +6,7 @@ import {createBuildings, orthoSampler} from './lac/buildings.js';
 import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
+import {createBoat, CARAVELLE} from './lac/boat.js';
 import {createWater} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
@@ -54,6 +55,8 @@ async function start() {
   scene.add(features.group);
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(grass.mesh);
+  const boat = createBoat(data, water);
+  scene.add(boat.group);
 
   await new Promise(resolve => {
     if (!manager.isLoading) return resolve();
@@ -63,14 +66,14 @@ async function start() {
   progress(.9, 'Premiers reflets');
 
   const views = createViews(data);
-  const controls = createControls(camera, canvas, data, water);
+  const controls = createControls(camera, canvas, data, water, boat);
   const first = views.find(v => v.id === params.get('view')) || views[0];
   setupUI({views, controls, weather, water, first});
   controls.go(first);
   $('view').value = first.id;
 
   const clock = new T.Clock();
-  let time = 0;
+  let time = 0, hudClock = 0;
   function frame() {
     const dt = Math.min(.1, clock.getDelta());
     time += dt;
@@ -79,6 +82,7 @@ async function start() {
     water.update(dt, time, weather.env, camera);
     features.update(dt, time);
     grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water);
+    if ((hudClock += dt) > .25) { hudClock = 0; hud(controls.state, boat.state); }
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
@@ -93,7 +97,27 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {scene, camera, renderer, data, weather, water, controls, ready: true};
+  window.lac = {scene, camera, renderer, data, weather, water, controls, boat, ready: true};
+}
+
+// Tableau de bord du bateau : vitesse, cap, vent apparent, écoute, gîte.
+const BORDS = ['bâbord', 'tribord'];
+function hud(c, b) {
+  const el = $('hud');
+  const on = c.mode === 'bateau';
+  if (el.hidden === on) el.hidden = !on;
+  if (!on) return;
+  const kn = b.u * 1.9438;
+  const aw = Math.abs(b.awa), tw = Math.abs(b.twa);
+  // Allure d'après le vent réel, comme on la nomme à bord.
+  const allure = tw < 35 ? 'face au vent' : tw < 60 ? 'au près' : tw < 80 ? 'au bon plein' : tw < 105 ? 'vent de travers' : tw < 160 ? 'au largue' : 'vent arrière';
+  const amures = BORDS[b.awa >= 0 ? 1 : 0];
+  $('hudSpeed').textContent = `${kn.toFixed(1).replace('.', ',')} nœuds`;
+  $('hudCap').textContent = `cap ${Math.round(b.heading)}°`;
+  $('hudAllure').textContent = `${allure}, amures à ${amures}`;
+  $('hudWind').textContent = `vent apparent ${Math.round(b.aws * 3.6)} km/h, ${Math.round(aw)}°`;
+  $('hudSheet').textContent = b.luff > .5 ? 'la voile faseye : border' : b.auto ? 'écoute réglée seule (R)' : `écoute ${Math.round(b.sheet * 100)} % choquée`;
+  $('hudHeel').textContent = `gîte ${Math.round(Math.abs(b.heel) * 57.3)}°`;
 }
 
 function setupUI({views, controls, weather, water, first}) {

@@ -16,7 +16,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 1.6 | Soleil réel au-dessus de Vesoul (date, heure, heure d'été) | Fait |
 | 1.7 | Arbres à leur hauteur mesurée (LiDAR HD), peupliers colonnaires | Fait, première version |
 | 1.8 | La Motte de Vesoul en 4 m, chapelle (BD TOPO), jet d'eau, bouée, cygnes | Fait, première version |
-| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passes 2 et 3 : 6/10 ; point de vue recalé sur l'angle chapelle-jet d'eau) | En cours |
+| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passes 2 à 5 : 6/10 ; point de vue recalé sur l'angle chapelle-jet d'eau). Passe 5 (16 décembre 2026), sur quatre photos : photo n° 1 6/10, roseaux 2/10, base de voile 3/10, ponton 2/10. Corrigé tout de suite : cadrages (roseaux 8 m plus près de l'eau et champ 37° ; base de voile 7 m plus près et horizon relevé ; ponton ramené sur la berge, cap 87°). Reste, par ordre d'effet : herbe tondue (brins de 5 à 8 cm, plus denses, couchés, taches de lumière), nuages plus gros à base grise (30 % du ciel au moins), ciel moins bleu, rive lointaine plus claire et bleutée (brume), arbres ronds plutôt qu'en colonnes, toits moins continus, ciel voilé pour la vue des roseaux, lumière de contre-jour en novembre | En cours |
 
 ## Étape 2 : la rive et la vie du lac
 
@@ -62,7 +62,8 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 
 | # | Action | Statut |
 | --- | --- | --- |
-| 6.1 | Premier dériveur avec physique de voile (vent apparent, gîte, dérive), mise à l'eau depuis la base de voile | À faire |
+| 6.1 | Premier dériveur : la Caravelle (vue « À la barre de la Caravelle »). Vent apparent avec risées, portance et traînée de la voile, bôme sous le vent retenue par l'écoute (réglage automatique ou à la main), faseyement, dérive, gîte, ardent, échouage sur les rives, virements et empannages. Vue à la barre ou de poursuite (V), tableau de bord (vitesse, allure, amures, gîte). Essai à force 3 : 4 nœuds vent de travers, meilleur près vers 50° du vent réel. Dimensions publiques à vérifier (4,60 m, 1,70 à 1,80 m, 210 kg, 12 m²) ; répartition des voiles et hauteur du mât estimées | Fait |
+| 6.1 bis | Caravelle : vérifier les dimensions sur une fiche de jauge (AS Caravelle), couleur et numéro de voile des bateaux de la base de Vesoul, foc et spi, équipier | À vérifier |
 | 6.2 | Bateaux dont l'usage à Vesoul est attesté (liste fournie le 16 décembre 2026) : 420, 470, Laser Standard, Laser Radial, Optimist (attesté en 2007), Vaurien, Caravelle. S'y ajoute le catamaran Dart 16 de la photo n° 3. | Fait |
 | 6.2 bis | Ordre de modélisation : lequel ton père menait-il en premier ? Proposition : Vaurien ou Caravelle (dériveurs d'école de club), puis 420 et 470, puis Laser | À vérifier avec toi |
 | 6.3 | Respect des zones du plan du lac (voile en D1/D2, zones écologiques interdites) | À faire |

@@ -53,3 +53,8 @@ L'eau (spectre de vagues FFT) et le ciel (atmosphère, nuages) viennent des modu
 
 - `sky.js` : l'observateur est placé à 214 m (lac de Vesoul) au lieu de 1,9 km ;
 - `world.js` : réduit aux utilitaires génériques, sans la vallée fictive.
+
+## Bateaux
+
+- **Caravelle** (Jean-Jacques Herbulot, 1953, prame d'école en contreplaqué puis polyester) : 4,60 m de long, 1,80 m de large et 210 kg lège selon [techno-science.net](https://www.techno-science.net/fr/definitions/caravelle-deriveur) ; un autre article donne 1,70 m et 150 à 180 kg en polyester ([bateaux.com](https://www.bateaux.com/article/32455/la-caravelle-une-prame-ideale-pour-apprendre-la-voile)). Voilure : 12 m² en gréement bermudien. La répartition grand-voile 8,7 m² et foc 3,3 m², la hauteur du mât (6,4 m) et la bôme (2,9 m) sont **estimées**, faute de fiche de jauge. **À vérifier** (AS Caravelle).
+- **Physique de la voile** (`src/lac/boat.js`) : modèle simplifié de jeu, coefficients de portance et de traînée d'une voile souple, traînée de coque calée pour plafonner vers la vitesse de carène (environ 5 nœuds pour 4,6 m). Ce n'est pas une polaire mesurée.
