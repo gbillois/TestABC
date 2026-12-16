@@ -22,7 +22,7 @@ export function createViews(data) {
     {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:103,pitch:-4,fov:66,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),
-    {id:'large',label:'La Caravelle au large',mode:'bateau',vessel:'caravelle',x:-560,z:-300,heading:120,pitch:-6,fov:62,
+    {id:'large',label:'La Caravelle au large',mode:'bateau',vessel:'caravelle',x:-560,z:-300,heading:0,pitch:-5,fov:66,
       ambiance:{...summer,h:15,from:225}},
     // Points de vue des photos de référence (positions GPS ou adresse géocodée), voir docs/REFERENCES.md.
     // Photo 1 : point de vue calé sur l'angle chapelle-jet d'eau (8,96°) et le bord de l'eau à 0,66 de la hauteur.
@@ -157,7 +157,8 @@ export function createControls(camera, dom, data, water, boat) {
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') {
       boat.enter(view.vessel || view.id, view.x, view.z, view.heading);
-      Object.assign(s,{x:boat.state.x,z:boat.state.z,heading:0,chase:view.chase ?? true});
+      // Vue à bord par défaut (assis à la barre, comme on y est vraiment) ; la caméra extérieure reste au bouton.
+      Object.assign(s,{x:boat.state.x,z:boat.state.z,heading:0,pitch:view.chase?view.pitch:-5,chase:view.chase ?? false});
     } else boat.moor();
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
     camera.near=view.mode==='bateau'?.075:.21;
