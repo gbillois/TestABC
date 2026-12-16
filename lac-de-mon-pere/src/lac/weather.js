@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {atmosphere} from '../sierra/sky.js';
 import {sunPosition} from './sun.js';
+import {createClouds} from './clouds.js';
 
 // Échelle de Beaufort -> vent moyen à 10 m (m/s, milieu de classe).
 export const BEAUFORT = [0.2, 0.9, 2.5, 4.4, 6.7, 9.3, 12.3];
@@ -10,7 +11,7 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
-  cumulus: {label: 'Beau, cumulus', storm: .2, haze: .5, visibility: 35, clouds: .4},
+  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .15, puff: 1, cover: -.06, gain: .74, cumulus: 1},
   voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25},
   nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6},
   brume: {label: 'Brume du matin', storm: .18, haze: 2, visibility: 2.2, clouds: .2},
@@ -22,6 +23,8 @@ export function createWeather(scene) {
   const sky = atmosphere(sunDir, false);
   sky.name = 'ciel';
   scene.add(sky);
+  const cumulus = createClouds();
+  scene.add(cumulus.mesh);
   const sun = new T.DirectionalLight(0xffffff, 3);
   const hemi = new T.HemisphereLight(0x9fb8d8, 0x4a4a3a, 1);
   scene.add(sun, sun.target, hemi);
@@ -44,6 +47,10 @@ export function createWeather(scene) {
     u.storm.value = p.storm;
     u.haze.value = p.haze;
     u.gain.value = p.gain ?? .8;
+    u.cirrusAmount.value = p.cirrus ?? 1;
+    u.puff.value = p.puff ?? 1;
+    u.cover.value = p.cover ?? 0;
+    u.cloudScale.value = p.scale ?? 1;
     // Couleur de l'horizon, même formule que le shader du ciel.
     const h = env.horizon.setRGB(.66, .79, .91).lerp(new T.Color(1.0, .62, .38), warm * .8)
       .lerp(new T.Color(.355, .435, .495), p.storm);
@@ -62,6 +69,7 @@ export function createWeather(scene) {
     hemi.color.copy(env.skyLight).multiplyScalar(1.6);
     hemi.groundColor.setRGB(.25, .24, .17).multiplyScalar(.2 + .8 * night);
     hemi.intensity = 1.25;
+    cumulus.update(env, p);
   }
 
   function set(values) { Object.assign(state, values); apply(); }

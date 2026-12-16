@@ -21,7 +21,7 @@ export async function orthoSampler(src, level) {
 
 export async function createBuildings(data, roofColor) {
   const pos = [], col = [];
-  const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color();
+  const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color(), tile = new T.Color();
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings) {
@@ -35,7 +35,7 @@ export async function createBuildings(data, roofColor) {
     const top = base + .6 + Math.max(2.5, b.h);
     const industrial = b.u === 'Industriel' || b.u === 'Commercial et services' || b.n === 'Industriel, agricole ou commercial';
     const religious = b.u === 'Religieux';
-    if (religious) wall.setHSL(.1, .12, .86);
+    if (religious) wall.setHSL(.1, .1, .97);
     else if (industrial) wall.setHSL(.08, .05, .62 + .12 * rnd());
     else wall.setHSL(.09 + .03 * rnd(), .22 + .15 * rnd(), .7 + .12 * rnd());
     wall.convertSRGBToLinear();
@@ -44,6 +44,8 @@ export async function createBuildings(data, roofColor) {
     const pts = [[cx, cz], ...ring.slice(0, 4).map(([x, z]) => [(x * 2 + cx) / 3, (z * 2 + cz) / 3])];
     for (const [x, z] of pts) roof.add(roofColor(x, z, tmp));
     roof.multiplyScalar(1 / pts.length);
+    // Tuiles de terre cuite pour l'habitat : l'ortho, vue d'en haut et voilée, les rend trop pâles.
+    if (!industrial && !religious && rnd() < .75) roof.lerp(tile.setRGB(.42, .12, .06), .7);
     for (let n = 0; n < ring.length; n++) {
       const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
       const quad = [[x1, base, z1], [x2, base, z2], [x2, top, z2], [x1, base, z1], [x2, top, z2], [x1, top, z1]];

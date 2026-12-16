@@ -128,7 +128,7 @@ function weatherMap(n) {
 const fragmentShader=/* glsl */`
   varying vec3 rd;
   uniform vec3 lightDir,solar;
-  uniform float clock,warm,storm,haze,gain;
+  uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale;
   uniform sampler2D weather,scattering;
 
   // Henyey-Greenstein phase density per steradian.
@@ -161,6 +161,7 @@ const fragmentShader=/* glsl */`
     vec3 afterglow=mix(vec3(.452,.563,.783),vec3(1.13,.515,.24),broad);
     vec3 horizon=mix(vec3(.66,.79,.91),afterglow,warm);
     horizon=mix(horizon,vec3(.355,.435,.495),storm);
+    horizon*=mix(vec3(1.),vec3(.84,.9,1.),1.-cirrusAmount);
     // Above the mountain haze the molecular component is less diluted.
     float crown=smoothstep(.08,.60,h)*(1.-.54*warm);
     vec3 sky=diffuse*mix(vec3(1.),vec3(.70,.81,1.03),crown)+mie*aerosol;
@@ -177,23 +178,24 @@ const fragmentShader=/* glsl */`
     vec2 horizontal=d.xz*range;
     vec2 wind=vec2(.00054,.00008)*clock;
     ${cloudBase}
+    base=(base-.5)*cloudScale+.5; // taille des nuages (Le lac de mon père)
     // Shear the thin high veil across the slower lower layer.
     vec4 eddies=texture2D(weather,base*3.51-wind*.67);
     vec2 cirrus=horizontal*vec2(.095,.268)+wind*1.87+.026*(eddies.xy-.5);
     cirrus.y+=.45*cirrus.x;
     vec4 ice=texture2D(weather,cirrus);
     float veil=smoothstep(.515,.82,ice.b+.14*(ice.a-.5));
-    sky+=veil*(.058+.088*face)*mix(vec3(.96,1.,1.08),vec3(1.38,.76,.52),warm)
+    sky+=cirrusAmount*veil*(.058+.088*face)*mix(vec3(.96,1.,1.08),vec3(1.38,.76,.52),warm)
          *smoothstep(.08,.42,h)*(1.-.85*storm);
 
     // Convective tops grow in stronger heating. Keep the deck thin
     // close to the horizon so the marching steps remain unresolved.
     float trans=1.,lit=0.;
-    float thickness=(.017+.013*highSun+.015*storm)*(.51+.49*smoothstep(.08,.34,h));
+    float thickness=puff*(.017+.013*highSun+.015*storm)*(.51+.49*smoothstep(.08,.34,h));
     vec2 ray=horizontal*thickness;
     vec2 toSun=lightDir.xz*thickness/max(.31,lightDir.y+.09);
     base+=.013*(eddies.ga-.5);
-    float threshold=.589-.194*storm-.016*warm-.023*highSun-.080*(eddies.b-.5)-.056*(eddies.a-.5);
+    float threshold=.589-cover-.194*storm-.016*warm-.023*highSun-.080*(eddies.b-.5)-.056*(eddies.a-.5);
     float extinction=(1.49+1.26*storm)/(float(LAYERS)*(.24+.53*h));
     // Integrate a footprint at least one third of a ray step across.
     // A long grazing ray can cover several texels between two strata.
@@ -248,7 +250,7 @@ const fragmentShader=/* glsl */`
 export function atmosphere(sunDir,low=false) {
   const table=scatteringTable(low);
   const uniforms={
-    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
+    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},cirrusAmount:{value:1},puff:{value:1},cover:{value:0},cloudScale:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
     weather:{value:weatherMap(low?256:512)},scattering:{value:table.lookup},
     solar:{value:table.direct}
   };

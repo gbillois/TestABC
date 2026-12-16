@@ -16,7 +16,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 1.6 | Soleil réel au-dessus de Vesoul (date, heure, heure d'été) | Fait |
 | 1.7 | Arbres à leur hauteur mesurée (LiDAR HD), peupliers colonnaires | Fait, première version |
 | 1.8 | La Motte de Vesoul en 4 m, chapelle (BD TOPO), jet d'eau, bouée, cygnes | Fait, première version |
-| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur | En cours |
+| 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passe 2 : 6/10) | En cours |
 
 ## Étape 2 : la rive et la vie du lac
 
@@ -42,6 +42,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 
 | # | Action | Statut |
 | --- | --- | --- |
+| 4.0 | Ciel « Beau, cumulus » : cumulus en volume vus du sol (base plate, sommets éclairés), reflétés dans le lac | Fait, première version |
 | 4.1 | Saisons : feuillage (vert, jaune, nu), herbe, transparence de l'eau (efflorescences d'été) | À faire |
 | 4.2 | Pluie sur l'eau (module de pluie de Sierra Water), orage, brume du matin, givre | À faire |
 | 4.3 | Nuit : étoiles, lune, lumières de Vaivre et de Vesoul | À faire |

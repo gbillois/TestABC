@@ -46,11 +46,38 @@ function buildGrid(g, stride, skirt) {
   return geo;
 }
 
+// Distance horizontale (m) à l'eau sur la grille du lac, par chanfrein 3-4 : sert à poser une grève
+// de largeur constante le long de la rive (photo n° 1 : 1,5 m de galets entre l'eau et l'herbe).
+function shoreTexture(g) {
+  const {w, h, cell} = g, d = new Float32Array(w * h);
+  for (let i = 0; i < d.length; i++) d[i] = g.y[i] < 0 ? 0 : 1e6;
+  const a = cell, b = cell * Math.SQRT2;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = i + j * w;
+    if (i > 0) d[k] = Math.min(d[k], d[k - 1] + a);
+    if (j > 0) { d[k] = Math.min(d[k], d[k - w] + a); if (i > 0) d[k] = Math.min(d[k], d[k - w - 1] + b); if (i < w - 1) d[k] = Math.min(d[k], d[k - w + 1] + b); }
+  }
+  for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+    const k = i + j * w;
+    if (i < w - 1) d[k] = Math.min(d[k], d[k + 1] + a);
+    if (j < h - 1) { d[k] = Math.min(d[k], d[k + w] + a); if (i < w - 1) d[k] = Math.min(d[k], d[k + w + 1] + b); if (i > 0) d[k] = Math.min(d[k], d[k + w - 1] + b); }
+  }
+  const out = new Uint16Array(w * h);
+  for (let i = 0; i < d.length; i++) out[i] = T.DataUtils.toHalfFloat(Math.min(60, d[i] === 0 ? -cell / 2 : d[i] - cell / 2));
+  const tex = new T.DataTexture(out, w, h, T.RedFormat, T.HalfFloatType);
+  tex.minFilter = tex.magFilter = T.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createTerrain(data, {low, loader, anisotropy}) {
+  const L = data.levels.lake;
   const group = new T.Group();
   group.name = 'terrain';
   const shared = {
     lakeTint: {value: new T.Color(0x2d3422)},
+    shoreMap: {value: shoreTexture(L)},
+    shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
   };
   order.forEach((name, n) => {
     const g = data.levels[name];
@@ -72,7 +99,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -89,20 +116,25 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             vec2 c=q*16.;vec2 ci=floor(c);float d1=9.;float id=0.;
             for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++){
               vec2 o=vec2(float(a),float(b));vec2 r=ci+o;
-              vec2 h=fract(sin(vec2(dot(r,vec2(127.1,311.7)),dot(r,vec2(269.5,183.3))))*43758.55);
+              vec2 h=vec2(th(r),th(r+17.));
               float dd=length(o+h-fract(c));if(dd<d1){d1=dd;id=h.x;}
             }
             float stone=smoothstep(.62,.25,d1);
-            vec3 pebble=mix(vec3(.52,.42,.30),vec3(.80,.70,.56),id)*(.45+.6*stone);
+            vec3 pebble=mix(vec3(.64,.47,.31),vec3(.98,.8,.6),id)*(.6+.5*stone);
             pebble*=mix(1.,.55,smoothstep(.05,-.08,vLand.y));
-            float n1=fract(sin(dot(floor(q*23.),vec2(12.99,78.23)))*43758.55);
-            float n2=fract(sin(dot(floor(q*61.),vec2(39.35,11.13)))*24634.63);
+            float n1=th(floor(q*23.));
+            float n2=th(floor(q*61.)+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
-            float n3=fract(sin(dot(floor(q*vec2(140.,38.)),vec2(7.13,91.7)))*17345.2);
-            vec3 lawn=mix(vec3(.075,.12,.024),vec3(.17,.21,.05),n1*.5+blot*.5)*mix(.55,1.35,n2)*mix(.7,1.25,n3);
+            // Brins : cellules longues dans l'axe de la visée (x), fines en travers ; 20 % de brins secs.
+            vec2 bq=q*vec2(26.,150.);
+            float n3=th(floor(bq)+vec2(0.,floor(th(vec2(floor(bq.y),3.))*4.)));
+            float dry=step(.8,th(floor(bq*vec2(1.,1.))+19.));
+            vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.45,1.5,n3)*mix(.8,1.15,n2);
+            lawn=mix(lawn,vec3(.3,.28,.1)*mix(.6,1.3,n3),dry*.85);
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
-            float shore=gravelBand*smoothstep(.56,.44,vLand.y)*smoothstep(-.4,-.1,vLand.y);
+            float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
+            float shore=gravelBand*smoothstep(2.8,2.3,sd)*smoothstep(-.6,-.2,sd)*step(-.3,vLand.y);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
           }`);
     };

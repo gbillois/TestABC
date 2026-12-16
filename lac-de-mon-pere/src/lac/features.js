@@ -24,9 +24,9 @@ function fountain(x, z, height) {
       void main(){
         #include <logdepthbuf_fragment>
         float streak=.65+.35*h(floor(vec2(vUv.x*40.,vUv.y*30.-time*14.)));
-        float edge=pow(max(0.,abs(normalize(vN).z)),.6);
-        float a=edge*streak*smoothstep(1.,.75,vUv.y)*(.55+.45*vUv.y);
-        gl_FragColor=vec4(vec3(.93,.95,.97)*1.6,a*.85);
+        float edge=pow(max(0.,abs(normalize(vN).z)),.25);
+        float a=edge*streak*smoothstep(1.,.85,vUv.y);
+        gl_FragColor=vec4(vec3(.95,.96,.97)*2.2,min(1.,a*1.3));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -35,7 +35,7 @@ function fountain(x, z, height) {
   const pts = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12;
-    pts.push(new T.Vector2(.35 + 1.6 * t * t + .4 * Math.sin(t * 3), t * height));
+    pts.push(new T.Vector2(.5 + 1.1 * t * t + .3 * Math.sin(t * 3), t * height));
   }
   pts.push(new T.Vector2(0, height * 1.02));
   const jet = new T.Mesh(new T.LatheGeometry(pts, 16), mat);
@@ -48,8 +48,9 @@ function fountain(x, z, height) {
 function buoy(x, z) {
   const g = new T.Group();
   g.position.set(x, 0, z);
-  const yellow = new T.MeshStandardMaterial({color: 0xf2c800, roughness: .55});
-  const body = new T.Mesh(new T.CylinderGeometry(.13, .2, 1.2, 12).translate(0, .35, 0), yellow);
+  const yellow = new T.MeshStandardMaterial({color: 0xf5ee6a, roughness: .5});
+  // Espar jaune : ~0,65 m hors de l'eau, 0,15 m de large (photo n° 1).
+  const body = new T.Mesh(new T.CylinderGeometry(.07, .09, 1.1, 10).translate(0, .2, 0), yellow);
   g.add(body);
   return g;
 }
@@ -75,20 +76,25 @@ export function createFeatures(data, water) {
   // Jet d'eau : visible (panache et ombre) sur l'orthophoto IGN, position confirmée par recoupement de deux photos.
   const jet = fountain(325, 139, 18);
   group.add(jet.group);
-  // Bouée jaune : à ~65 m de la rive ouest, relevée sur la photo de référence n° 1.
-  const b = buoy(-649, -229);
+  // Bouée jaune : à 90 m du point de vue de la photo n° 1, relèvement 110°.
+  const b = buoy(-629.6, -224.0);
   group.add(b);
   // Cygnes tuberculés (espèce nicheuse citée par la fiche ZNIEFF) : un groupe qui dérive lentement.
-  const swanMat = new T.MeshStandardMaterial({color: 0xf4f4f0, roughness: .8});
-  const n = 14;
+  const swanMat = new T.MeshStandardMaterial({color: 0xffffff, emissive: 0x303030, roughness: .7});
+  // Sur la photo n° 1 : une dizaine de cygnes en petits groupes, à 600-720 m, relèvements 93° à 105°.
+  const groups = [[93.5, 2], [95.5, 3], [98, 2], [100.5, 3], [103, 2], [105, 2]];
+  const n = groups.reduce((a, g) => a + g[1], 0);
   const swans = new T.InstancedMesh(swanGeometry(), swanMat, n);
   let seed = 5;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const birds = Array.from({length: n}, (_, i) => ({
-    x: -340 + rnd() * 60, z: -230 + i * 6 + rnd() * 5, a: rnd() * 6.28, v: .05 + .1 * rnd(), phase: rnd() * 10,
-  }));
+  const birds = [];
+  for (const [bearing, count] of groups) {
+    const d = 600 + rnd() * 120, a = bearing * Math.PI / 180;
+    const cx = -714.1 + Math.sin(a) * d, cz = -255 - Math.cos(a) * d;
+    for (let k = 0; k < count; k++) birds.push({x: cx + (rnd() - .5) * 8, z: cz + (rnd() - .5) * 8, a: rnd() * 6.28, v: .03 + .05 * rnd(), phase: rnd() * 10});
+  }
   group.add(swans);
-  const m = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0);
+  const m = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(1.6, 1.6, 1.6), up = new T.Vector3(0, 1, 0);
   function update(dt, t) {
     jet.update(t);
     b.position.y = water.heightAt(b.position.x, b.position.z) - .05;
