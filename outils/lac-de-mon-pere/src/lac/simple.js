@@ -1,0 +1,162 @@
+// Interface simple, pour un joueur malvoyant : quatre gros boutons (MAISON, FENÊTRE, PONTON, BATEAUX), une voix qui
+// annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
+// boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
+import {vessels} from './fleet.js';
+import {pier} from './dock.js';
+
+const $ = id => document.getElementById(id);
+
+// Trajet à pied relevé sur l'orthophoto (vue du dessus du jeu) : le jardin de la maison bleue, le portillon, le passage
+// piéton de l'avenue, le trottoir côté lac, le carrefour de la base, la promenade le long du club, la passerelle, le ponton.
+const ROUTE = [
+  [-768, -247.9], [-767.5, -248.9], [-765.2, -248.9], [-760.5, -248.2], [-757.5, -244], [-746, -244], [-744.3, -252],
+  [-744, -270], [-743, -284], [-737, -291], [-725, -292], [-712, -280], [-700, -272], [-690, -282], [-680, -295],
+  [-670, -312], [-662, -328], [-655, -341], [-651.2, -347.6], [-646.4, -355.2], [-647, -357.9],
+];
+// Repères annoncés à la voix pendant la marche (indice du point de passage).
+const ETAPES = {2: 'Le portillon du jardin', 4: 'Le passage piéton', 9: 'Le carrefour de la base de voile',
+  12: 'Le club de voile', 18: 'La passerelle du ponton'};
+const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
+  pedales: 'Pédalo', barque: 'Canot rouge'};
+const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+const wrap = a => ((a + 540) % 360) - 180;
+
+export function simpleUI({controls, boat, instruments}) {
+  const c = controls.state;
+  let walk = null;
+
+  // La voix (synthèse du navigateur, sans réseau) : phrases courtes, la dernière remplace la précédente.
+  const voix = speechSynthesis?.getVoices ? speechSynthesis : null;
+  function dire(t) {
+    const el = $('simpleSay');
+    el.textContent = t;
+    el.classList.add('vu');
+    clearTimeout(dire.t);
+    dire.t = setTimeout(() => el.classList.remove('vu'), 3500);
+    if (!voix || $('simple').dataset.voix === 'non') return;
+    voix.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'fr-FR';
+    u.rate = .95;
+    const fr = voix.getVoices().find(v => v.lang?.startsWith('fr'));
+    if (fr) u.voice = fr;
+    voix.speak(u);
+  }
+
+  function aller(id) {
+    const sel = $('view');
+    sel.value = id;
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  function maison() { stop(); fermer(); aller('papa'); dire('Devant la maison bleue. Appuyez sur PONTON pour marcher jusqu\'aux bateaux.'); }
+  function fenetre() { stop(); fermer(); aller('fenetre'); dire('À la fenêtre de l\'étage.'); }
+
+  // PONTON : depuis le trajet (jardin, avenue, base), on y va à pied ; ailleurs, on y est aussitôt ; en bateau, on rentre.
+  function ponton() {
+    fermer();
+    if (boat.current) { instruments.home(); dire('Retour au ponton.'); return; }
+    if (walk) { stop(); dire('Arrêt.'); return; }
+    if (c.mode === 'pied') {
+      let best = -1, d = 30;
+      ROUTE.forEach(([x, z], i) => { const e = Math.hypot(x - c.x, z - c.z); if (e < d) { d = e; best = i; } });
+      if (best >= 0 && best < ROUTE.length - 1) {
+        walk = {i: best, said: new Set()};
+        dire('En route vers le ponton de la base de voile.');
+        return;
+      }
+    }
+    aller('depart');
+    dire('Au ponton de la base de voile. Appuyez sur BATEAUX pour monter à bord.');
+  }
+  function stop() { walk = null; }
+
+  // BATEAUX : une grande liste ; le choix d'un bateau y fait monter (depuis le ponton), voile réglée seule.
+  function bateaux() {
+    stop();
+    const d = $('simpleBoats');
+    if (!d.hidden) { fermer(); return; }
+    d.hidden = false;
+    dire('Choisissez un bateau.');
+    d.querySelector('button')?.focus();
+  }
+  function fermer() { $('simpleBoats').hidden = true; }
+  function monter(id) {
+    fermer();
+    if (boat.current) instruments.home();
+    if (id === 'barque') aller('amarrage'); else aller('depart');
+    instruments.refresh();
+    instruments.embark(id);
+    if (!boat.current) { dire('Impossible de monter à bord ici.'); return; }
+    if (boat.current.type === 'voile') boat.state.auto = true;
+    dire('À bord : ' + NOMS[id] + '. Flèches gauche et droite pour barrer. PONTON pour rentrer.');
+  }
+
+  // Boutons maintenus (barre et avance) : chaque bouton ne relâche que sa commande.
+  function maintenu(b, key, v) {
+    const on = e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); controls.touch[key] = v; b.classList.add('held'); };
+    const off = () => { controls.touch[key] = 0; b.classList.remove('held'); };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('lostpointercapture', off);
+    b.addEventListener('pointerup', off);
+    b.oncontextmenu = e => e.preventDefault();
+  }
+
+  const box = $('simpleBoats');
+  for (const v of vessels) {
+    const b = document.createElement('button');
+    b.className = 'gros';
+    b.textContent = NOMS[v.id] || v.name;
+    b.onclick = () => monter(v.id);
+    box.append(b);
+  }
+  const close = document.createElement('button');
+  close.className = 'gros retour';
+  close.textContent = 'Fermer';
+  close.onclick = fermer;
+  box.append(close);
+
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux}))
+    $(id).onclick = e => { e.currentTarget.blur(); f(); };
+  maintenu($('sGauche'), 'turn', -1);
+  maintenu($('sDroite'), 'turn', 1);
+  maintenu($('sAvant'), 'forward', 1);
+  $('sVoix').onclick = e => {
+    const el = $('simple'), off = el.dataset.voix !== 'non';
+    el.dataset.voix = off ? 'non' : 'oui';
+    e.currentTarget.setAttribute('aria-pressed', String(!off));
+    e.currentTarget.lastElementChild.textContent = off ? 'Voix coupée' : 'Voix';
+    if (!off) dire('Voix remise.'); else voix?.cancel();
+  };
+  addEventListener('keydown', e => { if (e.code === 'Escape') { fermer(); stop(); } });
+
+  // Marche guidée : 1,3 m/s, le regard tourne doucement vers le point suivant ; une flèche du clavier l'interrompt.
+  function update(dt) {
+    const bord = !!boat.current;
+    $('simple').classList.toggle('abord', bord);
+    $('sPonton').lastElementChild.textContent = bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
+    if (!walk) return;
+    if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }
+    const [tx, tz] = ROUTE[walk.i + 1];
+    const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
+    if (d < .25) {
+      walk.i++;
+      if (ETAPES[walk.i]) dire(ETAPES[walk.i]);
+      if (walk.i >= ROUTE.length - 1) {
+        walk = null;
+        c.heading = pier.heading - 20;
+        dire('Vous êtes au ponton. Appuyez sur BATEAUX pour choisir un bateau.');
+        instruments.refresh();
+      }
+      return;
+    }
+    const step = Math.min(d, 1.3 * dt);
+    c.x += dx / d * step;
+    c.z += dz / d * step;
+    c.heading += wrap(cap(dx, dz) - c.heading) * Math.min(1, dt * 2.2);
+    c.pitch += (-4 - c.pitch) * Math.min(1, dt * 2);
+  }
+
+  $('simple').hidden = false;
+  return {update, dire};
+}

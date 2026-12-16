@@ -19,6 +19,10 @@ export function createViews(data) {
   // Caps : 0 = nord, 90 = est. Positions relevées sur l'orthophoto IGN.
   const summer = {date:'2026-06-20',h:16.5,sky:'cumulus',wind:3,from:270};
   return [
+    // Pour le papa (interface simple) : devant la maison bleue, dans le jardin, face à sa maison ; et la fenêtre de l'étage
+    // (même point que la photo IMG_0957), sans ambiance imposée : la météo reste celle choisie.
+    {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-768,z:-247.9,heading:277,pitch:4,fov:64},
+    {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.75,z:-246.4,above:6,heading:93,pitch:-9,fov:55},
     {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:103,pitch:-4,fov:66,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),

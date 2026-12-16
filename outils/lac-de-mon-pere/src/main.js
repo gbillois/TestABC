@@ -11,6 +11,7 @@ import {createGrass} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
+import {simpleUI} from './lac/simple.js';
 import {createProps} from './lac/props.js';
 import {createNight} from './lac/night.js';
 import {createFauna} from './lac/fauna.js';
@@ -124,6 +125,7 @@ async function start() {
   $('view').value = first.id;
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
+  const simple=simpleUI({controls,boat,instruments});
   const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
   scene.add(chart.group);
   const reflections = polish(scene, low);
@@ -134,6 +136,7 @@ async function start() {
     renderer.info.reset();
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
+    simple.update(dt);
     controls.update(dt);
     weather.update(dt, time, camera);
     reflections(weather.env);
@@ -172,7 +175,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {
@@ -271,7 +274,16 @@ function barre(apply, audio) {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => el.classList.remove('vu'), 1600);
   };
-  const regler = (id, v) => { $(id).value = v; apply(); };
+  // Sous chaque gros bouton, ce qu'il fait maintenant (saison, temps, moment), lisible sans ouvrir le panneau.
+  const legendes = () => {
+    const m = +$('date').value.split('-')[1], h = +$('hour').value;
+    $('bSaison').dataset.nom = (SAISONS.find(s => s.mois.includes(m)) || SAISONS[0]).nom;
+    $('bMeteo').dataset.nom = SKIES[$('sky').value]?.label || 'Météo';
+    $('bHeure').dataset.nom = [...MOMENTS].reverse().find(x => h >= x.h - .3)?.nom || (h < 6 ? 'Nuit' : 'Matin');
+  };
+  for (const id of ['date', 'hour', 'sky', 'view']) $(id).addEventListener(id === 'view' ? 'change' : 'input', () => setTimeout(legendes));
+  legendes();
+  const regler = (id, v) => { $(id).value = v; apply(); legendes(); };
   $('bSaison').onclick = () => {
     const [y, m] = $('date').value.split('-').map(Number);
     const i = SAISONS.findIndex(s => s.mois.includes(m));

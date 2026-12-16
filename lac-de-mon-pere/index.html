@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Le lac de mon père</title>
-  <script type="module" crossorigin src="./assets/index-Cp1f8SbM.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-D7FjhffS.css">
+  <script type="module" crossorigin src="./assets/index-Cwn9Cg0K.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CUznmCAv.css">
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -50,10 +50,10 @@
     </div>
   </aside>
   <nav id="haut" hidden aria-label="Temps qu'il fait">
-    <button class="rond" id="bSaison" title="Changer de saison : printemps, été, automne, hiver"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/></svg></button>
-    <button class="rond" id="bMeteo" title="Changer le temps qu'il fait"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M7 19h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.4A2.8 2.8 0 0 0 7 19z"/></svg></button>
-    <button class="rond" id="bHeure" title="Changer l'heure : matin, midi, soir, nuit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></button>
-    <button class="rond" id="bSon" title="Couper ou remettre les sons (M)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="onde" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="barre" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+    <button class="rond" data-nom="Saison" id="bSaison" title="Changer de saison : printemps, été, automne, hiver"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/></svg></button>
+    <button class="rond" data-nom="Météo" id="bMeteo" title="Changer le temps qu'il fait"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M7 19h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.4A2.8 2.8 0 0 0 7 19z"/></svg></button>
+    <button class="rond" data-nom="Heure" id="bHeure" title="Changer l'heure : matin, midi, soir, nuit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></button>
+    <button class="rond" data-nom="Son" id="bSon" title="Couper ou remettre les sons (M)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="onde" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="barre" d="M16 9l6 6M22 9l-6 6"/></svg></button>
     <output id="toast" aria-live="polite"></output>
   </nav>
   <div id="atlas" hidden>
@@ -122,5 +122,18 @@
       <button data-forward="-1" aria-label="Reculer ou choquer">▼</button><button data-forward="1" aria-label="Avancer ou border">▲</button>
     </div>
   </div>
+  <!-- Interface simple : gros boutons pour un joueur malvoyant (src/lac/simple.js). -->
+  <nav id="simple" hidden aria-label="Commandes simples" data-voix="oui">
+    <button id="sMaison" class="gros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-6h4v6"/></svg><span>Maison</span></button>
+    <button id="sFenetre" class="gros"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18M4 12h16"/></svg><span>Fenêtre</span></button>
+    <button id="sPonton" class="gros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15h20"/><path d="M5 15v5M12 15v5M19 15v5"/><path d="M2 20c2 1.3 4 1.3 6 0s4-1.3 6 0 4 1.3 6 0"/></svg><span>Ponton</span></button>
+    <button id="sBateaux" class="gros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6z"/><path d="M12 2v13M12 3 5 14h7M13 6l5 8h-5"/></svg><span>Bateaux</span></button>
+    <button id="sGauche" class="gros barre" aria-label="Barrer à gauche (maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg><span>Gauche</span></button>
+    <button id="sAvant" class="gros barre" aria-label="Avancer (maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15l8-8 8 8"/></svg><span>Avancer</span></button>
+    <button id="sDroite" class="gros barre" aria-label="Barrer à droite (maintenir)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg><span>Droite</span></button>
+    <button id="sVoix" class="petit" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>Voix</span></button>
+  </nav>
+  <div id="simpleBoats" hidden role="dialog" aria-label="Choisir un bateau"></div>
+  <output id="simpleSay" aria-live="assertive"></output>
 </body>
 </html>
