@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Panda Fighter</title>
+<!--
+  Le Château des Érables : une promenade à pied jusqu'à un château d'automne, puis dans sa cour et sur ses remparts.
+  Le rendu est celui du film « Crimson Loong » de ChetasLua (https://github.com/ChetasLua/crimson-loong), avec son accord :
+  ciel, lumière, roche, pierre, érables et tissus viennent de son code ; le château, le relief et le jeu sont écrits pour ce jeu.
+  Tout est calculé par le code : pas d'image, pas de modèle, pas de son enregistré.
+  Ce fichier est FABRIQUÉ : ne pas le modifier à la main, voir les scripts de fabrication dans outils/mondes/ et outils/panda/.
+  three.js r180 (licence MIT, © 2010-2025 three.js authors) vient du CDN.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--or:#e9c9a4;--rouge:#d8322a;--braise:#e9a15c;--nuit:#0a0506;--haut:max(10px,env(safe-area-inset-top));--bas:max(12px,env(safe-area-inset-bottom));--g:max(12px,env(safe-area-inset-left));--d:max(12px,env(safe-area-inset-right))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--nuit);overflow:hidden;font-family:Nunito,system-ui,sans-serif;color:var(--or);-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+canvas#c{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block;touch-action:none;cursor:grab}
+canvas#c.tire{cursor:grabbing}
+button,a.b{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-decoration:none}
+
+/* ---- écrans (titre, pause) ---- */
+.ecran{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(var(--haut) + 8px) var(--d) calc(var(--bas) + 8px) var(--g);text-align:center;transition:opacity .6s}
+.ecran[hidden]{display:none}
+#titre{background:radial-gradient(ellipse at 50% 55%,rgba(42,11,12,.30) 0%,rgba(10,5,6,.78) 78%)}
+#titre.charge{background:radial-gradient(ellipse at 50% 60%,#3a1a0a 0%,#0a0506 70%)}
+#pause,#reglages{background:rgba(10,5,6,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+/* le menu peut être plus haut que l'écran (téléphone couché) : il défile, et reste centré quand il tient */
+#pause,#reglages{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;gap:9px}
+#pause>*,#reglages>*{flex-shrink:0}#pause>:first-child,#reglages>h2{margin-top:auto}#pause>:last-child{margin-bottom:auto}
+/* les réglages : trois onglets, quatre lignes chacun ; la page garde la même hauteur d'un onglet à l'autre */
+.onglets{display:flex;gap:6px;padding:5px;border-radius:999px;background:rgba(40,10,10,.6);border:1px solid rgba(243,217,189,.22)}
+.onglet{font-weight:800;font-size:clamp(13px,2.3vw,16px);padding:9px clamp(12px,3vw,20px);border-radius:999px;color:#f3d9bd}
+#reglages[data-o="heros"] .onglet[data-o="heros"],#reglages[data-o="temps"] .onglet[data-o="temps"],#reglages[data-o="image"] .onglet[data-o="image"]{background:linear-gradient(#e2473c,#a81f1b);color:#fff3e2}
+.page{display:none;flex-direction:column;align-items:center;gap:9px;min-height:318px;margin-bottom:auto}
+/* le choix du héros : une carte par personnage (sa miniature, son nom) */
+.persos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(430px,92vw)}
+.carte{display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 4px 7px;border-radius:14px;background:rgba(60,16,14,.78);border:2px solid rgba(243,217,189,.25);font-weight:800;font-size:clamp(11px,1.9vw,13px);line-height:1.15;color:#f3d9bd}
+.carte img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:9px;background:#2a0f0d;display:block}
+.carte.choisi{border-color:#f1b98a;background:linear-gradient(#e2473c,#a81f1b);color:#fff3e2}
+.carte.attente{opacity:.55}
+#reglages[data-o="heros"] .page[data-o="heros"],#reglages[data-o="temps"] .page[data-o="temps"],#reglages[data-o="image"] .page[data-o="image"]{display:flex}
+#bJournal[hidden]{display:none}
+@media (max-height:560px){#pause h2,#reglages h2{margin:0;font-size:1.3rem}#pause .ligne,#reglages .ligne{padding-top:7px;padding-bottom:7px}.page{min-height:0}.carte img{aspect-ratio:1/1}}
+h1{margin:0;font:700 clamp(34px,8.5vw,84px)/1 Cinzel,Georgia,serif;letter-spacing:.06em;color:#f6dcc0;text-shadow:0 0 34px rgba(216,50,42,.75),0 3px 0 #5a1210}
+h1 small{display:block;font:600 clamp(11px,2vw,15px)/1 Nunito,sans-serif;letter-spacing:.42em;text-transform:uppercase;color:var(--braise);margin-bottom:12px;text-shadow:none}
+h2{margin:0 0 4px;font:700 clamp(26px,6vw,44px)/1 Cinzel,Georgia,serif;letter-spacing:.08em;color:#f6dcc0}
+.regles{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;max-width:760px}
+.regles li{display:flex;align-items:center;gap:8px;font-weight:800;font-size:clamp(13px,2.1vw,16px);background:rgba(40,10,10,.55);border:1px solid rgba(243,217,189,.22);border-radius:999px;padding:8px 14px}
+.regles svg{width:22px;height:22px;flex:none}
+.mots{margin:0;max-width:620px;font-size:clamp(14px,2.3vw,18px);line-height:1.45;color:#f3d9bd;text-shadow:0 1px 6px #000}
+.gros{font:700 clamp(20px,4.4vw,30px)/1 Cinzel,Georgia,serif;letter-spacing:.14em;color:#fff3e2;background:linear-gradient(#e2473c,#a81f1b);border:2px solid #f1b98a;border-radius:999px;padding:16px 46px;box-shadow:0 6px 0 #5a1210,0 0 40px rgba(216,50,42,.55);transition:transform .12s,filter .2s}
+.gros:active{transform:translateY(3px);box-shadow:0 3px 0 #5a1210}
+.gros[disabled]{filter:grayscale(.8) brightness(.6);cursor:default}
+.gros:focus-visible,.rond:focus-visible,.ligne:focus-visible,.onglet:focus-visible,.carte:focus-visible{outline:3px solid #fff3e2;outline-offset:3px}
+.ligne{font-weight:800;font-size:clamp(15px,2.6vw,19px);min-width:min(300px,78vw);padding:13px 22px;border-radius:14px;background:rgba(60,16,14,.78);border:1px solid rgba(243,217,189,.3);display:flex;align-items:center;justify-content:center;gap:10px}
+.ligne svg{width:22px;height:22px}
+.ligne:active{background:rgba(120,30,26,.85)}
+#barre{width:min(260px,70vw);height:3px;background:rgba(233,201,164,.18);border-radius:2px;overflow:hidden}
+#barre s{display:block;height:100%;width:0;background:var(--braise);box-shadow:0 0 8px var(--braise);transition:width .2s}
+#etat{font-weight:800;font-size:12px;letter-spacing:.2em;text-transform:uppercase;opacity:.75;min-height:1.2em}
+.pied{position:absolute;left:0;right:0;bottom:var(--bas);font-size:11px;letter-spacing:.06em;color:rgba(243,217,189,.6);padding:0 14px}
+.pied a{color:inherit}
+.coin{position:absolute;top:var(--haut);left:var(--g)}
+#bFermer,#bFermerNiv{left:auto;right:var(--d)}
+#niveaux{background:rgba(10,5,6,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);overflow-y:auto}
+
+/* ---- pendant le jeu ---- */
+.rond{width:46px;height:46px;border-radius:50%;background:rgba(40,10,10,.5);border:1px solid rgba(243,217,189,.28);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center}
+.rond svg{width:24px;height:24px}
+.rond:active,.rond.tenu{background:rgba(216,50,42,.7)}
+#haut{position:fixed;z-index:10;top:var(--haut);right:var(--d);display:flex;gap:10px}
+#mains{position:fixed;z-index:10;right:var(--d);bottom:calc(var(--bas) + 6px);display:none;grid-template-columns:auto auto;gap:14px;align-items:end}
+#mains .rond{width:64px;height:64px}
+#mains .rond svg{width:32px;height:32px}
+body.tactile #mains{display:grid}
+#manche{position:fixed;z-index:9;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(243,217,189,.4);background:rgba(40,10,10,.25);display:none;pointer-events:none}
+#manche i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(233,161,92,.75);border:1px solid #fff3e2}
+#mesures{position:fixed;z-index:11;left:calc(var(--gauche, 0px) + 8px);top:calc(var(--haut) + 62px);margin:0;padding:6px 9px;border-radius:8px;background:rgba(20,6,6,.62);color:#f3d9bd;font:600 11px/1.45 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;white-space:pre}
+#mot{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:calc(var(--bas) + 14px);font-weight:800;font-size:13px;letter-spacing:.06em;color:#f3d9bd;background:rgba(40,10,10,.5);padding:9px 15px;border-radius:999px;border:1px solid rgba(243,217,189,.2);opacity:0;transition:opacity .8s;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+body.tactile #mot{bottom:auto;top:calc(var(--haut) + 60px)}
+body:not(.joue) #haut,body:not(.joue) #mains,body:not(.joue) #mot{display:none}
+@media (max-height:430px){.ecran{gap:8px}.regles li{padding:5px 11px}.gros{padding:11px 36px}.mots{display:none}}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="haut">
+  <button class="rond" id="bVueH" aria-label="Changer de vue : par ses yeux, derrière le héros, caméra libre"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.4"/></svg></button>
+  <button class="rond" id="bSaisonH" aria-label="Changer de saison"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-5 0-8-3.5-8-8 0-5 4-8 8-10 4 2 8 5 8 10 0 4.500-3 8-8 8zM12 21V9M12 14l-3-3M12 17l3.500-3.500"/></svg></button>
+  <button class="rond" id="bMeteoH" aria-label="Changer le temps qu'il fait : beau, gris, pluie, soir, nuit, orage"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15h10a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/></svg></button>
+  <button class="rond" id="bNuagesH" aria-label="Changer les nuages : aucun, cumulus, stratus, cirrus, cumulonimbus"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 18h11a4 4 0 0 0 .4-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 6.5 18z"/></svg></button>
+  <button class="rond" id="bHerosH" aria-label="Changer de personnage"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/><path d="M17 3.5l2.5 2.5L17 8.5" /></svg></button>
+  <button class="rond" id="bSon" aria-label="Couper ou remettre le son"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#f3d9bd"/><path class="ondes" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="barre" d="M17 9l5 6M22 9l-5 6" style="display:none"/></svg></button>
+  <button class="rond" id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="#f3d9bd"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+</div>
+<div id="mains">
+  <button class="rond" id="bSaluer" aria-label="Saluer de la main"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 7-6 7-3 0-4.5-1.5-6-4l-2-3.5a1.5 1.5 0 0 1 2.6-1.5L8 14"/></svg></button>
+  <button class="rond" id="bMontrer" aria-label="Montrer du doigt"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13M12 7l5 5-5 5M20 5v14"/></svg></button>
+  <button class="rond" id="bVite" aria-label="Courir"><svg viewBox="0 0 24 24" fill="#f3d9bd"><path d="M13 2L5 14h5l-1 8 8-12h-5z"/></svg></button>
+  <button class="rond" id="bSaut" aria-label="Sauter"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg></button>
+</div>
+<div id="manche"><i></i></div>
+<div id="mot"></div>
+<pre id="mesures" hidden></pre>
+
+<div class="ecran charge" id="titre">
+  <a class="b rond coin" href="../index.html" aria-label="Retour à l'accueil des jeux"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg></a>
+  <h1><small>Le dojo de la vallée</small>Panda Fighter</h1>
+  <p class="mots">Au bout de l'allée, un château dort sous les érables rouges. Marche jusqu'à sa grande porte&nbsp;: elle s'ouvrira pour toi. Puis visite la cour, et monte sur les remparts&nbsp;!</p>
+  <ul class="regles">
+    <li><svg viewBox="0 0 24 24" fill="none" stroke="#e9a15c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg><span class="clavier">Flèches ou ZQSD : marcher</span><span class="doigt">Doigt gauche : marcher</span></li>
+    <li><svg viewBox="0 0 24 24" fill="none" stroke="#e9a15c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="clavier">Glisse la souris : regarder</span><span class="doigt">Doigt droit : regarder</span></li>
+    <li><svg viewBox="0 0 24 24" fill="#e9a15c"><path d="M13 2L5 14h5l-1 8 8-12h-5z"/></svg><span class="clavier">Maj : courir</span><span class="doigt">Éclair : courir</span></li>
+    <li><svg viewBox="0 0 24 24" fill="none" stroke="#e9a15c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg><span class="clavier">Espace : sauter</span><span class="doigt">Flèche ronde : sauter</span></li>
+  </ul>
+  <button class="gros" id="bJouer" disabled>Jouer</button>
+  <div id="barre"><s></s></div>
+  <div id="etat">Le jour se lève…</div>
+  <div class="pied">Décor : le moteur du film « Crimson Loong » de ChetasLua, avec son accord · le panda, le sabre et l'éventail : modèles Meshy fournis par le propriétaire</div>
+</div>
+
+
+<div class="ecran" id="pause" hidden>
+  <h2>Pause</h2>
+  <button class="gros" id="bReprendre">Reprendre</button>
+  <button class="ligne" id="bReglages"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>Réglages</button>
+  <button class="ligne" id="bDepart"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg>Revenir au départ</button>
+  <a class="b ligne" href="../index.html"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Accueil des jeux</a>
+</div>
+
+<div class="ecran" id="reglages" data-o="heros" hidden>
+  <button class="rond coin" id="bFermer" aria-label="Fermer les réglages"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2>Réglages</h2>
+  <div class="onglets" role="tablist">
+    <button class="onglet" data-o="heros" role="tab">Héros</button>
+    <button class="onglet" data-o="temps" role="tab">Temps</button>
+    <button class="onglet" data-o="image" role="tab">Image et son</button>
+  </div>
+  <div class="page" data-o="heros">
+    <div class="persos" id="persos" role="radiogroup" aria-label="Choisir son héros"></div>
+  <button class="ligne" id="bVue"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.2"/><path d="M5 21c0-4.5 3-7.5 7-7.5s7 3 7 7.5"/></svg>Vue</button>
+  <button class="ligne" id="bRecul"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M7.5 10.5h6"/></svg>Caméra</button>
+  <button class="ligne" id="bVol"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13c4-1 6-4 9-9 3 5 5 8 9 9-4 0-6 1-9 6-3-5-5-6-9-6z"/></svg>Se déplacer</button>
+  </div>
+  <div class="page" data-o="temps">
+  <button class="ligne" id="bCiel"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 2v1M2 8h1M3.8 3.8l.7.7M7 17h10a4 4 0 0 0 0-8 5 5 0 0 0-9.6 1.5A3.3 3.3 0 0 0 7 17z"/></svg>Ciel</button>
+  <button class="ligne" id="bNuages"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .500-7.970A6 6 0 0 0 6 9.500 4.300 4.300 0 0 0 7 18z"/></svg>Nuages : cumulus</button>
+  <button class="ligne" id="bSaison"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-5 0-8-3.5-8-8 0-5 4-8 8-10 4 2 8 5 8 10 0 4.500-3 8-8 8zM12 21V9M12 14l-3-3M12 17l3.500-3.500"/></svg>Saison : automne</button>
+  <button class="ligne" id="bVent"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7"/></svg>Vent</button>
+  </div>
+  <div class="page" data-o="image">
+  <button class="ligne" id="bSon2"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#f3d9bd"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>Son</button>
+  <button class="ligne" id="bImage"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Image</button>
+  <button class="ligne" id="bMesures"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/></svg>Mesures</button>
+  <button class="ligne" id="bJournal"><svg viewBox="0 0 24 24" fill="none" stroke="#f3d9bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3"/></svg>Enregistrer le journal des mesures</button>
+  </div>
+</div>
+
+<style>body.tactile .clavier{display:none}body:not(.tactile) .doigt{display:none}</style>
+<script type="module">
+import * as THREE from "three";
+{{APP}}
+</script>
+</body>
+</html>
