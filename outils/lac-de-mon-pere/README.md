@@ -15,9 +15,11 @@ Prérequis : Node 22 ou plus récent.
 
 ```sh
 npm ci
-npm run dev        # puis ouvrir l'adresse affichée
-npm run build      # version de production dans dist/
+npm run dev        # puis ouvrir l'adresse affichée (les données sont lues dans ../../lac-de-mon-pere/data)
+bash fabriquer.sh  # réécrit le jeu compilé ../../lac-de-mon-pere (index.html + assets/)
 ```
+
+Le jeu publié est `lac-de-mon-pere/` à la racine du dépôt : ne pas le modifier à la main.
 
 L'adresse accepte des réglages, par exemple `?view=photo1&date=2019-05-30&h=20.2&sky=voile&wind=1`.
 Vues disponibles : `photo1`, `roseaux`, `basevoile`, `ponton`, `eau`, `ile`, `plage`, `barrage`, `survol`, `motte`.
@@ -26,12 +28,12 @@ Vues disponibles : `photo1`, `roseaux`, `basevoile`, `ponton`, `eau`, `ile`, `pl
 
 ```sh
 pip install numpy pillow pyproj scipy
-npm run bake       # télécharge auprès de l'IGN puis écrit public/data/
+npm run bake       # télécharge auprès de l'IGN puis écrit ../../lac-de-mon-pere/data/
 ```
 
 ## Captures de contrôle
 
 ```sh
-npm run build && npx vite preview --port 4173 &
-VP=768x1024 NOUI=1 node tools/shot.mjs http://localhost:4173/ captures "photo1?h=11&wind=1"
+bash fabriquer.sh && (cd ../.. && python3 -m http.server 4173 &)
+VP=768x1024 NOUI=1 node tools/shot.mjs http://localhost:4173/lac-de-mon-pere/ captures "photo1?h=11&wind=1"
 ```
