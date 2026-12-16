@@ -680,15 +680,24 @@ export function createStreet(data, {low} = {}) {
 
   // --- camping-cars « profilés » : cellule, cabine de fourgon au capot court et pare-brise incliné, roues et passages de
   // roue, baies à cadre sombre, porte, lanterneau et climatiseur sur le toit, échelle et feux à l'arrière, bandes décoratives.
-  const camper = (x, z, rot, c, stripe = srgb(.25, .27, .3)) => {
+  // Trois modèles différents (vérificateur : rangée de camping-cars identiques) : R, arrière de la cellule (longueur),
+  // alcove, capucine au-dessus de la cabine ; clim, climatiseur sur le toit.
+  const camper = (x, z, rot, c, stripe = srgb(.25, .27, .3), {R = -3.4, alcove = false, clim = true} = {}) => {
     const y = Math.max(ground(x, z), roadY[sAtZ(z)]) + .1;
     const ca = Math.cos(rot), sa = Math.sin(rot);
     const P = (u, yy, w) => V3(x + u * ca - w * sa, y + yy, z + u * sa + w * ca);
     const B3 = (u, yy, w, sx, sy, sz, col, pat = 0) => { const p = P(u, 0, w); B.box(p.x, y + yy, p.z, sx, sy, sz, rot, col, pat); };
     const W2 = 1.15;
-    // cellule (de l'arrière u = -3.4 au montant de cabine u = 1.6)
-    B3(-.9, .45, 0, 5, 2.5, 2.3, c);
-    B3(-.9, 2.95, 0, 4.9, .08, 2.22, c.clone().multiplyScalar(.95));
+    // cellule (de l'arrière u = R au montant de cabine u = 1.6)
+    const mu = (R + 1.6) / 2, Lc = 1.6 - R;
+    B3(mu, .45, 0, Lc, 2.5, 2.3, c);
+    B3(mu, 2.95, 0, Lc - .1, .08, 2.22, c.clone().multiplyScalar(.95));
+    // capucine : lit au-dessus de la cabine, nez coupé en biais, baie avant
+    if (alcove) {
+      B3(2.2, 2.25, 0, 1.2, .72, 2.25, c);
+      B.quad(P(2.8, 2.25, -1.12), P(3.05, 2.45, -1.12), P(3.05, 2.45, 1.12), P(2.8, 2.25, 1.12), c.clone().multiplyScalar(.9), 0);
+      for (const sd of [-1, 1]) B.quad(P(2.3, 2.5, sd * 1.135), P(2.75, 2.5, sd * 1.135), P(2.75, 2.75, sd * 1.135), P(2.3, 2.75, sd * 1.135), srgb(.05, .06, .07), 6);
+    }
     // cabine : capot et pare-brise incliné, côtés en trapèze
     const cab = [[1.6, 2.95], [2.55, 1.35], [3.2, 1.15], [3.3, .55], [1.6, .55]];
     for (const s of [-1, 1]) for (let k = 1; k < cab.length - 1; k++)
@@ -703,21 +712,21 @@ export function createStreet(data, {low} = {}) {
     B3(3.27, .6, 0, .06, .4, 1.5, srgb(.12, .12, .13));
     for (const w of [-.8, .8]) B3(3.25, .88, w, .08, .14, .34, srgb(.85, .86, .88), 6);
     B3(3.2, .3, 0, .25, .3, 2.25, srgb(.18, .18, .19));
-    B3(-3.42, .3, 0, .2, .3, 2.25, srgb(.18, .18, .19));
+    B3(R - .02, .3, 0, .2, .3, 2.25, srgb(.18, .18, .19));
     // roues (pneu et jante) et passages de roue sombres
-    for (const u of [-2.1, 2.5]) for (const s of [-1, 1]) {
+    for (const u of [R + 1.3, 2.5]) for (const s of [-1, 1]) {
       B3(u, .1, s * 1.1, .95, .7, .12, srgb(.05, .05, .05));
       cylAxis(B, P(u, .36, s * 1.02), P(u, .36, s * 1.2), .36, srgb(.06, .06, .06), 0, 16);
       cylAxis(B, P(u, .36, s * 1.2), P(u, .36, s * 1.21), .2, srgb(.62, .63, .65), 0, 12);
     }
     // jupe, bandes décoratives
     for (const s of [-1, 1]) {
-      B.quad(P(-3.4, .45, s * 1.16), P(1.6, .45, s * 1.16), P(1.6, .75, s * 1.16), P(-3.4, .75, s * 1.16), srgb(.55, .57, .6), 0);
-      B.quad(P(-3.4, 1.15, s * 1.165), P(1.6, 1.45, s * 1.165), P(1.6, 1.52, s * 1.165), P(-3.4, 1.22, s * 1.165), stripe, 0);
-      B.quad(P(-3.4, 2.7, s * 1.165), P(-1.2, 2.7, s * 1.165), P(.2, 2.82, s * 1.165), P(-3.4, 2.82, s * 1.165), stripe.clone().multiplyScalar(1.4), 0);
+      B.quad(P(R, .45, s * 1.16), P(1.6, .45, s * 1.16), P(1.6, .75, s * 1.16), P(R, .75, s * 1.16), srgb(.55, .57, .6), 0);
+      B.quad(P(R, 1.15, s * 1.165), P(1.6, 1.45, s * 1.165), P(1.6, 1.52, s * 1.165), P(R, 1.22, s * 1.165), stripe, 0);
+      B.quad(P(R, 2.7, s * 1.165), P(-1.2, 2.7, s * 1.165), P(.2, 2.82, s * 1.165), P(R, 2.82, s * 1.165), stripe.clone().multiplyScalar(1.4), 0);
     }
     // baies (cadre sombre, vitre fumée), porte de cellule
-    for (const [u0, u1, s] of [[-2.9, -1.9, 1], [-.9, .2, 1], [-2.9, -1.7, -1], [-.6, .6, -1]]) {
+    for (const [u0, u1, s] of [[R + .5, R + 1.5, 1], [-.9, .2, 1], [R + .5, R + 1.7, -1], [-.6, .6, -1]]) {
       B.quad(P(u0 - .05, 1.55, s * 1.17), P(u1 + .05, 1.55, s * 1.17), P(u1 + .05, 2.25, s * 1.17), P(u0 - .05, 2.25, s * 1.17), srgb(.1, .1, .11), 0);
       B.quad(P(u0, 1.6, s * 1.175), P(u1, 1.6, s * 1.175), P(u1, 2.2, s * 1.175), P(u0, 2.2, s * 1.175), srgb(.05, .06, .07), 6);
     }
@@ -725,12 +734,12 @@ export function createStreet(data, {low} = {}) {
     B3(-1.3, .2, 1.3, .7, .06, .35, srgb(.5, .5, .5));                  // marchepied
     // toit : lanterneau, climatiseur, antenne
     B3(-.4, 3.03, 0, .75, .12, .75, srgb(.55, .56, .58), 6);
-    B3(-2.3, 3.03, 0, .95, .26, .7, srgb(.9, .9, .9));
+    if (clim) B3(R + 1.1, 3.03, 0, .95, .26, .7, srgb(.9, .9, .9));
     B.cyl(P(.8, 0, .6).x, y + 3, P(.8, 0, .6).z, .02, .02, .45, srgb(.2, .2, .2), 0, 5);
     // arrière : feux et échelle
-    for (const w of [-1, 1]) B3(-3.42, .75, w * .95, .05, .55, .2, srgb(.6, .05, .04));
-    for (const w of [-.25, .25]) cylAxis(B, P(-3.45, .8, w), P(-3.45, 2.95, w), .015, srgb(.6, .62, .64), 0, 5, false);
-    for (let k = 0; k < 7; k++) cylAxis(B, P(-3.45, .95 + k * .3, -.25), P(-3.45, .95 + k * .3, .25), .012, srgb(.6, .62, .64), 0, 5, false);
+    for (const w of [-1, 1]) B3(R - .02, .75, w * .95, .05, .55, .2, srgb(.6, .05, .04));
+    for (const w of [-.25, .25]) cylAxis(B, P(R - .05, .8, w), P(R - .05, 2.95, w), .015, srgb(.6, .62, .64), 0, 5, false);
+    for (let k = 0; k < 7; k++) cylAxis(B, P(R - .05, .95 + k * .3, -.25), P(R - .05, .95 + k * .3, .25), .012, srgb(.6, .62, .64), 0, 5, false);
   };
   // --- voitures garées (berline, citadine, break) : caisse, habitacle vitré, roues
   const car = (x, z, rot, c, L = 4.2) => {
@@ -757,8 +766,8 @@ export function createStreet(data, {low} = {}) {
     for (const w of [-.6, .6]) { const p = P(h + .01, .7, w); B.box(p.x, p.y, p.z, .04, .1, .3, rot, srgb(.85, .86, .88), 6); const q = P(-h - .01, .72, w); B.box(q.x, q.y, q.z, .04, .1, .3, rot, srgb(.55, .04, .03), 0); }
   };
   camper(-726.5, -237, 1.45, srgb(.92, .92, .9));
-  camper(-728.5, -228, 1.5, srgb(.94, .93, .9), srgb(.45, .12, .1));
-  camper(-731.5, -218.5, 1.55, srgb(.9, .9, .88), srgb(.12, .22, .35));
+  camper(-728.5, -228, 1.5, srgb(.94, .93, .9), srgb(.45, .12, .1), {R: -4.1, alcove: true});
+  camper(-731.5, -218.5, 1.55, srgb(.86, .87, .86), srgb(.12, .22, .35), {R: -3, clim: false});
   // voitures sur l'aire, côté nord (places des véhicules légers)
   car(-725.3, -258.5, 1.4, srgb(.5, .05, .05));
   car(-724.6, -254.2, 1.45, srgb(.62, .64, .66), 3.9);

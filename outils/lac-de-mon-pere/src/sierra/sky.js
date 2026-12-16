@@ -257,8 +257,8 @@ const fragmentShader=/* glsl */`
       vec3 nsky=mix(vec3(.016,.012,.008),vec3(.0015,.002,.004),smoothstep(-.02,.35,d.y));
       float mm=dot(normalize(d),moonDir);
       float ang=acos(clamp(mm,-1.,1.));
-      // Disque moins poussé pour garder sa couleur (orange quand la Lune est basse), halo plus large (IMG_5277).
-      nsky+=moonColor*(smoothstep(.999984,.999992,mm)*3.2+exp(-ang*45.)*.32+exp(-ang*9.)*.014);
+      // Disque moins poussé pour garder sa couleur (orange quand la Lune est basse) ; halo serré, ciel sombre autour (IMG_5277).
+      nsky+=moonColor*(smoothstep(.999984,.999992,mm)*3.2+exp(-ang*70.)*.16+exp(-ang*12.)*.004);
       outc=mix(outc,nsky,night);
     }
     gl_FragColor=vec4(outc,1.);

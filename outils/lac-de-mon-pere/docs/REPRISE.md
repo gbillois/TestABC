@@ -1,4 +1,4 @@
-# Reprise du travail (état au 16 décembre 2026)
+# Reprise du travail (état au 16 décembre 2026, deuxième séance)
 
 Branche : `claude/elegant-ride-mmfcx4`. Main n'est pas encore mis à jour avec ce qui suit.
 
@@ -15,6 +15,27 @@ Trois reprises lancées d'après le vérificateur, interrompues avant la fin ; l
 - A, `props.js` et `src/lac/props/` : roseaux (feuilles en ruban, panicules, plus de tiges sèches en eau libre), pontons (flotteurs trop lourds : 157 000 triangles, à alléger), Louisette en canot rotomoulé, pédalos blancs, catamaran, Optimist.
 - B, `grass.js`, `terrain.js`, `water.js`, `weather.js`, `clouds.js`, `sierra/sky.js`, `night.js`, `main.js` : herbe sans carrés pixelisés ni herbe sur l'asphalte, grève de galets sous la Louisette, rides de vent sur l'eau, chemin de lune brisé, ombres portées par beau temps, nuages structurés par temps couvert, lumières de nuit.
 - C, `camera.js`, `buildings.js`, `street.js`, `fauna.js` : cadrage de chaque vue mesuré sur les repères des photos (la Motte, l'île, les pontons), vues rapprochées `colvert` et `cygne-pres`, fenêtres, base de voile, camping-cars.
+
+## Fait pendant la deuxième séance (rendus par la carte graphique, comparés aux photos)
+- Rendus : `GPU=1 VP=960x1280 NOUI=1 node tools/shot.mjs …` (10 s par vue au lieu de plusieurs minutes). Les vues prises en
+  portrait (louisette, pedalo, amarrage, ponton, basevoile) se rendent en 960x1280, les autres en 1280x960, comme les photos.
+- Vue `ponton` recalée sur la berge au pied du bras d'amarrage (-657 ; -348,5) : le ponton, reposé d'après l'orthophoto par
+  la reprise A, était hors champ. Cubes du ponton à 108 triangles au lieu de 300.
+- Enrobé et béton (gris clair peu saturé sur l'orthophoto) rendus comme tels au sol (`terrain.js`) et sans brins (`grass.js`) :
+  le chemin du bord apparaît dans la vue `chemin`. `NOPAVE` (terrain.js) exclut la rangée de pédalos blancs de l'orthophoto.
+- Herbe : un pixel isolé non vert de l'orthophoto ne fait plus de carré sans brins.
+- Nuit : la Lune basse se reflète en disque avec quelques éclats (rugosité par calme plat abaissée, éventail du reflet
+  plafonné, `water.js`) ; halo de la Lune resserré (`sierra/sky.js`).
+- Camping-cars : trois modèles (longueurs, capucine, climatiseur).
+
+## Reste du verdict du vérificateur (deuxième séance)
+- `pedalo` (4/10) : vue embarquée à rendre (proue du pédalo au premier plan), pédalos colorés à l'eau, plus grands.
+- `roseauxsud` (3/10) : mur de roseaux plein cadre ; la photo montre une ouverture sur le lac. Sol de galets trop régulier.
+- `basevoile` : le catamaran Dart 16 n'a qu'une coque vue de côté, safrans relevés qui semblent flotter.
+- `cygne` : rive d'en face trop nette et colorée pour la brume ; eau qui verdit en bas de l'image.
+- `amarrage` : ponton petit dans le cadre ; rideau d'arbres plat au loin.
+- `nuit` : horizon à 0,51 au lieu de 0,60 (prise plus en hauteur ?), camping-car au premier plan absent.
+- Ne pas ajouter de personnes : les photos en montrent, le jeu non.
 
 ## À faire ensuite
 1. Relire les diffs de ces fichiers (`git diff 843e76b -- outils/lac-de-mon-pere/src`), finir chaque reprise, refabriquer (`bash outils/lac-de-mon-pere/fabriquer.sh`).

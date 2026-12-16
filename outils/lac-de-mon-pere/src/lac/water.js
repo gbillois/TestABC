@@ -135,6 +135,9 @@ const fragmentShader = /* glsl */`
     float cosV = max(.0001, dot(N, V));
     vec2 uv0 = vMirror.xy / vMirror.w;
     float sigma = .32 * sqrt(roughness2 * 2.) * strength / max(.05, windForce); // pente rms locale (rad)
+    // Par calme plat, la division par la force du vent multipliait l'éventail par 20 : la Lune basse tirait une colonne
+    // continue jusqu'au rivage (IMG_5277 : un disque et quelques éclats). Plafond : la pente rms de Cox et Munk.
+    sigma = min(sigma, sqrt(roughness2 * 2.));
     float spread = 2. * sigma * projScale;          // angle doublé à la réflexion, en fraction d'image
     vec2 jitter = slope * vec2(.5, 1.8) / (1. + .01 * dist);
     float phase = fract(dot(slope, vec2(23., 41.)) * 6. + .5);
@@ -238,9 +241,11 @@ export function createWater(data, renderer, {low}) {
     state.scale = T.MathUtils.clamp(sea.Lp / waveBands[0].peak, .18, 1.6);
     state.force = Math.pow(T.MathUtils.clamp((U - .2) / 9, 0, 1.2), .9);
     // Cox et Munk : variance des pentes = 0,003 + 0,00512 U ; la moitié n'est pas résolue par la texture.
-    m.uniforms.roughness2.value = .0006 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2);
+    // Plancher : par calme plat, écart-type des pentes de 0,35° ; la part du vent monte en U² sous 2 m/s (IMG_5277 : la
+    // Lune basse se reflète en disque avec quelques éclats, et non en colonne continue jusqu'au rivage).
+    m.uniforms.roughness2.value = .00002 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2) ** 2;
     // Frisson de surface : faible par calme plat (le miroir reste), plus marqué dès une brise légère.
-    m.uniforms.ripple.value = T.MathUtils.clamp(.22 + .35 * U, .22, 1);
+    m.uniforms.ripple.value = T.MathUtils.clamp(.06 + .45 * U, .06, 1);
   }
   function setSecchi(z) {
     state.secchi = z;

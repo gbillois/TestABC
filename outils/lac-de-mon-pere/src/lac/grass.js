@@ -4,7 +4,7 @@
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
-import {inGreve} from './terrain.js';
+import {inGreve, noPave} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
@@ -188,6 +188,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     // Enrobé et béton : gris clair peu saturé (même règle que le sol, terrain.js).
     const mx = Math.max(tmp.r, tmp.g, tmp.b), mn = Math.min(tmp.r, tmp.g, tmp.b);
     paved = (mx - mn) / Math.max(mx, 1e-3) < .15 && (tmp.r * .3 + tmp.g * .59 + tmp.b * .11) > .3;
+    if (paved && noPave(x, z)) paved = false;
     if (paved) return 1;
     const green = tmp.g - Math.max(tmp.r, tmp.b) * .92;
     return green < -.02 && tmp.r + tmp.g + tmp.b > .35 ? 1 : 0;

@@ -12,6 +12,17 @@ export function inGreve(x, z, margin = 0) {
   return false;
 }
 
+// Bandes où l'orthophoto montre des bateaux blancs garés sur la rive (pédalos de la base de voile) : leur blanc n'est pas
+// de l'enrobé (vérificateur, vue photo1). Segments [x0, z0, x1, z1] et demi-largeur (m).
+export const NOPAVE = [[-680, -307, -693, -261.4, 3.5]];
+export function noPave(x, z) {
+  for (const [x0, z0, x1, z1, r] of NOPAVE) {
+    const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
+    if (Math.hypot(x - x0 - t * dx, z - z0 - t * dz) < r) return true;
+  }
+  return false;
+}
+
 function buildGrid(g, stride, skirt) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
@@ -122,12 +133,14 @@ export function createTerrain(data, {low, loader, anisotropy}) {
       shader.uniforms.hole = {value: hole};
       shader.uniforms.gravelBand = {value: name === 'lake' ? 1 : 0};
       shader.uniforms.greves = {value: GREVES.map(g => new T.Vector3(g.x, g.z, g.r))};
+      shader.uniforms.nopave = {value: NOPAVE.map(([a, b, c, d]) => new T.Vector4(a, b, c, d))};
+      shader.uniforms.nopaveR = {value: NOPAVE.map(n => n[4])};
       Object.assign(shader.uniforms, shared);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec3 greves[' + GREVES.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec3 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -175,6 +188,11 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             // avec un grain fin de gravillons, au lieu de les couvrir de pelouse (vérificateur, vue du chemin).
             float mx=max(raw.r,max(raw.g,raw.b)),mn=min(raw.r,min(raw.g,raw.b));
             float paved=smoothstep(.2,.1,(mx-mn)/max(mx,1e-3))*smoothstep(.3,.45,lum0)*(1.-under);
+            for(int k=0;k<${NOPAVE.length};k++){
+              vec2 a=nopave[k].xy,ab=nopave[k].zw-a;
+              float t=clamp(dot(vLand.xz-a,ab)/dot(ab,ab),0.,1.);
+              paved*=smoothstep(nopaveR[k]*.8,nopaveR[k],length(vLand.xz-a-t*ab));
+            }
             float grit=mix(.5,.6*vn(q*90.)+.4*th(floor(q*140.)),fine);
             // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
