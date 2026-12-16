@@ -61,7 +61,8 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | # | Action | Statut |
 | --- | --- | --- |
 | 6.1 | Premier dériveur avec physique de voile (vent apparent, gîte, dérive), mise à l'eau depuis la base de voile | À faire |
-| 6.2 | Choix des bateaux : Optimist, Laser, 420, catamaran Dart 16, planche à voile. Lesquels ton père a-t-il menés ? | À vérifier avec toi (recherche en cours, 16 décembre 2026) |
+| 6.2 | Bateaux dont l'usage à Vesoul est attesté (liste fournie le 16 décembre 2026) : 420, 470, Laser Standard, Laser Radial, Optimist (attesté en 2007), Vaurien, Caravelle. S'y ajoute le catamaran Dart 16 de la photo n° 3. | Fait |
+| 6.2 bis | Ordre de modélisation : lequel ton père menait-il en premier ? Proposition : Vaurien ou Caravelle (dériveurs d'école de club), puis 420 et 470, puis Laser | À vérifier avec toi |
 | 6.3 | Respect des zones du plan du lac (voile en D1/D2, zones écologiques interdites) | À faire |
 | 6.4 | Sillage et vagues de proue (modules de Sierra Water) | À faire |
 | 6.5 | Commandes simples pour ton père : tablette, gros boutons | À faire |
