@@ -20,9 +20,15 @@ export function createViews(data) {
     // Photo 1 : point de vue calé sur l'angle chapelle-jet d'eau (8,96°) et le bord de l'eau à 0,66 de la hauteur.
     {id: 'photo1', label: 'Rive ouest, face à la Motte', mode: 'pied', ...PHOTO1,
       ambiance: {date: '2026-06-20', h: 17.75, sky: 'cumulus', wind: 2, from: 90}},
-    {id: 'roseaux', label: 'Rive nord-ouest, les roseaux', mode: 'pied', x: -706, z: -456, heading: 113, pitch: -2, fov: 60},
-    {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -664, z: -335, heading: 150, pitch: -6, fov: 60},
-    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -628, z: -322, heading: 120, pitch: -4},
+    // Vidéo IMG_1649 (GPS) : 30 mai 2019, 20 h 16, ciel voilé, lac en miroir. iPhone X en paysage : 51° de champ vertical.
+    {id: 'roseaux', label: 'Rive nord-ouest, les roseaux', mode: 'pied', x: -706, z: -456, heading: 113, pitch: -2, fov: 51,
+      ambiance: {date: '2019-05-30', h: 20.27, sky: 'voile', wind: 0, from: 225}},
+    // Vidéo IMG_8212 (GPS) : 9 novembre 2025, 11 h 54, nuageux, vent faible. iPhone 15 Pro en portrait : 70° de champ vertical.
+    {id: 'basevoile', label: 'Pelouse de la base de voile', mode: 'pied', x: -664, z: -335, heading: 150, pitch: -6, fov: 70,
+      ambiance: {date: '2025-11-09', h: 11.9, sky: 'nuageux', wind: 1, from: 225}},
+    // Photo n° 2 (IMG_8188), même sortie que IMG_8212 d'après la date : lac en miroir, cumulus. Heure À vérifier.
+    {id: 'ponton', label: 'Ponton de la base de voile', mode: 'pied', x: -628, z: -322, heading: 120, pitch: -4, fov: 70,
+      ambiance: {date: '2025-11-09', h: 12.2, sky: 'cumulus', wind: 0, from: 225}},
     {id: 'eau', label: 'Au milieu du lac', mode: 'eau', x: -180, z: 40, heading: 80, pitch: -3},
     {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
