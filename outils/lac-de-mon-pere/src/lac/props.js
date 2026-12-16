@@ -703,6 +703,39 @@ function restOnGround(data, obj, x, z, heading, halfL, halfW, lift) {
   obj.rotation.y = yawOf(heading);
   obj.rotation.z = Math.atan2(bow - stern, 2 * halfL);
   obj.rotation.x = -Math.atan2(stbd - port, 2 * halfW);
+  // Posé pour de vrai : la quille s'enfonce de quelques centimètres dans l'herbe ou les galets, quelle que soit
+  // la hauteur de l'origine du modèle, et une ombre de contact (lumière du ciel bouchée sous la coque) l'ancre au sol.
+  const ground = obj.position.y - lift;
+  obj.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(obj);
+  obj.position.y += ground - .09 - box.min.y;
+  const shadow = contactShadow(halfL, halfW);
+  shadow.position.y = ground + .05 - obj.position.y;
+  obj.add(shadow);
+}
+
+// Ombre de contact : une tache sombre et floue sous un objet posé (occlusion du ciel, visible même par temps gris).
+let contactTex;
+function contactShadow(halfL, halfW) {
+  if (!contactTex) {
+    const n = 64, d = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const u = (i + .5) / n * 2 - 1, v = (j + .5) / n * 2 - 1;
+      const r = Math.hypot(u, v);
+      const a = Math.pow(Math.max(0, 1 - r), 1.6);
+      d.set([0, 0, 0, Math.round(255 * a)], (i + j * n) * 4);
+    }
+    contactTex = new T.DataTexture(d, n, n);
+    contactTex.needsUpdate = true;
+    contactTex.magFilter = contactTex.minFilter = T.LinearFilter;
+  }
+  const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({map: contactTex, transparent: true, opacity: .85, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -4}));
+  m.name = 'ombre-contact';
+  m.rotation.x = -Math.PI / 2;
+  // Le repère de l'objet : x le long de la coque (cap), z en travers.
+  m.scale.set(halfL * 2.5, halfW * 2.9, 1);
+  m.renderOrder = 1;
+  return m;
 }
 
 export function createProps(data, water, {low, shoreAt, orthoColor}) {
