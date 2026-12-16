@@ -1,4 +1,4 @@
-# Reprise du travail (état au 16 décembre 2026, deuxième séance)
+# Reprise du travail (état au 16 décembre 2026, troisième séance)
 
 Branche : `claude/elegant-ride-mmfcx4`. Main n'est pas encore mis à jour avec ce qui suit.
 
@@ -36,6 +36,26 @@ Trois reprises lancées d'après le vérificateur, interrompues avant la fin ; l
 - `amarrage` : ponton petit dans le cadre ; rideau d'arbres plat au loin.
 - `nuit` : horizon à 0,51 au lieu de 0,60 (prise plus en hauteur ?), camping-car au premier plan absent.
 - Ne pas ajouter de personnes : les photos en montrent, le jeu non.
+
+## Fait pendant la troisième séance (passe de réalisme, trois passages du vérificateur)
+- Serveur de rendu : `python3 -m http.server 8765 --bind 127.0.0.1` depuis la racine de TestABC (boucle locale seulement),
+  rendus `GPU=1 NOUI=1 VP=… node tools/shot.mjs http://127.0.0.1:8765/lac-de-mon-pere/ <dossier> <vue>`.
+- Pédalo : vue embarquée (pédalo blanc au premier plan, œil à 1,3 m), préréglage de ciel « sombre », rides de vent ;
+  bardage nervuré du club (motif 11 de street.js).
+- Rive sud (IMG_3092) : ouverture sur le lac, berge de terre sèche, feuilles de peuplier ; panicules brun gris.
+- Grèves de galets limitées à la rive ouest et à la plage (`gravelAt`, terrain.js) ; ailleurs herbe et terre jusqu'à l'eau.
+- Brume de novembre (visibilité 3 km), arbres nus dès début novembre, ramilles nues denses au loin.
+- Ponton d'amarrage recadré, tôle larmée mate, feuilles de platane brunes ; gravier continu sous la Louisette.
+- Catamaran : safrans fixés (mèche, ferrures, barres), coque de Dart 16 ; Louisette satinée.
+- Ciels : grand beau pour `chemin`, cumulus épars (`epars`) pour `hauteur` ; deux camping-cars sur l'aire.
+- Nuit : Lune orangée non saturée, jet d'eau coupé la nuit, plus de fenêtres allumées.
+- Haies des jardins : arbustes arrondis au lieu de blocs taillés ; cou du cygne épaissi.
+
+## Reste (verdicts du vérificateur, à confirmer en image : il se trompe parfois)
+- Cygnes : modèle encore « bouée » à 13 m et poses identiques ; pas de sillage en V derrière un oiseau qui nage.
+- Rive opposée : bande d'arbres basse et uniforme (peupliers en flèche et saule pleureur absents des photos de novembre).
+- Pédalos de la grève : capsules sans détail vues de loin.
+- Arbres en feuilles : bords de houppier trop nets, aspect découpé de près (vue `roseaux`, `chemin`).
 
 ## À faire ensuite
 1. Relire les diffs de ces fichiers (`git diff 843e76b -- outils/lac-de-mon-pere/src`), finir chaque reprise, refabriquer (`bash outils/lac-de-mon-pere/fabriquer.sh`).

@@ -122,10 +122,10 @@ export async function createNight(data, {low}) {
     if (!r.length) continue;
     const cx = r.reduce((t, p) => t + p[0], 0) / r.length, cz = r.reduce((t, p) => t + p[1], 0) / r.length;
     if (b.u === 'Religieux' && Math.hypot(cx - 2657, cz - 525) < 30) chapel = {x: cx, z: cz, h: b.h || 12};
-    // Fenêtres et lampadaires : trois maisons sur quatre en montrent au moins un (IMG_5277 : un chapelet
+    // Fenêtres et lampadaires : neuf maisons sur dix en montrent au moins un (IMG_5277 : un chapelet
     // de lumières au pied de la Motte et le long de la rive) ; plus pour les grands bâtiments.
     const area = Math.abs(r.reduce((t, p, k) => { const q = r[(k + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
-    const n = (rnd() < .75 ? 1 + (rnd() < .35 ? 1 : 0) : 0) + Math.min(4, Math.floor(area / 400));
+    const n = (rnd() < .9 ? 1 + (rnd() < .55 ? 1 : 0) : 0) + Math.min(6, Math.floor(area / 250));
     for (let k = 0; k < n; k++) {
       const p = r[Math.floor(rnd() * r.length)];
       const x = cx + (p[0] - cx) * (.8 + .5 * rnd()), z = cz + (p[1] - cz) * (.8 + .5 * rnd());

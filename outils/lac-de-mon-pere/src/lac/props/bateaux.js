@@ -130,7 +130,8 @@ function dinghyShape({L, B, sheer = .4, bowRise = .08}) {
 export function createDinghy({L = 2.35, B = .66, color = 0x1f4632, inner = 0x2f5843, name = false, motor = false, plank = true, hump = true} = {}) {
   const S = dinghyShape({L, B});
   const boat = new T.Group();
-  const outer = new T.MeshStandardMaterial({color, roughness: .42, side: T.FrontSide});
+  // Polyéthylène rotomoulé vieilli : satiné, sans reflets durs (IMG_6501).
+  const outer = new T.MeshStandardMaterial({color, roughness: .62, side: T.FrontSide});
   const innerM = new T.MeshStandardMaterial({color: inner, roughness: .6, side: T.BackSide});
   const shell = loft((u, v) => S.point(.012 + u * .976, v * 2 - 1), 40, 28, [.5, 0, V(0, -1, 0)]);
   boat.add(new T.Mesh(shell, outer), new T.Mesh(shell, innerM));

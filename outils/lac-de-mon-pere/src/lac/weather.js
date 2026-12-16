@@ -19,6 +19,8 @@ export const SKIES = {
   // Grand beau : quelques petits cumulus, un voile d'altitude léger (vérificateur : nuages étirés en traînées).
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0, cover: -.17, cirrus: .35, puff: .75},
   cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1, cumCover: .78, cumSize: 1.2},
+  // Cumulus de beau temps épars sur ciel bleu, plein soleil (IMG_0957, 31 mai 2019) : un quart du ciel.
+  epars: {label: 'Cumulus épars', storm: 0, haze: .3, visibility: 40, clouds: .2, cirrus: .1, puff: 1, cover: -.16, gain: .8, cumulus: 1, cumCover: .5, cumSize: .9},
   // Cumulus bourgeonnants à base grise (photo du ponton, 9 novembre 2025) : la moitié du ciel.
   bourgeonnant: {label: 'Gros cumulus', storm: .2, haze: .6, visibility: 30, clouds: .5, cirrus: .2, puff: 1, cover: -.05, gain: .7,
     cumulus: 1, cumCover: .85, cumSize: 1.35, cumTall: 1.5, cumGrey: .25, desat: .5},

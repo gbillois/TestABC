@@ -7,7 +7,7 @@
 //  - maisons à pignon, enduit clair, toit de tuiles brun-rouge, rives blanches, cheminées de brique,
 //    volets roulants blancs, panneaux solaires sur un toit, antenne parabolique ;
 //  - le long des jardins : muret blanc surmonté d'une palissade de lattes brun foncé, piliers blancs,
-//    portillon de bois, haies taillées, arbuste taillé en dôme ;
+//    portillon de bois, haies libres d'arbustes arrondis, arbuste taillé en dôme ;
 //  - un large trottoir d'enrobé sombre entre les jardins et l'avenue : bornes de béton en
 //    demi-sphère, bacs à fleurs en bois, grands lampadaires à une crosse ;
 //  - l'avenue : enrobé clair, axe en tirets blancs, passage piéton, zigzag jaune de l'arrêt de car
@@ -778,7 +778,7 @@ export function createStreet(data, {low} = {}) {
   };
   camper(-726.5, -237, 1.45, srgb(.92, .92, .9));
   camper(-728.5, -228, 1.5, srgb(.94, .93, .9), srgb(.45, .12, .1), {R: -4.1, alcove: true});
-  camper(-731.5, -218.5, 1.55, srgb(.86, .87, .86), srgb(.12, .22, .35), {R: -3, clim: false});
+  // (IMG_0957 : deux véhicules sur l'aire ce jour-là ; le fourgon court, sans climatiseur, est gardé dans camper())
   // voitures sur l'aire, côté nord (places des véhicules légers)
   car(-725.3, -258.5, 1.4, srgb(.5, .05, .05));
   car(-724.6, -254.2, 1.45, srgb(.62, .64, .66), 3.9);
@@ -909,17 +909,14 @@ export function createStreet(data, {low} = {}) {
   const hedge = (pts, h, w, c) => {
     for (let k = 0; k < pts.length - 1; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[k + 1], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / .9));
-      // haie taillée : un volume continu à faces planes (motif de feuillage), coins adoucis, dessus un peu bosselé
-      const rot = Math.atan2(z1 - z0, x1 - x0);
+      // haie libre (IMG_0957 : arbustes arrondis qui se touchent, pas de haie taillée au cordeau) : des touffes
+      // ellipsoïdales bosselées qui se chevauchent, hauteur et largeur variables, quelques pousses qui dépassent
       for (let j = 0; j < n; j++) {
-        const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = ground(x, z) - .1;
-        const cc = c.clone().multiplyScalar(.9 + .15 * rnd());
-        B.box(x, y, z, l / n + .02, h * (.97 + .05 * rnd()), w * 1.7, rot, cc, 9);
-        B.box(x, y + h * .98, z, l / n + .02, .12, w * 1.45, rot, cc.clone().multiplyScalar(1.08), 9);
-      }
-      for (let j = 0; j < n * 2; j++) {
-        const t = rnd(), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-        B.blob(x, ground(x, z) + h * .95, z, .25 + .2 * rnd(), .14, .25 + .2 * rnd(), c.clone().multiplyScalar(1 + .2 * rnd()), rnd, 9, 1);
+        const t = (j + .2 + .6 * rnd()) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = ground(x, z) - .1;
+        const cc = c.clone().multiplyScalar(.85 + .3 * rnd());
+        const hh = h * (.75 + .35 * rnd()), rr = w * (.8 + .5 * rnd());
+        B.blob(x, y + hh * .5, z, rr, hh * .55, rr, cc, rnd, 9, 2);
+        if (rnd() < .5) B.blob(x + (rnd() - .5) * .5, y + hh * .9, z + (rnd() - .5) * .5, rr * .55, hh * .3, rr * .55, cc.clone().multiplyScalar(1.12), rnd, 9, 1);
       }
     }
   };

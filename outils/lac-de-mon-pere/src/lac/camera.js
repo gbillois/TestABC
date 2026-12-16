@@ -72,7 +72,7 @@ export function createViews(data) {
     // 0,66 (17,8° sous l'axe : 14 m de distance, œil à 6 m), passage piéton (z -246) à 0,435 de la largeur (cap 89,3°, donc
     // regard au cap 93°), portillon à 0,29 (cap 80° : z -248,9 sur la clôture).
     {id: 'hauteur', label: 'En hauteur, depuis une fenêtre de l\'étage', mode: 'vol', x: -778.75, z: -246.4, above: 6, heading: 93, pitch: -10, fov: 49,
-      ambiance: {date: '2019-05-31', h: 11.45, sky: 'cumulus', wind: 2, from: 225}},
+      ambiance: {date: '2019-05-31', h: 11.45, sky: 'epars', wind: 2, from: 225}},
     // IMG_8184 (portrait, 69,4° en hauteur) : dans l'axe de la passerelle (props.js : regard au cap 10°), la rive d'en face à
     // 0,41 de la hauteur, le seuil de la passerelle à 0,70 : 20,9° sous l'horizontale, soit 4,3 m (il était à 7,5 m).
     {id: 'amarrage', label: 'Le ponton d\'amarrage (rive sud)', mode: 'pied', x: -556.6, z: 256.57, heading: 10, pitch: -7, fov: 69.4,

@@ -257,7 +257,8 @@ export function mallard(male, q = 1) {
 // Cygne tuberculé (Cygnus olor) : 150 cm. Corps bas sur l'eau, ailes un peu relevées en voûte, cou en S,
 // bec orange au tubercule noir, lorums noirs, onglet noir ; tête et cou parfois teintés de roux.
 export function swan(q = 1) {
-  const neck = [[.28, .14, 0, .088], [.38, .26, 0, .062], [.4, .38, 0, .047], [.36, .48, 0, .04], [.37, .58, 0, .036], [.42, .64, 0, .034]];
+  // Cou épais jusqu'à la tête (IMG_3019 : à 13 m, un cou trop fin donnait un air de jouet), 7 à 8 cm de diamètre en haut.
+  const neck = [[.28, .14, 0, .09], [.38, .26, 0, .07], [.4, .38, 0, .056], [.36, .48, 0, .048], [.37, .58, 0, .043], [.42, .64, 0, .039]];
   const S = new Sculpt()
     .add('corps', E([0, .1, 0], [.4, .17, .21]))
     .add('poitrine', E([.2, .09, 0], [.17, .155, .17]), .1)
