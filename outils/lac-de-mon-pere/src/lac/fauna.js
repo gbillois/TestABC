@@ -13,8 +13,15 @@
 //  - « le cortège d'odonates est particulièrement riche avec 37 espèces recensées » (agrions, Aeshne isocèle).
 // Les cygnes tuberculés (photo du propriétaire, 12 novembre 2021) reprennent les groupes calés sur la photo n° 1.
 // Saisons d'après les calendriers habituels de ces espèces en Franche-Comté (dates de présence À vérifier).
+// Depuis la demande « augmente de 4 crans la qualité des animaux » : les oiseaux vus de près (colverts, cygnes,
+// poules d'eau, hérons) sont sculptés par champs de distance à leurs mesures de guide (fauna/especes.js, vérifiées par
+// tools/banc-faune/mesures.mjs), avec plumes, irisation, ligne de flottaison et remous par pixel (fauna/matiere.js) ;
+// deux niveaux de détail (de près : moins de 40 m). Têtes, cous et queues bougent : regards, toilette, barbotage,
+// hochement de la poule d'eau, coup de bec du héron.
 import * as T from 'three';
 import {fromPhoto1} from './camera.js';
+import {mallard, swan, moorhen, heronStanding, heronFlying, kiteFlying, smallFlyer, crowStanding} from './fauna/especes.js';
+import {birdMaterial, wakeMaterial} from './fauna/matiere.js';
 
 function rng(seed) {
   let a = (seed * 2654435761) >>> 0 || 1;
@@ -27,6 +34,7 @@ function rng(seed) {
   };
 }
 const TAU = Math.PI * 2;
+const mix = (a, b, t) => a + (b - a) * t;
 const lin = hex => new T.Color(hex);   // les couleurs « #rrggbb » sont converties en linéaire par three.js
 
 // ---------------------------------------------------------------------------------------------
@@ -99,196 +107,24 @@ class Shape {
     g.setAttribute('color', new T.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aFlap', new T.Float32BufferAttribute(this.flap, 1));
     g.setAttribute('normal', new T.Float32BufferAttribute(this.nrm, 3));
+    const n = this.flap.length;
+    g.setAttribute('aFeat', new T.Float32BufferAttribute(new Float32Array(n * 4), 4));
+    g.setAttribute('aRig', new T.Float32BufferAttribute(new Float32Array(n * 4).map((v, i) => (i % 4 === 2 ? 100 : 0)), 4));
+    g.setAttribute('aPiv', new T.Float32BufferAttribute(new Float32Array(n * 3), 3));
     return g;
   }
 }
 
-// Matière commune : éclairée par le soleil et le ciel de la scène ; les ailes battent dans le nuanceur.
-// iAnim (par oiseau) : pulsation (rad/s), amplitude (rad), phase, angle de repos des ailes (rad).
-function birdMaterial(time) {
-  const m = new T.MeshStandardMaterial({vertexColors: true, roughness: .85, metalness: 0, side: T.DoubleSide});
-  m.onBeforeCompile = s => {
-    s.uniforms.time = time;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aFlap;\nattribute vec4 iAnim;\nuniform float time;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (aFlap > 0.) {
-          float a = iAnim.w + iAnim.y * sin(time * iAnim.x + iAnim.z) * (.75 + .25 * aFlap)
-                  + .35 * iAnim.y * aFlap * sin(time * iAnim.x + iAnim.z - .9);
-          float az = abs(transformed.z);
-          transformed.y += az * sin(a);
-          transformed.z *= cos(a);
-        }`);
-  };
-  return m;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Les espèces
-const C = {
-  white: '#e8e6e0', swanWhite: '#f2f0ea', grey: '#8a9098', darkGrey: '#4a4e55', black: '#111214',
-  heronGrey: '#9aa1aa', heronDark: '#2b2d33', bill: '#d9b23a', leg: '#8a7a4a',
-};
 
-function swan() {
-  const s = new Shape(3);
-  // 1,5 m de long : corps en carène, ailes un peu relevées sur le dos, cou en S, bec orange au tubercule noir
-  s.ell(.62, .27, .3, 0, .16, 0, C.swanWhite, {mottle: .03, seg: 14, seg2: 9});
-  s.ell(.42, .16, .22, -.12, .33, 0, '#ffffff', {mottle: .03, rz: .12});             // ailes repliées en voûte
-  s.ell(.18, .1, .12, -.62, .3, 0, C.swanWhite, {rz: .6, mottle: .03});              // queue relevée
-  s.tube([[.48, .25, 0], [.62, .5, 0], [.56, .78, 0], [.6, .98, 0], [.7, 1.02, 0]], .055, C.swanWhite, {mottle: .02, n: 14, taper: t => 1.3 - .5 * t});
-  s.ell(.1, .065, .06, .73, 1.02, 0, C.swanWhite, {mottle: .02});
-  s.cyl([.8, 1.0, 0], [.93, .96, 0], .03, .015, '#d0521c', {mottle: .02});        // bec orange
-  s.ell(.035, .03, .025, .8, 1.03, 0, C.black);                                      // tubercule
-  s.ell(.02, .018, .03, .77, 1.04, 0, C.black);                                      // œil et lore noirs
-  return s.geometry();
-}
-
-function mallard(male) {
-  const s = new Shape(male ? 5 : 6);
-  const body = male ? '#a9a49b' : '#7a5a3a', back = male ? '#6e6a62' : '#5e4228';
-  s.ell(.27, .11, .14, 0, .06, 0, body, {mottle: male ? .05 : .2});
-  s.ell(.2, .06, .11, -.05, .13, 0, back, {mottle: male ? .05 : .2});
-  if (male) {
-    s.ell(.1, .08, .09, .2, .09, 0, '#5a2c16', {mottle: .05});                       // poitrine brun-pourpre
-    s.ell(.07, .05, .07, -.25, .12, 0, C.black, {rz: .4});                             // croupion noir
-    s.ell(.04, .03, .06, -.12, .13, 0, '#2a3a8a', {mottle: .02});                    // miroir bleu
-  } else {
-    s.ell(.07, .05, .07, -.25, .1, 0, '#6a4a2a', {rz: .4, mottle: .2});
-    s.ell(.04, .03, .06, -.12, .13, 0, '#2a3a8a', {mottle: .02});
-  }
-  s.cyl([.2, .12, 0], [.24, .24, 0], .04, .035, male ? '#0f4a2a' : '#7a5a3a', {mottle: male ? .05 : .2});
-  if (male) s.cyl([.205, .14, 0], [.21, .16, 0], .043, .043, '#ffffff', {mottle: 0});  // collier blanc
-  s.ell(.065, .05, .048, .26, .27, 0, male ? '#0d4a2c' : '#8a6a46', {mottle: male ? .08 : .15});
-  s.cyl([.31, .27, 0], [.38, .25, 0], .018, .012, male ? '#d8c23a' : '#c07a30', {mottle: .02});
-  return s.geometry();
-}
-
-function moorhen() {
-  const s = new Shape(7);
-  // 33 cm : ardoise, dos brun olive, ligne blanche au flanc, dessous de la queue blanc et relevé, plaque frontale rouge
-  s.ell(.14, .075, .075, 0, .05, 0, '#24262e', {mottle: .08});
-  s.ell(.11, .04, .06, -.03, .1, 0, '#3a3424', {mottle: .1});
-  s.ell(.1, .008, .012, 0, .08, .07, '#e8e8e2', {mottle: 0});
-  s.ell(.1, .008, .012, 0, .08, -.07, '#e8e8e2', {mottle: 0});
-  s.ell(.035, .022, .022, -.14, .1, .022, '#f2f2ee', {rz: .7, mottle: 0});
-  s.ell(.035, .022, .022, -.14, .1, -.022, '#f2f2ee', {rz: .7, mottle: 0});
-  s.ell(.05, .03, .04, -.15, .09, 0, C.black, {rz: .7});
-  s.cyl([.1, .08, 0], [.14, .17, 0], .03, .025, '#24262e');
-  s.ell(.035, .03, .03, .15, .18, 0, '#1e2026');
-  s.cyl([.17, .18, 0], [.21, .17, 0], .013, .007, '#e8c020', {mottle: 0});
-  s.ell(.016, .016, .01, .175, .195, 0, '#c41a12', {mottle: 0});
-  return s.geometry();
-}
-
-function heronStanding() {
-  const s = new Shape(9);
-  // 95 cm debout : longues pattes, corps gris, cou blanc rayé, sourcil noir et huppe, bec jaune en poignard
-  s.cyl([.02, 0, .05], [.0, .52, .04], .008, .01, C.leg);
-  s.cyl([.02, 0, -.05], [.0, .52, -.04], .008, .01, C.leg);
-  s.ell(.24, .11, .11, -.03, .6, 0, C.heronGrey, {rz: .35, mottle: .06});
-  s.ell(.21, .07, .12, -.06, .64, 0, '#7f868f', {rz: .3, mottle: .06});              // ailes repliées
-  s.ell(.08, .03, .05, -.26, .52, 0, C.heronDark, {rz: .5});                          // rémiges et queue
-  s.ell(.05, .1, .07, .1, .58, 0, '#d8d6d0', {rz: .2});                               // poitrail
-  s.tube([[.1, .64, 0], [.17, .76, 0], [.11, .86, 0], [.16, .94, 0]], .03, '#dedcd6', {n: 12, mottle: .04, taper: t => 1.2 - .4 * t});
-  s.ell(.012, .09, .02, .17, .78, 0, '#2a2a2a', {rz: .2, mottle: 0});                // traits noirs du cou
-  s.ell(.055, .035, .035, .18, .96, 0, '#e8e6e2', {mottle: .02});
-  s.ell(.05, .012, .037, .17, .975, 0, C.heronDark, {mottle: 0});                      // sourcil noir
-  s.tube([[.15, .98, 0], [.08, .99, 0], [-.02, .96, 0]], .006, C.heronDark, {n: 6, mottle: 0});  // huppe
-  s.cyl([.22, .96, 0], [.36, .945, 0], .014, .003, C.bill, {mottle: .02});
-  return s.geometry();
-}
-
-function heronFlying() {
-  const s = new Shape(10);
-  // envergure 1,8 m, cou replié en S, pattes tendues derrière, ailes larges arquées, rémiges noires
-  s.ell(.26, .09, .1, 0, 0, 0, C.heronGrey, {mottle: .05});
-  s.ell(.07, .07, .06, .24, .02, 0, '#d8d6d0');
-  s.ell(.06, .04, .04, .31, .04, 0, '#e6e4e0');
-  s.ell(.04, .01, .03, .3, .065, 0, C.heronDark, {mottle: 0});
-  s.cyl([.35, .04, 0], [.48, .02, 0], .012, .003, C.bill);
-  s.cyl([-.15, -.02, .03], [-.68, -.05, .03], .01, .008, C.leg);
-  s.cyl([-.15, -.02, -.03], [-.68, -.05, -.03], .01, .008, C.leg);
-  const arm = [[.12, .02], [.16, .45], [.12, .62], [-.08, .64], [-.16, .45], [-.16, .02]];
-  const hand = [[.12, .6], [.1, .82], [.02, .9], [-.08, .88], [-.12, .62]];
-  s.wing(arm, .02, '#9097a0', {droop: -.03});
-  s.wing(hand, .02, '#1e2026', {droop: -.06, flapScale: 1});
-  s.wing([[.13, .05], [.14, .5], [.11, .6], [.04, .55], [.05, .05]], .028, '#5f6670', {});   // couvertures plus sombres
-  return s.geometry();
-}
-
-function smallFlyer({len, span, body, under, wingCol, tailFork, sickle, seed, head}) {
-  const s = new Shape(seed);
-  s.ell(len * .32, len * .1, len * .11, 0, 0, 0, body, {mottle: .05});
-  s.ell(len * .25, len * .06, len * .09, .01, -.015 * len * 5, 0, under, {mottle: .05});
-  s.ell(len * .12, len * .1, len * .1, len * .3, len * .02, 0, head || body);
-  const h = span / 2;
-  const outline = sickle
-    ? [[len * .08, 0], [len * .1, h * .3], [0, h * .7], [-len * .25, h], [-len * .12, h * .6], [-len * .1, 0]]
-    : [[len * .1, 0], [len * .1, h * .4], [0, h * .85], [-len * .12, h], [-len * .12, h * .5], [-len * .12, 0]];
-  s.wing(outline, len * .03, wingCol, {});
-  // queue (fourchue ou non)
-  const tl = len * (tailFork ? .55 : .3);
-  for (const side of [1, -1]) s.cyl([-len * .25, 0, 0], [-len * .25 - tl, 0, side * len * (tailFork ? .12 : .05)], len * .03, len * .006, wingCol);
-  return s.geometry();
-}
-
-function kite() {
-  const s = new Shape(12);
-  // milan noir : envergure 1,5 m, brun sombre, tête gris pâle, queue peu fourchue, mains digitées
-  s.ell(.24, .07, .08, 0, 0, 0, '#4a3220', {mottle: .12});
-  s.ell(.07, .06, .06, .22, .02, 0, '#8a7c6c');
-  s.cyl([.28, .02, 0], [.33, .0, 0], .012, .003, '#d0b030');
-  const arm = [[.1, .03], [.14, .38], [.1, .55], [-.12, .57], [-.14, .3], [-.12, .03]];
-  const hand = [[.1, .53], [.06, .75], [-.04, .76], [-.12, .55]];
-  s.wing(arm, .01, '#5a3c26', {droop: .02, mottle: .12});
-  s.wing(hand, .01, '#2a1e14', {droop: .04});
-  for (const side of [1, -1]) s.cyl([-.2, 0, 0], [-.52, 0, side * .07], .02, .005, '#5a3c26');
-  s.add(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([-.2, 0, .04, -.5, 0, .1, -.46, 0, 0, -.2, 0, .04, -.46, 0, 0, -.2, 0, -.04, -.2, 0, -.04, -.46, 0, 0, -.5, 0, -.1], 3)), '#5a3c26');
-  return s.geometry();
-}
-
-function tern() {
-  const s = new Shape(13);
-  // sterne pierregarin : envergure 0,8 m, blanche, manteau gris perle, calotte noire, bec rouge à pointe noire, longue queue fourchue
-  s.ell(.14, .045, .05, 0, 0, 0, '#f2f2f0', {mottle: .02});
-  s.ell(.05, .04, .04, .13, .015, 0, '#f2f2f0');
-  s.ell(.045, .02, .041, .14, .035, 0, '#151515', {mottle: 0});
-  s.cyl([.17, .02, 0], [.24, .01, 0], .008, .002, '#c8281c', {mottle: 0});
-  s.wing([[.06, .01], [.07, .2], [.0, .4], [-.06, .38], [-.07, .15], [-.06, .01]], .01, '#c6ccd4', {droop: .02});
-  for (const side of [1, -1]) s.cyl([-.12, 0, 0], [-.34, 0, side * .07], .012, .002, '#eeeeee');
-  return s.geometry();
-}
-
-function kingfisher() {
-  return smallFlyer({len: .16, span: .25, body: '#1c8ac8', under: '#d8701c', wingCol: '#0e5a8a', tailFork: false, seed: 14, head: '#1270a8'});
-}
-
-function crowStanding(color = '#141518', seed = 15, len = .46) {
-  const s = new Shape(seed);
-  const k = len / .46;
-  s.cyl([0, 0, .04 * k], [.02 * k, .13 * k, .04 * k], .008 * k, .01 * k, '#222');
-  s.cyl([0, 0, -.04 * k], [.02 * k, .13 * k, -.04 * k], .008 * k, .01 * k, '#222');
-  s.ell(.16 * k, .085 * k, .08 * k, 0, .2 * k, 0, color, {rz: .25, mottle: .05});
-  s.ell(.12 * k, .03 * k, .05 * k, -.22 * k, .17 * k, 0, color, {rz: .1});
-  s.ell(.06 * k, .055 * k, .05 * k, .16 * k, .28 * k, 0, color);
-  s.cyl([.2 * k, .28 * k, 0], [.28 * k, .26 * k, 0], .016 * k, .004 * k, '#1a1a1a');
-  return s.geometry();
-}
-
-function pigeon() {
-  const s = new Shape(16);
-  // pigeon ramier : envergure 0,75 m, gris bleuté, taches blanches au cou et barre blanche sur l'aile
-  s.ell(.17, .07, .075, 0, 0, 0, '#7a8090', {mottle: .05});
-  s.ell(.08, .06, .07, .12, .0, 0, '#9a8a90');
-  s.ell(.045, .04, .04, .2, .03, 0, '#7a8090');
-  s.ell(.02, .015, .03, .16, .03, 0, '#f0f0f0', {mottle: 0});
-  s.wing([[.08, .02], [.08, .2], [.02, .36], [-.07, .37], [-.08, .15], [-.08, .02]], .01, '#7a8090', {droop: .02});
-  s.wing([[.04, .16], [.04, .22], [-.02, .22], [-.02, .16]], .013, '#f4f4f4', {});
-  s.cyl([-.14, 0, 0], [-.3, 0, 0], .035, .045, '#6a7080');
-  return s.geometry();
-}
-
+// Les espèces sculptées sont dans fauna/especes.js (vues de près, et en vol). Restent ici les libellules (et les nids).
+// sterne pierregarin : envergure 0,8 m, blanche, manteau gris perle, calotte noire, bec rouge, longue queue fourchue
+const tern = () => smallFlyer({len: .34, span: .8, body: '#e8eaec', under: '#f4f4f2', wingCol: '#c6ccd4', wingTip: '#8a9098', tailFork: true, head: '#141414', bill: '#c8281c', billL: .035});
+// martin-pêcheur : bleu dessus, roux dessous, long bec noir
+const kingfisher = () => smallFlyer({len: .16, span: .25, body: '#1c8ac8', under: '#d8701c', wingCol: '#0e5a8a', head: '#1270a8', billL: .04});
+// pigeon ramier : envergure 0,75 m, gris bleuté, barre blanche sur l'aile, bout des ailes sombre
+const pigeon = () => smallFlyer({len: .4, span: .75, body: '#7a8090', under: '#9a8a90', wingCol: '#7a8090', wingTip: '#30343c', cover: '#f0f0f0', head: '#7a8090', bill: '#d8b0a0', billL: .02});
 function damselfly(color, len, seed) {
   const s = new Shape(seed);
   s.cyl([.0, 0, 0], [-len * .75, 0, 0], len * .025, len * .02, color, {seg: 4, mottle: .1});
@@ -349,21 +185,60 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   // Les maillages : un InstancedMesh par forme, avec son attribut d'animation.
   const m4 = new T.Matrix4(), q = new T.Quaternion(), qb = new T.Quaternion(), p = new T.Vector3(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0), fwd = new T.Vector3(1, 0, 0);
   const ZERO = new T.Matrix4().makeScale(0, 0, 0);
-  function flock(geo, n, name) {
+  // Un vol (ou une troupe) : l'état de chaque oiseau (matrice, battement, pose de la tête et de la queue) ; à chaque image,
+  // les plus proches (moins de `lod` m, `cap` au plus) sont dessinés avec le modèle de près, les autres avec celui de loin.
+  const camPos = new T.Vector3(1e9, 0, 0);
+  function instanced(geo, n, name) {
     const g = geo.clone();
-    const anim = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
-    g.setAttribute('iAnim', anim);
+    const anim = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4), pose = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+    g.setAttribute('iAnim', anim); g.setAttribute('iPose', pose);
     const mesh = new T.InstancedMesh(g, mat, n);
-    mesh.name = name;
-    mesh.frustumCulled = false;
+    mesh.name = name; mesh.frustumCulled = false;
     for (let i = 0; i < n; i++) mesh.setMatrixAt(i, ZERO);
     group.add(mesh);
-    return {mesh, anim, n, set(i, x, y, z, yaw, pitch = 0, roll = 0, s = 1) {
+    return {mesh, anim, pose};
+  }
+  function flock(geo, n, name, near = null, {lod = 40, cap = 6} = {}) {
+    const F = instanced(geo, n, name), N = near ? instanced(near, Math.min(cap, n), name + '-pres') : null;
+    const M = new Float32Array(n * 16), vis = new Uint8Array(n), A = new Float32Array(n * 4), P = new Float32Array(n * 4);
+    const tmp = new T.Matrix4();
+    return {n, set(i, x, y, z, yaw, pitch = 0, roll = 0, s = 1) {
       q.setFromAxisAngle(up, yaw);
       if (pitch || roll) q.multiply(qb.setFromEuler(new T.Euler(roll, 0, pitch, 'ZXY')));
-      mesh.setMatrixAt(i, m4.compose(p.set(x, y, z), q, sc.set(s, s, s)));
-    }, hide(i) { mesh.setMatrixAt(i, ZERO); }, flap(i, w, amp, ph, rest) { anim.setXYZW(i, w, amp, ph, rest); },
-    done() { mesh.instanceMatrix.needsUpdate = true; anim.needsUpdate = true; }};
+      m4.compose(p.set(x, y, z), q, sc.set(s, s, s)).toArray(M, i * 16); vis[i] = 1;
+    }, hide(i) { vis[i] = 0; }, flap(i, w, amp, ph, rest) { A[i * 4] = w; A[i * 4 + 1] = amp; A[i * 4 + 2] = ph; A[i * 4 + 3] = rest; },
+    pose(i, yaw = 0, pitch = 0, tail = 0) { P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
+    done() {
+      let k = 0;
+      const L2 = lod * lod;
+      for (let i = 0; i < n; i++) {
+        F.anim.array.set(A.subarray(i * 4, i * 4 + 4), i * 4); F.pose.array.set(P.subarray(i * 4, i * 4 + 4), i * 4);
+        if (!vis[i]) { F.mesh.setMatrixAt(i, ZERO); continue; }
+        tmp.fromArray(M, i * 16);
+        const dx = M[i * 16 + 12] - camPos.x, dy = M[i * 16 + 13] - camPos.y, dz = M[i * 16 + 14] - camPos.z;
+        if (N && k < N.mesh.instanceMatrix.count && dx * dx + dy * dy + dz * dz < L2) {
+          N.mesh.setMatrixAt(k, tmp); N.anim.array.set(A.subarray(i * 4, i * 4 + 4), k * 4); N.pose.array.set(P.subarray(i * 4, i * 4 + 4), k * 4);
+          F.mesh.setMatrixAt(i, ZERO); k++;
+        } else F.mesh.setMatrixAt(i, tmp);
+      }
+      F.mesh.instanceMatrix.needsUpdate = true; F.anim.needsUpdate = true; F.pose.needsUpdate = true;
+      if (N) { N.mesh.count = k; N.mesh.instanceMatrix.needsUpdate = true; N.anim.needsUpdate = true; N.pose.needsUpdate = true; }
+    }};
+  }
+  // Les remous des nageurs : un disque posé sur l'eau par oiseau proche (moins de 120 m).
+  const NWAKE = 96, wakeGeo = new T.PlaneGeometry(6, 6).rotateX(-Math.PI / 2);
+  const wakeAttr = new T.InstancedBufferAttribute(new Float32Array(NWAKE * 4), 4);
+  wakeGeo.setAttribute('iWake', wakeAttr);
+  const wakes = new T.InstancedMesh(wakeGeo, wakeMaterial(time), NWAKE);
+  wakes.name = 'remous'; wakes.frustumCulled = false; wakes.renderOrder = 2; wakes.count = 0;
+  group.add(wakes);
+  function wake(x, y, z, yaw, len, speed, ph) {
+    const k = wakes.count;
+    if (k >= NWAKE || (x - camPos.x) ** 2 + (z - camPos.z) ** 2 > 120 * 120) return;
+    q.setFromAxisAngle(up, yaw);
+    wakes.setMatrixAt(k, m4.compose(p.set(x, y + .004, z), q, sc.set(len, 1, len)));
+    wakeAttr.setXYZW(k, speed, ph, len, 1);
+    wakes.count = k + 1;
   }
   // Cap d'un oiseau : son x local suit la direction (dx, dz) ; yaw = rotation autour de y.
   const yawOf = (dx, dz) => Math.atan2(-dz, dx);
@@ -386,8 +261,25 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         if (waterDist(nx, nz) > .5) { b.x = nx; b.z = nz; } else b.a += Math.PI * .6;
         // colvert qui barbote : la tête sous l'eau, la queue en l'air, quelques secondes
         let pitch = 0;
-        if (opts.dabble) { const k = Math.sin(time.value * .21 + b.ph * 3); if (k > .93) pitch = -1.1 * Math.min(1, (k - .93) * 25); }
-        mesh.set(i, b.x, waterY(b.x, b.z) - (opts.sink || 0), b.z, yawOf(Math.cos(b.a), Math.sin(b.a)), pitch, 0, b.s || 1);
+        const t = time.value;
+        if (opts.dabble) { const k = Math.sin(t * .21 + b.ph * 3); if (k > .93) pitch = -1.1 * Math.min(1, (k - .93) * 25); }
+        // la tête : regards de côté (deux sinus lents), et selon l'espèce toilette, plongée du cou, hochement
+        let hy = .35 * Math.sin(t * .23 + b.ph) + .25 * Math.sin(t * .61 + b.ph * 2.3), hp = 0, tail = 0;
+        if (opts.kind === 'canard' && !pitch) {
+          const pr = Math.sin(t * .11 + b.ph * 5);                         // toilette : la tête se tourne vers le dos
+          if (pr > .9) { const w = Math.min(1, (pr - .9) * 30); hy = mix(hy, 2.5 * Math.sign(Math.sin(b.ph)) + .15 * Math.sin(t * 7), w); hp = .55 * w; }
+        }
+        if (opts.kind === 'cygne') { const fd = Math.sin(t * .08 + b.ph * 4); if (fd > .88) hp = 1.25 * Math.min(1, (fd - .88) * 20); }
+        if (opts.kind === 'poule') {
+          const mv = jerk * pause;
+          hp = .22 * Math.max(0, Math.sin(t * 9 + b.ph)) * (pause > .5 ? 1 : 0);      // la tête hoche à chaque poussée
+          tail = .35 * Math.pow(Math.max(0, Math.sin(t * 4.5 + b.ph * 2)), 6) * (mv > .1 ? 1 : .4);   // la queue se relève
+          hy *= .6;
+        }
+        const yaw = yawOf(Math.cos(b.a), Math.sin(b.a)), wy = waterY(b.x, b.z);
+        mesh.set(i, b.x, wy - (opts.sink || 0), b.z, yaw, pitch, 0, b.s || 1);
+        mesh.pose(i, hy, hp, tail);
+        wake(b.x, wy, b.z, yaw, opts.len || .45, b.v * jerk * pause, b.ph);
       });
       mesh.done();
     };
@@ -405,8 +297,8 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     swanList.push({x: -732.9 + Math.sin(h) * 62, z: -187.8 - Math.cos(h) * 62});
   }
   for (let k = 0; k < 3; k++) { const [x, z] = pick(shoreCells); swanList.push({x, z}, {x: x + 3, z: z + 2}); }
-  const swans = flock(swan(), swanList.length, 'cygnes');
-  const swanStep = swimmers(swanList, swans, [6, 400], .12, {sink: .08});
+  const swans = flock(swan(0), swanList.length, 'cygnes', low ? null : swan(1), {cap: 4});
+  const swanStep = swimmers(swanList, swans, [6, 400], .12, {kind: 'cygne', len: 1.05});
 
   // Canards colverts : couples et petits groupes près des rives (mâles et femelles).
   const duckM = [], duckF = [];
@@ -414,15 +306,15 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const [x, z] = pick(shoreCells), n = 2 + Math.floor(r() * 4);
     for (let k = 0; k < n; k++) (k % 2 ? duckF : duckM).push({x: x + (r() - .5) * 6, z: z + (r() - .5) * 6});
   }
-  const ducksM = flock(mallard(true), duckM.length, 'colverts'), ducksF = flock(mallard(false), duckF.length, 'canes');
-  const duckStepM = swimmers(duckM, ducksM, [4, 30], .25, {dabble: true, sink: .02});
-  const duckStepF = swimmers(duckF, ducksF, [4, 30], .25, {dabble: true, sink: .02});
+  const ducksM = flock(mallard(true, 0), duckM.length, 'colverts', low ? null : mallard(true, 1)), ducksF = flock(mallard(false, 0), duckF.length, 'canes', low ? null : mallard(false, 1));
+  const duckStepM = swimmers(duckM, ducksM, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
+  const duckStepF = swimmers(duckF, ducksF, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
 
   // Gallinules poules-d'eau : tout près du bord (roselières, berges), nage saccadée.
   const hens = [];
   for (let k = 0; k < (low ? 8 : 18); k++) { const [x, z] = pick(edgeCells); hens.push({x, z}); }
-  const henMesh = flock(moorhen(), hens.length, 'poules-d-eau');
-  const henStep = swimmers(hens, henMesh, [3, 9], .3, {jerky: true, pause: true});
+  const henMesh = flock(moorhen(0), hens.length, 'poules-d-eau', low ? null : moorhen(1), {cap: 4});
+  const henStep = swimmers(hens, henMesh, [3, 9], .3, {jerky: true, pause: true, kind: 'poule', len: .27});
 
   // ---- Hérons cendrés : colonie sur l'île aux oiseaux (perchés sur les arbres, nids), pêcheurs à l'affût au bord
   // de l'eau, et quelques-uns en vol lent entre l'île et les rives.
@@ -452,15 +344,16 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const spot = perched ? perches[k] : fishSpots[k % fishSpots.length];
     herons.push({mode: 'stand', at: {...spot, y: perched ? spot.y : null}, yaw: r() * TAU, wait: 10 + r() * 120, perched, ph: r() * 100});
   }
-  const heronStand = flock(heronStanding(), nh, 'herons'), heronFly = flock(heronFlying(), nh, 'herons-en-vol');
+  const heronStand = flock(heronStanding(0), nh, 'herons', low ? null : heronStanding(1), {cap: 3}), heronFly = flock(heronFlying(), nh, 'herons-en-vol');
   function heronStep(dt, active) {
     herons.forEach((h, i) => {
       if (h.mode === 'stand') {
         h.wait -= dt;
         const y = h.at.y ?? waterY(h.at.x, h.at.z) - .25;
-        // à l'affût : immobile, parfois un coup de bec
-        const strike = Math.sin(time.value * .3 + h.ph) > .97 ? -.5 : 0;
-        heronStand.set(i, h.at.x, y, h.at.z, h.yaw, strike);
+        // à l'affût : immobile, la tête suit lentement, parfois le cou se détend d'un coup (coup de bec)
+        const sk = Math.sin(time.value * .3 + h.ph), strike = sk > .97 ? Math.min(1, (sk - .97) * 60) : 0;
+        heronStand.set(i, h.at.x, y, h.at.z, h.yaw);
+        heronStand.pose(i, .3 * Math.sin(time.value * .09 + h.ph), .15 + 1.0 * strike, 0);
         heronFly.hide(i);
         if (h.wait < 0 && active) {
           // départ : de l'île vers un poste de pêche, ou l'inverse
@@ -488,13 +381,13 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   // ---- Oiseaux en l'air autour de l'observateur : hirondelles rustiques (au ras de l'eau), martinets noirs (haut),
   // milans noirs (cercles lents très haut), sternes pierregarins (vol sur place et plongeons), martin-pêcheur (éclair bleu
   // le long de la rive), corneilles et pigeons ramiers, bande d'étourneaux.
-  const swallowGeo = smallFlyer({len: .18, span: .33, body: '#101a3a', under: '#e2d2b8', wingCol: '#0c1228', tailFork: true, seed: 31, head: '#6a2a1a'});
-  const swiftGeo = smallFlyer({len: .17, span: .42, body: '#1c1814', under: '#2a241e', wingCol: '#16120e', tailFork: false, sickle: true, seed: 32});
-  const starlingGeo = smallFlyer({len: .2, span: .38, body: '#16181a', under: '#202224', wingCol: '#1a1c20', tailFork: false, seed: 33});
-  const crowFlyGeo = smallFlyer({len: .46, span: .95, body: '#121316', under: '#16171a', wingCol: '#101114', tailFork: false, seed: 34});
+  const swallowGeo = smallFlyer({len: .18, span: .33, body: '#101a3a', under: '#e2d2b8', wingCol: '#0c1228', tailFork: true, head: '#6a2a1a'});
+  const swiftGeo = smallFlyer({len: .17, span: .42, body: '#1c1814', under: '#2a241e', wingCol: '#16120e', tailFork: false, sickle: true});
+  const starlingGeo = smallFlyer({len: .2, span: .38, body: '#16181a', under: '#202224', wingCol: '#1a1c20', tailFork: false});
+  const crowFlyGeo = smallFlyer({len: .46, span: .95, body: '#121316', under: '#16171a', wingCol: '#101114', tailFork: false});
   const NS = low ? 12 : 26, NW = low ? 10 : 22, NST = low ? 20 : 50;
   const swallows = flock(swallowGeo, NS, 'hirondelles'), swifts = flock(swiftGeo, NW, 'martinets');
-  const kites = flock(kite(), 2, 'milans'), terns = flock(tern(), 3, 'sternes'), kf = flock(kingfisher(), 1, 'martin-pecheur');
+  const kites = flock(kiteFlying(), 2, 'milans'), terns = flock(tern(), 3, 'sternes'), kf = flock(kingfisher(), 1, 'martin-pecheur');
   const crows = flock(crowStanding(), 6, 'corneilles'), crowsFly = flock(crowFlyGeo, 3, 'corneilles-en-vol'), pigeons = flock(pigeon(), 3, 'pigeons');
   const starlings = flock(starlingGeo, NST, 'etourneaux');
   const dragon = [flock(damselfly('#2a6ad8', .035, 41), 10, 'agrions'), flock(damselfly('#8a6a3a', .07, 42), 4, 'aeschnes')];
@@ -648,11 +541,14 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
 
   function update(dt, t, env, state, camera) {
     time.value = t;
+    if (camera) camPos.copy(camera.position);
+    wakes.count = 0;
     const doy = dayOfYear(state.month ?? 5, state.day ?? 20);
     const day = (state.night || 0) < .5 && (env?.sunDir ? env.sunDir.y > -.05 : true);
     swanStep(dt); duckStepM(dt); duckStepF(dt); henStep(dt);
     heronStep(dt, day);
     airStep(dt, t, camera, doy, day);
+    wakes.instanceMatrix.needsUpdate = true; wakeAttr.needsUpdate = true;
   }
   return {group, update};
 }
@@ -662,8 +558,8 @@ export function faunaShapes() {
   const time = {value: 0};
   return {time, material: birdMaterial(time), shapes: {
     cygne: swan(), colvert: mallard(true), cane: mallard(false), 'poule-d-eau': moorhen(), heron: heronStanding(), 'heron-vol': heronFlying(),
-    hirondelle: smallFlyer({len: .18, span: .33, body: '#101a3a', under: '#e2d2b8', wingCol: '#0c1228', tailFork: true, seed: 31, head: '#6a2a1a'}),
-    martinet: smallFlyer({len: .17, span: .42, body: '#1c1814', under: '#2a241e', wingCol: '#16120e', tailFork: false, sickle: true, seed: 32}),
-    milan: kite(), sterne: tern(), 'martin-pecheur': kingfisher(), corneille: crowStanding(), pigeon: pigeon(),
+    hirondelle: smallFlyer({len: .18, span: .33, body: '#101a3a', under: '#e2d2b8', wingCol: '#0c1228', tailFork: true, head: '#6a2a1a'}),
+    martinet: smallFlyer({len: .17, span: .42, body: '#1c1814', under: '#2a241e', wingCol: '#16120e', tailFork: false, sickle: true}),
+    milan: kiteFlying(), sterne: tern(), 'martin-pecheur': kingfisher(), corneille: crowStanding(), pigeon: pigeon(),
     agrion: damselfly('#2a6ad8', .035, 41), aeschne: damselfly('#8a6a3a', .07, 42)}};
 }

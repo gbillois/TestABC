@@ -5,7 +5,7 @@ import {Reflector} from 'three/addons/objects/Reflector.js';
 import {mallard, swan, moorhen, heronStanding, heronFlying, kiteFlying, smallFlyer, crowStanding} from '../../src/lac/fauna/especes.js';
 import {birdMaterial, wakeMaterial} from '../../src/lac/fauna/matiere.js';
 const q = new URLSearchParams(location.search);
-const renderer = new T.WebGLRenderer({antialias: true, logarithmicDepthBuffer: true});
+const renderer = new T.WebGLRenderer({antialias: true});
 renderer.setPixelRatio(+(q.get('dpr') || 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -31,7 +31,7 @@ const far = q.get('loin') ? 0 : 1;
 const pose = (q.get('pose') || '0,0,0').split(',').map(Number);
 const list = [
   [mallard(true, far), 0, 0, 0], [mallard(false, far), .8, 0, .2], [moorhen(far), 1.6, 0, 0], [swan(far), 3.2, 0, -.3],
-  [heronStanding(far), 5.2, -.25, 0], [crowStanding(far), 6.4, .3, -1],
+  [heronStanding(far), 5.2, -.25, 0], [crowStanding(far), 7, .3, -1],
   [heronFlying(), 2.4, 1.6, -2], [kiteFlying(), 4.6, 1.8, -2.4],
   [smallFlyer({len: .18, span: .33, body: '#101a3a', under: '#e2d2b8', wingCol: '#0c1228', tailFork: true, head: '#6a2a1a'}), .6, .8, -.6],
 ];

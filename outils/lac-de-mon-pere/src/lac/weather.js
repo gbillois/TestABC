@@ -93,6 +93,10 @@ export function createWeather(scene) {
     // Sous un plafond continu, presque plus de soleil direct : la lumière vient de tout le ciel.
     const cover = (1 - .8 * p.storm) * (1 - .88 * st * st);
     env.sunColor.setRGB(solar.x, solar.y, solar.z).multiplyScalar(3.2 * cover * T.MathUtils.smoothstep(elev, -1, 4));
+    // Reflet net du soleil sur l'eau : seulement si l'on voit le disque. Un voile mince le laisse passer,
+    // un plafond épais (couvert, brume) le noie : il ne reste que la lueur diffuse du ciel.
+    const disque = 1 - st * st * (1 - .6 * (p.stratusTexture ?? 0));
+    state.sunGlint = Math.pow(Math.max(0, disque), 1.5) * (1 - .8 * p.storm);
     sun.color.copy(env.sunColor).multiplyScalar(1 / 3.2);
     sun.intensity = 3.2;
     env.sunDir.copy(sunDir);

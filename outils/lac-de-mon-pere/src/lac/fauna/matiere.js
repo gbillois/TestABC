@@ -46,44 +46,48 @@ export function birdMaterial(time) {
       .replace('#include <common>', `#include <common>
         varying vec3 vObj; varying vec4 vFeat; varying vec4 vRigF;
         vec3 fhash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-        // plume la plus proche : (distance au centre, position le long de la plume)
-        vec2 plume(vec3 p) {
-          vec3 i = floor(p), f = fract(p); float best = 9., lx = 0.;
+        // plumes : (F1 distance au centre, F2 - F1 distance au bord, teinte propre de la plume, position le long)
+        vec4 plume(vec3 p) {
+          vec3 i = floor(p), f = fract(p); float d1 = 9., d2 = 9., h = 0., lx = 0.;
           for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-            vec3 g = vec3(x, y, z), r = g + fhash(i + g) * .8 + .1 - f;
-            float d = length(r) + .45 * r.x;            // les plumes se recouvrent vers l'arrière
-            if (d < best) { best = d; lx = r.x; }
+            vec3 g = vec3(x, y, z), o = fhash(i + g), r = g + o * .8 + .1 - f;
+            float d = length(r) + .35 * r.x;            // les plumes se recouvrent vers l'arrière
+            if (d < d1) { d2 = d1; d1 = d; h = o.x; lx = r.x; } else if (d < d2) d2 = d;
           }
-          return vec2(best, lx);
+          return vec4(d1, d2 - d1, h, lx);
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float dens = vRigF.z;
-          vec3 pp = vObj * vec3(1., 1.5, 1.5) * dens;
+          vec3 pp = vObj * vec3(.75, 1.6, 1.6) * dens;       // plumes plus longues que larges, couchées vers l'arrière
           float px = length(fwidth(pp));                 // taille d'un pixel en plumes
-          float vis = 1. - smoothstep(.25, .6, px);
+          float vis = 1. - smoothstep(.3, .7, px);
           float sc = vFeat.x;
           if (sc > 0. && vis > 0.) {
-            vec2 pl = plume(pp);
+            vec4 pl = plume(pp);
+            float edge = 1. - smoothstep(0., .1 + px, pl.y);       // liseré entre deux plumes
             float k;
-            if (sc > 1.) {                                // écailles : centre sombre, liseré clair (cane)
-              float e = smoothstep(.25, .75, pl.x);
-              k = mix(.5, 1.32, e) * (1. - .15 * smoothstep(.0, .6, -pl.y));
+            if (sc > 1.) {                                // centre sombre, liseré clair (cane, jeunes)
+              float e = smoothstep(.32, .72, pl.x - .2 * pl.w);
+              k = mix(.52, 1.3, e) * (1. + .1 * (pl.z - .5));
               k = mix(1., k, (sc - 1.) * vis);
             } else {
-              k = 1. - sc * vis * (.42 * smoothstep(.35, .8, pl.x) - .1 * smoothstep(.3, -.3, pl.y));
+              // chaque plume : sa teinte, l'ombre de la plume qui la recouvre à l'avant, un fin liseré à l'arrière
+              float rear = smoothstep(-.15, .35, pl.w);
+              k = 1. + sc * vis * (.24 * (pl.z - .5) - .3 * edge * rear - .14 * smoothstep(.0, -.5, pl.w));
             }
             diffuseColor.rgb *= k;
           }
           if (vFeat.y > 0.) {                             // vermiculures
-            float K = dens * 4.;
-            float wv = sin(vObj.y * K + 2. * sin(vObj.x * K * .37) + 1.5 * sin(vObj.z * K * .5));
-            float fv = 1. - smoothstep(.3, .7, length(fwidth(vObj * K)));
-            diffuseColor.rgb *= 1. - .3 * vFeat.y * fv * smoothstep(.2, .9, wv);
+            float K = dens * 14.;
+            float wv = sin(vObj.y * K + 2.6 * sin(vObj.x * K * .21 + 1.7 * sin(vObj.z * K * .13)) + 1.3 * sin(vObj.z * K * .31));
+            float br = smoothstep(-.2, .6, sin(vObj.x * K * .11 + vObj.y * K * .07));      // lignes interrompues
+            float fv = 1. - smoothstep(.25, .6, length(fwidth(vObj * K)) / 6.283);
+            diffuseColor.rgb *= 1. - vFeat.y * (.2 * fv * br * smoothstep(.55, .95, wv) + .06 * (1. - fv));
           } else if (vFeat.y < 0.) {                      // lamelles du bec
             float K = 2600.;
             float fl = 1. - smoothstep(.4, .9, length(fwidth(vObj * K)));
-            diffuseColor.rgb *= 1. - .35 * fl * smoothstep(.3, .9, sin(vObj.x * K));
+            diffuseColor.rgb *= 1. - .14 * fl * smoothstep(.5, .95, sin(vObj.x * K));
           }
           // ligne de flottaison : plumes mouillées
           diffuseColor.rgb *= mix(1., .72 + .28 * smoothstep(-.004, .02, vObj.y), vRigF.w);
@@ -129,11 +133,15 @@ export function wakeMaterial(time) {
           // en nageant, les rides s'écartent derrière en V
           vec2 qq = q - vec2(-ph * v * 1.6, 0.);
           float bd = length(qq / vec2(.5, .3));
-          rings += (1. - ph) * exp(-pow((bd - rr) / .05, 2.));
+          rings += (1. - ph) * (1. - ph) * exp(-pow((bd - rr) / .07, 2.)) * (.7 + .3 * sin(atan(qq.y, qq.x) * 7. + vWake.y));
         }
-        float vee = v > .02 ? smoothstep(.0, .2, -q.x) * exp(-pow((abs(q.y) - (-q.x) * .45) / .04, 2.)) * smoothstep(2.2, .6, -q.x) * min(1., v * 4.) : 0.;
-        float a = (.32 * contact + .2 * rings + .28 * vee) * vWake.w;
-        vec3 c = mix(vec3(.02, .03, .03), vec3(.85, .9, .95), clamp((rings + vee) / (contact * 1.5 + rings + vee + 1e-3), 0., 1.));
+        // sillage de Kelvin : deux bras à 19,5° derrière l'oiseau, faits de courtes vaguelettes qui s'estompent
+        float behind = -q.x;
+        float arm = abs(abs(q.y) - behind * .354 - .25) ;
+        float crest = .5 + .5 * sin(behind * 22. - time * 5. + vWake.y);
+        float vee = v > .02 ? smoothstep(.0, .3, behind) * exp(-pow(arm / .09, 2.)) * crest * exp(-behind * .9) * min(1., v * 4.) : 0.;
+        float a = (.3 * contact + .12 * rings + .22 * vee) * vWake.w;
+        vec3 c = mix(vec3(.02, .03, .03), vec3(.8, .85, .9), clamp((rings + vee) / (contact * 1.5 + rings + vee + 1e-3), 0., 1.));
         vec4 diffuseColor = vec4(c, a * smoothstep(2.6, 2., length(q)));`);
   };
   m.customProgramCacheKey = () => 'remous-1';

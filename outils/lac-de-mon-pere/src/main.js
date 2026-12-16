@@ -115,7 +115,7 @@ async function start() {
     night.update(weather.state.night || 0);
     street.update(weather.env, weather.state);
     // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache
-    water.mesh.material.uniforms.glintScale.value = 1 - .85 * (weather.state.night || 0);
+    water.mesh.material.uniforms.glintScale.value = (1 - .85 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
     // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
     renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
     grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water, weather.state);

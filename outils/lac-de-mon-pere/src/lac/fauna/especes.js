@@ -48,9 +48,19 @@ function eyePaint(center, iris, pupilFrac = .55, axis = [0, 0, 1]) {
 function sculpt(B, S, box, h, paint, {clipY = -1e9, aoStep = .012} = {}) {
   const sdf = (x, y, z) => S.d(x, y, z);
   const m = surfaceNets(sdf, box, h, {clipY});
-  const k = S.k;
+  const k = S.k, bw = 1.5 * h / k;
   B.push(m.pos, m.nrm, m.idx, (x, y, z, n) => {
-    const s = paint(x / k, y / k, z / k, n, S.nearest(x, y, z));
+    // la peinture de la pièce la plus proche, fondue avec celle de la suivante près de leur jointure
+    const [pa, da, pb, db] = S.nearest2(x, y, z);
+    const s = paint(x / k, y / k, z / k, n, pa);
+    const w = pb ? .5 * (1 - sstep(0, bw, db - da)) : 0;
+    if (w > .01) {
+      const t = paint(x / k, y / k, z / k, n, pb);
+      s.c = mixc(s.c, t.c, w);
+      s.f = (s.f || [0, 0, 0, 0]).map((v, i) => mix(v, (t.f || [0, 0, 0, 0])[i], w));
+      s.dens = mix(s.dens ?? 120, t.dens ?? 120, w);
+      if (s.rig && t.rig && (s.piv === t.piv)) s.rig = s.rig.map((v, i) => mix(v, t.rig[i], w));
+    }
     s.ao = ambientOcclusion(sdf, x, y, z, n, aoStep);
     return s;
   });
@@ -72,8 +82,8 @@ export function mallard(male, q = 1) {
     .add('corps', E([0, .02, 0], [.19, .082, .112]))
     .add('poitrine', E([.11, .025, 0], [.1, .078, .098]), .05)
     .add('poupe', E([-.15, .045, 0], [.1, .055, .075], {rz: -.3}), .04)
-    .add('queue', E([-.255, .082, 0], [.065, .013, .045], {rz: -.4}), .02)
-    .add('aile', E([-.07, .078, .056], [.175, .03, .048], {rz: .05, ry: .1, mirror: true}), .012)
+    .add('queue', E([-.245, .08, 0], [.055, .013, .042], {rz: -.4}), .02)
+    .add('aile', E([-.07, .084, .046], [.175, .03, .046], {rz: .04, ry: .1, mirror: true}), .02)
     .add('cou', RC([.12, .06, 0], [.185, .175, 0], .05, .034), .03)
     .add('tete', E([.205, .212, 0], [.052, .044, .036], {rz: -.08}), .025)
     .add('joue', E([.213, .2, .01], [.036, .03, .022], {mirror: true}), .015)
@@ -86,52 +96,58 @@ export function mallard(male, q = 1) {
   const eyeR = .0048, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .45], eyeU = eye.map(v => v / K);
   const C = male ? {
     head: col('#163c22'), ring: col('#e8e5dc'), breast: col('#5c2c1b'), flank: col('#aaa79f'), back: col('#6c5d4b'),
-    wing: col('#878075'), prim: col('#3c3834'), spec: col('#25379c'), black: col('#0d0e10'), tail: col('#d7d4cc'), belly: col('#c9c6be'),
+    wing: col('#878075'), prim: col('#3c3834'), spec: col('#1f2d80'), black: col('#0d0e10'), tail: col('#d7d4cc'), belly: col('#c9c6be'),
   } : {
     head: col('#9a7a56'), crown: col('#4a3825'), brown: col('#7a5a3b'), breast: col('#8c6a47'), wing: col('#6c5136'),
-    prim: col('#3e3022'), spec: col('#25379c'), tail: col('#b09878'), belly: col('#a68a66'),
+    prim: col('#3e3022'), spec: col('#1f2d80'), tail: col('#b09878'), belly: col('#a68a66'),
   };
   const headRig = {rig: [1, 0], piv};
-  sculpt(B, S, [-.28, -.06, -.105, .22, .22, .105], res(q, .005, .016), (x, y, z, n, part) => {
+  sculpt(B, S, [-.28, -.06, -.105, .22, .22, .105], res(q, .005, .02), (x, y, z, n, part) => {
     const s = neckS(x, y);
     let c, f = [.3, 0, 0, 0], rig = [0, 0], dens = 140;
     const head = part === 'tete' || part === 'joue' || part === 'front' || (part === 'cou' && s > .58);
     if (part === 'cou' || head) rig = [part === 'cou' ? sstep(.05, .7, s) : 1, 0];
+    // zones aux bords adoucis (un sommet tous les 5 mm : une limite franche ferait des marches)
+    const specW = part === 'aile' ? sstep(-.002, .008, Math.min(x + .15, -.09 - x)) * sstep(.004, -.004, y - .077) * sstep(-.004, .004, y - .066) * sstep(.85, .6, n[1]) : 0;
+    const specEdge = part === 'aile' ? sstep(.012, .006, Math.min(x + .15, -.085 - x)) : 0;
     if (male) {
-      if (head) { c = C.head; f = [.15, 0, .45, 1]; dens = 260; }
-      else if (part === 'cou' && Math.abs(s - .5) < .045 && n[0] > -.55) { c = C.ring; f = [.1, 0, 0, 0]; }
-      else if (part === 'cou') { c = n[0] > -.4 ? C.breast : C.back; f = [.35, 0, .1, 0]; }
-      else if (part === 'aile') {
-        if (x < -.175) { c = C.prim; f = [.5, 0, .15, 0]; dens = 60; }
-        else if (x > -.15 && x < -.085 && y < .077 && n[1] < .75) {
-          const e = Math.min(x + .15, -.085 - x);
-          c = e < .004 ? C.black : e < .009 ? col('#f2f0ea') : C.spec; f = [0, 0, .5, e < .009 ? 0 : .8];
-        } else { c = C.wing; f = [.45, 0, .1, 0]; dens = 70; }
-      } else if (part === 'queue') { c = n[1] > .3 && x > -.29 ? C.black : C.tail; f = [.4, 0, .1, 0]; dens = 70; }
-      else if (part === 'poupe') { c = x < -.165 ? C.black : y < .06 && x < -.14 ? C.belly : (y > .085 ? C.back : C.flank); f = x < -.165 ? [.25, 0, .3, 0] : [.2, 1, 0, 0]; }
-      else if (x > .095 - .4 * y) { c = C.breast; f = [.4, 0, .12, 0]; dens = 160; }
-      else if (y > .088) { c = C.back; f = [.35, .3, 0, 0]; }
-      else { c = y < -.01 ? C.belly : C.flank; f = [.12, 1, 0, 0]; }
+      if (head) { c = C.head; f = [.12, 0, .45, 1]; dens = 260; }
+      else if (part === 'cou') {
+        c = mixc(C.back, C.breast, sstep(-.6, -.2, n[0]));
+        c = mixc(c, C.head, sstep(.53, .6, s));
+        c = mixc(c, C.ring, sstep(.075, .03, Math.abs(s - .49)) * sstep(-.75, -.45, n[0]));
+        f = [.25, 0, .1, sstep(.53, .6, s)];
+        if (s > .55) dens = 260;
+      } else if (part === 'aile') {
+        c = mixc(C.wing, C.prim, sstep(-.165, -.19, x)); f = [.3, 0, .1, 0]; dens = 70;
+        if (specW > 0) { const sp = mixc(C.spec, specEdge > .5 ? col('#f2f0ea') : C.spec, specEdge); c = mixc(c, sp, specW); f = [.3 * (1 - specW), 0, .4 * specW, .8 * specW]; }
+      } else if (part === 'queue') { c = mixc(C.tail, C.black, sstep(.1, .5, n[1]) * sstep(-.3, -.26, x)); f = [.3, 0, .1, 0]; dens = 70; }
+      else {
+        c = mixc(C.flank, C.back, sstep(.078, .094, y));
+        c = mixc(c, C.belly, sstep(-.005, -.02, y));
+        c = mixc(c, C.breast, sstep(-.008, .008, x - (.095 - .4 * y)));
+        const rump = sstep(-.158, -.172, x);
+        c = mixc(c, C.belly, sstep(-.13, -.15, x) * (1 - rump) * sstep(.07, .05, y));
+        c = mixc(c, C.black, rump);
+        f = [.06 + .25 * sstep(.078, .094, y), (1 - rump) * sstep(.01, -.01, x - (.095 - .4 * y)), .3 * rump, 0];
+        dens = 150;
+      }
     } else {
       if (head) {
-        const eyeLine = Math.abs(y - (eyeU[1] + (x - eyeU[0]) * .15)) < .005 && x > .16 && x < eyeU[0] + .014;
-        const crown = y > .238 - (x - .2) * .15 || (part === 'cou' && n[0] < -.5 && s > .6);
-        c = eyeLine || crown ? C.crown : C.head; f = [.1, .7, 0, 0]; dens = 300;
-      } else if (part === 'cou') { c = C.breast; f = [1.6, .3, 0, 0]; dens = 220; }
+        const eyeLine = sstep(.0065, .0035, Math.abs(y - (eyeU[1] + (x - eyeU[0]) * .15))) * sstep(.15, .17, x) * sstep(eyeU[0] + .018, eyeU[0] + .01, x);
+        const crown = Math.max(sstep(-.004, .004, y - (.238 - (x - .2) * .15)), part === 'cou' ? sstep(-.4, -.6, n[0]) * sstep(.55, .65, s) : 0);
+        c = mixc(C.head, C.crown, Math.max(eyeLine, crown)); f = [.1, .7, 0, 0]; dens = 300;
+      } else if (part === 'cou') { c = mixc(C.breast, C.head, sstep(.45, .6, s)); f = [1.5, .3, 0, 0]; dens = 150; }
       else if (part === 'aile') {
-        if (x < -.175) { c = C.prim; f = [1.4, 0, .1, 0]; dens = 60; }
-        else if (x > -.15 && x < -.085 && y < .077 && n[1] < .75) {
-          const e = Math.min(x + .15, -.085 - x);
-          c = e < .004 ? col('#15110c') : e < .009 ? col('#efe9df') : C.spec; f = [0, 0, .5, e < .009 ? 0 : .8];
-        } else { c = C.wing; f = [1.7, 0, 0, 0]; dens = 70; }
-      } else if (part === 'queue') { c = C.tail; f = [1.5, 0, 0, 0]; dens = 70; }
-      else if (part === 'poitrine') { c = C.breast; f = [1.7, 0, 0, 0]; dens = 150; }
-      else { c = y < -.01 ? C.belly : C.brown; f = [1.8, 0, 0, 0]; dens = 110; }
+        c = mixc(C.wing, C.prim, sstep(-.165, -.19, x)); f = [1.6, 0, 0, 0]; dens = 55;
+        if (specW > 0) { const sp = mixc(C.spec, col('#efe9df'), specEdge); c = mixc(c, sp, specW); f = [1.6 - 1.6 * specW, 0, .4 * specW, .8 * specW]; }
+      } else if (part === 'queue') { c = C.tail; f = [1.5, 0, 0, 0]; dens = 60; }
+      else { c = mixc(C.brown, C.breast, sstep(.02, .08, x)); c = mixc(c, C.belly, sstep(-.005, -.02, y)); f = [1.75, 0, 0, 0]; dens = 70; }
     }
     return {c, f, rig, piv, dens, wet: 1};
   }, {clipY: -.05, aoStep: .012});
   // le bec
-  const bill = {base: [.236 * K, .2145 * K, 0], dir: -.13, L: .075, w0: .0108, w1: .0122, hu0: .0104, hu1: .0036, hd0: .0086, hd1: .0024, ts: .8,
+  const bill = {base: [.236 * K, .2145 * K, 0], dir: -.13, L: .075, w0: .0108, w1: .0122, hu0: .0122, hu1: .0036, hd0: .0096, hd1: .0024, ts: .8,
     profil: t => -.0026 * Math.sin(PI * t * .9) + .0016 * sstep(.75, 1, t),
     disp: (t, a) => {
       let d = 0;
@@ -153,7 +169,7 @@ export function mallard(male, q = 1) {
       const sad = top && t > .1 && t < .8 && side > .55 + .15 * Math.sin(t * 40 + a * 7) * .5;
       c = sad ? col('#3b2a1c') : top ? col('#cf7a2c') : col('#d88a36');
     }
-    if (top && t > .87 && Math.abs(a - PI / 2) < .95) c = col('#111010');           // onglet noir
+    if (top && t > .89 && Math.abs(a - PI / 2) < .95) c = col('#111010');           // onglet noir
     if (nostril) c = mixc(c, col('#1a140c'), .85);
     if (side < .08) c = mixc(c, col('#2a2014'), .7);                                 // commissure sombre
     const lam = top && side < .3 && t < .85 ? -1 : 0;                                // lamelles au bord de la mandibule
@@ -181,20 +197,20 @@ export function mallard(male, q = 1) {
 // Cygne tuberculé (Cygnus olor) : 150 cm. Corps bas sur l'eau, ailes un peu relevées en voûte, cou en S,
 // bec orange au tubercule noir, lorums noirs, onglet noir ; tête et cou parfois teintés de roux.
 export function swan(q = 1) {
-  const neck = [[.3, .15, 0, .072], [.38, .28, 0, .06], [.37, .44, 0, .052], [.4, .58, 0, .046], [.46, .67, 0, .043]];
+  const neck = [[.28, .14, 0, .072], [.38, .26, 0, .054], [.4, .38, 0, .044], [.36, .48, 0, .039], [.37, .58, 0, .036], [.42, .64, 0, .034]];
   const S = new Sculpt()
-    .add('corps', E([0, .1, 0], [.4, .18, .22]))
-    .add('poitrine', E([.22, .1, 0], [.19, .17, .19]), .1)
+    .add('corps', E([0, .1, 0], [.4, .17, .21]))
+    .add('poitrine', E([.2, .09, 0], [.17, .155, .17]), .1)
     .add('poupe', E([-.3, .16, 0], [.16, .11, .14], {rz: -.35}), .08)
-    .add('queue', E([-.43, .23, 0], [.08, .024, .065], {rz: -.4}), .04)
-    .add('aile', E([-.06, .25, .1], [.36, .095, .12], {rz: -.12, ry: .09, mirror: true}), .05)
-    .add('voute', E([-.15, .32, .065], [.23, .06, .08], {rz: -.22, ry: .05, mirror: true}), .03)
-    .add('cou', chain(neck, .03), .06)
-    .add('tete', E([.51, .705, 0], [.08, .045, .039], {rz: -.35}), .03)
-    .add('tubercule', E([.553, .728, 0], [.027, .022, .0165], {rz: -.3}), .012);
+    .add('queue', E([-.42, .215, 0], [.07, .03, .07], {rz: -.28}), .06)
+    .add('aile', E([-.05, .225, .085], [.37, .095, .12], {rz: -.1, ry: .07, mirror: true}), .09)
+    .add('voute', E([-.15, .275, .045], [.25, .07, .08], {rz: -.2, ry: .04, mirror: true}), .08)
+    .add('cou', chain(neck), .06)
+    .add('tete', E([.47, .655, 0], [.075, .042, .036], {rz: -.45}), .03)
+    .add('tubercule', E([.517, .66, 0], [.026, .021, .016], {rz: -.6}), .012);
   const B = new Bird();
   const piv = [.3, .16, 0];
-  const bill = {base: [.546, .702, 0], dir: -.55, L: .128, w0: .017, w1: .0135, hu0: .016, hu1: .005, hd0: .012, hd1: .0035, ts: .82,
+  const bill = {base: [.508, .633, 0], dir: -.7, L: .128, w0: .017, w1: .0135, hu0: .016, hu1: .005, hd0: .012, hd1: .0035, ts: .82,
     profil: t => -.003 * Math.sin(PI * t), ew: .8, eh: .9, wl: .9,
     disp: (t, a) => {
       let d = 0;
@@ -202,19 +218,19 @@ export function swan(q = 1) {
       if (t > .88 && Math.abs(a - PI / 2) < .9) d += .0009;
       return d;
     }};
-  const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.53, .718, 0], [0, 0, 1]);
+  const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.49, .648, 0], [0, 0, 1]);
   const eyeR = .0065, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .5];
   const white = col('#f0eee6');
-  sculpt(B, S, [-.56, -.1, -.3, .64, .79, .3], res(q, .011, .03), (x, y, z, n, part) => {
-    let c = white, f = [.3, 0, 0, 0], rig = [0, 0], dens = 80;
-    if (part === 'cou') { rig = [sstep(.2, .6, y), 0]; f = [.15, .2, 0, 0]; dens = 220; if (y > .55) c = mixc(white, col('#e6dac4'), .35 * sstep(.55, .7, y)); }
+  sculpt(B, S, [-.56, -.1, -.3, .6, .72, .3], res(q, .011, .04), (x, y, z, n, part) => {
+    let c = white, f = [.2, 0, 0, 0], rig = [0, 0], dens = 80;
+    if (part === 'cou') { rig = [sstep(.2, .55, y), 0]; f = [.15, .2, 0, 0]; dens = 220; if (y > .5) c = mixc(white, col('#e6dac4'), .3 * sstep(.5, .64, y)); }
     if (part === 'tete' || part === 'tubercule') {
       rig = [1, 0]; f = [.1, .2, 0, 0]; dens = 300; c = mixc(white, col('#e2d2b6'), .4);
       // lorum noir : du tubercule à l'œil, en triangle
-      const u = (x - eye[0]) / (.556 - eye[0]), lore = u > -.15 && u < 1.2 && Math.abs(y - (eye[1] - .004 + u * .008)) < .006 + .008 * u && Math.abs(z) > .008;
+      const u = (x - eye[0]) / (.52 - eye[0]), lore = u > -.15 && u < 1.2 && Math.abs(y - (eye[1] - .004 + u * .008)) < .006 + .008 * u && Math.abs(z) > .008;
       if (part === 'tubercule' || lore) { c = col('#0b0b0c'); f = [0, 0, .45, 0]; }
     }
-    if (part === 'aile' || part === 'voute') { f = [.55, 0, .05, 0]; dens = 45; if (x < -.32) { f = [.7, 0, 0, 0]; dens = 30; } }
+    if (part === 'aile' || part === 'voute') { f = [.35, 0, .05, 0]; dens = 45; if (x < -.32) { f = [.45, 0, 0, 0]; dens = 30; } }
     if (part === 'queue') { f = [.5, 0, 0, 0]; dens = 50; }
     return {c, f, rig, piv, dens, wet: 1};
   }, {clipY: -.06, aoStep: .03});
@@ -232,7 +248,7 @@ export function swan(q = 1) {
   for (const sz of [1, -1]) { const ec = [eye[0], eye[1], eye[2] * sz]; B.pushGeo(eyeGeo(ec, eyeR, q), (x, y, z) => ({...eyePaint(ec, '#241810', .7)(x, y, z), rig: [1, 0], piv})); }
   const geo = B.geometry();
   const tip = [bill.base[0] + Math.cos(bill.dir) * bill.L, bill.base[1] + Math.sin(bill.dir) * bill.L];
-  geo.userData = {tris: B.tris, name: 'cygne', spine: [[-.505, .25], [.3, .15], ...neck.slice(1).map(p => [p[0], p[1]]), [.51, .705], tip],
+  geo.userData = {tris: B.tris, name: 'cygne', spine: [[-.505, .25], ...neck.map(p => [p[0], p[1]]), [.47, .655], tip],
     bill: {tip, dir: bill.dir}, expect: {len: [1.4, 1.6], bill: [.07, .11]}, foot: [.6, .26], sdf: (x, y, z) => S.d(x, y, z)};
   return geo;
 }
@@ -248,36 +264,42 @@ export function moorhen(q = 1) {
     .add('queue', E([-.128, .102, 0], [.045, .011, .028], {rz: -.8}), .015)
     .add('souscaudale', E([-.118, .09, .016], [.032, .02, .015], {rz: -.75, mirror: true}), .01)
     .add('aile', E([-.02, .078, .038], [.09, .024, .03], {rz: -.06, ry: .12, mirror: true}), .008)
-    .add('cou', RC([.07, .06, 0], [.1, .12, 0], .03, .021), .02)
-    .add('tete', E([.113, .138, 0], [.03, .026, .021]), .015)
-    .add('plaque', E([.137, .146, 0], [.013, .015, .0075], {rz: -.9}), .006);
+    .add('cou', RC([.068, .062, 0], [.092, .1, 0], .027, .017), .018)
+    .add('tete', E([.104, .117, 0], [.025, .021, .0172]), .013)
+    .add('plaque', E([.123, .125, 0], [.011, .013, .0065], {rz: -.9}), .006);
   const B = new Bird();
   const piv = [.075, .07, 0], tpiv = [-.07, .07, 0];
-  const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.124, .143, 0], [0, 0, 1]);
-  const eyeR = .0038, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .45];
-  sculpt(B, S, [-.18, -.04, -.08, .16, .175, .08], res(q, .0045, .012), (x, y, z, n, part) => {
+  const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.113, .121, 0], [0, 0, 1]);
+  const eyeR = .0034, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .45];
+  sculpt(B, S, [-.18, -.04, -.08, .16, .175, .08], res(q, .0035, .015), (x, y, z, n, part) => {
     let c = col('#2a2c35'), f = [.3, 0, .05, 0], rig = [0, 0], dens = 220, pv = piv;
-    if (part === 'cou') rig = [sstep(.07, .12, y), 0];
+    if (part === 'cou') rig = [sstep(.07, .11, y), 0];
     if (part === 'tete') rig = [1, 0];
     if (part === 'plaque') { c = col('#b8231a'); f = [0, 0, .6, 0]; rig = [1, 0]; }
-    if (part === 'aile' || (part === 'corps' && y > .085)) { c = col('#4a4230'); f = [.5, 0, .05, 0]; dens = 110; }
+    const brown = col('#4a4230');
+    if (part === 'aile') { c = brown; f = [.45, 0, .05, 0]; dens = 110; }
+    else if (part === 'corps' || part === 'poupe') { c = mixc(c, brown, sstep(.078, .092, y)); }
     // liseré blanc du flanc : des traits le long du haut des flancs
-    if ((part === 'corps' || part === 'aile') && Math.abs(z) > .04 && Math.abs(y - (.066 + (x + .02) * .12)) < .0035 && x > -.075 && x < .045 && Math.sin(x * 260) > -.6) { c = col('#ecebe6'); f = [0, 0, 0, 0]; }
-    if (part === 'souscaudale' || (part === 'poupe' && x < -.11 && y > .07)) {
-      c = Math.abs(z) > .008 ? col('#f2f1ed') : col('#121214'); f = [.2, 0, 0, 0]; rig = [0, 1]; pv = tpiv;
+    if (part === 'corps' || part === 'aile' || part === 'poupe') {
+      const w = sstep(.004, .0015, Math.abs(y - (.066 + (x + .02) * .12))) * sstep(.035, .045, Math.abs(z)) * sstep(-.08, -.065, x) * sstep(.05, .035, x) * sstep(-.95, -.75, Math.sin(x * 210 + 1));
+      c = mixc(c, col('#ecebe6'), w); f = [f[0] * (1 - w), 0, f[2], 0];
     }
-    if (part === 'queue') { c = col('#17181c'); rig = [0, 1]; pv = tpiv; dens = 90; }
-    if (part === 'poupe' && x < -.09) { rig = [0, sstep(-.09, -.12, x)]; pv = tpiv; }
+    if (part === 'souscaudale' || part === 'poupe' || part === 'queue') {
+      const ut = part === 'souscaudale' ? 1 : part === 'poupe' ? sstep(-.095, -.12, x) * sstep(.06, .085, y) : 0;
+      c = mixc(c, mixc(col('#121214'), col('#f2f1ed'), sstep(.004, .009, Math.abs(z))), ut);
+      rig = [0, part === 'queue' ? 1 : Math.max(ut, part === 'poupe' ? sstep(-.09, -.12, x) : 0)]; pv = tpiv;
+      if (part === 'queue') { c = col('#17181c'); dens = 90; }
+    }
     return {c, f, rig, piv: pv, dens, wet: 1};
   }, {clipY: -.03, aoStep: .008});
-  const bill = {base: [.131, .137, 0], dir: -.22, L: .036, w0: .0058, w1: .002, hu0: .0068, hu1: .0012, hd0: .0058, hd1: .001, ts: 1, pointe: .7, ew: .9, eh: .95};
+  const bill = {base: [.118, .115, 0], dir: -.22, L: .036, w0: .0058, w1: .002, hu0: .0068, hu1: .0012, hd0: .0058, hd1: .001, ts: 1, pointe: .7, ew: .9, eh: .95};
   const bg = billGeo(bill, q);
   B.pushGeo(bg.g, (x, y, z, n, p) => ({c: p[0] > .58 ? col('#e2c128') : mixc(col('#b8231a'), col('#c83a1a'), p[0]), f: [0, 0, .6, 0], rig: [1, 0], piv}),
     i => bg.par.slice(i * 2, i * 2 + 2));
   for (const sz of [1, -1]) { const ec = [eye[0], eye[1], eye[2] * sz]; B.pushGeo(eyeGeo(ec, eyeR, q), (x, y, z) => ({...eyePaint(ec, '#a0160e', .5)(x, y, z), rig: [1, 0], piv})); }
   const geo = B.geometry();
   const tip = [bill.base[0] + Math.cos(bill.dir) * bill.L, bill.base[1] + Math.sin(bill.dir) * bill.L];
-  geo.userData = {tris: B.tris, name: 'poule-d-eau', spine: [[-.166, .135], [-.07, .1], [.07, .08], [.113, .138], tip],
+  geo.userData = {tris: B.tris, name: 'poule-d-eau', spine: [[-.166, .135], [-.07, .1], [.07, .08], [.104, .117], tip],
     bill: {tip, dir: bill.dir, plaque: true}, expect: {len: [.3, .38], bill: [.02, .028]}, foot: [.14, .075], sdf: (x, y, z) => S.d(x, y, z)};
   return geo;
 }
@@ -287,26 +309,25 @@ export function moorhen(q = 1) {
 // large sourcil noir jusqu'à la nuque et deux longues plumes noires ; cou blanc grisâtre rayé de noir devant,
 // cou replié en S ; dos et ailes gris, épaule noire, rémiges noires ; pattes brun jaunâtre.
 export function heronStanding(q = 1) {
-  const neck = [[.1, .72, 0, .036], [.17, .795, 0, .029], [.135, .875, 0, .025], [.16, .945, 0, .0235], [.2, .985, 0, .023]];
+  const neck = [[.1, .72, 0, .031], [.17, .795, 0, .022], [.135, .875, 0, .019], [.16, .945, 0, .018], [.2, .985, 0, .018]];
   const S = new Sculpt()
-    .add('corps', E([0, .64, 0], [.2, .082, .092], {rz: .5}))
+    .add('corps', E([0, .64, 0], [.205, .074, .085], {rz: .52}))
     .add('poitrine', E([.07, .68, 0], [.075, .09, .078]), .05)
     .add('aile', E([-.045, .675, .05], [.205, .058, .052], {rz: .45, ry: .05, mirror: true}), .015)
     .add('queue', E([-.2, .535, 0], [.07, .012, .045], {rz: .62}), .02)
     .add('plumes', E([.1, .67, 0], [.03, .075, .03], {rz: .15}), .03)
-    .add('cou', chain(neck, .02), .04)
+    .add('cou', chain(neck), .04)
     .add('tete', E([.223, .992, 0], [.046, .028, .026], {rz: -.05}), .015);
   const B = new Bird();
   const piv = [.1, .72, 0];
   const eyeC0 = surfaceAlong((x, y, z) => S.d(x, y, z), [.244, .996, 0], [0, 0, 1]);
   const eyeR = .0055, eye = [eyeC0[0], eyeC0[1], eyeC0[2] - eyeR * .45];
-  sculpt(B, S, [-.3, .45, -.12, .3, 1.04, .12], res(q, .006, .016), (x, y, z, n, part) => {
+  sculpt(B, S, [-.3, .45, -.12, .3, 1.04, .12], res(q, .006, .021), (x, y, z, n, part) => {
     let c = col('#8b929b'), f = [.35, 0, 0, 0], rig = [0, 0], dens = 120;
     if (part === 'corps' && n[1] < -.2) c = col('#b9bcbe');
     if (part === 'aile') {
-      if (x < -.15) { c = col('#2a2c31'); f = [.5, 0, .05, 0]; dens = 45; }
-      else if (x > .08 && n[1] < .6) { c = col('#23252a'); f = [.2, 0, .1, 0]; }          // épaule noire
-      else { c = col('#9aa1aa'); f = [.55, 0, 0, 0]; dens = 70; }
+      c = mixc(col('#9aa1aa'), col('#34373d'), sstep(-.17, -.215, x)); f = [.4, 0, .03, 0]; dens = 70;       // rémiges sombres au bout
+      c = mixc(c, col('#23252a'), sstep(.06, .09, x) * sstep(.7, .4, n[1]));                                 // épaule noire
     }
     if (part === 'queue') { c = col('#5a6068'); dens = 60; }
     if (part === 'plumes' || part === 'poitrine') {
@@ -319,7 +340,10 @@ export function heronStanding(q = 1) {
     }
     if (part === 'tete') {
       rig = [1, 0]; c = col('#efeee9'); f = [.05, .2, 0, 0]; dens = 400;
-      if (x < eye[0] + .006 && y > eye[1] - .001 && Math.abs(z) > .008 && !(y > .012 + .992 && Math.abs(z) < .011)) c = col('#16171b');   // sourcil noir jusqu'à la nuque
+      // sourcil noir : de l'œil à la nuque, au-dessus de la ligne de l'œil ; le milieu du front et de la calotte reste blanc
+      const above = y - (eye[1] - .001 + (eye[0] - x) * .12);
+      const st = sstep(eye[0] + .012, eye[0] + .002, x) * sstep(-.001, .003, above) * (1 - sstep(.0075, .0035, Math.abs(z)) * sstep(eye[0] - .03, eye[0] - .005, x));
+      c = mixc(c, col('#16171b'), st);   // sourcil noir jusqu'à la nuque
     }
     return {c, f, rig, piv, dens, wet: 0};
   }, {aoStep: .015});
@@ -402,7 +426,7 @@ function flyerBody(B, len, {top, under, head, bill = '#1a1a1a', billL = .07, nec
     .add('tete', E([len * (.31 + neck), len * .025, 0], [len * .075, len * .06, len * .055]), len * .05);
   if (neck) S.add('cou', RC([len * .2, 0, 0], [len * (.31 + neck), len * .02, 0], len * .06, len * .045), len * .03);
   if (tail) S.add('queue', E([-len * (.3 + tail * .5), 0, 0], [len * tail * .6, len * .01, len * .07]), len * .03);
-  const h = len / res(q, 70, 34);
+  const h = len / (q > 0 ? 70 : q === 0 ? 34 : 22);
   sculpt(B, S, [-len * (.4 + tail), -len * .12, -len * .14, len * (.42 + neck), len * .12, len * .14], h, (x, y, z, n, part) => {
     const c = part === 'tete' || part === 'cou' ? col(head || top) : n[1] > -.1 ? col(top) : col(under);
     return {c, f: [.3, 0, part === 'tete' ? .2 : 0, 0], dens: 400 / len};
@@ -446,7 +470,7 @@ export function kiteFlying(q = 0) {
 }
 
 // petits oiseaux en vol : hirondelle, martinet, étourneau, corneille, sterne, pigeon, martin-pêcheur
-export function smallFlyer({len, span, body, under, wingCol, wingTip = null, tailFork = false, sickle = false, head, bill = '#151515', billL, cover = null, q = 0}) {
+export function smallFlyer({len, span, body, under, wingCol, wingTip = null, tailFork = false, sickle = false, head, bill = '#151515', billL, cover = null, q = -1}) {
   const B = new Bird();
   flyerBody(B, len, {top: body, under, head: head || body, bill, billL: billL ?? len * .12, q});
   const h = span / 2;
@@ -473,7 +497,7 @@ export function crowStanding(q = 0, color = '#121316') {
     .add('aile', E([-.05, .22, .05], [.16, .045, .03], {rz: .2, mirror: true}), .01)
     .add('cou', RC([.1, .22, 0], [.15, .27, 0], .05, .04), .02)
     .add('tete', E([.165, .285, 0], [.055, .045, .042]), .02);
-  sculpt(B, S, [-.33, .08, -.1, .24, .35, .1], res(q, .006, .012), (x, y, z, n, part) => ({c: col(color), f: [.3, 0, .35, .15], dens: 140}), {aoStep: .012});
+  sculpt(B, S, [-.33, .08, -.1, .24, .35, .1], res(q, .006, .017), (x, y, z, n, part) => ({c: col(color), f: [.3, 0, .35, .15], dens: 140}), {aoStep: .012});
   const bg = billGeo({base: [.2, .28, 0], dir: -.12, L: .068, w0: .011, w1: .001, hu0: .013, hu1: .0015, hd0: .01, hd1: .001, ts: 1, pointe: .8,
     profil: t => .004 * Math.sin(PI * t * .8) - .004 * t * t}, 0);
   B.pushGeo(bg.g, () => ({c: col('#151515'), f: [0, 0, .6, 0]}));

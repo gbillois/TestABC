@@ -48,11 +48,23 @@ export function RC(a, b, ra, rb, {mirror = false} = {}) {
     return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - ra;
   };
 }
-// Une chaîne de cônes arrondis (cou) : points [x, y, z, r].
-export function chain(pts, k = .02) {
+// Un cou : une courbe lisse (Catmull-Rom) par les points [x, y, z, r], découpée en petits cônes arrondis bout à bout,
+// le rayon interpolé : un tube sans perles aux jointures.
+export function chain(pts, k = 0, n = 28) {
+  const curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], p[2])), false, 'centripetal');
+  const rad = u => { const f = u * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), t = f - i, s = t * t * (3 - 2 * t); return pts[i][3] + (pts[i + 1][3] - pts[i][3]) * s; };
+  const P = Array.from({length: n + 1}, (_, i) => { const u = i / n, c = curve.getPoint(u); return [c.x, c.y, c.z, rad(u)]; });
   const parts = [];
-  for (let i = 0; i + 1 < pts.length; i++) parts.push(RC(pts[i], pts[i + 1], pts[i][3], pts[i + 1][3]));
-  return (x, y, z) => { let d = parts[0](x, y, z); for (let i = 1; i < parts.length; i++) d = smin(d, parts[i](x, y, z), k); return d; };
+  for (let i = 0; i < n; i++) parts.push(RC(P[i], P[i + 1], P[i][3], P[i + 1][3]));
+  let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (const p of P) for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], p[j] - p[3]); hi[j] = Math.max(hi[j], p[j] + p[3]); }
+  return (x, y, z) => {
+    // hors de la boîte du cou : une borne suffit (la distance à la boîte)
+    const bx = Math.max(lo[0] - x, 0, x - hi[0]), by = Math.max(lo[1] - y, 0, y - hi[1]), bz = Math.max(lo[2] - z, 0, z - hi[2]);
+    const bd = Math.hypot(bx, by, bz);
+    if (bd > .05) return bd;
+    let d = parts[0](x, y, z); for (let i = 1; i < n; i++) d = smin(d, parts[i](x, y, z), k); return d;
+  };
 }
 export function smin(a, b, k) {
   if (k <= 0) return Math.min(a, b);
@@ -75,6 +87,17 @@ export class Sculpt {
       else d = smin(d, v, p.k);
     }
     return d * k;
+  }
+  // les deux pièces les plus proches et leurs distances (pour fondre la peinture d'une pièce à l'autre)
+  nearest2(x, y, z) {
+    x /= this.k; y /= this.k; z /= this.k;
+    let a = null, da = 1e9, b = null, db = 1e9;
+    for (const p of this.parts) {
+      if (p.sub) continue;
+      const v = p.f(x, y, z);
+      if (v < da) { b = a; db = da; a = p.name; da = v; } else if (v < db) { b = p.name; db = v; }
+    }
+    return [a, da, b, db];
   }
   // la pièce la plus proche (pour la peinture)
   nearest(x, y, z) {
