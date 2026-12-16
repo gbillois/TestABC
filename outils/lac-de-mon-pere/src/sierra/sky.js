@@ -1,5 +1,6 @@
 // Sierra Water by Rehan (MIT), modifié pour Le lac de mon père (16 décembre 2026) :
 //  - observateur à 215,7 m (EYE_KM) au lieu de 1,9 km ;
+//  - nuit : ciel sombre, halo des villes, Lune (uniforms night, moonDir, moonColor) ;
 //  - désaturation du zénith (uniform desat), pour coller au bleu des photos du lac ;
 //  - uniforms ajoutés : gain (luminosité du ciel), cirrusAmount (voile d'altitude), puff (épaisseur
 //    des nuages), cover (couverture), cloudScale (taille des nuages) ; l'horizon bleuit quand le voile baisse.
@@ -133,7 +134,8 @@ function weatherMap(n) {
 const fragmentShader=/* glsl */`
   varying vec3 rd;
   uniform vec3 lightDir,solar;
-  uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale,desat;
+  uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale,desat,night;
+  uniform vec3 moonDir,moonColor;
   uniform sampler2D weather,scattering;
 
   // Henyey-Greenstein phase density per steradian.
@@ -250,6 +252,14 @@ const fragmentShader=/* glsl */`
     // Désaturation (lac de Vesoul) : le bleu des photos est moins vif que le ciel physique ; la luminance est conservée.
     float lum=dot(outc,vec3(.2126,.7152,.0722));
     outc=mix(outc,vec3(lum),desat*smoothstep(.0,.5,d.y)*.9)*(1.+desat*.35*smoothstep(.05,.6,d.y));
+    // Nuit (lac de Vesoul) : ciel sombre, halo orangé des villes à l'horizon, disque et halo de la Lune.
+    if(night>0.){
+      vec3 nsky=mix(vec3(.016,.012,.008),vec3(.0015,.002,.004),smoothstep(-.02,.35,d.y));
+      float mm=dot(normalize(d),moonDir);
+      float ang=acos(clamp(mm,-1.,1.));
+      nsky+=moonColor*(smoothstep(.999984,.999992,mm)*12.+exp(-ang*60.)*.15+exp(-ang*8.)*.005);
+      outc=mix(outc,nsky,night);
+    }
     gl_FragColor=vec4(outc,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -259,7 +269,7 @@ const fragmentShader=/* glsl */`
 export function atmosphere(sunDir,low=false) {
   const table=scatteringTable(low);
   const uniforms={
-    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},desat:{value:0},cirrusAmount:{value:1},puff:{value:1},cover:{value:0},cloudScale:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
+    lightDir:{value:sunDir},clock:{value:0},gain:{value:1},desat:{value:0},night:{value:0},moonDir:{value:new T.Vector3(0,1,0)},moonColor:{value:new T.Color(0,0,0)},cirrusAmount:{value:1},puff:{value:1},cover:{value:0},cloudScale:{value:1},warm:{value:0},storm:{value:0},haze:{value:1},
     weather:{value:weatherMap(low?256:512)},scattering:{value:table.lookup},
     solar:{value:table.direct}
   };

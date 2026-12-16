@@ -29,6 +29,7 @@ Toutes ces données viennent de l'IGN, via la Géoplateforme (data.geopf.fr), so
 - **Images du sol :** orthophotographie BD ORTHO.
 - **Bâtiments :** emprise et hauteur réelles, d'après la BD TOPO V3 (couche `batiment`). La chapelle de la Motte y figure : 12,8 m de haut, sol à 376 m.
 - **Arbres :** modèle numérique de hauteur du LiDAR HD (MNH). Chaque sommet de houppier devient un arbre à sa hauteur mesurée.
+- **Tout est fait en code** (demande du 16 décembre 2026) : feuilles, écorce, branches, maisons, bateaux. Aucune image ni aucun modèle 3D téléchargé, même libre (CC0). Les vidéos et photos fournies par le propriétaire servent seulement de référence à regarder ; elles ne sont pas dans le dépôt.
 - **Ouvrages :** BD TOPO (`construction_lineaire`). Un barrage de 25 m est relevé sur la dérivation du Durgeon, à l'est du lac.
 
 ## Faune et flore
@@ -36,9 +37,15 @@ Toutes ces données viennent de l'IGN, via la Géoplateforme (data.geopf.fr), so
 | Donnée | Source |
 | --- | --- |
 | Roselières (phragmitaies) en massifs isolés, au nord-est et le long de la Vaugine. Saules blancs, frênes, aulnes | LPO Franche-Comté, [cahier des charges du refuge LPO du lac](https://cdnfiles2.biolovision.net/franche-comte.lpo.fr/userfiles/publications/CahierdeschargesRefugeLPOduLacdeVesoul-Vaivre.doc.pdf) (2008) |
+| Essences d'arbres des rives : forêts galeries de saules blancs (Corine Biotopes 44.13), forêts de frênes et d'aulnes (44.3), saussaie de plaine (44.12), alignements, haies, parcs (84), plantations de feuillus (83.32). Ripisylve du barrage à la base de voile « dans un état médiocre avec une présence forte de l'Érable negundo » ; le long du Durgeon, « de gros spécimens ». Arboretum près de l'observatoire. Arbres de remplacement conseillés : érable (sauf negundo), frêne, orme. Le jeu en tire ses espèces : saule blanc, aulne, frêne, érable negundo au bord de l'eau ; érables, frênes, grands feuillus ailleurs. Peupliers (houppiers étroits du LiDAR) : À vérifier | LPO, même document (pages 4, 16 et 17) |
 | Colonie de hérons cendrés sur l'île. Espèces les plus fréquentes : héron cendré, canard colvert, gallinule poule-d'eau | LPO, même document |
 | Cygne tuberculé, foulque macroule et gallinule poule-d'eau nicheurs | INPN, fiche ZNIEFF « lac et plaine de Vesoul-Vaivre » |
 | ZNIEFF 430002355, arrêté de protection de biotope (rives nord et est) | AERMC, suivi 2023 |
+| Oiseaux du jeu (`src/lac/fauna.js`) d'après les IPA d'avril et mai 2008 : espèces présentes sur tous les points (étourneau, gallinule poule-d'eau, héron cendré, pigeon ramier) ou sur 75 % (colvert, corneille noire) ; les plus abondantes : héron cendré (62), hirondelle rustique (49), colvert (49), corneille noire (43), martinet noir (41), étourneau (37). Milan noir et sterne pierregarin parmi les nicheurs de la liste rouge, martin-pêcheur cité. Le nombre d'oiseaux affichés n'est pas un comptage | LPO, cahier des charges (2008), inventaire des oiseaux |
+| Libellules : 37 espèces d'odonates, dont l'agrion de mercure (annexe I de la directive Habitats), l'agrion gracieux, l'agrion mignon et l'aeschne isocèle. Le jeu montre des agrions et des aeschnes près des rives, de mai à septembre, le jour | LPO, même document, insectes |
+| Tailles et saisons des oiseaux (héron 90 à 100 cm, 1,80 m d'envergure ; colvert 58 cm ; poule-d'eau 33 cm ; hirondelle 18 cm ; milan noir 1,50 m d'envergure ; sterne 0,80 m) et dates de présence (hirondelles d'avril à septembre, martinets de mai à début août, milan noir de mars à août, sterne de mai à août, étourneaux en bandes l'hiver) : valeurs générales des guides d'oiseaux d'Europe, pas mesurées au lac. **À vérifier** | Guides d'identification ; à confirmer par la LPO Franche-Comté |
+| Flore remarquable : butome en ombelle (protégé en Franche-Comté, NT), tulipe sauvage (protégée en France, VU, « plusieurs stations de plusieurs centaines de plantes […] en bordure de l'ancien cours du Durgeon »), pâturin des marais (NT, non montré). Mégaphorbiaies eutrophes (Corine 37.71) et mésotrophes (37.1), magnocariçaies, prairies de fauche inondables (80 % du site ; fauche à partir de mi-juillet) | LPO, même document, habitats, flore et plan de gestion |
+| Emplacements des plantes dans le jeu (`src/lac/flora.js`) : touffes de butome dans 10 à 60 cm d'eau près des rives, taches de reine-des-prés, salicaire et laîches à la lisière de la ripisylve et le long du Durgeon, laîches autour du marais, cinq stations de tulipes le long du Durgeon actuel (l'ancien cours n'est pas tracé), fleurs des prés hors de la pelouse tondue de la base de voile. Choisis par le calcul, pas relevés. **À vérifier** | Déduits du document LPO ; pas de relevé de terrain |
 
 ## Lieux
 

@@ -38,6 +38,7 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
+  uniform float dull;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
   #include <common>
@@ -53,7 +54,9 @@ const fragmentShader = /* glsl */`
     vec3 dry = mix(vec3(.2, .19, .05), vec3(.36, .32, .1), fract(s * 3.7));
     vec3 col = mix(green, dry, step(.8, fract(s * 13.7)));
     float daisy = step(.993, fract(s * 29.3)) * smoothstep(.86, .92, vT);
-    col = mix(col, vec3(.85, .85, .8), daisy);
+    col = mix(col, vec3(.85, .85, .8), daisy * (1. - dull));
+    // Hiver et fin d'automne : herbe plus sombre et olive, moins saturée.
+    col = mix(col, col * vec3(.9, .92, .75) * .8, dull);
     float ao = mix(.1, 1., smoothstep(0., .9, vT));
     float NL = max(0., dot(N, sunDir));
     float back = pow(max(0., dot(-V, sunDir)), 3.) * .5;   // lumière à travers le brin
@@ -61,7 +64,7 @@ const fragmentShader = /* glsl */`
     vec2 q = vWorld.xz * 2.4;
     float sunPatch = .5 + .22 * sin(q.x * 1.3 + sin(q.y * .9) * 1.7) + .18 * sin(q.y * 1.1 - q.x * .4)
                    + .1 * sin(vWorld.x * .4 + vWorld.z * .3);
-    vec3 light = sunColor * (NL * .8 + back) * mix(.45, 1.35, sunPatch) + skyLight * 1.05;
+    vec3 light = sunColor * (NL * .85 + back) * mix(.28, 1.55, smoothstep(.15, .85, sunPatch)) + skyLight * 1.05;
     gl_FragColor = vec4(col * light * ao, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -96,7 +99,7 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
     uniforms: {
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
       fadeStart: {value: R * .7}, fadeEnd: {value: R},
-      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()},
+      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0},
     },
     vertexShader, fragmentShader, side: T.DoubleSide,
   });
@@ -160,8 +163,13 @@ export function createGrass(data, {low, shoreAt, orthoColor}) {
     blade.needsUpdate = true; shape.needsUpdate = true;
   }
 
-  function update(camera, heading, time, env, water) {
+  function update(camera, heading, time, env, water, state) {
     const u = mat.uniforms;
+    if (state) {
+      // Herbe terne de mi-octobre à mars (jour de l'année).
+      const doy = (Date.UTC(2001, state.month, state.day) - Date.UTC(2001, 0, 1)) / 864e5;
+      u.dull.value = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
+    }
     u.time.value = time;
     u.sunDir.value.copy(env.sunDir);
     u.sunColor.value.copy(env.sunColor);

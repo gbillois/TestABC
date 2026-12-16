@@ -12,10 +12,10 @@ page.on('pageerror', e => logs.push(`[pageerror] ${e.message}`));
 for (const s of shots) {
   const [view, query = ''] = s.split('?');
   await page.goto(`${base}?high&view=${view}&${query}`);
-  await page.waitForFunction(() => window.lac?.ready, null, {timeout: 240000});
+  await page.waitForFunction(() => window.lac?.ready, null, {timeout: 900000});
   await page.waitForTimeout(2500);
   if (process.env.NOUI) await page.evaluate(() => { for (const id of ['panel', 'pad']) document.getElementById(id).hidden = true; });
-  await page.screenshot({path: `${out}/${view}${query ? '-' + query.replace(/[^a-z0-9]+/gi, '_') : ''}.png`});
+  await page.screenshot({timeout: 300000, path: `${out}/${view}${query ? '-' + query.replace(/[^a-z0-9]+/gi, '_') : ''}.png`});
   console.log('ok', s);
 }
 console.log(logs.filter(l => !l.includes('GPU stall')).slice(0, 30).join('\n'));

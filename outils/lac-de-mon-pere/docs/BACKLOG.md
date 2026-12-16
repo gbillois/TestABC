@@ -15,6 +15,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 1.5 | Eau : vagues JONSWAP limitées par le fetch, abri des rives, risées, reflets, turbidité Secchi | Fait, réglages en cours avec les photos |
 | 1.6 | Soleil réel au-dessus de Vesoul (date, heure, heure d'été) | Fait |
 | 1.7 | Arbres à leur hauteur mesurée (LiDAR HD), peupliers colonnaires | Fait, première version |
+| 1.7 bis | Arbres réalistes, tout en code (« on dirait de l'aquarelle », « garde tous les assets en code », pas de modèle CC0 ; 16 décembre 2026). Méthode des érables des Voyageurs du temps : six espèces (feuillu rond, grand feuillu, aulne, saule blanc, deux peupliers) qui poussent selon des règles de botanique (Léonard, angle d'or, latéraux alternes, tropismes), feuilles dessinées par le programme (limbe denté, lancéolé ou deltoïde, nervures, relief plié), rameaux en 3D sur les rameaux du bois, écorce procédurale, saisons, quatre niveaux de détail. Banc d'essai : `tools/banc-arbres/` | En cours |
 | 1.8 | La Motte de Vesoul en 4 m, chapelle (BD TOPO), jet d'eau, bouée, cygnes | Fait, première version |
 | 1.9 | Point de vue de la photo n° 1 et boucle avec l'agent vérificateur (passe 1 : 3/10 ; passes 2 à 5 : 6/10 ; point de vue recalé sur l'angle chapelle-jet d'eau). Passe 5 (16 décembre 2026), sur quatre photos : photo n° 1 6/10, roseaux 2/10, base de voile 3/10, ponton 2/10. Corrigé tout de suite : cadrages (roseaux 8 m plus près de l'eau et champ 37° ; base de voile 7 m plus près et horizon relevé ; ponton ramené sur la berge, cap 87°). Reste, par ordre d'effet : herbe tondue (brins de 5 à 8 cm, plus denses, couchés, taches de lumière), nuages plus gros à base grise (30 % du ciel au moins), ciel moins bleu, rive lointaine plus claire et bleutée (brume), arbres ronds plutôt qu'en colonnes, toits moins continus, ciel voilé pour la vue des roseaux, lumière de contre-jour en novembre. Passe 6 (même jour) : photo n° 1 6,5/10, roseaux 3/10, base de voile 4/10, ponton 3/10 ; pelouse de la photo n° 1 conforme (luminance 79 pour 81, verticalité des brins 1,41 pour 1,35). Fait ensuite : nuages plus gros et plus nombreux (couverture réglable, base grise, bords doux), préréglage « Gros cumulus » pour le ponton, ciel désaturé au zénith, Caravelle cachée tant qu'on n'est pas monté à bord. Reste : rive de la photo n° 1 à incliner de 3°, galets plus jaunes avec une ligne mouillée, vue des roseaux au format 16:9, roseaux au premier plan, berge herbeuse et ponton flottant, saison de novembre (arbres nus, feuilles mortes), exposition propre à chaque photo, brume sur la rive lointaine | En cours |
 
@@ -25,9 +26,11 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 2.1 | Roselières (phragmites) aux endroits relevés par la LPO et sur l'orthophoto (nord-est, île, anses) : touffes animées par le vent | À faire |
 | 2.2 | Herbe en 3D près de la caméra (brins posés sur le relief, vent, brins secs, pâquerettes), grève de galets en relief, feuilles mortes en automne | En cours |
 | 2.6 | Se promener sur le chemin qui fait le tour du lac : tracé des chemins et sentiers de la BD TOPO (IGN), marche guidée le long du chemin, bancs et pontons (demande du 16 décembre 2026) | À faire |
-| 2.3 | Oiseaux animés : cygnes tuberculés (couples, cygneaux au printemps), foulques, poules d'eau près des roseaux, colverts, hérons sur l'île, mouettes l'hiver | À faire |
-| 2.4 | Sons : clapotis, vent dans les peupliers, foulques, cygnes, drisses qui tintent à la base de voile | À faire |
-| 2.5 | Ponton de cubes flottants de la base de voile (photo n° 2), catamarans sur la grève (photo n° 3) | À faire |
+| 2.3 | Faune et flore d'après le document de la LPO (2008), tout en code : cygnes, colverts, poules d'eau, hérons (colonie et nids sur l'île, pêche au bord, vol cou replié), hirondelles, martinets, milans noirs, sternes, martin-pêcheur, corneilles, pigeons, étourneaux, libellules, selon la saison et l'heure (`src/lac/fauna.js`) ; butome, reine-des-prés, salicaire, laîches, tulipes sauvages, fleurs des prés fauchées en juillet (`src/lac/flora.js`). Reste : foulques, cygneaux au printemps, mouettes l'hiver, emplacements des plantes à vérifier | En cours |
+| 2.4 | Sons, tout en code (synthèse de Sierra Water, `src/lac/audio.js`) : clapotis sur la rive, vent, feuillage, peupliers, roseaux, drisses de la base de voile, Caravelle (étrave, bulles, clapot, voile qui faseye), pluie d'orage ; gallinule, colvert, héron (île), pinson, fauvette, merle, rossignol, martinets, grenouilles, grillons selon la saison et l'heure. Foulques, cygnes et tonnerre : à faire | Fait, à vérifier à l'oreille |
+| 2.5 | Ponton de cubes flottants de la base de voile (photo n° 2), catamarans sur la grève (photo n° 3) | En cours |
+| 2.7 | Louisette, le petit canot vert du père (photo du 26 mai 2022), pédalos, ponton d'amarrage en bois, feuilles mortes | En cours |
+| 2.8 | Huit nouvelles vues calées sur les photos du 16 décembre 2026 (cygne, roseaux du sud, chemin, Louisette, pédalo, en hauteur, amarrage, nuit) | Fait, à vérifier par l'agent |
 
 ## Étape 3 : les abords (vues satellites)
 
@@ -38,6 +41,8 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 3.3 | Le barrage : l'ouvrage de la BD TOPO sur la dérivation du Durgeon, à l'est du lac (confirmé le 16 décembre 2026) | À faire |
 | 3.4 | Le Durgeon et la Vaugine avec leur propre niveau d'eau | À faire |
 | 3.5 | Toits et façades plus fidèles (pentes, tuiles), d'après l'orthophoto | À faire |
+| 3.6 | Les maisons en face de l'aire de camping-cars et l'avenue (vidéo de référence fournie le 16 décembre 2026, regardée seulement, rien n'en est copié) : maisons à pignon, enduit clair (l'une bleu pâle : laquelle, À vérifier), muret blanc et clôture de bois, haies ; chaussée, passage piéton, zigzag jaune et poteau d'arrêt de bus, bordures, bornes, bacs à fleurs, lampadaires | En cours |
+| 3.7 | Abords d'après Google Maps : non (pas d'accès et conditions d'utilisation qui interdisent d'en extraire des données) ; les données IGN, officielles et libres, sont plus précises. Photos des maisons attendues | Décidé |
 
 ## Étape 4 : la météo (comme dans un voyage dans le temps)
 
@@ -46,7 +51,8 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 4.0 | Ciel « Beau, cumulus » : cumulus en volume vus du sol (base plate, sommets éclairés), reflétés dans le lac | Fait, première version |
 | 4.1 | Saisons : feuillage (vert, jaune, nu), herbe, transparence de l'eau (efflorescences d'été) | À faire |
 | 4.2 | Pluie sur l'eau (module de pluie de Sierra Water), orage, brume du matin, givre | À faire |
-| 4.3 | Nuit : étoiles, lune, lumières de Vaivre et de Vesoul | À faire |
+| 4.3 | Nuit : lune calculée (position et phase), clair de lune, lumières de Vaivre et de Vesoul, chapelle de la Motte éclairée ; vue « La nuit » | En cours |
+| 4.3 bis | Barre de boutons ronds en haut à droite, comme dans Les Voyageurs du temps : saison (printemps, été, automne, hiver), temps qu'il fait (les huit ciels), moment (matin, midi, soir, nuit), son ; chaque appui passe au suivant et règle le panneau | Fait |
 | 4.4 | Météo réelle d'une date passée (archives publiques de Météo-France), pour revivre un jour précis | À faire |
 | 4.5 | Lac gelé (hivers froids) | À faire |
 

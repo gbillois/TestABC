@@ -67,7 +67,7 @@ const fragmentShader = /* glsl */`
   uniform sampler2D tDiffuse, windMap, bedMap;
   uniform vec3 color;
   uniform vec4 bedRect;
-  uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale;
+  uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale;
   uniform vec2 windDir, windRot;
   uniform vec3 sunDir, sunColor, skyLight, bodyColor, sandColor, mudColor;
   varying vec4 vMirror;
@@ -114,7 +114,9 @@ const fragmentShader = /* glsl */`
     vec2 s0 = texture2D(windMap, q / 26.4).rg - .5;
     vec2 s1 = texture2D(windMap, q / 5.82).ba - .5;
     vec2 s2 = texture2D(windMap, mat2(.8, .6, -.6, .8) * q / 1.93).ba - .5;
-    vec2 slope = (s0 * .22 + s1 * .1 + s2 * .025 * smoothstep(60., 5., dist)) * strength;
+    // Vaguelettes de près (vérificateur : l'eau proche doit casser les reflets des nuages).
+    vec2 s3 = texture2D(windMap, mat2(.6, -.8, .8, .6) * q / .71).rg - .5;
+    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .055 + s3 * .03) * smoothstep(70., 4., dist)) * strength;
     slope = slope * R; // retour au repère du monde (transposée)
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
@@ -146,7 +148,8 @@ const fragmentShader = /* glsl */`
     float F = .02 + .98 * pow(1. - min(1., cosE), 5.);
 
     // Colonne d'eau turbide : on voit le fond seulement là où il y a peu d'eau.
-    float depth = max(0., depthAt(p));
+    // (+12 cm : la carte du fond lisse la pente de la grève ; sans cela l'eau paraît claire sur des mètres)
+    float depth = max(0., depthAt(p)) + .12;
     float cosT = sqrt(1. - (1. - cosV * cosV) / 1.777);
     float Tr = exp(-kd * (depth + depth / cosT));
     vec3 light = sunColor * max(0., sunDir.y) + skyLight;
@@ -160,7 +163,7 @@ const fragmentShader = /* glsl */`
     float D = exp(-t2 / a2) / (3.14159 * a2 * pow(max(NH, 1e-3), 4.));
     float NL = max(0., dot(N, sunDir));
     float Fs = .02 + .98 * pow(1. - max(0., dot(H, V)), 5.);
-    vec3 glint = sunColor * Fs * D * NL / max(.05, 4. * cosV * max(NL, .05)) * smoothstep(-.02, .06, sunDir.y);
+    vec3 glint = sunColor * Fs * D * NL / max(.05, 4. * cosV * max(NL, .05)) * smoothstep(-.02, .06, sunDir.y) * glintScale;
 
     vec3 colorOut = F * reflected + (1. - F) * body + glint;
     float alpha = F + (1. - F) * (1. - Tr);
@@ -184,7 +187,7 @@ export function createWater(data, renderer, {low}) {
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
-      kd: {value: 2}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
+      kd: {value: 2}, glintScale: {value: 1}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(3, 3, 3)}, skyLight: {value: new T.Color(.5, .6, .8)},
       bodyColor: {value: new T.Color()}, sandColor: {value: new T.Color()}, mudColor: {value: new T.Color()},
     }]),
@@ -235,7 +238,7 @@ export function createWater(data, renderer, {low}) {
     // Plus l'eau est chargée (efflorescence), plus elle est verte.
     const bloom = 1 - T.MathUtils.smoothstep(z, .3, 1.2);
     // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : le bleu est absorbé, la lumière remontante est vert-jaune.
-    m.uniforms.bodyColor.value.setRGB(.04 + .006 * bloom, .045 + .014 * bloom, .026 + .001 * bloom);
+    m.uniforms.bodyColor.value.setRGB(.068 + .004 * bloom, .072 + .012 * bloom, .064 - .01 * bloom);
   }
   setWind(4, 225);
   setSecchi(.8);

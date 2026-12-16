@@ -94,7 +94,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
   const group = new T.Group();
   group.name = 'terrain';
   const shared = {
-    lakeTint: {value: new T.Color(0x2d3422)},
+    lakeTint: {value: new T.Color(0x1c2117)},
     shoreMap: {value: shore.tex},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
   };
@@ -118,7 +118,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -128,7 +128,8 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
           float under=smoothstep(.02,-.12,vLand.y);
-          vec3 bed=mix(diffuseColor.rgb*.9,lakeTint,smoothstep(.1,.6,-vLand.y));
+          // Fond de vase sombre dès 15 cm d'eau (eau turbide : on ne voit plus le fond au-delà).
+          vec3 bed=mix(diffuseColor.rgb*.75,lakeTint,smoothstep(.0,.3,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
@@ -142,10 +143,12 @@ export function createTerrain(data, {low, loader, anisotropy}) {
               float dd=length(o+h-fract(c));if(dd<d1){d1=dd;id=h.x;}
             }
             float stone=smoothstep(.7,.2,d1)*(.75+.5*th(ci*.37));
-            vec3 pebble=mix(vec3(.68,.48,.27),vec3(1.,.81,.56),id)*(.62+.5*stone);
-            pebble*=mix(1.,.55,smoothstep(.05,-.08,vLand.y));
-            float n1=th(floor(q*23.));
-            float n2=th(floor(q*61.)+7.);
+            // Galets calcaires jaunes (vérificateur : B-R -57, G-R -23), joints sombres, contraste marqué.
+            vec3 pebble=mix(vec3(.74,.56,.27),vec3(1.,.86,.5),id)*(.42+.78*stone);
+            pebble*=mix(1.,.4,smoothstep(.05,-.12,vLand.y));
+            // Bruits lissés : plus de mosaïque de petits carrés sous les brins d'herbe.
+            float n1=vn(q*2.3);
+            float n2=vn(q*6.1+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
             // Brins : cellules longues dans l'axe de la visée (x), fines en travers ; 20 % de brins secs.
             vec2 bq=q*vec2(26.,150.);
@@ -157,6 +160,9 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float shore=gravelBand*smoothstep(1.3,.95,sd)*smoothstep(-1.6,-1.2,sd);
+            // Ligne mouillée au ras de l'eau : galets plus sombres et plus bruns.
+            float wet=smoothstep(.45,.1,sd)*smoothstep(-.7,-.35,sd);
+            pebble*=mix(vec3(1.),vec3(.55,.5,.45),wet);
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
           }`);
     };

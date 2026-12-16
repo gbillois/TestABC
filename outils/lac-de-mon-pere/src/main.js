@@ -7,10 +7,16 @@ import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
 import {createBoat, CARAVELLE} from './lac/boat.js';
+import {createProps} from './lac/props.js';
+import {createNight} from './lac/night.js';
+import {createFauna} from './lac/fauna.js';
+import {createFlora} from './lac/flora.js';
+import {createStreet} from './lac/street.js';
 import {createWater} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
 import {daylight} from './lac/sun.js';
+import {createAudio} from './lac/audio.js';
 
 const params = new URLSearchParams(location.search);
 const low = params.has('low') || (!params.has('high') && matchMedia('(max-width: 700px), (pointer: coarse)').matches);
@@ -43,9 +49,13 @@ async function start() {
   const L = data.levels.lake;
   const orthoColor = (x, z, out) => (x > L.x0 && x < L.x1 && z > L.z0 && z < L.z1 ? lakeColor : nearColor)(x, z, out);
   progress(.45, 'Les maisons de Vaivre-et-Montoille');
-  scene.add(await createBuildings(data, nearColor));
+  // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
+  const street = createStreet(data, {low, orthoColor});
+  scene.add(await createBuildings(data, nearColor, {skip: street.skip}));
+  scene.add(street.group);
   progress(.52, 'Les arbres, à leur hauteur mesurée par le LiDAR');
-  scene.add(await createTrees(data, {low, orthoColor}));
+  const trees = await createTrees(data, {low, orthoColor});
+  scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
   const weather = createWeather(scene);
   progress(.7, "L'eau du lac");
@@ -56,6 +66,15 @@ async function start() {
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(grass.mesh);
   const boat = createBoat(data, water);
+  const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
+  scene.add(props.group);
+  // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
+  const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
+  scene.add(fauna.group);
+  const flora = await createFlora(data, {low, shoreAt: terrain.shoreAt, orthoColor});
+  scene.add(flora.group);
+  const night = await createNight(data, {low});
+  scene.add(night.group);
   scene.add(boat.group);
 
   await new Promise(resolve => {
@@ -67,8 +86,16 @@ async function start() {
 
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
+  // Sons du lac (tout en code) : créés au premier geste (règle des navigateurs) ; M pour couper ou remettre.
+  const audio = createAudio(data, {low});
+  addEventListener('pointerdown', () => audio.start());
+  addEventListener('keydown', e => {
+    if (e.key.toLowerCase() === 'm' && !e.repeat) audio.toggle();
+    else audio.start();
+  });
   const first = views.find(v => v.id === params.get('view')) || views[0];
-  setupUI({views, controls, weather, water, first, renderer});
+  const baseExposure = {value: 1};
+  setupUI({views, controls, weather, water, first, renderer, baseExposure, audio});
   controls.go(first);
   $('view').value = first.id;
 
@@ -78,10 +105,21 @@ async function start() {
     const dt = Math.min(.1, clock.getDelta());
     time += dt;
     controls.update(dt);
-    weather.update(dt, time);
+    weather.update(dt, time, camera);
     water.update(dt, time, weather.env, camera);
     features.update(dt, time);
-    grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water);
+    trees.update(weather.env, weather.state, camera);
+    props.update(dt, time, weather.env, weather.state);
+    fauna.update(dt, time, weather.env, weather.state, camera);
+    flora.update(weather.env, weather.state, camera);
+    night.update(weather.state.night || 0);
+    street.update(weather.env, weather.state);
+    // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache
+    water.mesh.material.uniforms.glintScale.value = 1 - .85 * (weather.state.night || 0);
+    // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
+    renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
+    grass.update(camera, controls.state.heading * Math.PI / 180, time, weather.env, water, weather.state);
+    audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null);
     if ((hudClock += dt) > .25) { hudClock = 0; hud(controls.state, boat.state); }
     renderer.render(scene, camera);
   }
@@ -97,7 +135,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {scene, camera, renderer, data, weather, water, controls, boat, ready: true};
+  window.lac = {scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 // Tableau de bord du bateau : vitesse, cap, vent apparent, écoute, gîte.
@@ -120,11 +158,11 @@ function hud(c, b) {
   $('hudHeel').textContent = `gîte ${Math.round(Math.abs(b.heel) * 57.3)}°`;
 }
 
-function setupUI({views, controls, weather, water, first, renderer}) {
+function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {
   const sel = $('view');
   for (const v of views) sel.add(new Option(v.label, v.id));
   // Exposition propre à chaque photo de référence (un téléphone règle la sienne : contre-jour, ciel couvert).
-  const expose = v => { renderer.toneMappingExposure = v.ambiance?.exposure ?? 1; };
+  const expose = v => { baseExposure.value = v.ambiance?.exposure ?? 1; };
   sel.onchange = () => { const v = views.find(v => v.id === sel.value); controls.go(v); expose(v); };
   expose(first);
   for (const [k, s] of Object.entries(SKIES)) $('sky').add(new Option(s.label, k));
@@ -138,6 +176,7 @@ function setupUI({views, controls, weather, water, first, renderer}) {
   if (amb.sky) $('sky').value = amb.sky;
   if (amb.wind != null) $('wind').value = amb.wind;
   if (amb.from != null) $('windFrom').value = amb.from;
+  if (amb.secchi != null) $('secchi').value = amb.secchi;
   // Valeurs initiales depuis l'adresse (utile pour partager une ambiance).
   if (params.get('date')) $('date').value = params.get('date');
   if (params.get('h')) $('hour').value = params.get('h');
@@ -151,8 +190,9 @@ function setupUI({views, controls, weather, water, first, renderer}) {
     const [y, m, d] = $('date').value.split('-').map(Number);
     const {sunrise, sunset} = daylight(y, m - 1, d);
     const hour = $('hour');
-    hour.min = (sunrise - .4).toFixed(2);
-    hour.max = (sunset + .35).toFixed(2);
+    // Toute la journée et la nuit (clair de lune, lumières de la ville).
+    hour.min = 0;
+    hour.max = 23.95;
     const h = Math.min(+hour.max, Math.max(+hour.min, +hour.value));
     $('hourText').textContent = fmt(h);
     weather.set({year: y, month: m - 1, day: d, hours: h, sky: $('sky').value});
@@ -161,6 +201,7 @@ function setupUI({views, controls, weather, water, first, renderer}) {
     const bft = +$('wind').value;
     const U = BEAUFORT[bft];
     water.setWind(U, +$('windFrom').value);
+    weather.state.windSpeed = U;
     water.state.gustiness = bft >= 2 ? .65 : .3;
     $('windText').textContent = `force ${bft} (${Math.round(U * 3.6)} km/h), vagues ~${Math.round(water.state.sea.Hs * 100)} cm`;
     const z = +$('secchi').value;
@@ -170,6 +211,7 @@ function setupUI({views, controls, weather, water, first, renderer}) {
   for (const id of ['date', 'hour', 'sky', 'wind', 'windFrom', 'secchi']) $(id).addEventListener('input', apply);
   apply();
   $('fold').onclick = () => $('panel').classList.toggle('folded');
+  barre(apply, audio);
   for (const b of document.querySelectorAll('#pad button')) {
     const on = () => { controls.touch.forward = +(b.dataset.forward || 0); controls.touch.turn = +(b.dataset.turn || 0); };
     const off = () => { controls.touch.forward = 0; controls.touch.turn = 0; };
@@ -177,6 +219,59 @@ function setupUI({views, controls, weather, water, first, renderer}) {
     b.addEventListener('pointerup', off);
     b.addEventListener('pointerleave', off);
   }
+}
+
+// Barre de boutons ronds (comme dans Les Voyageurs du temps) : chaque appui passe à la saison,
+// au temps ou au moment suivant, et règle le panneau, qui reste la seule source des valeurs.
+const SAISONS = [
+  {nom: 'Printemps', mois: [3, 4, 5], date: '-04-25'},
+  {nom: 'Été', mois: [6, 7, 8], date: '-06-20'},
+  {nom: 'Automne', mois: [9, 10, 11], date: '-10-18'},
+  {nom: 'Hiver', mois: [12, 1, 2], date: '-01-20'},
+];
+const MOMENTS = [
+  {nom: 'Matin', h: 8}, {nom: 'Midi', h: 13}, {nom: 'Soir', h: 19.5}, {nom: 'Nuit', h: 23},
+];
+function barre(apply, audio) {
+  $('haut').hidden = false;
+  let minuteur;
+  const dire = t => {
+    const el = $('toast');
+    el.textContent = t;
+    el.classList.add('vu');
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => el.classList.remove('vu'), 1600);
+  };
+  const regler = (id, v) => { $(id).value = v; apply(); };
+  $('bSaison').onclick = () => {
+    const [y, m] = $('date').value.split('-').map(Number);
+    const i = SAISONS.findIndex(s => s.mois.includes(m));
+    const s = SAISONS[(i + 1) % SAISONS.length];
+    regler('date', y + s.date);
+    dire(s.nom);
+  };
+  $('bMeteo').onclick = () => {
+    const cles = Object.keys(SKIES);
+    const k = cles[(cles.indexOf($('sky').value) + 1) % cles.length];
+    regler('sky', k);
+    dire(SKIES[k].label);
+  };
+  $('bHeure').onclick = () => {
+    const h = +$('hour').value;
+    // Le moment suivant celui où l'on est (après 23 h, on revient au matin).
+    const m = MOMENTS.find(m => m.h > h + .25) || MOMENTS[0];
+    regler('hour', m.h);
+    dire(m.nom);
+  };
+  const son = on => {
+    $('bSon').classList.toggle('coupe', !on);
+    if ($('sound')) $('sound').checked = on;
+  };
+  if (audio) {
+    $('bSon').onclick = e => { e.stopPropagation(); audio.start?.(); son(audio.toggle()); dire(audio.enabled ? 'Sons du lac' : 'Silence'); };
+    const avant = audio.onchange;
+    audio.onchange = on => { avant?.(on); son(on); };
+  } else $('bSon').hidden = true;
 }
 
 start().catch(err => {

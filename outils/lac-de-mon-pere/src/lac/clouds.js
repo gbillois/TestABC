@@ -112,6 +112,79 @@ const fragmentShader = /* glsl */`
   }
 `;
 
+// Couche de stratus (ciel couvert, voilé ou brumeux) : un plafond plat vers 900 m, texture de
+// bruit fractal qui dérive avec le vent ; couverture 0 (absent) à 1 (plafond continu).
+const stratusVertex = /* glsl */`
+  varying vec3 vWorld;
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.);
+    vWorld = w.xyz;
+    gl_Position = projectionMatrix * viewMatrix * w;
+    #include <logdepthbuf_vertex>
+  }
+`;
+const stratusFragment = /* glsl */`
+  uniform vec3 top, bottom, horizon;
+  uniform float cover, time, visibility, texture_;
+  varying vec3 vWorld;
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  float h2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+  float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+  float fbm(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n2(p); p = p * 2.07 + 9.3; a *= .5; } return s; }
+  void main() {
+    #include <logdepthbuf_fragment>
+    vec2 p = vWorld.xz / 2200. + vec2(time * .004, time * .0015);
+    float f = fbm(p), g = fbm(p * 3.1 + 4.);
+    // Rouleaux de stratocumulus : bandes allongées, plus ou moins marquées (texture_).
+    float rolls = .5 + .5 * sin(vWorld.x / 900. + vWorld.z / 2600. + f * 5.);
+    float dens = cover * 1.25 - .25 + (f - .5) * .9 + (rolls - .5) * .35 * texture_;
+    float a = smoothstep(.0, .35, dens);
+    if (a < .01) discard;
+    // Dessous plus sombre là où la couche est épaisse, plus clair dans les amincissements.
+    float thick = clamp(dens, 0., 1.);
+    vec3 col = mix(top, bottom, thick * (.55 + .45 * g * texture_ + .45 * (1. - texture_)));
+    float d = length(vWorld - cameraPosition);
+    col = mix(col, horizon, 1. - exp(-d / (visibility * 1000.) * 1.6));
+    gl_FragColor = vec4(col, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function createStratus() {
+  const geo = new T.PlaneGeometry(90000, 90000, 1, 1).rotateX(Math.PI / 2);
+  const mat = new T.ShaderMaterial({
+    uniforms: {top: {value: new T.Color()}, bottom: {value: new T.Color()}, horizon: {value: new T.Color()},
+      cover: {value: 0}, time: {value: 0}, visibility: {value: 30}, texture_: {value: .5}},
+    vertexShader: stratusVertex, fragmentShader: stratusFragment, transparent: true, depthWrite: false, side: T.DoubleSide,
+  });
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = 'stratus';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -2;
+  mesh.visible = false;
+  function update(env, sky, camera, time) {
+    const u = mat.uniforms;
+    u.cover.value = sky.stratus || 0;
+    mesh.visible = u.cover.value > 0;
+    if (!mesh.visible) return;
+    if (camera) mesh.position.set(camera.position.x, sky.stratusBase ?? 900, camera.position.z);
+    u.time.value = time || 0;
+    const L = env.sunColor.r * .3 + env.sunColor.g * .55 + env.sunColor.b * .15;
+    const b = (sky.stratusBright ?? 1) * (.25 + .2 * L);
+    u.top.value.setRGB(1, 1, 1.02).multiplyScalar(b * 1.1);
+    u.bottom.value.setRGB(.86, .87, .9).multiplyScalar(b * (1 - .45 * (sky.stratusDark ?? .3)));
+    u.horizon.value.copy(env.horizon);
+    u.visibility.value = sky.visibility;
+    u.texture_.value = sky.stratusTexture ?? .5;
+  }
+  return {mesh, update};
+}
+
 export function createClouds() {
   const N = 150;
   const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];

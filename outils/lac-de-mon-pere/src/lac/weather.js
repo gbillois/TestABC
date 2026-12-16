@@ -2,7 +2,13 @@
 import * as T from 'three';
 import {atmosphere} from '../sierra/sky.js';
 import {sunPosition} from './sun.js';
-import {createClouds} from './clouds.js';
+import {moonPosition} from './night.js';
+import {createClouds, createStratus} from './clouds.js';
+
+// Brume : loi de Koschmieder (contraste = exp(-3,912 d / visibilité)), exponentielle simple
+// et non au carré comme le brouillard FogExp2 de three.js, qui laissait la rive lointaine sans voile.
+T.ShaderChunk.fog_fragment = T.ShaderChunk.fog_fragment.replace(
+  'fogDensity * fogDensity * vFogDepth * vFogDepth', 'fogDensity * vFogDepth');
 
 // Échelle de Beaufort -> vent moyen à 10 m (m/s, milieu de classe).
 export const BEAUFORT = [0.2, 0.9, 2.5, 4.4, 6.7, 9.3, 12.3];
@@ -11,14 +17,17 @@ export const COMPASS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180]
 // Préréglages de ciel. visibility en km (Koschmieder), storm et haze : paramètres du ciel Sierra.
 export const SKIES = {
   beau: {label: 'Grand beau', storm: 0, haze: .7, visibility: 45, clouds: .0},
-  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1, cumCover: .55},
+  cumulus: {label: 'Beau, cumulus', storm: .08, haze: .25, visibility: 35, clouds: .4, cirrus: .1, puff: 1, cover: -.13, gain: .78, cumulus: 1, cumCover: .78, cumSize: 1.2},
   // Cumulus bourgeonnants à base grise (photo du ponton, 9 novembre 2025) : la moitié du ciel.
   bourgeonnant: {label: 'Gros cumulus', storm: .2, haze: .6, visibility: 30, clouds: .5, cirrus: .2, puff: 1, cover: -.05, gain: .7,
     cumulus: 1, cumCover: .85, cumSize: 1.35, cumTall: 1.5, cumGrey: .25, desat: .5},
-  voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25},
-  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6,
+  // Ciel voilé de stratocumulus clairs (vidéo IMG_1649) : plafond presque continu, lumineux, en rouleaux.
+  voile: {label: 'Voilé', storm: .12, haze: 1.3, visibility: 22, clouds: .25, stratus: .9, stratusTexture: 1, stratusBright: 1.15, stratusDark: .35},
+  // Couvert blanc de novembre (IMG_3092) : plafond uniforme et clair.
+  couvert: {label: 'Couvert', storm: .3, haze: 1.2, visibility: 12, clouds: .2, stratus: 1, stratusTexture: .15, stratusBright: 1.05, stratusDark: .15},
+  nuageux: {label: 'Nuageux', storm: .38, haze: 1.1, visibility: 18, clouds: .6, stratus: .75, stratusTexture: .8, stratusBright: .8, stratusDark: .8,
     cumulus: 1, cumCover: 1, cumSize: 1.7, cumTall: .8, cumGrey: .6},
-  brume: {label: 'Brume du matin', storm: .18, haze: 2, visibility: 2.2, clouds: .2},
+  brume: {label: 'Brume', storm: .3, haze: 2, visibility: 7, clouds: .2, stratus: 1, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
   orage: {label: 'Orageux', storm: .85, haze: 1.2, visibility: 9, clouds: 1},
 };
 
@@ -29,13 +38,16 @@ export function createWeather(scene) {
   scene.add(sky);
   const cumulus = createClouds();
   scene.add(cumulus.mesh);
+  const stratus = createStratus();
+  scene.add(stratus.mesh);
   const sun = new T.DirectionalLight(0xffffff, 3);
   const hemi = new T.HemisphereLight(0x9fb8d8, 0x4a4a3a, 1);
   scene.add(sun, sun.target, hemi);
   scene.fog = new T.FogExp2(0xb8c8d8, 0);
 
   const state = {year: 2026, month: 5, day: 20, hours: 17, sky: 'beau', solar: null};
-  const env = {sunDir, sunColor: new T.Color(), skyLight: new T.Color(), horizon: new T.Color()};
+  // env.sunDir : direction de la lumière principale (le Soleil, ou la Lune la nuit) ; sunDir reste celle du ciel.
+  const env = {sunDir: new T.Vector3(0, 1, 0), sunColor: new T.Color(), skyLight: new T.Color(), horizon: new T.Color()};
   const u = sky.material.uniforms;
 
   function apply() {
@@ -56,29 +68,55 @@ export function createWeather(scene) {
     u.puff.value = p.puff ?? 1;
     u.cover.value = p.cover ?? 0;
     u.cloudScale.value = p.scale ?? 1;
+    const st = p.stratus || 0;
     // Couleur de l'horizon, même formule que le shader du ciel.
-    const h = env.horizon.setRGB(.66, .79, .91).lerp(new T.Color(1.0, .62, .38), warm * .8)
-      .lerp(new T.Color(.355, .435, .495), p.storm);
+    const h = env.horizon.setRGB(.66, .79, .91).lerp(new T.Color(1.0, .62, .38), warm * .8 * (1 - st))
+      .lerp(new T.Color(.355, .435, .495), p.storm).lerp(new T.Color(.74, .76, .78), st * .85);
     const night = T.MathUtils.smoothstep(elev, -3, 6);
     h.multiplyScalar(.15 + .85 * night);
+    // Vraie nuit (soleil sous -9°) : ciel sombre, Lune, lumières.
+    const dark = 1 - T.MathUtils.smoothstep(elev, -9, -2);
+    state.night = dark;
+    const moon = moonPosition(state.year, state.month, state.day, state.hours);
+    state.moon = moon;
+    const md = moon.direction;
+    const moonUp = T.MathUtils.smoothstep(moon.elevation, -1, 3);
+    const moonCol = new T.Color(1, .55, .26).lerp(new T.Color(.92, .94, 1), T.MathUtils.smoothstep(moon.elevation, 2, 25)).multiplyScalar(moon.phase * moonUp);
+    u.night.value = dark;
+    u.moonDir.value.set(md.x, md.y, md.z);
+    u.moonColor.value.copy(moonCol);
+    h.lerp(new T.Color(.014, .011, .008), dark);
     scene.fog.color.copy(h).multiplyScalar(.95);
-    scene.fog.density = 2.2 / (p.visibility * 1000) ;
+    scene.fog.density = 3.912 / (p.visibility * 1000);
     // Lumière directe : transmission calculée par la table du ciel (valeur de la dernière image).
     const solar = u.solar.value;
-    const cover = 1 - .8 * p.storm;
+    // Sous un plafond continu, presque plus de soleil direct : la lumière vient de tout le ciel.
+    const cover = (1 - .8 * p.storm) * (1 - .88 * st * st);
     env.sunColor.setRGB(solar.x, solar.y, solar.z).multiplyScalar(3.2 * cover * T.MathUtils.smoothstep(elev, -1, 4));
     sun.color.copy(env.sunColor).multiplyScalar(1 / 3.2);
     sun.intensity = 3.2;
-    sun.position.copy(sunDir).multiplyScalar(1000);
-    env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).multiplyScalar((.25 + .75 * night) * (1 + .3 * p.storm));
+    env.sunDir.copy(sunDir);
+    // La nuit, la lumière vient de la Lune (environ 1/400 000 du Soleil, l'exposition compense).
+    if (dark > 0) {
+      env.sunColor.lerp(moonCol.clone().multiplyScalar(.05), dark);
+      if (dark > .5 && moon.elevation > -1) env.sunDir.set(md.x, Math.max(.02, md.y), md.z).normalize();
+      sun.color.copy(env.sunColor).multiplyScalar(1 / 3.2);
+    }
+    sun.position.copy(env.sunDir).multiplyScalar(1000);
+    env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).lerp(new T.Color(.52, .53, .55), st)
+      .multiplyScalar((.25 + .75 * night) * (1 + .3 * p.storm + .5 * st));
+    env.skyLight.multiplyScalar(1 - .97 * dark).add(new T.Color(.006, .0045, .003).multiplyScalar(dark));
     hemi.color.copy(env.skyLight).multiplyScalar(1.6);
     hemi.groundColor.setRGB(.25, .24, .17).multiplyScalar(.2 + .8 * night);
     hemi.intensity = 1.25;
     cumulus.update(env, p);
+    stratus.update(env, p, lastCamera, lastTime);
   }
 
+  let lastCamera = null, lastTime = 0;
   function set(values) { Object.assign(state, values); apply(); }
-  function update(dt, time) {
+  function update(dt, time, camera) {
+    lastCamera = camera || lastCamera; lastTime = time;
     u.clock.value = time;
     apply();
   }

@@ -63,3 +63,21 @@ Le 16 décembre 2026, le jeu compilé a été ouvert dans Chromium (Playwright),
 - `sky.js` est modifié. L'observateur est placé à 215,7 m (niveau du lac) au lieu de 1,9 km d'altitude. Ajouts : gain, voile d'altitude, épaisseur, couverture et taille des nuages réglables. Ces modifications sont listées en tête du fichier.
 - `world.js` est réduit à ses utilitaires génériques (`clamp`, `smooth`, `rand`, `noise` et leurs aides), sans changement de leur code. La vallée fictive de Sierra Water n'est pas reprise.
 - La CC BY 4.0 demande de décrire les changements : c'est l'objet de ces deux points.
+
+## 10. Sons (ajout du 16 décembre 2026)
+
+Demande du propriétaire : reprendre les sons de Sierra Water, **tout en code** (aucun enregistrement, aucun fichier son). Même version figée (commit `f154e614c21097bb628c3a3f6ab4616e44db8ed8`), même auteur, mêmes licences : code MIT, conception sonore CC BY 4.0 (« Sierra Water by Rehan »). Crédit en tête de chaque fichier.
+
+| Fichier du jeu | SHA-256 | Origine |
+| --- | --- | --- |
+| `src/lac/audio/paddle-sound.js` | `569bcef8eb76d6ad63be017a684f40aff317799c539758073413e0cd8072233c` | `src/paddle-sound.js` de Sierra, **identique** (même empreinte que l'amont) |
+| `src/lac/audio/sierra-synth.js` | `1968f7b27e2749a3e2bf033ce047699d1ef2ad0fc3ed0824671f14da192fee9d` | extrait de `src/audio.js` (amont : `975fa46637393a2f3e11ec640827f237d7c449990bbf16489aedc9d0ee6e0723`), lignes 13-43 et 103-207 : `makeBuffer`, `ring`, `impact`, `rain`, `band`, `bubbles`. Corps identiques (vérifié par `diff`) ; seuls changent : `export`, l'import de `rand`, l'en-tête et un commentaire qui parlait des enregistrements CC0 |
+| `src/lac/audio.js` | `3fe2e33bc47d8426d6e541a09f5a5d3a803f28571851b8a09e595e3beb85ea02` | moteur adapté de `createAudio` de Sierra : `output` (limiteur, réflexions retardées à 0,19 et 0,31 s, gain relevé de 6,8 dB), `layer`, `wake`, `mix`, `hit` (devenu `shot` : retard du son, air qui absorbe les aigus), `locate` (identique), `environment` (feuillage), `ripples` (clapotis sur la rive). Écrit pour le lac : rive IGN, roselières, arbres du LiDAR, drisses, Caravelle, bêtes |
+| `src/lac/audio/voices.js` | `1a0d67fe7134b73f54a4da41ef72139b33bb18d8cd6b0c063268f9e6b49c1f44` | écrit pour le lac, sur la méthode de `sing()` de Sierra : voix des espèces du rapport LPO, grillons, drisses, voile qui faseye, roseaux |
+
+Non repris : `src/lake-audio.js` et `public/lake-sounds.mp3` (enregistrements CC0 de Freesound, refusés par le propriétaire), le moteur du canot (`motor`), la chute, le tourbillon (`vortex-audio.js`), le chant d'oiseau générique `sing()` (remplacé par les espèces du lac).
+
+- **Réseau** : un seul `fetch`, vers `data/trees.json` du même site (déjà lu par les arbres, servi par le cache). Rien d'autre.
+- **Code dynamique** : ni `eval`, ni `new Function`, ni `import()`, ni Worker, ni AudioWorklet. Le mot « evaluating » est dans un commentaire de l'amont.
+- **Test** (Chromium, 16 décembre 2026) : sept scènes rendues hors ligne (`OfflineAudioContext`, 14 s, 48 kHz), chaque couche aussi seule : 0 NaN, 0 échantillon écrêté, 0 erreur de page. Le jeu compilé ouvert dans Chromium : son créé au premier clic, coupé et remis par M, 0 requête externe.
+- **Réserve** : les chants sont des imitations simplifiées (durées et hauteurs d'après les guides d'ornithologie), À vérifier à l'oreille par le propriétaire.

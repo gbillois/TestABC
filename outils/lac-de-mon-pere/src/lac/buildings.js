@@ -19,12 +19,13 @@ export async function orthoSampler(src, level) {
   };
 }
 
-export async function createBuildings(data, roofColor) {
-  const pos = [], col = [];
+export async function createBuildings(data, roofColor, {skip} = {}) {
+  const pos = [], col = [], fac = [];
   const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color(), tile = new T.Color();
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings) {
+    if (skip && skip(b)) continue;
     let ring = b.r;
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     if (ring.length < 3) continue;
@@ -50,7 +51,10 @@ export async function createBuildings(data, roofColor) {
     for (let n = 0; n < ring.length; n++) {
       const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
       const quad = [[x1, base, z1], [x2, base, z2], [x2, top, z2], [x1, base, z1], [x2, top, z2], [x1, top, z1]];
-      for (const p of quad) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
+      // façade : abscisse le long du mur (m), hauteur au-dessus du sol (m), genre (1 habitation, 2 autre), graine
+      const L = Math.hypot(x2 - x1, z2 - z1), kind = industrial || religious ? 2 : 1, sd = rnd();
+      const uv = [[0, -.6], [L, -.6], [L, top - base - .6], [0, -.6], [L, top - base - .6], [0, top - base - .6]];
+      for (let q = 0; q < 6; q++) { pos.push(...quad[q]); col.push(wall.r, wall.g, wall.b); fac.push(uv[q][0], uv[q][1], kind, sd); }
     }
     if (religious && b.h > 8) {
       // Clocher : tour blanche carrée au-dessus de la nef, coiffée d'une flèche sombre (photo 1).
@@ -58,8 +62,8 @@ export async function createBuildings(data, roofColor) {
       const sq = [[cx - w, cz - w], [cx + w, cz - w], [cx + w, cz + w], [cx - w, cz + w]];
       for (let n = 0; n < 4; n++) {
         const [ax, az] = sq[n], [bx, bz] = sq[(n + 1) % 4];
-        for (const p of [[ax, top, az], [bx, top, bz], [bx, tw, bz], [ax, top, az], [bx, tw, bz], [ax, tw, az]]) { pos.push(...p); col.push(wall.r, wall.g, wall.b); }
-        for (const p of [[ax, tw, az], [bx, tw, bz], tip]) { pos.push(...p); col.push(.035, .035, .04); }
+        for (const p of [[ax, top, az], [bx, top, bz], [bx, tw, bz], [ax, top, az], [bx, tw, bz], [ax, tw, az]]) { pos.push(...p); col.push(wall.r, wall.g, wall.b); fac.push(0, 0, 0, 0); }
+        for (const p of [[ax, tw, az], [bx, tw, bz], tip]) { pos.push(...p); col.push(.035, .035, .04); fac.push(0, 0, 0, 0); }
       }
     }
     let area = 0;
@@ -70,7 +74,7 @@ export async function createBuildings(data, roofColor) {
       const rise = Math.min(5, Math.max(1.5, .32 * Math.sqrt(area)));
       for (let n = 0; n < ring.length; n++) {
         const [x1, z1] = ring[n], [x2, z2] = ring[(n + 1) % ring.length];
-        for (const p of [[x1, top, z1], [x2, top, z2], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); }
+        for (const p of [[x1, top, z1], [x2, top, z2], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); fac.push(0, 0, -1, 0); }
       }
       continue;
     }
@@ -79,13 +83,49 @@ export async function createBuildings(data, roofColor) {
     for (const f of faces) for (const i of f) {
       pos.push(ring[i][0], top, ring[i][1]);
       col.push(roof.r, roof.g, roof.b);
+      fac.push(0, 0, -2, 0);
     }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  geo.setAttribute('facade', new T.Float32BufferAttribute(fac, 4));
   geo.computeVertexNormals();
   const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: .9, side: T.DoubleSide});
+  // Façades dessinées dans le nuanceur : soubassement, fenêtres à encadrement blanc et volets roulants,
+  // une porte au rez-de-chaussée des maisons.
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec4 vFacade;
+      float hb(float n) { return fract(sin(n * 91.7) * 43758.5); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vFacade.z > .5) {
+        float u = vFacade.x, v = vFacade.y, sd = vFacade.w;
+        // soubassement gris
+        diffuseColor.rgb *= mix(.55, 1., step(.45, v));
+        bool house = vFacade.z < 1.5;
+        float bay = house ? 3.4 : 4.2, fl = house ? 2.7 : 3.4;
+        float cell = floor(u / bay), fu = fract(u / bay) * bay;
+        float floorI = floor((v - .9) / fl), fv = (v - .9) - floorI * fl;
+        float present = step(.25, hb(cell * 7.1 + floorI * 3.3 + sd * 50.));
+        float ww = house ? 1.1 : 2.2, wh = house ? 1.35 : 1.6;
+        float x0 = (bay - ww) * .5;
+        float inW = step(x0, fu) * step(fu, x0 + ww) * step(0., fv) * step(fv, wh) * step(0., v - .9);
+        float frame = inW * (1. - step(x0 + .08, fu) * step(fu, x0 + ww - .08) * step(.08, fv) * step(fv, wh - .08));
+        float shutter = inW * step(wh * (.55 + .4 * hb(cell + sd * 13.)), fv);
+        vec3 glass = vec3(.025, .03, .035) + .05 * vec3(.5, .6, .7) * step(.5, fract(fu * .9 + fv * .4));
+        vec3 c = diffuseColor.rgb;
+        c = mix(c, glass, inW * present);
+        c = mix(c, vec3(.55, .55, .53), shutter * present);
+        c = mix(c, vec3(.8), frame * present);
+        // une porte pleine au rez-de-chaussée, au milieu d'une travée sur trois
+        float door = house ? step(abs(fu - bay * .5), .5) * step(v, 2.1) * step(-.5, v) * step(.66, hb(cell * 2.3 + sd * 31.)) * step(floorI, 0.) : 0.;
+        c = mix(c, vec3(.16, .11, .07), door);
+        diffuseColor.rgb = c;
+      }`);
+  };
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'batiments';
   return mesh;

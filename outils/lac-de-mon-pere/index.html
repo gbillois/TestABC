@@ -45,6 +45,13 @@
       </details>
     </div>
   </aside>
+  <nav id="haut" hidden aria-label="Temps qu'il fait">
+    <button class="rond" id="bSaison" title="Changer de saison : printemps, été, automne, hiver"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/></svg></button>
+    <button class="rond" id="bMeteo" title="Changer le temps qu'il fait"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3"/><path d="M8 2v1.5M2 8h1.5M3.8 3.8l1 1M12.2 3.8l-1 1"/><path d="M7 19h10a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.4A2.8 2.8 0 0 0 7 19z"/></svg></button>
+    <button class="rond" id="bHeure" title="Changer l'heure : matin, midi, soir, nuit"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></button>
+    <button class="rond" id="bSon" title="Couper ou remettre les sons (M)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="onde" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="barre" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+    <output id="toast" aria-live="polite"></output>
+  </nav>
   <div id="hud" hidden>
     <b id="hudSpeed"></b> <span id="hudCap"></span>
     <div id="hudAllure"></div><div id="hudWind"></div><div id="hudSheet"></div><div id="hudHeel"></div>

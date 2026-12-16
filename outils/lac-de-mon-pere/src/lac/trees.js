@@ -1,78 +1,762 @@
 // Arbres placés et dimensionnés d'après le modèle numérique de hauteur du LiDAR HD de l'IGN.
-// Chaque sommet de houppier détecté devient un arbre : feuillu arrondi ou peuplier colonnaire.
+// Chaque sommet de houppier détecté devient un arbre : feuillu (érable champêtre, aulne, saule blanc
+// au bord de l'eau) ou peuplier.
+//
+// Rendu refait le 16 décembre 2026 (« les arbres ont l'air peints à l'aquarelle, je veux bien plus
+// réaliste » ; « garde tous les assets en code » : aucune image ni modèle téléchargé).
+// Méthode reprise, réécrite, des érables des Voyageurs du temps (même propriétaire) :
+//  - chaque espèce pousse selon des règles de botanique : axes de cinq ordres (tronc, charpentières,
+//    branches, rameaux, puis ramilles dessinées), règle de Léonard aux fourches (r^2,3 conservé),
+//    angle d'or autour du tronc, latéraux alternes sur les branches, tropismes (la lumière en haut,
+//    le poids au bout), dominance apicale ; les feuilles ne naissent que sur le bois ;
+//  - les feuilles sont dessinées par le programme au lancement (limbe ovale denté, lancéolé ou
+//    deltoïde, nervures, pétiole, carte de relief de chaque feuille pliée sur sa nervure), groupées en
+//    rameaux sur des plans posés en 3D le long des rameaux (pas des cartes tournées vers la caméra) ;
+//  - éclairage : relief de la feuille mêlé à la normale du houppier, ombre propre du houppier côté
+//    opposé au soleil, ombre au cœur, lumière qui traverse les feuilles, reflet brillant du limbe ;
+//  - écorce procédurale (fissures, lenticelles du peuplier) ;
+//  - saisons d'après la date ; en hiver les rameaux montrent leurs ramilles nues ;
+//  - rendu des feuillages d'après la forêt de Sierra Water (Rehan, MIT ; « les arbres de la repo d'origine sont très
+//    beaux ») : idées réécrites, sans ses images (biais de mip selon la distance, plans vus par la tranche effacés,
+//    cœur du houppier assombri au loin, contre-jour, reflet blanc de la cuticule) ;
+//  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
+//    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-function blob(detail, sx, sy, sz, ox, oy, oz, seed) {
-  const g = new T.IcosahedronGeometry(1, detail);
-  const p = g.attributes.position;
-  let s = seed;
-  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < p.count; i++) {
-    const k = .86 + .28 * rnd();
-    p.setXYZ(i, p.getX(i) * sx * k + ox, p.getY(i) * sy * k + oy, p.getZ(i) * sz * k + oz);
+// ---------------------------------------------------------------------------------------------
+// Hasard reproductible
+function rng(seed) {
+  let a = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const TAU = Math.PI * 2, GOLD = 2.399963;
+
+// ---------------------------------------------------------------------------------------------
+// Atlas des rameaux, dessiné ici. Quatre cases : feuillu (ovale denté), saule (lancéolé),
+// peuplier (deltoïde), ramilles nues (hiver). Le rameau part du bas de la case et monte.
+// Texture 1 : R = clarté, G = hasard propre à la feuille, B = 1 sur le bois, A = couverture.
+// Texture 2 : relief (normale dans le plan du rameau ; x vers la droite de la case, y vers le haut).
+const CELLS = 4;
+function sprayAtlas(size) {
+  const S = size / 2;
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return [c, c.getContext('2d')]; };
+  const [cc, col] = mk(), [ca, alp] = mk(), [cn, nor] = mk();
+  // Fond : valeurs moyennes, pour que les niveaux de mip ne noircissent pas les bords des feuilles.
+  col.fillStyle = 'rgb(115,128,0)'; col.fillRect(0, 0, size, size);
+  alp.fillStyle = '#000'; alp.fillRect(0, 0, size, size);
+  nor.fillStyle = 'rgb(128,128,255)'; nor.fillRect(0, 0, size, size);
+  const all = [col, alp, nor];
+  const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
+  const enc = (x, y) => { const z = Math.sqrt(Math.max(0, 1 - x * x - y * y)); return [128 + 127 * x, 128 + 127 * y, 128 + 127 * z]; };
+
+  // Une forme de limbe : demi-largeur relative le long de la nervure (t de 0 à 1).
+  const shapes = [
+    t => Math.pow(Math.sin(Math.PI * Math.pow(t, .75)), .85) * .55,                       // ovale (érable champêtre / aulne, simplifié)
+    t => Math.pow(Math.sin(Math.PI * Math.pow(t, .9)), 1.1) * .24,                        // lancéolé (saule blanc)
+    t => Math.min(1, t * 5) * Math.pow(1 - t, .85) * .62,                                  // deltoïde (peuplier)
+  ];
+  const teeth = [26, 34, 22], toothDepth = [.09, .04, .06];
+
+  function leaf(k, ox, oy, ang, L, rnd) {
+    const W = L, shape = shapes[k], b = .42 + .38 * rnd(), id = rnd();
+    const tiltX = (rnd() - .5) * .9, tiltY = (rnd() - .5) * .6, fold = .25 + .3 * rnd();
+    const pts = [];
+    const n = 40;
+    for (let i = 0; i <= n; i++) { const t = i / n; const tooth = 1 - toothDepth[k] * Math.abs(Math.sin(t * teeth[k] * Math.PI)); pts.push([t * L, -shape(t) * W * tooth]); }
+    for (let i = n; i >= 0; i--) { const t = i / n; const tooth = 1 - toothDepth[k] * Math.abs(Math.sin(t * teeth[k] * Math.PI + .7)); pts.push([t * L, shape(t) * W * tooth]); }
+    const path = g => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (const g of all) g.setTransform(ca, sa, -sa, ca, ox, oy);
+    // couverture
+    path(alp); alp.fillStyle = '#fff'; alp.fill();
+    // clarté : un peu plus claire vers la pointe, bord plus sombre, nervures
+    const grad = col.createLinearGradient(0, 0, L, 0);
+    grad.addColorStop(0, rgb(255 * (b - .06), 255 * id, 0)); grad.addColorStop(1, rgb(255 * (b + .06), 255 * id, 0));
+    path(col); col.fillStyle = grad; col.fill();
+    col.lineWidth = Math.max(1, L * .025); col.strokeStyle = rgb(255 * (b - .14), 255 * id, 0); col.stroke();
+    col.strokeStyle = rgb(255 * Math.min(1, b + .2), 255 * id, 0); col.lineWidth = Math.max(1, L * .03);
+    col.beginPath(); col.moveTo(0, 0); col.lineTo(L * .95, 0); col.stroke();
+    col.lineWidth = Math.max(.6, L * .012); col.strokeStyle = rgb(255 * (b - .07), 255 * id, 0);
+    const nv = k === 1 ? 9 : 6;
+    for (let i = 1; i < nv; i++) { const t = i / nv * .9; const w = shape(Math.min(1, t + .12)) * W * .85;
+      for (const s of [-1, 1]) { col.beginPath(); col.moveTo(t * L, 0); col.quadraticCurveTo((t + .06) * L, s * w * .5, (t + .14) * L, s * w); col.stroke(); } }
+    // relief : chaque moitié penchée de part et d'autre de la nervure (feuille pliée), plus l'inclinaison de la feuille
+    for (const s of [-1, 1]) {
+      nor.save(); path(nor); nor.clip();
+      // la pente de la moitié, exprimée dans le repère de la feuille puis tournée dans celui de la case
+      const lx = tiltX, ly = tiltY + s * fold;
+      const cx = lx * ca - ly * sa, cy = -(lx * sa + ly * ca);
+      nor.fillStyle = rgb(...enc(Math.max(-.9, Math.min(.9, cx)), Math.max(-.9, Math.min(.9, cy))));
+      nor.fillRect(0, s < 0 ? -W : 0, L * 1.1, W);
+      nor.restore();
+    }
+    // pétiole
+    for (const g of all) g.setTransform(1, 0, 0, 1, 0, 0);
   }
-  return g;
+
+  function twig(g0, x0, y0, x1, y1, w0, w1, isAlpha) {
+    const g = g0;
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const a = i / n, b = (i + 1) / n;
+      g.lineWidth = w0 + (w1 - w0) * a; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); g.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); g.stroke();
+    }
+  }
+  function wood(x0, y0, x1, y1, w0, w1, rnd) {
+    const shade = .25 + .12 * rnd();
+    alp.strokeStyle = '#fff'; twig(alp, x0, y0, x1, y1, w0, w1);
+    col.strokeStyle = rgb(255 * shade, 0, 255); twig(col, x0, y0, x1, y1, w0, w1);
+    nor.strokeStyle = 'rgb(128,128,255)'; twig(nor, x0, y0, x1, y1, w0 * .6, w1 * .6);
+  }
+
+  // Un rameau feuillé dans la case (cx, cy) : une tige, des pousses latérales alternes, des feuilles
+  // sur chaque pousse et au bout. Rien n'est posé hors du bois.
+  function spray(cx, cy, k, seed) {
+    const rnd = rng(seed);
+    const base = [cx + S / 2, cy + S - 2];
+    const top = [cx + S / 2 + (rnd() - .5) * S * .12, cy + S * .07];
+    const leaves = [];
+    const Lf = S * (k === 1 ? .2 : k === 2 ? .17 : .16);
+    const stems = [[base, top, 3.2, 1.2]];
+    const ns = k === 1 ? 4 : 5;
+    for (let i = 0; i < ns; i++) {
+      const t = .2 + .62 * (i + rnd() * .5) / ns, s = i % 2 ? 1 : -1;
+      const p = [base[0] + (top[0] - base[0]) * t, base[1] + (top[1] - base[1]) * t];
+      const a = -Math.PI / 2 + s * (.55 + .4 * rnd());
+      const l = S * (.2 + .2 * (1 - t) + .08 * rnd());
+      stems.push([p, [p[0] + Math.cos(a) * l, p[1] + Math.sin(a) * l], 2, .8]);
+    }
+    for (const [p, q, w0, w1] of stems) {
+      wood(p[0], p[1], q[0], q[1], w0, w1, rnd);
+      const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      const step = Lf * (k === 1 ? .26 : .5);
+      let side = rnd() < .5 ? 1 : -1;
+      for (let d = step * .6; d < len; d += step * (.8 + .4 * rnd())) {
+        side = -side;
+        const t = d / len, px = p[0] + dx * t, py = p[1] + dy * t;
+        const la = ang + side * (.7 + .5 * rnd()), pet = Lf * (k === 2 ? .35 : .12);
+        const qx = px + Math.cos(la) * pet, qy = py + Math.sin(la) * pet;
+        wood(px, py, qx, qy, 1, .7, rnd);
+        leaves.push([qx, qy, la + side * (k === 1 ? -.35 : -.1) + (rnd() - .5) * .3, Lf * (.75 + .45 * rnd() * (1 - .4 * t))]);
+      }
+      leaves.push([q[0], q[1], ang + (rnd() - .5) * .3, Lf * (.9 + .3 * rnd())]);
+    }
+    // ordre de dessin mêlé : les feuilles se recouvrent sans motif
+    for (let i = leaves.length - 1; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; [leaves[i], leaves[j]] = [leaves[j], leaves[i]]; }
+    for (const [x, y, a, L] of leaves) leaf(k, x, y, a, L, rnd);
+  }
+  // Ramilles nues : la même charpente, ramifiée deux fois de plus, avec des bourgeons.
+  function bare(cx, cy, seed) {
+    const rnd = rng(seed);
+    const go = (x, y, a, l, w, depth) => {
+      const x1 = x + Math.cos(a) * l, y1 = y + Math.sin(a) * l;
+      wood(x, y, x1, y1, w, w * .6, rnd);
+      if (depth >= 3 || w < .7) { alp.fillStyle = '#fff'; alp.fillRect(x1 - 1, y1 - 1, 2.4, 2.4); return; }
+      const n = 3 + (rnd() * 2 | 0);
+      for (let i = 0; i < n; i++) {
+        const t = .3 + .6 * (i + rnd() * .6) / n, s = i % 2 ? 1 : -1;
+        go(x + (x1 - x) * t, y + (y1 - y) * t, a + s * (.45 + .35 * rnd()), l * (.45 + .2 * rnd()) * (1.1 - .5 * t), w * .62, depth + 1);
+      }
+      go(x1, y1, a + (rnd() - .5) * .4, l * .45, w * .7, depth + 1);
+    };
+    go(cx + S / 2, cy + S - 2, -Math.PI / 2 + (rnd() - .5) * .2, S * .5, 3.4, 0);
+  }
+  spray(0, 0, 0, 11);
+  spray(S, 0, 1, 23);
+  spray(0, S, 2, 37);
+  bare(S, S, 51);
+
+  const c = cc.getContext('2d').getImageData(0, 0, size, size).data;
+  const a = ca.getContext('2d').getImageData(0, 0, size, size).data;
+  const out = new Uint8Array(size * size * 4);
+  for (let i = 0; i < out.length; i += 4) { out[i] = c[i]; out[i + 1] = c[i + 1]; out[i + 2] = c[i + 2]; out[i + 3] = a[i]; }
+  const n = new Uint8Array(cn.getContext('2d').getImageData(0, 0, size, size).data);
+  const tex = d => {
+    const t = new T.DataTexture(d, size, size, T.RGBAFormat);
+    t.flipY = false; t.generateMipmaps = true;
+    t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.anisotropy = 4;
+    t.needsUpdate = true;
+    return t;
+  };
+  return {albedo: tex(out), normal: tex(n)};
 }
 
-// Houppier unitaire (rayon 1, de y=0 à y=1), éclairage d'ambiance plus sombre vers le bas et le cœur.
-function crown(detail, columnar) {
-  const parts = columnar
-    ? [blob(detail, .55, .3, .55, 0, .28, 0, 3), blob(detail, .62, .3, .62, .04, .52, -.03, 5), blob(detail, .45, .24, .45, -.02, .78, .02, 7)]
-    : [blob(detail, .78, .5, .78, 0, .45, 0, 11), blob(detail, .52, .38, .52, .42, .48, .1, 13), blob(detail, .5, .36, .5, -.38, .5, -.18, 17),
-       blob(detail, .48, .36, .48, .05, .55, .45, 19), blob(detail, .46, .34, .46, -.08, .7, -.1, 23)];
-  const g = mergeGeometries(parts.map(p => p.toNonIndexed()));
-  const p = g.attributes.position, c = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), r = Math.hypot(p.getX(i), p.getZ(i));
-    const ao = .45 + .55 * Math.min(1, Math.max(0, y)) * (.7 + .3 * Math.min(1, r));
-    c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = ao;
+// ---------------------------------------------------------------------------------------------
+// Les espèces. Celles du bord de l'eau viennent du cahier des charges du Refuge LPO du lac de Vesoul-Vaivre
+// (novembre 2008) : forêts galeries de saules blancs (Corine 44.13), forêts de frênes et d'aulnes (44.3),
+// saussaie de plaine (44.12), ripisylve du barrage à la base de voile et du Durgeon « avec une présence forte
+// de l'Érable negundo » (« de gros spécimens »), alignements, parcs (84), plantations de feuillus (83.32).
+// Les peupliers (houppiers étroits et hauts du LiDAR) sont une hypothèse : À vérifier.
+// Hauteurs et rayons du modèle ; chaque arbre réel en est une copie mise à sa taille.
+// nl : latéraux par axe et par ordre ; LR : longueur relative ; ANG : angle d'insertion ; Q : rayon relatif.
+const SPECIES = [
+  // 0 : feuillu rond, petit (érable champêtre, arbres des parcs)
+  {name: 'rond', fill: .75, H: 8, R: 3.8, cell: 0, crown: .3, nl: [8, 6, 4], LR: [.62, .55, .5], ANG: [.85, .85, .8], Q: [.5, .5, .55],
+    up: .05, droop: .03, shape: t => .55 + .9 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), .7), sprayL: .8, spacing: .24,
+    bark: [.33, .31, .28], fissure: .55, tint: [1, 1, 1]},
+  // 1 : grand feuillu (chêne, arbres des alignements et des parcs)
+  {name: 'grand', fill: .6, H: 16, R: 5.6, cell: 0, crown: .32, nl: [9, 6, 4], LR: [.66, .55, .5], ANG: [.8, .85, .8], Q: [.52, .5, .55],
+    up: .05, droop: .025, shape: t => .5 + .9 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.02)), .6), sprayL: .95, spacing: .24,
+    bark: [.3, .28, .25], fissure: .9, tint: [.95, 1, .95]},
+  // 2 : aulne glutineux (bord de l'eau, houppier ovale, port plus conique)
+  {name: 'aulne', fill: .7, H: 12, R: 3.6, cell: 0, crown: .22, nl: [11, 5, 4], LR: [.5, .55, .5], ANG: [1.15, .9, .8], Q: [.45, .5, .55],
+    up: .03, droop: .04, shape: t => .35 + 1.1 * Math.pow(1 - t, .7) * Math.min(1, t * 4), sprayL: .85, spacing: .24,
+    bark: [.22, .2, .19], fissure: .45, tint: [.82, .9, .8]},
+  // 3 : saule blanc (bord de l'eau, feuilles étroites argentées, tronc penché)
+  {name: 'saule', silver: .55, fill: .6, H: 12, R: 5.2, cell: 1, crown: .28, nl: [7, 6, 5], LR: [.7, .6, .55], ANG: [.75, .7, .75], Q: [.55, .5, .55],
+    up: .08, droop: .07, lean: .25, shape: t => .6 + .8 * Math.pow(Math.sin(Math.PI * t), .5), sprayL: .95, spacing: .24,
+    bark: [.34, .32, .28], fissure: 1.0, tint: [1.1, 1.05, 1.1]},
+  // 4 : peuplier (houppier étroit, axes redressés)
+  {name: 'peuplier', fill: .5, H: 25, R: 3.4, cell: 2, crown: .12, nl: [22, 4, 3], LR: [.32, .55, .5], ANG: [.42, .6, .7], Q: [.4, .5, .55],
+    up: .1, droop: .015, shape: t => .55 + .9 * Math.pow(Math.sin(Math.PI * Math.min(1, t * .95)), .6), sprayL: .9, spacing: .24,
+    bark: [.4, .39, .35], fissure: .8, tint: [.95, 1.02, .9]},
+  // 5 : peuplier plus ouvert (peuplier noir)
+  {name: 'peuplier2', fill: .55, H: 25, R: 4.2, cell: 2, crown: .25, nl: [14, 5, 3], LR: [.42, .55, .5], ANG: [.6, .7, .75], Q: [.45, .5, .55],
+    up: .08, droop: .02, shape: t => .5 + .9 * Math.pow(Math.sin(Math.PI * Math.min(1, t)), .7), sprayL: .95, spacing: .24,
+    bark: [.36, .34, .3], fissure: .9, tint: [.92, .98, .88]},
+  // 6 : frêne commun (forêts de frênes et d'aulnes ; houppier ovale et clair, folioles étroites)
+  {name: 'frene', fill: .55, H: 18, R: 5, cell: 1, crown: .35, nl: [8, 5, 4], LR: [.6, .55, .5], ANG: [.7, .8, .8], Q: [.5, .5, .55],
+    up: .07, droop: .03, shape: t => .45 + .9 * Math.pow(Math.sin(Math.PI * Math.min(1, t)), .8), sprayL: 1.0, spacing: .24,
+    bark: [.36, .36, .33], fissure: .7, tint: [.85, .95, .8]},
+  // 7 : érable negundo (ripisylve, invasif) : plusieurs troncs penchés, vert clair
+  {name: 'negundo', fill: .42, H: 10, R: 4.6, cell: 0, crown: .2, stems: 3, nl: [5, 6, 4], LR: [.7, .55, .5], ANG: [.9, .85, .8], Q: [.5, .5, .55],
+    up: .03, droop: .05, lean: .35, shape: t => .6 + .8 * Math.pow(Math.sin(Math.PI * t), .6), sprayL: .85, spacing: .24,
+    bark: [.38, .35, .3], fissure: .35, tint: [1.2, 1.22, .85]},
+];
+
+// Pousse d'un arbre selon les règles. Renvoie le bois (axes : points, rayons, ordre) et les rameaux.
+function grow(sp, seed) {
+  const r = rng(seed);
+  const E = 2.3, H = sp.H;
+  const axes = [], sprays = [];
+  const up = V(0, 1, 0), t1 = V(), t2 = V();
+  const step = [.7, .5, .4, .35];
+  const rad0 = .1 + H * .016;
+  function addSpray(b, dir, ord) {
+    // le rameau s'ouvre vers l'extérieur et un peu vers le haut ; son plan tend vers l'horizontale (feuilles face au ciel)
+    const ax = dir.clone();
+    ax.y = ax.y * .6 + (r() - .3) * .5;
+    ax.normalize();
+    const side = V().crossVectors(ax, up);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize().applyAxisAngle(ax, (r() - .5) * 2.2);
+    const n = V().crossVectors(side, ax).normalize();
+    if (n.y < 0) { n.negate(); side.negate(); }
+    sprays.push({b: b.clone(), ax, n, side, L: sp.sprayL * (.8 + .4 * r()), ord});
   }
-  g.setAttribute('color', new T.BufferAttribute(c, 3));
-  g.computeVertexNormals();
-  return g;
+  function axis(p0, dir, len, rad, ord, crownT) {
+    const n = Math.max(2, Math.round(len / step[ord])), dl = len / n;
+    const pts = [p0.clone()], radii = [rad], d = dir.clone(), p = p0.clone();
+    const nl = ord < 3 ? sp.nl[ord] : 0;
+    const t0 = ord === 0 ? sp.crown : ord === 1 ? .25 : .3;
+    const nodes = [];
+    for (let k = 0; k < nl; k++) nodes.push(t0 + (.94 - t0) * (k + .25 + .5 * r()) / nl);
+    let kn = 0, rr = rad, az = r() * TAU, cote = r() < .5 ? 1 : -1;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      if (ord === 0) {
+        d.x += (r() - .5) * .08 + (sp.lean || 0) * .06 * (1 - t);
+        d.z += (r() - .5) * .08;
+        d.y += sp.up;
+      } else {
+        d.x += (r() - .5) * .18; d.z += (r() - .5) * .18;
+        d.y += ord === 1 ? sp.up * (1 - t) - sp.droop * t * 1.5 : -sp.droop * (.5 + t);
+      }
+      d.normalize();
+      p.addScaledVector(d, dl);
+      while (kn < nl && nodes[kn] <= t) {
+        const tk = nodes[kn++];
+        const rl = Math.max(rr * (sp.Q[ord] + .1 * (r() - .5)), .006);
+        if (rl >= rr * .95) break;
+        rr = Math.pow(Math.pow(rr, E) - Math.pow(rl, E), 1 / E);           // règle de Léonard
+        let cd, ll;
+        const ang = sp.ANG[ord] * (.85 + .3 * r());
+        if (ord === 0) {
+          az += GOLD;                                                        // phyllotaxie : angle d'or
+          t1.set(Math.cos(az), 0, Math.sin(az));
+          const u = (tk - sp.crown) / (1 - sp.crown);
+          const a2 = ang * (1.15 - .35 * u);
+          cd = d.clone().multiplyScalar(Math.cos(a2)).addScaledVector(t1, Math.sin(a2)).normalize();
+          ll = H * sp.LR[0] * sp.shape(u) * (.85 + .3 * r());
+        } else {
+          cote = -cote;                                                      // latéraux alternes, presque à plat
+          t1.crossVectors(d, up); if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0);
+          t1.normalize().multiplyScalar(cote);
+          t2.crossVectors(t1, d).normalize();
+          t1.addScaledVector(t2, (r() - .35) * .7).normalize();
+          cd = d.clone().multiplyScalar(Math.cos(ang)).addScaledVector(t1, Math.sin(ang)).normalize();
+          ll = len * sp.LR[ord] * (1.1 - .5 * tk) * (.85 + .3 * r());
+        }
+        const back = (t - tk) * n * dl;
+        const start = p.clone().addScaledVector(d, -back);
+        if (ord < 3) axis(start, cd, Math.max(ll, .4), rl, ord + 1);
+      }
+      pts.push(p.clone());
+      radii.push(Math.max(rr * (1 - .2 * t), .005));
+      // les rameaux de feuilles : sur les axes fins et sur le bout des branches
+      if (ord === 3 || (ord === 2 && t > .3) || (ord === 1 && t > .7)) {
+        const a0 = pts[i - 1], m = Math.max(1, Math.round(dl / sp.spacing));
+        for (let q = 0; q < m; q++) { if (r() > sp.fill) continue; const f = (q + .2 + .6 * r()) / m;
+          t2.copy(a0).lerp(p, f);
+          t1.crossVectors(d, up); if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0); t1.normalize().multiplyScalar(q % 2 ? 1 : -1);
+          addSpray(t2, d.clone().multiplyScalar(.6).addScaledVector(t1, .8).normalize(), ord); }
+      }
+    }
+    if (ord >= 2) addSpray(p, d, ord);
+    axes.push({pts, radii, ord});
+  }
+  const stems = sp.stems || 1;
+  for (let k = 0; k < stems; k++) {
+    // plusieurs troncs (cépée) : chacun penche de son côté, le premier est le plus fort
+    const az = k * GOLD + r(), lean = stems > 1 ? (sp.lean || 0) * (k ? 1 : .4) : (sp.lean || 0);
+    const dir = V(Math.cos(az) * lean + (r() - .5) * .1, 1, Math.sin(az) * lean + (r() - .5) * .1).normalize();
+    axis(V(Math.cos(az) * .15 * (stems > 1), -.3, Math.sin(az) * .15 * (stems > 1)), dir,
+      H * (sp.name.startsWith('peuplier') ? .97 : .82) * (k ? .8 : 1), rad0 * (stems > 1 ? .7 : 1), 0);
+  }
+  // Mise à la taille du modèle (hauteur et rayon du houppier de l'espèce) ; les rameaux gardent leur taille.
+  const hs = sprays.map(s => Math.hypot(s.b.x, s.b.z)).sort((a, b) => a - b);
+  const top = Math.max(...sprays.map(s => s.b.y)) + .4;
+  const kx = sp.R / (hs[Math.floor(hs.length * .9)] + .3), ky = sp.H / top, kr = Math.sqrt(kx * ky);
+  const fit = p => { p.x *= kx; p.z *= kx; p.y = (p.y + .3) * ky - .3; };
+  for (const a of axes) { a.pts.forEach(fit); a.radii = a.radii.map(v => v * kr); }
+  for (const s of sprays) fit(s.b);
+  return {axes, sprays};
 }
 
-export async function createTrees(data, {low, orthoColor}) {
-  const list = await (await fetch(data.url('trees.json'))).json();
+// Bois : un tube par axe (ordres 0 à 3), rangés par ordre pour que les arbres lointains n'en dessinent que le début.
+function woodGeometry(axes, sp) {
+  const pos = [], nrm = [], uv = [], dat = [], idx = [];
+  const sides = [9, 6, 4, 3];
+  const sorted = axes.slice().sort((a, b) => a.ord - b.ord);
+  const counts = [0, 0, 0, 0];
+  const t = V(), nA = V(), nB = V(), tmp = V();
+  for (const ax of sorted) {
+    const S = sides[ax.ord], P = ax.pts, R = ax.radii, base = pos.length / 3;
+    let along = 0;
+    // repère qui suit l'axe sans tourner brusquement
+    t.subVectors(P[1], P[0]).normalize();
+    nA.set(0, 1, 0).cross(t); if (nA.lengthSq() < 1e-4) nA.set(1, 0, 0).cross(t); nA.normalize();
+    for (let i = 0; i < P.length; i++) {
+      if (i > 0) along += P[i].distanceTo(P[i - 1]);
+      tmp.subVectors(P[Math.min(i + 1, P.length - 1)], P[Math.max(i - 1, 0)]).normalize();
+      nA.addScaledVector(tmp, -nA.dot(tmp)).normalize();
+      nB.crossVectors(tmp, nA);
+      // évasement du pied du tronc
+      const flare = ax.ord === 0 ? 1 + .6 * Math.exp(-(P[i].y + .3) * 2.2) : 1;
+      for (let s = 0; s <= S; s++) {
+        const a = s / S * TAU, c = Math.cos(a), sn = Math.sin(a);
+        const nx = nA.x * c + nB.x * sn, ny = nA.y * c + nB.y * sn, nz = nA.z * c + nB.z * sn;
+        const rr = R[i] * flare;
+        pos.push(P[i].x + nx * rr, P[i].y + ny * rr, P[i].z + nz * rr);
+        nrm.push(nx, ny, nz);
+        uv.push(s / S * Math.max(1, Math.round(R[0] * 12)), along);
+        dat.push(ax.ord, R[i]);
+      }
+    }
+    for (let i = 0; i < P.length - 1; i++) for (let s = 0; s < S; s++) {
+      const a = base + i * (S + 1) + s, b = a + S + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    counts[ax.ord] = idx.length;
+  }
+  for (let o = 1; o < 4; o++) counts[o] = Math.max(counts[o], counts[o - 1]);
+  const g = new T.InstancedBufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('wdata', new T.Float32BufferAttribute(dat, 2));
+  g.setIndex(idx);
+  return {geometry: g, counts};
+}
+
+// Rameaux : un plan plié en V le long de sa tige, pendant un peu au bout. Ordre tiré au hasard.
+function sprayGeometry(sprays, sp, seed) {
+  const r = rng(seed * 7 + 1);
+  for (let i = sprays.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [sprays[i], sprays[j]] = [sprays[j], sprays[i]]; }
+  // centre et rayon du houppier (pour la normale du houppier et l'ombre au cœur)
+  const cc = V();
+  for (const s of sprays) cc.add(s.b);
+  cc.multiplyScalar(1 / sprays.length);
+  let Rc = 0, Hc = 0;
+  for (const s of sprays) { Rc = Math.max(Rc, Math.hypot(s.b.x - cc.x, s.b.z - cc.z)); Hc = Math.max(Hc, Math.abs(s.b.y - cc.y)); }
+  const pos = [], ctr = [], nrm = [], tan = [], uv = [], dat = [], crn = [], idx = [];
+  const out = V(), p = V(), down = V(0, -1, 0);
+  sprays.forEach((s, k) => {
+    const W = s.L, L = s.L, fold = .12 + .1 * r(), sag = .1 + .15 * r();
+    const centre = s.b.clone().addScaledVector(s.ax, L * .5);
+    out.subVectors(centre, cc); out.x /= Rc + .5; out.z /= Rc + .5; out.y /= Hc + .5;
+    const radial = Math.min(1.2, out.length());
+    const cn = out.clone().normalize().multiplyScalar(.8).add(V(0, .35, 0)).normalize();
+    const ao = (.25 + .75 * smooth(.2, 1, radial)) * (.75 + .25 * smooth(-1, 1, out.y));
+    const hue = r(), bright = .85 + .3 * r(), rank = k / sprays.length;
+    const base = pos.length / 3;
+    for (let a = 0; a <= 1; a++) for (let b = 0; b <= 2; b++) {
+      const u = b / 2, v = a, x = u - .5;
+      p.copy(s.b).addScaledVector(s.ax, v * L).addScaledVector(s.side, x * W)
+        .addScaledVector(s.n, -Math.abs(x) * W * fold).addScaledVector(down, v * L * sag);
+      pos.push(p.x, p.y, p.z);
+      ctr.push(centre.x, centre.y, centre.z);
+      nrm.push(s.n.x, s.n.y, s.n.z);
+      tan.push(s.ax.x, s.ax.y, s.ax.z, v);
+      uv.push(u, v);
+      dat.push(ao, hue, bright, rank);
+      crn.push(cn.x, cn.y, cn.z);
+    }
+    for (let b = 0; b < 2; b++) {
+      const i0 = base + b, i1 = i0 + 1, i2 = i0 + 3, i3 = i0 + 4;
+      idx.push(i0, i1, i2, i1, i3, i2);
+    }
+  });
+  const g = new T.InstancedBufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('center', new T.Float32BufferAttribute(ctr, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
+  g.setAttribute('axis', new T.Float32BufferAttribute(tan, 4));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('sdata', new T.Float32BufferAttribute(dat, 4));
+  g.setAttribute('crown', new T.Float32BufferAttribute(crn, 3));
+  g.setIndex(idx);
+  return {geometry: g, count: sprays.length, perSpray: 12, top: Math.max(...sprays.map(s => s.b.y)) + .5};
+}
+function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+// ---------------------------------------------------------------------------------------------
+// Nuanciers
+const common = /* glsl */`
+  attribute vec4 iPos;     // x, y (pied), z, rotation
+  attribute vec4 iSize;    // échelle horizontale, échelle verticale, graine, 0
+  attribute vec3 iTint;
+  uniform float time, wind, lodScale;
+  #include <common>
+  #include <fog_pars_vertex>
+  #include <logdepthbuf_pars_vertex>
+  vec3 place(vec3 p) {
+    float c = cos(iPos.w), s = sin(iPos.w);
+    p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
+    return vec3(p.x * iSize.x, p.y * iSize.y, p.z * iSize.x) + iPos.xyz;
+  }
+  vec3 turn(vec3 n) {
+    float c = cos(iPos.w), s = sin(iPos.w);
+    return vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
+  }
+  // balancement : tout l'arbre (lent), puis chaque rameau (rapide), d'autant plus que l'on est haut et loin du tronc
+  vec3 sway(vec3 local, vec3 world) {
+    float h = max(0., local.y) / 10.;
+    float ph = iSize.z * 6.28;
+    float big = sin(time * .7 + ph) * .6 + sin(time * 1.3 + ph * 2.) * .4;
+    float small = sin(time * 3.1 + world.x * .7 + world.z * .5) * sin(time * 2.3 + world.y);
+    return vec3(1., 0., .6) * (big * .05 * h * h + small * .03 * h) * wind;
+  }
+`;
+const lightPars = /* glsl */`
+  uniform vec3 sunDir, sunColor, skyLight;
+`;
+
+const leafVertex = common + /* glsl */`
+  attribute vec3 center, crown;
+  attribute vec4 axis, sdata;
+  varying vec2 vUv;
+  varying vec3 vN, vT, vCrown, vTint, vWorld;
+  varying vec4 vData;
+  varying float vSeed, vCell, vBack;
+  uniform float leafAmount, cellLeaf;
+  void main() {
+    // la feuillaison : chaque rameau a son jour ; un rameau sans feuilles montre ses ramilles
+    float spread = (fract(iSize.z * 7.13) - .5) * .5 * leafAmount * (1. - leafAmount);
+    float leafy = step(fract(sdata.w * 13.37 + iSize.z), clamp(leafAmount + spread, 0., 1.));
+    vCell = mix(3., cellLeaf, leafy);
+    vec3 local = center + (position - center) * lodScale * mix(1.2, 1., leafy);
+    vec3 world = place(local);
+    world += sway(local, world);
+    vec4 mvPosition = viewMatrix * vec4(world, 1.);
+    gl_Position = projectionMatrix * mvPosition;
+    vUv = uv;
+    vN = turn(normal);
+    vT = turn(axis.xyz);
+    vCrown = normalize(turn(crown));
+    vTint = iTint;
+    vData = sdata;
+    vSeed = iSize.z;
+    vWorld = world;
+    #include <logdepthbuf_vertex>
+    #include <fog_vertex>
+  }
+`;
+const leafFragment = lightPars + /* glsl */`
+  uniform sampler2D albedo, relief;
+  uniform float autumn;
+  varying vec2 vUv;
+  varying vec3 vN, vT, vCrown, vTint, vWorld;
+  varying vec4 vData;
+  varying float vSeed, vCell;
+  #include <common>
+  #include <fog_pars_fragment>
+  #include <logdepthbuf_pars_fragment>
+  void main() {
+    #include <logdepthbuf_fragment>
+    float cell = floor(vCell + .5);
+    // la case est dessinée tige en bas (ligne 0 de la texture = haut du canevas)
+    vec2 cv = clamp(vUv, .004, .996);
+    vec2 uv = (vec2(mod(cell, 2.), floor(cell / 2.)) + vec2(cv.x, 1. - cv.y)) * .5;
+    // (techniques reprises de la forêt de Sierra Water, réécrites : biais de mip selon la distance,
+    //  plans vus par la tranche effacés, cœur du houppier plus sombre au loin, contre-jour, reflet du ciel)
+    float dist = length(cameraPosition - vWorld);
+    float fade = smoothstep(33., 120., dist);
+    vec4 A = texture2D(albedo, uv, mix(-.4, .2, fade));
+    vec2 g = fwidth(uv * 1024.);
+    float lod = max(0., log2(max(g.x, g.y)));
+    float alpha = A.a * (1. + .35 * lod);
+    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 panel = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    alpha *= smoothstep(.06, .3, abs(dot(panel, V)));
+    if (alpha < .5) discard;
+    vec3 Ns = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+    vec3 Tt = normalize(vT - Ns * dot(vT, Ns));
+    vec3 Bt = cross(Tt, Ns);
+    vec3 r = texture2D(relief, uv).xyz * 2. - 1.;
+    // x de la case = côté du rameau, y = sa tige
+    vec3 Nl = normalize(-Bt * r.x + Tt * r.y + Ns * max(.2, r.z));
+    vec3 N = normalize(mix(vCrown, Nl, .5));
+    float ao = vData.x;
+    // ombre propre du houppier : le côté tourné vers le soleil est éclairé, l'autre l'est par la lumière qui traverse
+    float self = smoothstep(-.55, .45, dot(vCrown, sunDir)) * mix(.35, 1., ao);
+    float NL = dot(N, sunDir);
+    float diffuse = max(0., NL * .7 + .3);
+    float back = pow(max(0., dot(-V, sunDir)), 3.) * (.35 + .65 * (1. - self)) * .55;
+    vec3 H = normalize(sunDir + V);
+    float spec = pow(max(0., dot(Nl, H)), 40.) * .18 * self;
+    vec3 col;
+    if (A.b > .5) {
+      col = vec3(.13, .115, .1) * (.6 + 1.2 * A.r);
+      back = 0.; spec = 0.;
+    } else {
+      float leafId = A.g;
+      vec3 green = vTint * (.55 + .9 * A.r) * vData.z;
+      green *= mix(vec3(1.), vec3(1.12, 1.08, .78), step(.82, fract(leafId * 3.7 + vData.y)));
+      float pick = fract(vSeed * 13.7 + vData.y * 3.1 + leafId * .4);
+      vec3 fall = pick < .3 ? vec3(.36, .25, .06) : pick < .6 ? vec3(.32, .15, .05) : pick < .85 ? vec3(.26, .19, .09) : vec3(.44, .34, .1);
+      float turnA = clamp(autumn * (.6 + .8 * fract(vSeed * 7.3)) + (leafId - .5) * .3 * autumn, 0., 1.);
+      col = mix(green, fall * (.55 + .9 * A.r), turnA);
+    }
+    vec3 trans = col * vec3(1.15, 1.25, .6);
+    back *= .8 - .5 * fade;
+    vec3 light = sunColor * (diffuse * self * .8 * (1. - .3 * fade) + spec) + sunColor * back * trans / max(col, vec3(.02))
+               + skyLight * ao * (.55 + .45 * N.y) * 1.25;
+    vec3 outC = col * light;
+    // la cuticule renvoie la lumière blanche du ciel sur les feuilles les plus éclairées
+    float luma = dot(outC, vec3(.21, .72, .07));
+    outC = mix(outC, vec3(luma), .04 + .1 * smoothstep(.12, .45, luma));
+    gl_FragColor = vec4(outC, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+const woodVertex = common + /* glsl */`
+  attribute vec2 wdata;
+  varying vec3 vN, vWorld, vLocal;
+  varying vec2 vUv;
+  varying float vOrd, vSeed;
+  void main() {
+    vec3 world = place(position);
+    world += sway(position, world) * min(1., wdata.x * .5);
+    vec4 mvPosition = viewMatrix * vec4(world, 1.);
+    gl_Position = projectionMatrix * mvPosition;
+    vN = turn(normal);
+    vUv = uv;
+    vOrd = wdata.x;
+    vSeed = iSize.z;
+    vWorld = world;
+    vLocal = position;
+    #include <logdepthbuf_vertex>
+    #include <fog_vertex>
+  }
+`;
+const woodFragment = lightPars + /* glsl */`
+  uniform vec3 barkColor;
+  uniform float fissure, snowy;
+  varying vec3 vN, vWorld, vLocal;
+  varying vec2 vUv;
+  varying float vOrd, vSeed;
+  #include <common>
+  #include <fog_pars_fragment>
+  #include <logdepthbuf_pars_fragment>
+  float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+  void main() {
+    #include <logdepthbuf_fragment>
+    // fissures verticales de l'écorce, plus marquées sur le tronc
+    vec2 q = vec2(vUv.x * 2., vUv.y * .9);
+    float ridge = abs(vn(q + vn(q * vec2(1., 3.)) * .8) * 2. - 1.);
+    float f = mix(1., .55 + .6 * smoothstep(.05, .5, ridge), fissure * step(vOrd, 1.5));
+    float lich = smoothstep(.55, .8, vn(vUv * vec2(3., 1.5) + 7.)) * .35;
+    vec3 col = barkColor * .32 * f * (.85 + .3 * vn(vUv * 9.));
+    col = mix(col, vec3(.36, .4, .3), lich * step(vOrd, 1.5));
+    // mousse au pied, côté nord
+    vec3 N = normalize(vN);
+    col = mix(col, vec3(.12, .16, .06), smoothstep(1.2, 0., vLocal.y) * smoothstep(.2, -.6, N.z) * .6 * step(vOrd, .5));
+    float d = max(0., dot(N, sunDir) * .8 + .2);
+    vec3 light = sunColor * d * .7 + skyLight * (.55 + .45 * N.y) * 1.1;
+    gl_FragColor = vec4(col * light, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Niveaux de détail : distance maximale et part des rameaux dessinés.
+const LODS = [
+  {d: 110, keep: 1, wood: 3},
+  {d: 380, keep: .18, wood: 2},
+  {d: 1300, keep: .06, wood: 1},
+  {d: 1e9, keep: .03, wood: 0},
+];
+
+export function buildSpecies(low) {
+  return SPECIES.map((sp, k) => {
+    const tree = grow(sp, 100 + k * 17);
+    const wood = woodGeometry(tree.axes, sp);
+    const leaves = sprayGeometry(tree.sprays, sp, 100 + k);
+    if (low) leaves.count = Math.round(leaves.count * .6);
+    return {sp, wood, leaves, top: leaves.top};
+  });
+}
+
+export async function createTrees(data, {low, orthoColor, list: given}) {
+  const list = given || await (await fetch(data.url('trees.json'))).json();
   const group = new T.Group();
   group.name = 'arbres';
-  const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: 1, flatShading: false});
-  const trunkMat = new T.MeshStandardMaterial({color: 0x4a3f33, roughness: 1});
-  const kinds = [0, 1].map(k => list.filter(t => t[4] === k));
-  const m = new T.Matrix4(), q = new T.Quaternion(), pos = new T.Vector3(), scl = new T.Vector3(), col = new T.Color();
-  const up = new T.Vector3(0, 1, 0);
-  let seed = 99;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const trunks = new T.InstancedMesh(new T.CylinderGeometry(.5, .7, 1, 5, 1, true).translate(0, .5, 0), trunkMat, list.length);
-  let nt = 0;
-  kinds.forEach((items, k) => {
-    const mesh = new T.InstancedMesh(crown(low ? 0 : 1, k === 1), mat, items.length);
-    items.forEach(([x, z, h, r], i) => {
-      const ground = data.heightAt(x, z);
-      let base = k === 1 ? .12 * h : Math.min(.45 * h, Math.max(1.5, h - 2.4 * r));
-      // En bord de lac, les branches basses vont chercher la lumière au-dessus de l'eau : feuillage jusqu'au sol.
-      if (ground < 1.5) base = Math.min(base, .6);
-      q.setFromAxisAngle(up, rnd() * Math.PI * 2);
-      pos.set(x, ground + base, z);
-      scl.set(k === 1 ? Math.max(1.4, r) : r, h - base, k === 1 ? Math.max(1.4, r) : r);
-      mesh.setMatrixAt(i, m.compose(pos, q, scl));
-      // Teinte prise sur l'orthophoto au sommet de l'arbre, rehaussée (l'ortho est vue d'en haut, à l'ombre en partie).
-      orthoColor(x, z, col);
-      const l = col.r * .3 + col.g * .59 + col.b * .11;
-      col.lerp(new T.Color(.16, .25, .08), l < .02 ? .8 : .35).multiplyScalar((x > 1500 ? .85 : .62) + .22 * rnd()); // la Motte : bois clair au soleil du soir
-      mesh.setColorAt(i, col);
-      pos.set(x, ground - .3, z);
-      scl.set(.12 + .012 * h, base + .6, .12 + .012 * h);
-      trunks.setMatrixAt(nt++, m.compose(pos, q, scl));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-    group.add(mesh);
+  const atlas = sprayAtlas(low ? 512 : 1024);
+  const shared = {
+    sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
+    time: {value: 0}, wind: {value: .5},
+  };
+  const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
+  const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
+  const species = buildSpecies(low);
+
+  // Choix de l'espèce : peupliers pour les houppiers étroits et hauts (classe 1 du LiDAR) ;
+  // au bord de l'eau, aulnes et saules ; ailleurs, petit ou grand feuillu selon la hauteur.
+  const r = rng(99);
+  const trees = list.map(([x, z, h, rad, kind, forced]) => {
+    const ground = data.heightAt(x, z);
+    let k;
+    if (forced != null) k = forced;
+    else if (kind === 1) k = r() < .6 ? 4 : 5;
+    else if (ground < 1.6) {
+      // berges et ripisylve : saules blancs, frênes et aulnes, érables negundo
+      const q = r();
+      k = q < .35 ? 3 : q < .55 ? 2 : q < .75 ? (h > 9 ? 6 : 2) : 7;
+    } else {
+      // parcs, alignements, haies
+      const q = r();
+      k = h > 14 ? (q < .5 ? 1 : 6) : q < .3 ? 6 : q < .45 ? 7 : 0;
+    }
+    const s = species[k].sp;
+    const sy = h / species[k].top;
+    const sx = Math.min(sy * 1.5, Math.max(sy * .65, rad / s.R));
+    const col = new T.Color();
+    orthoColor(x, z, col);
+    const l = col.r * .3 + col.g * .59 + col.b * .11;
+    col.lerp(new T.Color(.085, .155, .055), l < .02 ? .8 : .5).multiplyScalar(.85 + .3 * r());
+    col.r *= s.tint[0]; col.g *= s.tint[1]; col.b *= s.tint[2];
+    // saule blanc : feuillage gris-vert argenté (revers des feuilles soyeux)
+    if (s.silver) col.lerp(new T.Color(.15, .17, .13), s.silver);
+    return {k, x, y: ground, z, rot: r() * TAU, sx, sy, seed: r(), col};
   });
-  trunks.count = nt;
-  trunks.computeBoundingSphere();
-  group.add(trunks);
-  return group;
+
+  // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs
+  // attributs d'instance (refaits quand la caméra s'est déplacée).
+  const buckets = [];
+  species.forEach((s, k) => {
+    const n = trees.filter(t => t.k === k).length;
+    const leafUniforms = {...shared, ...fog, ...leafShared, lodScale: {value: 1}, cellLeaf: {value: s.sp.cell}};
+    const woodUniforms = {...shared, ...fog, lodScale: {value: 1}, barkColor: {value: new T.Color(...s.sp.bark)}, fissure: {value: s.sp.fissure}, snowy: {value: 0}};
+    LODS.forEach((lod, li) => {
+      const iPos = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
+      const iSize = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
+      const iTint = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage);
+      const lg = new T.InstancedBufferGeometry();
+      for (const name of ['position', 'center', 'normal', 'axis', 'uv', 'sdata', 'crown']) lg.setAttribute(name, s.leaves.geometry.getAttribute(name));
+      lg.setIndex(s.leaves.geometry.getIndex());
+      const keep = Math.max(1, Math.round(s.leaves.count * lod.keep));
+      lg.setDrawRange(0, keep * s.leaves.perSpray);
+      lg.setAttribute('iPos', iPos); lg.setAttribute('iSize', iSize); lg.setAttribute('iTint', iTint);
+      lg.instanceCount = 0;
+      lg.boundingSphere = new T.Sphere(new T.Vector3(), 1e6);
+      const lm = new T.ShaderMaterial({
+        uniforms: {...leafUniforms, lodScale: {value: Math.min(5, 1 / Math.sqrt(keep / s.leaves.count))}},
+        vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
+      });
+      const leaves = new T.Mesh(lg, lm);
+      leaves.frustumCulled = false;
+      group.add(leaves);
+      const wg = new T.InstancedBufferGeometry();
+      for (const name of ['position', 'normal', 'uv', 'wdata']) wg.setAttribute(name, s.wood.geometry.getAttribute(name));
+      wg.setIndex(s.wood.geometry.getIndex());
+      wg.setDrawRange(0, s.wood.counts[lod.wood]);
+      wg.setAttribute('iPos', iPos); wg.setAttribute('iSize', iSize); wg.setAttribute('iTint', iTint);
+      wg.instanceCount = 0;
+      wg.boundingSphere = lg.boundingSphere;
+      const wm = new T.ShaderMaterial({uniforms: woodUniforms, vertexShader: woodVertex, fragmentShader: woodFragment, fog: true});
+      const wood = new T.Mesh(wg, wm);
+      wood.frustumCulled = false;
+      group.add(wood);
+      buckets.push({k, li, iPos, iSize, iTint, geos: [lg, wg]});
+    });
+  });
+
+  const last = new T.Vector3(1e9, 0, 0);
+  function sort(camera) {
+    const cx = camera.position.x, cz = camera.position.z;
+    if (Math.hypot(cx - last.x, cz - last.z) < 12 && Math.abs(camera.position.y - last.y) < 12) return;
+    last.copy(camera.position);
+    const fill = buckets.map(() => 0);
+    for (const t of trees) {
+      const d = Math.hypot(t.x - cx, t.z - cz, (t.y - camera.position.y) * .5);
+      let li = 0;
+      while (d > LODS[li].d) li++;
+      const bi = t.k * LODS.length + li, b = buckets[bi], i = fill[bi]++;
+      b.iPos.array.set([t.x, t.y, t.z, t.rot], i * 4);
+      b.iSize.array.set([t.sx, t.sy, t.seed, 0], i * 4);
+      b.iTint.array.set([t.col.r, t.col.g, t.col.b], i * 3);
+    }
+    buckets.forEach((b, bi) => {
+      for (const a of [b.iPos, b.iSize, b.iTint]) { a.needsUpdate = true; a.clearUpdateRanges?.(); }
+      for (const g of b.geos) g.instanceCount = fill[bi];
+    });
+  }
+
+  // Calendrier des feuilles (Haute-Saône, feuillus de bord d'eau) : jour de l'année.
+  function season(month, day) {
+    const doy = Math.round((Date.UTC(2001, month, day) - Date.UTC(2001, 0, 1)) / 864e5);
+    const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+    const leaves = doy < 200 ? ramp(95, 130, doy) : 1 - .97 * ramp(282, 318, doy);
+    const autumn = doy < 200 ? 0 : ramp(255, 300, doy);
+    return {leaves, autumn};
+  }
+
+  const clock = new T.Clock();
+  function update(env, state, camera) {
+    if (camera) sort(camera);
+    shared.sunDir.value.copy(env.sunDir);
+    shared.sunColor.value.copy(env.sunColor);
+    shared.skyLight.value.copy(env.skyLight);
+    shared.time.value = clock.getElapsedTime();
+    if (state.windSpeed != null) shared.wind.value = Math.min(2, .2 + state.windSpeed / 6);
+    const s = season(state.month, state.day);
+    leafShared.leafAmount.value = s.leaves;
+    leafShared.autumn.value = s.autumn;
+  }
+  return {group, update, sort, trees, species};
 }
