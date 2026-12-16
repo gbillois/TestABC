@@ -81,3 +81,19 @@ Non repris : `src/lake-audio.js` et `public/lake-sounds.mp3` (enregistrements CC
 - **Code dynamique** : ni `eval`, ni `new Function`, ni `import()`, ni Worker, ni AudioWorklet. Le mot « evaluating » est dans un commentaire de l'amont.
 - **Test** (Chromium, 16 décembre 2026) : sept scènes rendues hors ligne (`OfflineAudioContext`, 14 s, 48 kHz), chaque couche aussi seule : 0 NaN, 0 échantillon écrêté, 0 erreur de page. Le jeu compilé ouvert dans Chromium : son créé au premier clic, coupé et remis par M, 0 requête externe.
 - **Réserve** : les chants sont des imitations simplifiées (durées et hauteurs d'après les guides d'ornithologie), À vérifier à l'oreille par le propriétaire.
+
+## 11. Bord de l'eau (ajout du 17 décembre 2026)
+
+Formules reprises de Sierra Water (Rehan, code MIT, même commit `f154e614` que le reste ; copie lue dans le dépôt
+Les Voyageurs du temps, `jeux/lac/`), **réécrites** dans nos shaders (aucun fichier copié) :
+
+| Source | SHA-256 (début) | Repris | Où |
+| --- | --- | --- | --- |
+| `runup.js` (`shoreWaves`) | `d0f19fc620104da9` | trois trains de vaguelettes de bord, longueur d'onde qui raccourcit vers la rive, force selon l'incidence du vent | `src/lac/water.js` |
+| `water.js` (`swashLine`, ombre de contact) | `6c1af4be77bc252e` | frange d'écume sur la crête dans moins de 14 cm d'eau, ménisque sombre | `src/lac/water.js` |
+| `optics.js` (Fresnel en eau mince) | `51566e47ad57cb8c` | le reflet s'efface sur les 13 derniers centimètres | `src/lac/water.js` |
+| `landscape.js` (film d'eau) | `9f793d0fa64bb742` | grève mouillée sombre et brillante au ras de l'eau | `src/lac/terrain.js` |
+
+Changements : la distance à la rive et la direction de la terre viennent de notre carte du fond (2 m) au lieu de la
+coordonnée de chenal de Sierra ; axe fixe le long de la rive ; vaguelettes atténuées au-delà de 14 à 48 m ; un minimum
+de vaguelettes même par calme. Crédit : « Sierra Water by Rehan » (CC BY 4.0 pour la part non logicielle).

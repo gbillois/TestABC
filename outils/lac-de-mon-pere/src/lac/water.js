@@ -258,6 +258,39 @@ const fragmentShader = /* glsl */`
       float bubbles=froth*(.23+.72*cells+.36*fleck+.41*spray)+max(crest,0.)*.16;
       foam=clamp((.32+.61*spray)*bubbles*smoothstep(.086,.95,bubbles+.21*fleck),0.,1.);
     }
+    // ---- Bord de l'eau, d'après Sierra Water (Rehan, MIT ; runup.js shoreWaves, water.js swashLine, optics.js) ----
+    // Profondeur exacte sous ce point : la carte du fond plus le même bruit que le maillage fin de la grève (terrain.js),
+    // pente du fond, direction de la terre et distance horizontale à la ligne d'eau.
+    float yBed = -depthAt(p);
+    yBed += (.037*sin(6.*p.x+4.*p.y)+.028*cos(11.*p.x-8.*p.y)+.02*sin(3.*p.x+2.*p.y))*(1.-smoothstep(.025,.095,abs(yBed)));
+    float h0 = max(0., -yBed);
+    vec2 gd = vec2(depthAt(p+vec2(1.,0.))-depthAt(p-vec2(1.,0.)), depthAt(p+vec2(0.,1.))-depthAt(p-vec2(0.,1.)))*.5;
+    float pitch = max(.02, length(gd));
+    vec2 inward = -gd/pitch, along2 = vec2(-inward.y, inward.x);
+    float dShore = h0/pitch;
+    // Vaguelettes de bord (swash) : trois trains dont la longueur d'onde raccourcit vers la rive, plus forts sur la rive
+    // au vent ; elles montent et redescendent sur les 2,5 derniers mètres. Toujours un peu présentes, même par calme.
+    vec3 lap = vec3(0.);
+    if (dShore < 2.55 && dist < 160.) {
+      float sc = inversesqrt(1.+pitch*pitch), d = dShore*sc;
+      // (axe fixe : l'axe local de la rive, tiré d'une carte du fond à 2 m, faisait des tourbillons en empreinte digitale)
+      float al = dot(p, vec2(.8,.6));
+      float incident = dot(-inward, windDir);
+      float strengthS = .49+.51*smoothstep(-.69,.46,incident);
+      float u = clamp((d-.55)/2.,0.,1.), env = 1.-u*u*(3.-2.*u);
+      float inv = 1./(1.+.87*d), phase = d*(1.71+1.62*inv), k = 1.71+1.62*inv*inv;
+      float first = 3.57*time+.43*al+1.3*vnoise(p*.21), second = 4.73*time-.69*al;
+      vec3 a = vec3(first+phase, second+1.39*phase, first-phase-.51);
+      vec3 amp = vec3(.026,.013,.0052)*strengthS;
+      float hh = dot(amp, sin(a));
+      vec3 gg = amp*cos(a)*env;
+      float crossSlope = k*dot(gg, vec3(1.,1.39,-1.)) - 6.*u*(1.-u)*hh/2.;
+      vec2 grad = inward*crossSlope + along2*dot(gg, vec3(.43,-.69,.43));
+      lap = vec3(grad*.6*smoothstep(48.,14.,dist), hh*env) * (.35+.65*clamp(strength*2.2+calm*.5,0.,1.));
+    }
+    slope += lap.xy;
+    // La vaguelette qui recule découvre la grève ; celle qui monte noie le bord : profondeur effective.
+    float hEff = h0 + lap.z;
     float lightMask=dist<155.?sunlight(vWorld):1.;
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
@@ -303,7 +336,8 @@ const fragmentShader = /* glsl */`
 
     // Colonne d'eau turbide : on voit le fond seulement là où il y a peu d'eau.
     // (+12 cm : la carte du fond lisse la pente de la grève ; sans cela l'eau paraît claire sur des mètres)
-    float depth = max(0., depthAt(p)) + .12;
+    // (+12 cm au large comme avant, mais nul au bord : plus de ligne d'eau opaque à 40 % contre la terre)
+    float depth = max(0., hEff) + .12*smoothstep(.0,.35,hEff);
     float cosT = sqrt(1. - (1. - cosV * cosV) / 1.777);
     float Tr = exp(-kd * (depth + depth / cosT));
     // Lumière qui entre dans l'eau : soleil direct et tout le ciel (sous un ciel couvert, le ciel entier éclaire).
@@ -331,7 +365,18 @@ const fragmentShader = /* glsl */`
     vec3 colorOut = (F*reflected+(1.-F)*body) * (1.+varLight) + glint*(1.-dusk)*lightMask;
     colorOut *= (1.-clamp(shadowWake,-.25,.78))*(1.-contact);
     colorOut=mix(colorOut,light*vec3(.397,.464,.504),foam*.94);
-    float alpha = F + (1. - F) * (1. - Tr);
+    // Ombre de contact (ménisque) et frange d'écume sur la crête des vaguelettes, dans moins de 14 cm d'eau.
+    float contactShade = .3*(1.-smoothstep(.01,.14,hEff));
+    colorOut *= 1. - contactShade*vec3(.98,.88,.75);
+    float edgeF = 1.-smoothstep(.016,.144,hEff);
+    float flecks = smoothstep(.49,.8, vnoise(p*6.3+vec2(time*.21,0.)) + .62*s3.x + .39*s2.y);
+    float lapFoam = smoothstep(.002,.03,lap.z)*edgeF*(.12+.71*flecks)*smoothstep(.002,.019,hEff);
+    vec3 bubbles = vec3(.69,.78,.75)*(skyLight*1.1+sunColor*max(0.,sunDir.y)*.35*lightMask)*(.68+.58*vnoise(p*11.));
+    colorOut = mix(colorOut, bubbles, lapFoam);
+    // Le reflet s'efface dans l'eau très mince (Sierra optics.js) et l'eau devient transparente à la ligne de contact.
+    F *= .43+.57*smoothstep(.0,.13,hEff/max(cosT,.05));
+    float alpha = (F + (1. - F) * (1. - Tr)) * smoothstep(.0,.022,hEff);
+    alpha = max(alpha, lapFoam);
     // Le fond (rendu par le terrain) apparaît à travers l'eau peu profonde.
     gl_FragColor = vec4(colorOut / max(alpha, 1e-3), clamp(alpha, 0., 1.));
     #include <tonemapping_fragment>

@@ -206,9 +206,10 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nfloat wetFilm=0.;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor=mix(roughnessFactor,.2,wetFilm);')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
           float groundRelief=0.;
@@ -223,6 +224,11 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
+          // Grève mouillée au ras de l'eau (Sierra Water, landscape.js : film d'eau sombre et brillant) : le reflet du ciel
+          // continue sur la berge au lieu de s'arrêter net sur la ligne d'eau.
+          float wetGrain=vn(vLand.xz*3.7);
+          wetFilm=(1.-smoothstep(.025,.246,vLand.y+.077*(wetGrain-.5)))*smoothstep(-.186,-.019,vLand.y);
+          diffuseColor.rgb*=1.-.45*wetFilm;
           if(near>0.&&vLand.y>-.51){
             vec2 q=vLand.xz;
             // Deux échelles de terre et de gravillon. Hauteur et couleur sont corrélées.
