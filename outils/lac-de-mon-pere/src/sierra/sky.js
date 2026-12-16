@@ -1,3 +1,7 @@
+// Sierra Water by Rehan (MIT), modifié pour Le lac de mon père (16 décembre 2026) :
+//  - observateur à 215,7 m (EYE_KM) au lieu de 1,9 km ;
+//  - uniforms ajoutés : gain (luminosité du ciel), cirrusAmount (voile d'altitude), puff (épaisseur
+//    des nuages), cover (couverture), cloudScale (taille des nuages) ; l'horizon bleuit quand le voile baisse.
 import * as T from 'three';
 import {cloudBase} from './cloud-light.js';
 import {rand} from './world.js';

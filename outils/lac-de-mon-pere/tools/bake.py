@@ -18,7 +18,7 @@ from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, '.cache')
-OUT = os.path.join(HERE, '..', 'public', 'data')
+OUT = os.path.join(HERE, '..', '..', '..', 'lac-de-mon-pere', 'data')  # à côté du jeu compilé
 os.makedirs(CACHE, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 
