@@ -4,13 +4,16 @@
 //  - les vermiculures (flancs du colvert), les lamelles du bord du bec ;
 //  - l'irisation (tête verte du colvert, miroir bleu) : le vert vire au bleu violacé en lumière rasante ;
 //  - un léger velouté des plumes en bord de silhouette, le brillant des becs et des yeux ;
-//  - la ligne de flottaison : les plumes du bas, mouillées, plus sombres.
+//  - la ligne de flottaison : les plumes du bas, mouillées, plus sombres ;
+//  - le relief des plumes dans la normale (chaque plume bombée, une petite marche à son bord arrière), qui accroche la
+//    lumière rasante ; un voile (sheen) chaud sur les plumages clairs, pour que le blanc du cygne soit doux et non plastique.
 // Animation dans le nuanceur : la tête et le cou tournent autour de la base du cou (iPose.x lacet, iPose.y plongée),
 // la queue se relève (iPose.z), les ailes battent (iAnim, comme avant).
 import * as T from 'three';
 
 export function birdMaterial(time) {
-  const m = new T.MeshStandardMaterial({vertexColors: true, roughness: .85, metalness: 0, side: T.DoubleSide});
+  const m = new T.MeshPhysicalMaterial({vertexColors: true, roughness: .85, metalness: 0, side: T.DoubleSide,
+    sheen: .55, sheenRoughness: .55, sheenColor: new T.Color('#fff1e0')});
   m.onBeforeCompile = s => {
     s.uniforms.time = time;
     s.vertexShader = s.vertexShader
@@ -45,6 +48,8 @@ export function birdMaterial(time) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vObj; varying vec4 vFeat; varying vec4 vRigF;
+        float gH = 0.;           // relief des plumes (en mètres), lu par la normale
+        float gLum = 0.;         // clarté du plumage, pour le voile
         vec3 fhash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
         // plumes : (F1 distance au centre, F2 - F1 distance au bord, teinte propre de la plume, position le long)
         vec4 plume(vec3 p) {
@@ -74,9 +79,14 @@ export function birdMaterial(time) {
             } else {
               // chaque plume : sa teinte, l'ombre de la plume qui la recouvre à l'avant, un fin liseré à l'arrière
               float rear = smoothstep(-.15, .35, pl.w);
-              k = 1. + sc * vis * (.24 * (pl.z - .5) - .3 * edge * rear - .14 * smoothstep(.0, -.5, pl.w));
+              k = 1. + sc * vis * (.22 * (pl.z - .5) - .16 * edge * rear - .1 * smoothstep(.0, -.5, pl.w));
             }
             diffuseColor.rgb *= k;
+            // relief : la plume bombée vers sa pointe, une marche à son bord ; en mètres (une plume = 1 / dens)
+            // la plume est couchée : sa base glisse sous la plume de devant, sa pointe (vers la queue) se soulève sur
+            // celle de derrière ; le relief monte donc d'avant en arrière dans la plume et retombe à son bord arrière
+            float hp = clamp(.5 + .7 * pl.w, 0., 1.) + .2 * (pl.z - .5);
+            gH = vis * min(abs(sc), 1.) * hp * .09 / max(dens, 1.);
           }
           if (vFeat.y > 0.) {                             // vermiculures
             float K = dens * 14.;
@@ -91,10 +101,26 @@ export function birdMaterial(time) {
           }
           // ligne de flottaison : plumes mouillées
           diffuseColor.rgb *= mix(1., .72 + .28 * smoothstep(-.004, .02, vObj.y), vRigF.w);
+          // les blancs ne sont pas des blancs de peinture : un peu chauds dans la masse
+          gLum = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+          diffuseColor.rgb *= mix(vec3(1.), vec3(1., .968, .925), smoothstep(.45, .8, gLum) * (1. - vFeat.z));
         }`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        // le voile : les plumes claires seulement (pas les becs ni les yeux, brillants)
+        material.sheenColor *= smoothstep(.25, .7, gLum) * (1. - vFeat.z) * step(.5, vRigF.z);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, .26, vFeat.z);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // relief des plumes (bump de Mikkelsen sur gH)
+          vec3 sp = -vViewPosition;
+          vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+          vec3 R1 = cross(dpy, normal), R2 = cross(normal, dpx);
+          float det = dot(dpx, R1) * faceDirection;
+          vec2 dH = vec2(dFdx(gH), dFdy(gH));
+          vec3 grad = sign(det) * (dH.x * R1 + dH.y * R2);
+          if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - grad);
+        }
         {
           float ndv = clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.);
           // irisation : vert franc de face, bleu violacé en rasant
@@ -104,7 +130,7 @@ export function birdMaterial(time) {
           diffuseColor.rgb *= 1. + .35 * pow(1. - ndv, 3.) * (1. - vFeat.z);
         }`);
   };
-  m.customProgramCacheKey = () => 'oiseau-2';
+  m.customProgramCacheKey = () => 'oiseau-4';
   return m;
 }
 

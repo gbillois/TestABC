@@ -88,6 +88,11 @@ export class Sculpt {
     }
     return d * k;
   }
+  // le champ réduit à quelques pièces (pour mesurer le corps sans le cou ni les pattes)
+  only(names) {
+    const sub = new Sculpt(this.k); sub.parts = this.parts.filter(p => names.includes(p.name));
+    return (x, y, z) => sub.d(x, y, z);
+  }
   // les deux pièces les plus proches et leurs distances (pour fondre la peinture d'une pièce à l'autre)
   nearest2(x, y, z) {
     x /= this.k; y /= this.k; z /= this.k;
@@ -175,11 +180,57 @@ export function surfaceNets(sdf, box, h, {clipY = -1e9} = {}) {
 }
 
 // Occlusion ambiante mesurée dans le champ (quelques pas le long de la normale).
-export function ambientOcclusion(sdf, x, y, z, n, s) {
+export function ambientOcclusion(sdf, x, y, z, n, s, k = .85) {
   let occ = 0, w = 1;
   for (let i = 1; i <= 5; i++) { const t = i * s; occ += w * Math.max(0, t - sdf(x + n[0] * t, y + n[1] * t, z + n[2] * t)) / t; w *= .6; }
-  return clamp(1 - .6 * occ);
+  return clamp(1 - k * occ, .25, 1);
 }
+
+// Bruit de valeur 3D (pour casser le contour lisse : les plumes qui dépassent un peu).
+const hash3 = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function noise3(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k;
+  const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v), sw = w * w * (3 - 2 * w);
+  const l = (a, b, t) => a + (b - a) * t;
+  return l(l(l(hash3(i, j, k), hash3(i + 1, j, k), su), l(hash3(i, j + 1, k), hash3(i + 1, j + 1, k), su), sv),
+    l(l(hash3(i, j, k + 1), hash3(i + 1, j, k + 1), su), l(hash3(i, j + 1, k + 1), hash3(i + 1, j + 1, k + 1), su), sv), sw);
+}
+
+// Une plume posée sur le corps (rémige, tertiaire, scapulaire) : son chemin [x, z] vu de dessus est projeté sur la
+// surface (cherchée d'en haut), soulevé de lift(t) ; au-delà du corps la plume prolonge sa pente. Section aplatie :
+// demi-largeur w(t), épaisseur e ; tilt relève le bord extérieur (les plumes se chevauchent en tuiles).
+export function featherGeo(sdf, path, {w, e = .0012, lift = () => .001, n = 18, nA = 10, tilt = 0, yMax = 3}) {
+  const curve = new T.CatmullRomCurve3(path.map(p => new T.Vector3(p[0], 0, p[1])));
+  const pts = [];
+  let last = null, slope = 0;
+  for (let i = 0; i <= n; i++) {
+    const c = curve.getPointAt(i / n);
+    const hit = surfaceAlong(sdf, [c.x, yMax, c.z], [0, -1, 0], yMax + 1);
+    let y = hit[1];
+    const on = sdf(hit[0], hit[1], hit[2]) < .002 && y > -1;
+    // au-delà du corps : la hauteur donnée par le chemin ([x, z, y] : la pointe posée sur la queue), sinon la pente prolongée
+    const fin = path[path.length - 1];
+    if (!on && fin.length > 2 && last) y = mix(last[1], fin[2], clamp(1 / Math.max(n - i, 1)));
+    else if (!on && last) y = last[1] + slope * Math.hypot(c.x - last[0], c.z - last[2]);
+    if (on && last) slope = (y - last[1]) / (Math.hypot(c.x - last[0], c.z - last[2]) || 1);
+    last = [c.x, y, c.z];
+    pts.push([c.x, y + lift(i / n), c.z]);
+  }
+  const C2 = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)));
+  const e2 = .0015;
+  return loft(t => {
+    const c = C2.getPointAt(t), tg = C2.getTangentAt(t);
+    // la normale de la surface sous la plume (ou le haut si l'on est au-delà)
+    const gx = sdf(c.x + e2, c.y, c.z) - sdf(c.x - e2, c.y, c.z), gy = sdf(c.x, c.y + e2, c.z) - sdf(c.x, c.y - e2, c.z), gz = sdf(c.x, c.y, c.z + e2) - sdf(c.x, c.y, c.z - e2);
+    let N = new T.Vector3(gx, gy, gz); if (N.lengthSq() < 1e-12 || sdf(c.x, c.y, c.z) > .02) N.set(0, 1, 0); N.normalize();
+    const X = new T.Vector3().crossVectors(tg, N).normalize(), Y = new T.Vector3().crossVectors(X, tg).normalize();
+    const ca = Math.cos(tilt), sa = Math.sin(tilt);
+    const Xr = X.clone().multiplyScalar(ca).addScaledVector(Y, sa), Yr = Y.clone().multiplyScalar(ca).addScaledVector(X, -sa);
+    const ww = w(t);
+    return {c: [c.x + Yr.x * e, c.y + Yr.y * e, c.z + Yr.z * e], X: Xr.toArray(), Y: Yr.toArray(), w: ww, hu: e, hd: e * .6, ew: .6, eh: 1};
+  }, n * 2, nA);
+}
+
 
 // ---- lofts : une suite de sections le long de t ∈ [0, 1]
 // at(t) → {c: centre, X: axe de largeur (unitaire), Y: axe de hauteur (unitaire), w, hu (dessus), hd (dessous), ew, eh}
@@ -286,11 +337,28 @@ export class Bird {
 
 // Le point de la surface le long d'un rayon (pour poser un œil sur la joue, une narine sur le bec).
 export function surfaceAlong(sdf, o, dir, max = .5) {
-  let t = 0;
-  for (let i = 0; i < 200 && t < max; i++) {
-    const d = sdf(o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t);
+  // marche prudente (nos champs ne sont pas des distances exactes), puis dichotomie entre le dernier point dehors et le
+  // premier point dedans : on s'arrête sur la surface, pas sous elle
+  const at = t => sdf(o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t);
+  let t = 0, prev = 0;
+  // départ dedans (l'œil cherché depuis le milieu de la tête) : on sort, puis on revient sur la surface
+  if (at(0) < 0) {
+    let i = 0;
+    while (at(t) < 0 && t < max && i++ < 2000) { prev = t; t += Math.max(-at(t) * .8, 1e-4); }
+    let a = prev, b = t;
+    for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (at(m) < 0) a = m; else b = m; }
+    t = (a + b) / 2;
+    return [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
+  }
+  for (let i = 0; i < 400 && t < max; i++) {
+    const d = at(t);
     if (Math.abs(d) < 1e-5) break;
-    t += Math.max(d, 1e-4) * (d > 0 ? .9 : 1);
+    if (d < 0) {
+      let a = prev, b = t;
+      for (let k = 0; k < 30; k++) { const m = (a + b) / 2; if (at(m) > 0) a = m; else b = m; }
+      t = (a + b) / 2; break;
+    }
+    prev = t; t += Math.max(d * .8, 1e-4);
   }
   return [o[0] + dir[0] * t, o[1] + dir[1] * t, o[2] + dir[2] * t];
 }

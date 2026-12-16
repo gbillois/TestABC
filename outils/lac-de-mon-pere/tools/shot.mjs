@@ -14,7 +14,7 @@ for (const s of shots) {
   await page.goto(`${base}?high&view=${view}&${query}`);
   await page.waitForFunction(() => window.lac?.ready, null, {timeout: 900000});
   await page.waitForTimeout(2500);
-  if (process.env.NOUI) await page.evaluate(() => { for (const id of ['panel', 'pad']) document.getElementById(id).hidden = true; });
+  if (process.env.NOUI) await page.evaluate(() => { for (const id of ['panel', 'pad', 'haut']) document.getElementById(id).hidden = true; });
   await page.screenshot({timeout: 300000, path: `${out}/${view}${query ? '-' + query.replace(/[^a-z0-9]+/gi, '_') : ''}.png`});
   console.log('ok', s);
 }
