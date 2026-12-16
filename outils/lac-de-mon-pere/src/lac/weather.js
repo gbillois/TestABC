@@ -35,6 +35,9 @@ export const SKIES = {
   sombre: {label: 'Gris sombre', storm: .5, haze: 1.1, visibility: 16, clouds: .5, stratus: 1, brightness: .61, threshold: .41, cumSize: 1.56, stratusTexture: 1, stratusBright: .72, stratusDark: .95},
   // Brume de novembre (IMG_3019) : les peupliers d'en face, à 1,2 km, ne sont plus qu'une silhouette gris bleu (Koschmieder : 3 km).
   brume: {label: 'Brume', storm: .3, haze: 2, visibility: 3, clouds: .2, stratus: 1, threshold: .4, brightness: .92, neutral: .14, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
+  // Pluie et neige (précipitations : precip.js). Plafond bas et gris, lumière plate.
+  pluie: {label: 'Pluie', storm: .55, haze: 1.6, visibility: 6, clouds: .4, stratus: 1, stratusTexture: .4, stratusBright: .7, stratusDark: .75, rain: 1},
+  neige: {label: 'Neige', storm: .35, haze: 1.8, visibility: 4, clouds: .3, stratus: 1, stratusTexture: .2, stratusBright: 1.05, stratusDark: .3, snow: 1},
   orage: {label: 'Orageux', storm: .85, haze: 1.2, visibility: 9, clouds: 1, threshold: .395, brightness: .46, stratus: .72},
 };
 

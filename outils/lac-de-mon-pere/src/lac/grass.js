@@ -4,12 +4,13 @@
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
+import {weatherUniforms} from './precip.js';
 import {inGreve, noPave, gravelAt} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
   attribute vec4 shape;   // cap, inclinaison, largeur, graine
-  uniform float time, windForce, fadeStart, fadeEnd;
+  uniform float time, windForce, fadeStart, fadeEnd, snowCover;
   uniform vec2 windDir;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
@@ -22,7 +23,8 @@ const vertexShader = /* glsl */`
     vec3 side = vec3(-dir.y, 0., dir.x);
     vec3 base = vec3(blade.x, blade.z - .012, blade.y);
     float d = distance(cameraPosition.xz, base.xz);
-    float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d));
+    // Sous la neige, l'herbe disparaît presque (seules les pointes dépassent).
+    float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d)) * (1. - .8 * snowCover);
     // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
     float gust = .55 + .45 * sin(time * 1.7 + base.x * .35 + base.z * .21 + shape.w * 6.28);
     vec2 bend = dir * shape.y + windDir * windForce * gust * .5;
@@ -43,7 +45,7 @@ const vertexShader = /* glsl */`
 
 const fragmentShader = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
-  uniform float dull;
+  uniform float dull, snowCover;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
   #include <common>
@@ -67,6 +69,7 @@ const fragmentShader = /* glsl */`
     // Hiver et fin d'automne : herbe plus sombre, olive et nettement moins saturée.
     float lum = dot(col, vec3(.3, .59, .11));
     col = mix(col, mix(vec3(lum), col, .45) * vec3(1., .97, .8) * .85, dull);
+    col = mix(col, vec3(.8, .83, .88), snowCover * .85);
     float ao = mix(.1, 1., smoothstep(0., .9, vT));
     float NL = max(0., dot(N, sunDir));
     float back = pow(max(0., dot(-V, sunDir)), 3.) * .5;   // lumière à travers le brin
@@ -155,7 +158,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
       fadeStart: {value: R * .7}, fadeEnd: {value: R},
-      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0},
+      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0}, snowCover: weatherUniforms.snowCover,
     },
     vertexShader, fragmentShader, side: T.DoubleSide,
   });

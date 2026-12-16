@@ -10,6 +10,7 @@ import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
+import {createPrecip, weatherizeScene} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
@@ -132,6 +133,13 @@ async function start() {
   const simple=simpleUI({controls,boat,instruments});
   const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
   scene.add(chart.group);
+  // Pluie, neige, sol mouillé et manteau neigeux sur tous les matériaux opaques (sauf l'eau, le ciel et les nuages).
+  const precip = createPrecip({low});
+  scene.add(precip.drops);
+  weatherizeScene(scene, [water.mesh, weather.sky]);
+  const precipNow = () => { const p = SKIES[weather.state.sky] || {}; return {rain: p.rain || 0, snow: p.snow || 0}; };
+  precip.settle(precipNow());
+  $('view').addEventListener('change', () => setTimeout(() => precip.settle(precipNow())));
   const reflections = polish(scene, low);
   const optics = createOptics(renderer, camera, low || params.has('direct'));
   const clock = new T.Clock();
@@ -141,6 +149,7 @@ async function start() {
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     simple.update(dt);
+    precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U});
     voisins.update(dt, camera);
     controls.update(dt);
     weather.update(dt, time, camera);
@@ -180,7 +189,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

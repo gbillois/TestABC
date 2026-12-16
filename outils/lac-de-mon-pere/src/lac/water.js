@@ -6,6 +6,7 @@
 //  - rugosité non résolue de Cox et Munk (1954) pour le scintillement du soleil,
 //  - eau turbide : transparence au disque de Secchi 0,3 à 1,2 m (AERMC 2023).
 import * as T from 'three';
+import {weatherUniforms} from './precip.js';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 import {makeWind} from '../sierra/capillary.js';
 import {waveBands} from '../sierra/spectrum.js';
@@ -75,7 +76,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 color;
   uniform int wakeCount;
   uniform vec4 swimmers[8], strokes[8];  // xz, cap ; longueur, vitesse, phase, distance
-  uniform float dusk, mist, whiteSky;
+  uniform float dusk, mist, whiteSky, rainRate;
   uniform vec4 bedRect;
   uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
   uniform vec2 windDir, windRot;
@@ -291,6 +292,20 @@ const fragmentShader = /* glsl */`
     slope += lap.xy;
     // La vaguelette qui recule découvre la grève ; celle qui monte noie le bord : profondeur effective.
     float hEff = h0 + lap.z;
+    // Ronds de pluie : dans chaque cellule de 60 cm, une goutte tombe à son heure et un anneau s'élargit puis s'éteint.
+    if (rainRate > .01 && dist < 60.) {
+      vec2 rp = p * 1.6, ci = floor(rp), ringSlope = vec2(0.);
+      for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
+        vec2 c = ci + vec2(float(a), float(b));
+        float r1 = salt(c), r2 = salt(c + 17.3);
+        if (r2 > .35 + .65 * rainRate) continue;
+        float life = fract(time * .85 + r1 * 7.);
+        vec2 d = rp - c - vec2(r1, r2);
+        float w = length(d) - life * 1.15;
+        ringSlope += normalize(d + 1e-4) * exp(-w * w * 70.) * (1. - life) * cos(w * 32.) * .3;
+      }
+      slope += ringSlope * rainRate * .7 * (1. - smoothstep(10., 34., dist));
+    }
     float lightMask=dist<155.?sunlight(vWorld):1.;
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
@@ -426,6 +441,7 @@ export function createWater(data, renderer, {low,sun}) {
   if(sun)m.uniforms.shadeMatrix.value=sun.shadow.matrix;
   m.fog = true;
   m.transparent = true;
+  m.uniforms.rainRate = weatherUniforms.rainRate;
   m.uniforms.color.value = new T.Color(1, 1, 1);
   const bed = bedTexture(data.levels.lake);
   const lv = data.levels.lake;

@@ -22,6 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
+import {weatherUniforms} from './precip.js';
 import {distantTrees} from './canopy.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -449,16 +450,21 @@ const common = /* glsl */`
     return vec3(c * n.x - s * n.z, n.y, s * n.x + c * n.z);
   }
   // balancement : tout l'arbre (lent), puis chaque rameau (rapide), d'autant plus que l'on est haut et loin du tronc
+  // Par vent fort, des rafales traversent le paysage (fronts qui avancent à 6 m/s) : l'arbre se couche, tient, puis revient.
   vec3 sway(vec3 local, vec3 world) {
     float h = max(0., local.y) / 10.;
     float ph = iSize.z * 6.28;
-    float big = sin(time * .7 + ph) * .6 + sin(time * 1.3 + ph * 2.) * .4;
-    float small = sin(time * 3.1 + world.x * .7 + world.z * .5) * sin(time * 2.3 + world.y);
-    return vec3(1., 0., .6) * (big * .05 * h * h + small * .03 * h) * wind;
+    float front = sin(dot(iPos.xz, vec2(.07, .05)) - time * .55) * .5 + .5;
+    float gustF = 1. + 1.6 * smoothstep(.55, .95, front) * smoothstep(.6, 1.6, wind);
+    float big = sin(time * .7 + ph) * .6 + sin(time * 1.3 + ph * 2.) * .4 + .7 * (gustF - 1.);
+    float small = sin(time * 3.1 + world.x * .7 + world.z * .5) * sin(time * 2.3 + world.y)
+                + .6 * sin(time * 7.3 + world.x * 2.1 + world.y * 1.7) * smoothstep(.4, 1.5, wind);
+    return vec3(1., 0., .6) * (big * .07 * h * h + small * .04 * h) * wind * gustF;
   }
 `;
 const lightPars = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
+  uniform float snowCover;
 `;
 
 const leafVertex = common + /* glsl */`
@@ -552,6 +558,8 @@ const leafFragment = lightPars + /* glsl */`
       float turnA = clamp(autumn * (.6 + .8 * fract(vSeed * 7.3)) + (leafId - .5) * .3 * autumn, 0., 1.);
       col = mix(green, fall * (.55 + .9 * A.r), turnA);
     }
+    // Neige posée sur les feuilles et les rameaux tournés vers le ciel (Les Voyageurs du temps : neige sur les cartes).
+    col = mix(col, vec3(.86, .89, .95) * (.75 + .3 * A.r), snowCover * smoothstep(.0, .55, N.y + .45 * (fract(vSeed * 17.3) - .5)));
     vec3 trans = col * vec3(1.15, 1.25, .6);
     back *= .8 - .5 * fade;
     vec3 light = sunColor * (diffuse * self * .8 * (1. - .3 * fade) + spec) + sunColor * back * trans / max(col, vec3(.02))
@@ -610,6 +618,8 @@ const woodFragment = lightPars + /* glsl */`
     // mousse au pied, côté nord
     vec3 N = normalize(vN);
     col = mix(col, vec3(.12, .16, .06), smoothstep(1.2, 0., vLocal.y) * smoothstep(.2, -.6, N.z) * .6 * step(vOrd, .5));
+    // neige sur le dessus des branches
+    col = mix(col, vec3(.86, .89, .95) * .9, max(snowy, snowCover) * smoothstep(.35, .75, N.y));
     float d = max(0., dot(N, sunDir) * .8 + .2);
     vec3 light = sunColor * d * .7 + skyLight * (.55 + .45 * N.y) * 1.1;
     gl_FragColor = vec4(col * light, 1.);
@@ -671,7 +681,7 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   const atlas = sprayAtlas(low ? 512 : 1024);
   const shared = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
-    time: {value: 0}, wind: {value: .5},
+    time: {value: 0}, wind: {value: .5}, snowCover: weatherUniforms.snowCover, gust: {value: 0},
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
@@ -833,7 +843,7 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
     shared.sunColor.value.copy(env.sunColor);
     shared.skyLight.value.copy(env.skyLight);
     shared.time.value = clock.getElapsedTime();
-    if (state.windSpeed != null) shared.wind.value = Math.min(2, .2 + state.windSpeed / 6);
+    if (state.windSpeed != null) shared.wind.value = Math.min(2.4, .2 + state.windSpeed / 4.5);
     const s = season(state.month, state.day);
     leafShared.leafAmount.value = s.leaves;
     leafShared.autumn.value = s.autumn;
