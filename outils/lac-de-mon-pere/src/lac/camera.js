@@ -40,7 +40,7 @@ export function createViews(data) {
       ambiance: {date: '2021-11-13', h: 11.7, sky: 'couvert', wind: 1, from: 225, secchi: .45}},
     {id: 'chemin', label: 'Le chemin du bord du lac', mode: 'pied', x: -126.2, z: 333.1, heading: 79.6, pitch: -8, fov: 51,
       ambiance: {date: '2019-05-31', h: 10.3, sky: 'cumulus', wind: 1, from: 225}},
-    {id: 'louisette', label: 'La Louisette, le petit canot vert', mode: 'pied', x: -698.1, z: -255.9, heading: 110.8, pitch: -14, fov: 69,
+    {id: 'louisette', label: 'La Louisette, le petit canot vert', mode: 'pied', x: -701.28, z: -259.43, heading: 110, pitch: -14, fov: 69,
       ambiance: {date: '2022-05-26', h: 14.95, sky: 'nuageux', wind: 1, from: 225}},
     {id: 'pedalo', label: 'La base de voile vue d\'un pédalo', mode: 'eau', x: -680.5, z: -246, heading: 352, pitch: -3, fov: 69,
       ambiance: {date: '2022-05-26', h: 15.13, sky: 'nuageux', wind: 1, from: 225}},

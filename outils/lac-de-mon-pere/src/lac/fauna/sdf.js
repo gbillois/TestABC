@@ -62,20 +62,23 @@ export function smin(a, b, k) {
 
 // Un modèle : des pièces nommées réunies par fondus doux, dans l'ordre.
 export class Sculpt {
-  constructor() { this.parts = []; }
+  // k : échelle de tout le modèle (on dessine à une taille, on le met à la taille mesurée)
+  constructor(k = 1) { this.parts = []; this.k = k; }
   add(name, f, k = 0) { this.parts.push({name, f, k}); return this; }
   sub(name, f, k = 0) { this.parts.push({name, f, k, sub: true}); return this; }
   d(x, y, z) {
+    const k = this.k; x /= k; y /= k; z /= k;
     let d = 1e9;
     for (const p of this.parts) {
       const v = p.f(x, y, z);
       if (p.sub) d = -smin(-d, v, p.k);   // creux (narines, gorge)
       else d = smin(d, v, p.k);
     }
-    return d;
+    return d * k;
   }
   // la pièce la plus proche (pour la peinture)
   nearest(x, y, z) {
+    x /= this.k; y /= this.k; z /= this.k;
     let best = null, bd = 1e9;
     for (const p of this.parts) { if (p.sub) continue; const v = p.f(x, y, z); if (v < bd) { bd = v; best = p.name; } }
     return best;
