@@ -1,68 +1,102 @@
-# Reprise du travail (état au 16 décembre 2026, troisième séance)
+# Reprise du travail (état au 16 décembre 2026, fin de la troisième séance)
 
-Branche : `claude/elegant-ride-mmfcx4`. Main n'est pas encore mis à jour avec ce qui suit.
+Branche : `claude/elegant-ride-mmfcx4` (tout est poussé). `main` n'est pas encore mis à jour avec ce travail.
 
-## Fait et intégré
+## Comment reprendre
+
+1. Se placer sur la branche : `git switch claude/elegant-ride-mmfcx4 && git pull`.
+2. Fabriquer le jeu après chaque modification des sources : `bash outils/lac-de-mon-pere/fabriquer.sh`
+   (réécrit `lac-de-mon-pere/index.html` et `lac-de-mon-pere/assets/` ; ne jamais les modifier à la main).
+3. Servir le dépôt **sur la boucle locale seulement**, depuis la racine de TestABC :
+   `python3 -m http.server 8765 --bind 127.0.0.1` (jamais sans `--bind` : par défaut il écoute sur toutes les interfaces).
+4. Rendre des vues :
+   `GPU=1 NOUI=1 VP=<l>x<h> node outils/lac-de-mon-pere/tools/shot.mjs http://127.0.0.1:8765/lac-de-mon-pere/ <dossier> <vue…>`
+   - `GPU=1` : rendu par la carte graphique (Metal), environ 10 s par vue ; sans lui, rendu logiciel SwiftShader (plusieurs minutes).
+   - `NOUI=1` : masque l'interface.
+   - Playwright n'est pas installé dans ce projet ; sur le Mac, on emprunte celui d'un autre dépôt :
+     `NODE_PATH=~/Documents/GitHub/TDMultiRush/node_modules`.
+   - Format : celui de la photo de la vue (tableau ci-dessous).
+5. Comparer aux photos de référence (gardées **hors du dépôt**, sur l'iCloud du propriétaire ; les convertir en JPEG
+   dans un dossier temporaire, par exemple avec `sips -s format jpeg -Z 1280`), puis faire passer le vérificateur exigeant.
+   Le vérificateur se trompe parfois : contrôler chaque remarque sur les images avant de corriger.
+6. Commiter et pousser par étapes.
+
+### Vues de référence et format de rendu
+
+| Vue | Photo | Format | Remarque |
+| --- | --- | --- | --- |
+| `louisette` | IMG_6501 | 960x1280 | canot vert sur la grève, 26 mai 2022 |
+| `pedalo` | IMG_6511 | 960x1280 | depuis un pédalo blanc, ciel `sombre` |
+| `amarrage` | IMG_8184 | 960x1280 | ponton d'amarrage, 9 novembre 2025 |
+| `ponton` | photo n° 2 | 960x1280 | ponton flottant de la base de voile |
+| `basevoile` | IMG_8212 | 960x1280 | catamaran sur la pelouse |
+| `cygne` | IMG_3019 | 1280x960 | brume de novembre |
+| `roseauxsud` | IMG_3092 | 1280x960 | rive sud, novembre |
+| `chemin` | IMG_1673 | 1280x960 | chemin goudronné, plein soleil |
+| `hauteur` | IMG_0957 | 1280x960 | depuis une fenêtre d'étage |
+| `nuit` | IMG_5277 | 1280x960 | pleine lune sur la Motte |
+| `photo1`, `roseaux`, `colvert`, `cygne-pres` | photo n° 1, IMG_1649, aucune | 1280x720 | vraisemblance |
+
+Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
+
+## Fait et intégré (avant ces séances)
 - Arbres en code (croissance botanique, essences du document LPO 2008, saisons, LOD) : `src/lac/trees.js`, banc `tools/banc-arbres/`.
 - Rue et maisons en face de l'aire de camping-cars (dont la maison bleu ciel) : `src/lac/street.js`.
-- Faune et flore d'après la LPO : `src/lac/fauna.js`, `src/lac/fauna/` (oiseaux en volume, bec du colvert refait, contrôle des tailles : `node tools/banc-faune/mesures.mjs`), `src/lac/flora.js`.
-- Sons synthétisés d'après Sierra Water (aucun enregistrement) : `src/lac/audio.js`, `src/lac/audio/` ; audit section 10 de `lac-de-mon-pere/AUDIT.md`.
-- Barre de boutons ronds (saison, météo, moment, son) comme dans Les Voyageurs du temps : `index.html`, `src/style.css`, `barre()` de `src/main.js`.
-- Reflet du soleil noyé sous ciel couvert ou brume (`state.sunGlint`) ; bateaux à terre posés avec ombre de contact (`restOnGround` de `props.js`).
+- Faune et flore d'après la LPO : `src/lac/fauna.js`, `src/lac/fauna/`, `src/lac/flora.js` ; contrôle des tailles :
+  `node tools/banc-faune/mesures.mjs` (toutes les espèces doivent rester « ok »).
+- Sons synthétisés d'après Sierra Water : `src/lac/audio.js`, `src/lac/audio/` ; audit section 10 de `lac-de-mon-pere/AUDIT.md`.
+- Barre de boutons ronds (saison, météo, moment, son) : `index.html`, `src/style.css`, `barre()` de `src/main.js`.
+- Reflet du soleil noyé sous ciel couvert ou brume ; bateaux à terre avec ombre de contact.
+- Les trois reprises A (accessoires), B (sol, eau, ciel, nuit) et C (cadrages, bâtiments) laissées en cours au
+  début de la deuxième séance sont terminées et vérifiées en image.
 
-## En cours (arrêté au milieu, les sources compilent)
-Trois reprises lancées d'après le vérificateur, interrompues avant la fin ; leurs modifications partielles sont dans les sources, non vérifiées en image :
-- A, `props.js` et `src/lac/props/` : roseaux (feuilles en ruban, panicules, plus de tiges sèches en eau libre), pontons (flotteurs trop lourds : 157 000 triangles, à alléger), Louisette en canot rotomoulé, pédalos blancs, catamaran, Optimist.
-- B, `grass.js`, `terrain.js`, `water.js`, `weather.js`, `clouds.js`, `sierra/sky.js`, `night.js`, `main.js` : herbe sans carrés pixelisés ni herbe sur l'asphalte, grève de galets sous la Louisette, rides de vent sur l'eau, chemin de lune brisé, ombres portées par beau temps, nuages structurés par temps couvert, lumières de nuit.
-- C, `camera.js`, `buildings.js`, `street.js`, `fauna.js` : cadrage de chaque vue mesuré sur les repères des photos (la Motte, l'île, les pontons), vues rapprochées `colvert` et `cygne-pres`, fenêtres, base de voile, camping-cars.
+## Fait pendant les deuxième et troisième séances (vérifié en image contre les photos)
+- **Cadrages** : vue `ponton` recalée au pied du bras d'amarrage (-657 ; -348,5) ; vue `amarrage` recalée (seuil à 4,3 m) ;
+  vue `pedalo` embarquée (pédalo blanc au premier plan, œil à 1,3 m : option `eye` en mode `eau` de `camera.js`).
+- **Sol** (`terrain.js`, `grass.js`) :
+  - enrobé et béton reconnus sur l'orthophoto (gris clair peu saturé), sans pelouse ni brins ;
+  - `NOPAVE` exclut la rangée de pédalos blancs de l'orthophoto ;
+  - galets de rive limités à la rive ouest et à la plage (`gravelAt`) ; ailleurs, berge de terre et herbe jusqu'à l'eau ;
+  - plus de galets visibles sous 25 cm d'eau trouble ;
+  - `GREVES` : grèves de terre (paramètre `p` : 0 terre seule, 1 plaques de galets, 2 gravier continu) ;
+  - plus de carré sans brins pour un pixel isolé de l'orthophoto.
+- **Eau** (`water.js`) : rides fines résolues, rugosité par calme plat abaissée, éventail du reflet plafonné ;
+  eau grise hors efflorescence (Secchi > 0,5 m).
+- **Ciel** (`weather.js`, `clouds.js`, `sierra/sky.js`) :
+  - préréglages ajoutés : `sombre` (IMG_6511) et `epars` (IMG_0957) ;
+  - `chemin` passe en `beau` et la brume en visibilité 3 km ;
+  - relief irrégulier des stratus ;
+  - Lune orangée non saturée.
+- **Nuit** (`main.js`, `features.js`, `night.js`) : scintillement de la Lune réduit, jet d'eau coupé la nuit (il brillait en
+  trait blanc dans le reflet), plus de fenêtres et de lampadaires allumés.
+- **Végétation** :
+  - rive sud ouverte sur le lac (massifs de roseaux latéraux, feuilles de peuplier) ;
+  - panicules brun gris clairsemées ;
+  - arbres nus dès début novembre, ramilles nues denses au loin ;
+  - feuilles de platane brunes ;
+  - haies des jardins en arbustes arrondis.
+- **Objets** :
+  - cubes du ponton à 108 triangles ;
+  - tôle larmée mate ;
+  - safrans du catamaran fixés et coque de Dart 16 ;
+  - Louisette satinée ;
+  - camping-cars de modèles différents (deux sur l'aire, comme sur IMG_0957) ;
+  - bardage nervuré du club (motif 11 de `street.js`) ;
+  - cou du cygne épaissi.
 
-## Fait pendant la deuxième séance (rendus par la carte graphique, comparés aux photos)
-- Rendus : `GPU=1 VP=960x1280 NOUI=1 node tools/shot.mjs …` (10 s par vue au lieu de plusieurs minutes). Les vues prises en
-  portrait (louisette, pedalo, amarrage, ponton, basevoile) se rendent en 960x1280, les autres en 1280x960, comme les photos.
-- Vue `ponton` recalée sur la berge au pied du bras d'amarrage (-657 ; -348,5) : le ponton, reposé d'après l'orthophoto par
-  la reprise A, était hors champ. Cubes du ponton à 108 triangles au lieu de 300.
-- Enrobé et béton (gris clair peu saturé sur l'orthophoto) rendus comme tels au sol (`terrain.js`) et sans brins (`grass.js`) :
-  le chemin du bord apparaît dans la vue `chemin`. `NOPAVE` (terrain.js) exclut la rangée de pédalos blancs de l'orthophoto.
-- Herbe : un pixel isolé non vert de l'orthophoto ne fait plus de carré sans brins.
-- Nuit : la Lune basse se reflète en disque avec quelques éclats (rugosité par calme plat abaissée, éventail du reflet
-  plafonné, `water.js`) ; halo de la Lune resserré (`sierra/sky.js`).
-- Camping-cars : trois modèles (longueurs, capucine, climatiseur).
+## Reste à faire, par priorité
+1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,
+   pas de sillage en V derrière un oiseau qui nage (IMG_3019 en montre un net).
+2. **Rive d'en face** (`amarrage`, `cygne`, `roseauxsud`) : bande d'arbres basse et uniforme ; il manque les peupliers en
+   flèche et le saule pleureur des photos de novembre.
+3. **Pédalos de la grève** (`pedalo`, `photo1`, `louisette`) : capsules sans détail vues de loin ; mât à fanion rouge et blanc
+   absent près de la Louisette.
+4. **Arbres en feuilles** (`roseaux`, `chemin`) : bords de houppier trop nets, aspect découpé de près.
+5. **Nuit** : horizon à 0,51 de la hauteur au lieu de 0,60 (prise plus en hauteur ?) ; lumières de rive encore peu nombreuses.
+6. Puis mettre à jour `main` (avec l'accord du propriétaire).
 
-## Reste du verdict du vérificateur (deuxième séance)
-- `pedalo` (4/10) : vue embarquée à rendre (proue du pédalo au premier plan), pédalos colorés à l'eau, plus grands.
-- `roseauxsud` (3/10) : mur de roseaux plein cadre ; la photo montre une ouverture sur le lac. Sol de galets trop régulier.
-- `basevoile` : le catamaran Dart 16 n'a qu'une coque vue de côté, safrans relevés qui semblent flotter.
-- `cygne` : rive d'en face trop nette et colorée pour la brume ; eau qui verdit en bas de l'image.
-- `amarrage` : ponton petit dans le cadre ; rideau d'arbres plat au loin.
-- `nuit` : horizon à 0,51 au lieu de 0,60 (prise plus en hauteur ?), camping-car au premier plan absent.
+## Rappels
+- Tout en code : aucune texture, modèle ni son téléchargé, même CC0.
+- Aucune photo de référence, adresse ni donnée personnelle dans le dépôt ; libellés neutres pour la rue.
 - Ne pas ajouter de personnes : les photos en montrent, le jeu non.
-
-## Fait pendant la troisième séance (passe de réalisme, trois passages du vérificateur)
-- Serveur de rendu : `python3 -m http.server 8765 --bind 127.0.0.1` depuis la racine de TestABC (boucle locale seulement),
-  rendus `GPU=1 NOUI=1 VP=… node tools/shot.mjs http://127.0.0.1:8765/lac-de-mon-pere/ <dossier> <vue>`.
-- Pédalo : vue embarquée (pédalo blanc au premier plan, œil à 1,3 m), préréglage de ciel « sombre », rides de vent ;
-  bardage nervuré du club (motif 11 de street.js).
-- Rive sud (IMG_3092) : ouverture sur le lac, berge de terre sèche, feuilles de peuplier ; panicules brun gris.
-- Grèves de galets limitées à la rive ouest et à la plage (`gravelAt`, terrain.js) ; ailleurs herbe et terre jusqu'à l'eau.
-- Brume de novembre (visibilité 3 km), arbres nus dès début novembre, ramilles nues denses au loin.
-- Ponton d'amarrage recadré, tôle larmée mate, feuilles de platane brunes ; gravier continu sous la Louisette.
-- Catamaran : safrans fixés (mèche, ferrures, barres), coque de Dart 16 ; Louisette satinée.
-- Ciels : grand beau pour `chemin`, cumulus épars (`epars`) pour `hauteur` ; deux camping-cars sur l'aire.
-- Nuit : Lune orangée non saturée, jet d'eau coupé la nuit, plus de fenêtres allumées.
-- Haies des jardins : arbustes arrondis au lieu de blocs taillés ; cou du cygne épaissi.
-
-## Reste (verdicts du vérificateur, à confirmer en image : il se trompe parfois)
-- Cygnes : modèle encore « bouée » à 13 m et poses identiques ; pas de sillage en V derrière un oiseau qui nage.
-- Rive opposée : bande d'arbres basse et uniforme (peupliers en flèche et saule pleureur absents des photos de novembre).
-- Pédalos de la grève : capsules sans détail vues de loin.
-- Arbres en feuilles : bords de houppier trop nets, aspect découpé de près (vue `roseaux`, `chemin`).
-
-## À faire ensuite
-1. Relire les diffs de ces fichiers (`git diff 843e76b -- outils/lac-de-mon-pere/src`), finir chaque reprise, refabriquer (`bash outils/lac-de-mon-pere/fabriquer.sh`).
-2. Rendre toutes les vues (`NOUI=1 node tools/shot.mjs http://localhost:<port>/lac-de-mon-pere/ <dossier> <vues…>`) et repasser le vérificateur exigeant contre les photos de référence (gardées hors du dépôt).
-3. Ses dix priorités (scores actuels 2 à 6 sur 10) : roseaux ; cadrages et champs de vision ; herbe ; eau ; ciel et ombres ; pontons ; bateaux et camping-cars ; bâtiments et base de voile ; arbres de novembre et peupliers des rives ; cygnes visibles et lumières de nuit.
-4. Puis mettre à jour main.
-
-Conseil : les rendus sont bien plus rapides sur une machine avec carte graphique (ici, rendu logiciel : plusieurs minutes par vue).
-
-Rappels : tout en code (aucune texture, modèle ni son téléchargé, même CC0) ; aucune photo de référence, adresse ni donnée personnelle dans le dépôt ; libellés neutres pour la rue.
+- Serveur local toujours sur `127.0.0.1`.
