@@ -1,6 +1,7 @@
 // Chargement des données préparées par tools/bake.py (sources IGN, Licence Ouverte Etalab 2.0).
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
+import {OSM} from './loisirs-osm.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
 
 async function grid(name, info, meta) {
@@ -83,6 +84,42 @@ function creuserBras(g) {
   }
 }
 
+// Enveloppe convexe des bassins du Ludolac élargie de 7 m (la même que loisirs.js), le niveau moyen du sol dedans, et le
+// relief ramené à ce niveau (avec un raccord progressif sur 6 m autour).
+export function envLudolac() {
+  const pts = ['bassin1', 'bassin2', 'bassin3', 'bassin4'].flatMap(k => OSM[k]).map(([x, z]) => [x, z]);
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...pts].reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  const env0 = lo.slice(0, -1).concat(hi.slice(0, -1));
+  const cx = env0.reduce((a, p) => a + p[0], 0) / env0.length, cz = env0.reduce((a, p) => a + p[1], 0) / env0.length;
+  const env = env0.map(([x, z]) => { const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1; return [x + dx / l * 7, z + dz / l * 7]; });
+  return {env0, env, cx, cz};
+}
+function dansPoly(x, z, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
+function aplanirLudolac(grilles, h0) {
+  const {env} = envLudolac(), bassins = ['bassin1', 'bassin2', 'bassin3', 'bassin4'].map(k => OSM[k]);
+  const dans = (x, z) => { let c = false; for (let i = 0, j = env.length - 1; i < env.length; j = i++) { const [xi, zi] = env[i], [xj, zj] = env[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  const dist = (x, z) => { let d = 1e9; for (let i = 0; i < env.length; i++) { const [ax, az] = env[i], [bx, bz] = env[(i + 1) % env.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return dans(x, z) ? 0 : d; };
+  let s = 0, n = 0;
+  const xs = env.map(p => p[0]), zs = env.map(p => p[1]), x0 = Math.min(...xs) - 6, x1 = Math.max(...xs) + 6, z0 = Math.min(...zs) - 6, z1 = Math.max(...zs) + 6;
+  for (let x = x0; x <= x1; x += 2) for (let z = z0; z <= z1; z += 2) if (dans(x, z)) { s += h0(x, z); n++; }
+  const niveau = n ? s / n : 2;
+  for (const g of grilles) for (let j = 0; j < g.h; j++) {
+    const z = g.z0 + (j + .5) * g.cell; if (z < z0 || z > z1) continue;
+    for (let i = 0; i < g.w; i++) {
+      const x = g.x0 + (i + .5) * g.cell; if (x < x0 || x > x1) continue;
+      const d = dist(x, z); if (d > 6) continue;
+      const t = d / 6, k = i + j * g.w; g.y[k] = niveau * (1 - t * t * (3 - 2 * t)) + g.y[k] * t * t * (3 - 2 * t);
+      // sous les bassins (et une maille autour), le relief descend sous leur fond : il ne recouvre plus l'eau
+      if (bassins.some(b => dansPoly(x, z, b) || [[g.cell, 0], [-g.cell, 0], [0, g.cell], [0, -g.cell]].some(([a, c]) => dansPoly(x + a, z + c, b)))) g.y[k] = niveau - 2.4;
+    }
+  }
+  return niveau;
+}
+
 export async function loadData(progress) {
   const meta = await (await fetch(url('lake.json'))).json();
   progress?.(.1, 'Relief IGN du lac');
@@ -93,8 +130,10 @@ export async function loadData(progress) {
   shoreProfile(lake);
   // Le bras d'eau de la rive est (absent du relief IGN, qui prend sa surface pour le sol) : creusé dans les grilles.
   for (const g of [lake, near]) creuserBras(g);
+  // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
+  const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);
-  return {meta, levels, buildings, heightAt, groundAt, url};
+  return {meta, levels, buildings, heightAt, groundAt, url, ludoSol};
 }

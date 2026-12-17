@@ -46,27 +46,117 @@ export function createLoisirs(data, {low} = {}) {
   const rnd = seeded(907);
   const anim = [];
 
-  // ---------------------------------------------------------------- Ludolac : bassins
+  // ---------------------------------------------------------------- Ludolac : plage minérale et bassins encastrés
+  // Photos du propriétaire (été, vues de la tour et du drone) : tout le parc aquatique est une grande plage de béton
+  // désactivé beige (pas de pelouse entre les bassins) ; les bassins sont au ras de cette plage, bordés d'une margelle
+  // blanche de 40 cm, le fond est clair (l'eau paraît turquoise), lignes bleu sombre au fond du bassin de 50 m, échelles
+  // inox, plots de départ ; une grille verte entoure le tout. Dalle extrudée percée des bassins (un appel de dessin), parois
+  // et fonds de bassins, eau translucide.
+  let ludoEau = 0, ludoSol = 0;
   {
-    const eau = new T.MeshStandardMaterial({color: 0x34b9d8, roughness: .08, metalness: .1, emissive: 0x0a3a48, emissiveIntensity: .35});
-    const margelle = new T.MeshStandardMaterial({color: 0xe8e2d2, roughness: .8});
-    const ligne = new T.MeshStandardMaterial({color: 0xd23b2b, roughness: .5});
-    for (const k of ['bassin1', 'bassin2', 'bassin3', 'bassin4']) {
-      const poly = OSM[k], [cx, cz] = centre(poly), y = Math.max(...poly.map(([x, z]) => h(x, z)), h(cx, cz)) + .06;
-      const w = flat(poly, y, eau, .25); w.name = k; group.add(w);
-      group.add(edgeTube(poly, y + .05, .22, margelle));
-      // lignes d'eau du bassin olympique (rectangle de 50 m)
-      if (k === 'bassin1') {
-        const [a, b, c, d] = poly;
-        for (let i = 1; i < 8; i++) {
-          const t = i / 8, p = V(a[0] + (d[0] - a[0]) * t, y + .03, a[1] + (d[1] - a[1]) * t), q = V(b[0] + (c[0] - b[0]) * t, y + .03, b[1] + (c[1] - b[1]) * t);
-          const L = p.distanceTo(q), m = new T.Mesh(new T.CylinderGeometry(.06, .06, L, 6), ligne);
-          m.position.copy(p).lerp(q, .5); m.quaternion.setFromUnitVectors(V(0, 1, 0), q.clone().sub(p).normalize());
-          group.add(m);
+    const ouvert = poly => poly.length > 3 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1] ? poly.slice(0, -1) : poly;
+    const ks = ['bassin1', 'bassin2', 'bassin3', 'bassin4'], polys = ks.map(k => ouvert(OSM[k]));
+    // enveloppe convexe des bassins, élargie de 7 m
+    const pts = polys.flat().map(([x, z]) => [x, z]);
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cr = (o, a2, b2) => (a2[0] - o[0]) * (b2[1] - o[1]) - (a2[1] - o[1]) * (b2[0] - o[0]);
+    const lo = [], hi = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of [...pts].reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    const env0 = lo.slice(0, -1).concat(hi.slice(0, -1)), [ex, ez] = centre(env0);
+    const grossir = (poly, d, [cx, cz] = centre(poly)) => poly.map(([x, z]) => { const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1; return [x + dx / l * d, z + dz / l * d]; });
+    const env = grossir(env0, 7, [ex, ez]);
+    // (le relief est aplani sous le parc à data.ludoSol, data.js)
+    ludoSol = (data.ludoSol ?? Math.max(...env.concat(pts).map(([x, z]) => h(x, z)))) + .04;
+    ludoEau = ludoSol - .22;
+    const fond = ludoSol - 1.5;
+    // (dalle en carreaux de 50 cm qui évitent les bassins : le découpage des trous par triangulation échouait sur les
+    // bassins arrondis ; la margelle couvre les bords en escalier)
+    const D = .5, pas = .5, cases = [];
+    const xs = env.map(p => p[0]), zs = env.map(p => p[1]);
+    const presDe = (x, z, poly, m) => { if (inPoly(x, z, poly)) return true; for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < m) return true; } return false; };
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += pas) for (let z = Math.min(...zs); z < Math.max(...zs); z += pas) {
+      const cx = x + pas / 2, cz = z + pas / 2;
+      if (!inPoly(cx, cz, env) || polys.some(pl => presDe(cx, cz, pl, .12))) continue;
+      cases.push(x, z);
+    }
+    const dpos = new Float32Array(cases.length / 2 * 12), duv = new Float32Array(cases.length / 2 * 8), didx = [];
+    for (let i = 0; i < cases.length / 2; i++) {
+      const x = cases[i * 2], z = cases[i * 2 + 1];
+      dpos.set([x, ludoSol, z, x + pas, ludoSol, z, x + pas, ludoSol, z + pas, x, ludoSol, z + pas], i * 12);
+      duv.set([x, z, x + pas, z, x + pas, z + pas, x, z + pas], i * 8);
+      const o = i * 4; didx.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    }
+    const dalleGeo = new T.BufferGeometry();
+    dalleGeo.setAttribute('position', new T.BufferAttribute(dpos, 3)); dalleGeo.setAttribute('uv', new T.BufferAttribute(duv, 2));
+    dalleGeo.setAttribute('normal', new T.BufferAttribute(new Float32Array(dpos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    dalleGeo.setIndex(didx);
+    // dalles de 1 m, joints fins : texture de béton désactivé beige
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g2 = cv.getContext('2d');
+    g2.fillStyle = '#d8c6a3'; g2.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 2600; i++) { const v = 180 + rnd() * 60; g2.fillStyle = `rgb(${v + 20},${v + 8},${v - 18})`; g2.fillRect(rnd() * 128, rnd() * 128, 1.5, 1.5); }
+    g2.strokeStyle = '#b8a582'; g2.lineWidth = 2; g2.strokeRect(0, 0, 128, 128);
+    const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const dalle = new T.Mesh(dalleGeo, new T.MeshStandardMaterial({map: tex, roughness: .9}));
+    dalle.receiveShadow = true; dalle.name = 'ludolac-plage';
+    group.add(dalle);
+    // bassins : parois carrelées, fond clair, margelle blanche, eau translucide
+    const carrelage = new T.MeshStandardMaterial({color: 0xbfe9f2, roughness: .35});
+    const fondMat = new T.MeshStandardMaterial({color: 0x9fe0ee, roughness: .4});
+    const margelle = new T.MeshStandardMaterial({color: 0xf1efe8, roughness: .7});
+    const eau = new T.MeshStandardMaterial({color: 0x2fc3dc, roughness: .04, metalness: .05, transparent: true, opacity: .62, envMapIntensity: .8});
+    const bleu = new T.MeshStandardMaterial({color: 0x1b3e78, roughness: .5});
+    const inox = new T.MeshStandardMaterial({color: 0xd6dadd, roughness: .25, metalness: .9});
+    polys.forEach((poly, n) => {
+      const [cx, cz] = centre(poly);
+      const profond = n === 0 ? 1.8 : n === 3 ? 1.2 : .9;      // bassin de 50 m, arrivée des toboggans, ludique, pataugeoire
+      const f = flat(poly, ludoSol - profond, fondMat); group.add(f);
+      const parois = [], m = poly.length;
+      for (let i = 0; i < m; i++) {
+        const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % m];
+        parois.push(x0, ludoSol, z0, x1, ludoSol, z1, x1, ludoSol - profond, z1, x0, ludoSol, z0, x1, ludoSol - profond, z1, x0, ludoSol - profond, z0);
+      }
+      const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(parois, 3)); pg.computeVertexNormals();
+      group.add(new T.Mesh(pg, new T.MeshStandardMaterial({color: 0xbfe9f2, roughness: .35, side: T.DoubleSide})));
+      const w = flat(poly, ludoEau, eau); w.name = ks[n]; w.renderOrder = 2; group.add(w);
+      // margelle : anneau de 40 cm au ras de la plage
+      const mf = new T.Shape(grossir(poly, .62).map(([x, z]) => new T.Vector2(x - cx, -(z - cz))));
+      mf.holes.push(new T.Path(poly.map(([x, z]) => new T.Vector2(x - cx, -(z - cz)))));
+      const mg = new T.Mesh(new T.ShapeGeometry(mf).rotateX(-Math.PI / 2), margelle); mg.position.set(cx, ludoSol + .015, cz); group.add(mg);
+      if (n === 0) {
+        // bassin de 50 m : huit couloirs, lignes au fond, lignes d'eau flottantes, plots de départ, échelles
+        const [A, B, C, Dd] = poly;
+        for (let i = 0; i <= 8; i++) {
+          const t = (i + .5) / 9, p = V(A[0] + (Dd[0] - A[0]) * t, 0, A[1] + (Dd[1] - A[1]) * t), q = V(B[0] + (C[0] - B[0]) * t, 0, B[1] + (C[1] - B[1]) * t);
+          const L = p.distanceTo(q) - 4, mid = p.clone().lerp(q, .5), ang = Math.atan2(q.z - p.z, q.x - p.x);
+          const ligneFond = new T.Mesh(new T.BoxGeometry(L, .02, .25), bleu); ligneFond.position.set(mid.x, ludoSol - profond + .02, mid.z); ligneFond.rotation.y = -ang; group.add(ligneFond);
+          if (i > 0) {
+            const t2 = i / 9, p2 = V(A[0] + (Dd[0] - A[0]) * t2, 0, A[1] + (Dd[1] - A[1]) * t2), q2 = V(B[0] + (C[0] - B[0]) * t2, 0, B[1] + (C[1] - B[1]) * t2);
+            const corde = new T.Mesh(new T.CylinderGeometry(.06, .06, p2.distanceTo(q2), 6).rotateZ(Math.PI / 2), new T.MeshStandardMaterial({color: i % 2 ? 0xd23b2b : 0x1f5fb8, roughness: .5}));
+            corde.position.set((p2.x + q2.x) / 2, ludoEau + .03, (p2.z + q2.z) / 2); corde.rotation.y = -Math.atan2(q2.z - p2.z, q2.x - p2.x); group.add(corde);
+            const plot = new T.Mesh(new T.BoxGeometry(.5, .7, .5), margelle);
+            plot.position.set(p2.x + (q2.x - p2.x) * -.012, ludoSol + .35, p2.z + (q2.z - p2.z) * -.012); plot.rotation.y = -Math.atan2(q2.z - p2.z, q2.x - p2.x); group.add(plot);
+          }
+        }
+        for (const t of [.25, .75]) for (const [P0, P1] of [[A, B], [Dd, C]]) {
+          const x = P0[0] + (P1[0] - P0[0]) * t, z = P0[1] + (P1[1] - P0[1]) * t;
+          for (const e of [-.3, .3]) { const r = new T.Mesh(new T.TorusGeometry(.35, .025, 6, 12, Math.PI), inox); r.position.set(x + e, ludoSol, z); r.rotation.y = Math.atan2(C[1] - B[1], C[0] - B[0]); group.add(r); }
         }
       }
+    });
+    // grille verte autour du parc (poteaux et panneaux à mailles), à 2 m de la plage
+    const clo = grossir(env0, 9, [ex, ez]), poteau = new T.MeshStandardMaterial({color: 0x2f6b3a, roughness: .5, metalness: .3});
+    const cvg = document.createElement('canvas'); cvg.width = cvg.height = 32; const gg = cvg.getContext('2d'); gg.strokeStyle = '#2f6b3a'; gg.lineWidth = 2; gg.strokeRect(0, 0, 32, 32);
+    const tg = new T.CanvasTexture(cvg); tg.wrapS = tg.wrapT = T.RepeatWrapping;
+    for (let i = 0; i < clo.length; i++) {
+      const [x0, z0] = clo[i], [x1, z1] = clo[(i + 1) % clo.length], L = Math.hypot(x1 - x0, z1 - z0);
+      if (OSM.ludolac && inPoly((x0 + x1) / 2, (z0 + z1) / 2, OSM.ludolac)) continue;
+      const tl = tg.clone(); tl.repeat.set(L / .2, 1.5 / .2); tl.needsUpdate = true;
+      const pan = new T.Mesh(new T.PlaneGeometry(L, 1.5), new T.MeshStandardMaterial({map: tl, transparent: true, alphaTest: .3, side: T.DoubleSide, roughness: .5}));
+      const y = Math.max(h(x0, z0), h(x1, z1)) + .75;
+      pan.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); pan.rotation.y = -Math.atan2(z1 - z0, x1 - x0); group.add(pan);
+      for (let d = 0; d < L; d += 2.5) { const x = x0 + (x1 - x0) * d / L, z = z0 + (z1 - z0) * d / L; const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 1.6, 6), poteau); p.position.set(x, h(x, z) + .8, z); group.add(p); }
     }
-    // grille verte autour du parc aquatique (le long du chemin du bord du lac)
   }
 
   // ---------------------------------------------------------------- Ludolac : bâtiment rond à coupole
@@ -110,17 +200,32 @@ export function createLoisirs(data, {low} = {}) {
   // ---------------------------------------------------------------- tour des toboggans et toboggans verts en hélice
   {
     const arr = centre(OSM.bassin4), [px, pz] = [arr[0] - 9, arr[1] - 5];
-    const y0 = h(px, pz);
+    const y0 = Math.max(h(px, pz), ludoSol);
     const beton = new T.MeshStandardMaterial({color: 0xb7b3aa, roughness: .8});
     const vert = new T.MeshStandardMaterial({color: 0x3fae5a, roughness: .35});
+    // la tour des toboggans (photos) : treillis de poutres grises, paliers d'escalier tous les 3 m, cabine octogonale à
+    // garde-corps blancs au sommet (12 m), petit toit, mât et drapeau
+    const gris = new T.MeshStandardMaterial({color: 0x8c8f8f, roughness: .6, metalness: .3});
+    const blanc = new T.MeshStandardMaterial({color: 0xe9ebe8, roughness: .5});
     const tour = new T.Group();
-    const fut = new T.Mesh(new T.CylinderGeometry(1.4, 1.6, 11, 8), beton); fut.position.y = 5.5;
-    const plate = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, .3, 8), beton); plate.position.y = 11;
-    const garde = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 1.1, 8, 1, true), new T.MeshStandardMaterial({color: 0x9aa5ad, roughness: .5, metalness: .4, side: T.DoubleSide, transparent: true, opacity: .7})); garde.position.y = 11.7;
-    const toit = new T.Mesh(new T.ConeGeometry(3, 1.4, 8), new T.MeshStandardMaterial({color: 0x6e7479, roughness: .6})); toit.position.y = 13.8;
-    for (let i = 0; i < 4; i++) { const p = new T.Mesh(new T.CylinderGeometry(.08, .08, 2, 6), beton); const a = i * Math.PI / 2 + .4; p.position.set(Math.cos(a) * 2.4, 12.2, Math.sin(a) * 2.4); tour.add(p); }
-    tour.add(fut, plate, garde, toit);
-    tour.position.set(px, y0, pz);
+    const c = 1.7;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new T.Mesh(new T.BoxGeometry(.28, 12.2, .28), gris); p.position.set(sx * c, 6.1, sz * c); tour.add(p); }
+    for (let y = 1.5; y < 12; y += 3) {
+      const pal = new T.Mesh(new T.BoxGeometry(2 * c + .3, .14, 2 * c + .3), gris); pal.position.y = y + 1.5; tour.add(pal);
+      for (let f = 0; f < 4; f++) for (const sgn of [-1, 1]) {
+        const b2 = new T.Mesh(new T.BoxGeometry(.1, Math.hypot(2 * c, 3), .1), gris);
+        b2.position.y = y; b2.rotation.z = sgn * Math.atan2(2 * c, 3);
+        const g3 = new T.Group(); g3.add(b2); g3.rotation.y = f * Math.PI / 2; b2.position.z = c; tour.add(g3);
+      }
+    }
+    const cab = new T.Mesh(new T.CylinderGeometry(2.9, 2.9, .3, 8), gris); cab.position.y = 12.2; tour.add(cab);
+    const gc = new T.Mesh(new T.CylinderGeometry(2.9, 2.9, 1.1, 8, 1, true), new T.MeshStandardMaterial({color: 0xe9ebe8, roughness: .5, side: T.DoubleSide})); gc.position.y = 12.9; tour.add(gc);
+    for (let i = 0; i < 8; i++) { const a2 = i * Math.PI / 4 + Math.PI / 8, p = new T.Mesh(new T.BoxGeometry(.12, 2.4, .12), gris); p.position.set(Math.cos(a2) * 2.8, 13.5, Math.sin(a2) * 2.8); tour.add(p); }
+    const toit = new T.Mesh(new T.ConeGeometry(3.2, 1.1, 8), new T.MeshStandardMaterial({color: 0x6e7479, roughness: .6})); toit.position.y = 15.2; toit.rotation.y = Math.PI / 8; tour.add(toit);
+    const mat2 = new T.Mesh(new T.CylinderGeometry(.04, .04, 3.5, 6), blanc); mat2.position.y = 17.3; tour.add(mat2);
+    const drap = new T.Mesh(new T.PlaneGeometry(1.1, .7), new T.MeshStandardMaterial({color: 0x9fd3b0, roughness: .7, side: T.DoubleSide})); drap.position.set(.58, 18.6, 0); tour.add(drap);
+    anim.push(t => { drap.rotation.y = Math.sin(t * 2.1) * .25; });
+    tour.position.set(px, Math.max(y0, ludoSol), pz);
     group.add(tour);
     // deux toboggans : hélices qui descendent de la plate-forme jusqu'au bassin d'arrivée
     for (const [sens, r0, tours] of [[1, 5.5, 1.6], [-1, 7.5, 1.2]]) {
@@ -129,7 +234,7 @@ export function createLoisirs(data, {low} = {}) {
         const t = i / 80, a = sens * t * tours * Math.PI * 2;
         const r = r0 * (1 - .35 * t);
         const cx = px + (arr[0] - px) * t * t, cz = pz + (arr[1] - pz) * t * t;
-        pts.push(V(cx + Math.cos(a) * r * (1 - t * .8), y0 + 10.6 * (1 - t) + .5, cz + Math.sin(a) * r * (1 - t * .8)));
+        pts.push(V(cx + Math.cos(a) * r * (1 - t * .8), y0 + 11.6 * (1 - t) + .35 * (1 - t) + (ludoEau - y0 + .3) * t, cz + Math.sin(a) * r * (1 - t * .8)));
       }
       const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 160, .55, 10), vert);
       tube.castShadow = true;
@@ -353,7 +458,7 @@ export function createLoisirs(data, {low} = {}) {
     tire(lx, lz, 45, (x, z) => !bassins.some(b => inPoly(x, z, b)) && !inPoly(x, z, OSM.ludolac) && h(x, z) > .5 && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 8, ['allonge', 'assis']);
     places.forEach((pl, i) => {
       const g = new T.Group(); g.visible = false; group.add(g);
-      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? Math.max(...OSM.bassin1.map(([x, z]) => h(x, z))) + .06 - 1.25 : h(pl.x, pl.z);
+      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? ludoEau - 1.2 : Math.hypot(pl.x - centre(OSM.bassin2)[0], pl.z - centre(OSM.bassin2)[1]) < 42 ? Math.max(h(pl.x, pl.z), ludoSol) : h(pl.x, pl.z);
       g.position.set(pl.x, y0, pl.z); g.rotation.y = rnd() * 6.28;
       if (pl.kind === 'allonge' || pl.kind === 'assis') {
         const serv = new T.Mesh(new T.PlaneGeometry(.9, 1.9), new T.MeshStandardMaterial({color: maillots[(i + 3) % maillots.length], roughness: .9}));
