@@ -6,6 +6,7 @@
 //    sur le stick de barre, la main avant sur l'écoute ; la tête vers l'avant ;
 //  - kayak : jambes allongées, mains sur la pagaie ; moteur : main sur la barre franche ; pédalo : jambes sur le pédalier.
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
 
 const DOSSIER = './personnages/';
@@ -104,20 +105,24 @@ const geoGilet = new Map();
 function gilet(h, couleur) {
   const nm = h.os.map(b => b.name), P = k => h.P[nm.indexOf(k)], os = h.os[nm.indexOf('Spine1')];
   if (!os || !P('Neck') || !P('Hips')) return;
-  const y0 = P('Hips').y + .12, y1 = P('Neck').y - .03, hy = y1 - y0, c = P('Spine1');
-  const larg = Math.max(.15, Math.abs(P('LeftArm').x - P('RightArm').x) * .5);
+  // (s'arrête sous les aisselles, ajusté au buste mesuré sur le modèle — ±0,15 à 0,17 m de large, ±0,13 m de profondeur —,
+  // deux bretelles étroites montent jusqu'au col : les bras restent dehors, comme avec un vrai gilet à emmanchures)
+  const y0 = P('Hips').y + .1, yA = P('LeftArm').y, y1 = yA - .09, hy = y1 - y0, c = P('Spine1');
+  const larg = .172 * Math.abs(P('LeftArm').x - P('RightArm').x) / .39;
   const cle = h.nom + larg.toFixed(3) + hy.toFixed(3);
   if (!geoGilet.has(cle)) {
-    const coque = new T.CylinderGeometry(larg * .98, larg * .92, hy, 18, 1, true).scale(1, 1, .78);
-    const col = new T.TorusGeometry(larg * .62, .035, 6, 16).rotateX(Math.PI / 2).scale(1, 1, .85).translate(0, hy / 2, -.01);
-    geoGilet.set(cle, {coque, col, sangle: new T.BoxGeometry(larg * 2.02, .03, larg * 1.6)});
+    const coque = new T.CylinderGeometry(larg * .95, larg, hy, 18, 1, true).scale(1, 1, .86);
+    const haut = P('Neck').y - .02 - y1, bret = [];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bret.push(new T.BoxGeometry(.06, haut, .035).translate(sx * larg * .5, hy / 2 + haut / 2, sz * larg * .78));
+    const col = new T.TorusGeometry(larg * .48, .03, 6, 16).rotateX(Math.PI / 2).scale(1, 1, 1.25).translate(0, hy / 2 + haut, -.005);
+    geoGilet.set(cle, {coque, col: mergeGeometries([col, ...bret]), sangle: new T.BoxGeometry(larg * 2.04, .03, larg * 1.78)});
   }
   const g = geoGilet.get(cle);
   const mat = new T.MeshStandardMaterial({color: couleur, roughness: .55, side: T.DoubleSide});
   const noir = new T.MeshStandardMaterial({color: 0x161616, roughness: .6});
   const v = new T.Group();
   v.add(new T.Mesh(g.coque, mat), new T.Mesh(g.col, mat));
-  for (const dy of [-.28, .05]) { const sg = new T.Mesh(g.sangle, noir); sg.position.y = dy * hy; sg.scale.set(1, 1, .82); v.add(sg); }
+  for (const dy of [-.3, .1]) { const sg = new T.Mesh(g.sangle, noir); sg.position.y = dy * hy; sg.scale.set(1, 1, .5); v.add(sg); }
   // (dans le repère de l'os au repos, aligné sur celui du modèle : le centre du buste, un peu en avant)
   v.position.set(-c.x, (y0 + y1) / 2 - c.y, .015 - c.z);
   v.name = 'gilet';

@@ -120,7 +120,7 @@ async function start() {
   const water = createWater(data, renderer, {low, sun:weather.sun});
   const spray=createSpray(low);
   scene.add(water.mesh,spray.drops);
-  const features = createFeatures(data, water);
+  const features = createFeatures(data, water, {low});
   scene.add(features.group);
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor, covers: [street.group]});
   scene.add(grass.mesh);
@@ -293,7 +293,7 @@ async function start() {
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
     perf.t('spray', () => spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height));
-    perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera));
+    perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera, renderer));
     perf.t('trees', () => trees.update(weather.env, weather.state, camera));
     perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera));
     perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));

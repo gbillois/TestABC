@@ -3,47 +3,117 @@
 import * as T from 'three';
 import {fromPhoto1} from './camera.js';
 
-function fountain(x, z, height) {
+// Jet d'eau en gouttes (le propriétaire trouvait l'ancienne colonne pleine « ultra moche ») : 2 600 gouttes en vol
+// balistique calculé sur la carte graphique — départ à v0 = √(2gH) dans un cône de 2 à 7°, freinées par l'air (le haut
+// du jet s'ouvre en panache), poussées par le vent —, petites et nettes en montant, grosses et vaporeuses en retombant ;
+// un cœur de jet plus dense au centre ; de l'écume et de la brume au pied, sur l'eau.
+function fountain(x, z, height, low) {
   const group = new T.Group();
   group.position.set(x, 0, z);
+  const n = low ? 2400 : 5200, seed = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) seed.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3));
+  geo.setAttribute('seed', new T.BufferAttribute(seed, 4));
+  const v0 = Math.sqrt(2 * 9.81 * height), vol = 2 * v0 / 9.81;
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: {time: {value: 0}},
+    uniforms: {time: {value: 0}, v0: {value: v0}, vol: {value: vol}, echelle: {value: 600}, vent: {value: new T.Vector2()}, lum: {value: new T.Color(1, 1, 1)}},
     vertexShader: /* glsl */`
-      varying vec2 vUv; varying vec3 vN;
+      attribute vec4 seed; uniform float time, v0, vol, echelle; uniform vec2 vent;
+      varying float vA, vT;
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      void main(){ vUv=uv; vN=normalMatrix*normal;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      void main(){
+        float coeur = step(seed.w, .3);                       // 30 % des gouttes : le cœur du jet, presque vertical
+        float t = fract(time / vol + seed.x) * vol;
+        float ang = mix(radians(.4), radians(3.4), seed.y * seed.y) * (1. - .75 * coeur), az = seed.z * 6.2832;
+        float vh = v0 * sin(ang) * (1. + .5 * smoothstep(.4, .6, t / vol)), vv = v0 * cos(ang) * (1. - .06 * seed.w);
+        vec3 p = vec3(cos(az) * vh * t, vv * t - 4.905 * t * t, sin(az) * vh * t);
+        p.xz += vent * t * t * .35;
+        vT = t / vol;
+        vA = smoothstep(-.3, .6, p.y) * (1. - .55 * smoothstep(.55, 1., vT));
+        if (p.y < -.2) vA = 0.;
+        vec4 mv = modelViewMatrix * vec4(p, 1.);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = max(1.5, mix(.07, .42, smoothstep(.3, 1., vT)) * (1. - .4 * coeur) * echelle / -mv.z);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
-      uniform float time; varying vec2 vUv; varying vec3 vN;
+      uniform vec3 lum; varying float vA, vT;
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      void main(){
+        #include <logdepthbuf_fragment>
+        float r = length(gl_PointCoord - .5) * 2.;
+        float a = smoothstep(1., .1, r) * vA * mix(.4, .14, vT);
+        if (a < .01) discard;
+        gl_FragColor = vec4(lum, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const gouttes = new T.Points(geo, mat);
+  gouttes.frustumCulled = false;
+  gouttes.renderOrder = 4;
+  group.add(gouttes);
+  // le cœur du jet : une colonne d'eau fine et striée qui monte (le panache de gouttes l'entoure et retombe)
+  const coeurMat = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: {time: mat.uniforms.time, lum: mat.uniforms.lum},
+    vertexShader: `varying vec2 vUv; varying vec3 vN;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main(){ vUv=uv; vN=normalMatrix*normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `uniform float time; uniform vec3 lum; varying vec2 vUv; varying vec3 vN;
       #include <common>
       #include <logdepthbuf_pars_fragment>
       float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
       void main(){
         #include <logdepthbuf_fragment>
-        float streak=.65+.35*h(floor(vec2(vUv.x*40.,vUv.y*30.-time*14.)));
-        float edge=pow(max(0.,abs(normalize(vN).z)),.25);
-        float a=edge*streak*smoothstep(1.,.85,vUv.y);
-        gl_FragColor=vec4(vec3(.95,.96,.97)*1.8,min(1.,a*.6));
+        float stri=.55+.45*h(floor(vec2(vUv.x*24.,vUv.y*60.-time*30.)));
+        float bord=pow(abs(normalize(vN).z),.6);
+        float a=bord*stri*smoothstep(1.,.7,vUv.y)*.55;
+        gl_FragColor=vec4(lum,a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  // Colonne centrale qui s'évase en retombant.
-  const pts = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    pts.push(new T.Vector2(.3 + .6 * t * t + .15 * Math.sin(t * 3), t * height));
-  }
-  pts.push(new T.Vector2(0, height * 1.02));
-  const jet = new T.Mesh(new T.LatheGeometry(pts, 16), mat);
-  group.add(jet);
-  const skirt = new T.Mesh(new T.CylinderGeometry(3.2, 4.5, 1.6, 20, 1, true).translate(0, .6, 0), mat);
-  group.add(skirt);
-  return {group, update(t) { mat.uniforms.time.value = t; }};
+  const coeurJet = new T.Mesh(new T.CylinderGeometry(.16, .32, height * .92, 12, 1, true).translate(0, height * .46, 0), coeurMat);
+  coeurJet.renderOrder = 4;
+  group.add(coeurJet);
+  // écume au pied : un disque blanc à bord effiloché qui bouillonne
+  const ecume = new T.Mesh(new T.CircleGeometry(4.2, 40).rotateX(-Math.PI / 2), new T.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: {time: mat.uniforms.time, lum: mat.uniforms.lum},
+    vertexShader: `varying vec2 vP;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `uniform float time; uniform vec3 lum; varying vec2 vP;
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){
+        #include <logdepthbuf_fragment>
+        float r=length(vP)/4.2, b=n(vP*2.2+time*1.3)*.6+n(vP*5.-time*2.)*.4;
+        float a=smoothstep(1.,.35,r+b*.35)*(.5+.5*b)*.75;
+        gl_FragColor=vec4(lum,a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  ecume.position.y = .04;
+  group.add(ecume);
+  return {group, update(t, env, camera, renderer, wind) {
+    mat.uniforms.time.value = t;
+    if (camera && renderer) mat.uniforms.echelle.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+    if (env) mat.uniforms.lum.value.copy(env.skyLight).multiplyScalar(1.6).add(env.sunColor.clone().multiplyScalar(.35));
+    if (wind) mat.uniforms.vent.value.copy(wind);
+  }};
 }
 
 // Arc-en-ciel dans les gouttelettes du jet (demande du propriétaire, d'après sa photo) : l'arc primaire est à 40,6° (violet)
@@ -104,21 +174,21 @@ function buoy(x, z) {
   return g;
 }
 
-export function createFeatures(data, water) {
+export function createFeatures(data, water, {low} = {}) {
   const group = new T.Group();
   group.name = 'elements';
   // Jet d'eau : visible (panache et ombre) sur l'orthophoto IGN, position confirmée par recoupement de deux photos.
-  const jet = fountain(325, 139, 19);
+  const jet = fountain(325, 139, 19, low);
   group.add(jet.group);
-  const arc = rainbow(19);
+  const arc = rainbow(19), vent = new T.Vector2();
   jet.group.add(arc.mesh);
   // Bouée jaune : à 0,778 de la largeur de la photo n° 1, pied de l'espar à 1,77° sous l'horizon, soit 74 m.
   const b = buoy(...fromPhoto1(.778, 74));
   group.add(b);
   // night : 0 le jour, 1 la nuit. Le jet est coupé la nuit (IMG_5277 : pas de jet devant la Motte) ; sa matière
   // n'est pas éclairée par la scène, si bien qu'allumé il brillait en trait blanc dans l'axe de la Lune.
-  function update(dt, t, night = 0, mist = 0, env = null, camera = null) {
-    jet.update(t);
+  function update(dt, t, night = 0, mist = 0, env = null, camera = null, renderer = null) {
+    jet.update(t, env, camera, renderer, water.state?.dir ? vent.set(water.state.dir.x, water.state.dir.y).multiplyScalar(Math.min(6, water.state.U ?? 2)) : null);
     if (env) {
       arc.mat.uniforms.sunDir.value.copy(env.sunDir);
       const soleil = Math.min(1, env.sunColor.r / 2.2), bas = 1 - T.MathUtils.smoothstep(env.sunDir.y, .45, .67);
