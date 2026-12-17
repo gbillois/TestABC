@@ -1,7 +1,7 @@
 // La flotte reste physiquement amarrée au ponton. Toutes les coques ont le
 // même repère. Seule l'embarcation choisie est libérée et reçoit les commandes.
 import * as T from 'three';
-import {createCrew} from './crew.js';
+import {createCrew} from './equipage.js';
 import {createBoat} from './boat.js';
 import {sailDrive} from './sailing.js';
 import {inflatable,kayak,sailingDinghy} from './props/navigation.js';

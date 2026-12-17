@@ -5,7 +5,7 @@
 // planches à voile école (flotteurs blancs, voiles transparentes à liseré orange).
 import * as T from 'three';
 import {craft, vessels} from './fleet.js';
-import {createCrew} from './crew.js';
+import {createCrew} from './equipage.js';
 import {sailDrive} from './sailing.js';
 import {fwdOf, yawOf} from './props/outils.js';
 
@@ -164,7 +164,8 @@ export function createVoisins(data, water, {low} = {}) {
     if (boat.state) boat.state.auto = true;
     let crew = null;
     if (f.id !== 'planche') {
-      crew = createCrew();
+      // L'aventurier roux et Arlen à tour de rôle ; des enfants dans les Optimist.
+      crew = createCrew({nom: i % 2 ? 'arlen' : 'aventurier', taille: f.id === 'optimist' ? .74 : 1});
       crew.mount(boat.deck, boat.state);
     }
     group.add(boat.group);
