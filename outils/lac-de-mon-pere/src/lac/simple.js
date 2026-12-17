@@ -18,6 +18,21 @@ const ETAPES = {2: 'Le portillon du jardin', 4: 'Le passage piéton', 9: 'Le car
   12: 'Le club de voile', 18: 'La passerelle du ponton'};
 const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
   pedales: 'Pédalo du ponton', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la grève'};
+// Les lieux du menu ALLER VERS : [nom du bouton, vue (camera.js), phrase dite]
+const LIEUX = [
+  ['Maison bleue', 'papa', 'Devant la maison bleue.'],
+  ['Le jardin', 'maison', 'Dans le jardin de la maison bleue.'],
+  ['La fenêtre', 'fenetre', 'À la fenêtre de l\'étage.'],
+  ['Le ponton', 'depart', 'Au bout du ponton de la base de voile.'],
+  ['Base de voile', 'basevoile', 'Sur la pelouse de la base de voile.'],
+  ['La plage', 'plage', 'À la plage, de l\'autre côté du lac.'],
+  ['Le barrage', 'barrage', 'Au barrage du Durgeon.'],
+  ['Coucher de soleil', 'coucher', 'Le coucher du soleil, au ponton de la plage.'],
+  ['La Motte', 'motte', 'Au sommet de la Motte, au-dessus de Vesoul.'],
+  ['Le Ludolac', 'ludolac', 'Devant le Ludolac.'],
+  ['Le petit pont', 'pont', 'Sur le chemin de la rive, au petit pont de bois, avant la plage.'],
+  ['Vue aérienne', 'survol', 'Vue du ciel, au-dessus du lac.'],
+];
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
@@ -55,7 +70,13 @@ export function simpleUI({controls, boat, instruments}) {
   // PONTON : depuis le trajet (jardin, avenue, base), on y va à pied ; ailleurs, on y est aussitôt ; en bateau, on rentre.
   function ponton() {
     fermer();
-    if (boat.current) { instruments.home(); dire('Retour au ponton.'); return; }
+    if (boat.current) {
+      instruments.home();
+      // (au cas où le débarquement n'aurait pas pris : retour forcé au ponton)
+      if (boat.current) aller('depart');
+      dire('Retour au ponton.');
+      return;
+    }
     if (walk) { stop(); dire('Arrêt.'); return; }
     if (c.mode === 'pied') {
       let best = -1, d = 30;
@@ -76,11 +97,21 @@ export function simpleUI({controls, boat, instruments}) {
     stop();
     const d = $('simpleBoats');
     if (!d.hidden) { fermer(); return; }
+    fermer();
     d.hidden = false;
     dire('Choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
-  function fermer() { $('simpleBoats').hidden = true; }
+  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; }
+  function allerVers() {
+    stop();
+    const d = $('simpleLieux');
+    if (!d.hidden) { fermer(); return; }
+    fermer();
+    d.hidden = false;
+    dire('Où voulez-vous aller ?');
+    d.querySelector('button')?.focus();
+  }
   function monter(id) {
     fermer();
     if (boat.current) instruments.home();
@@ -116,6 +147,20 @@ export function simpleUI({controls, boat, instruments}) {
   close.textContent = 'Fermer';
   close.onclick = fermer;
   box.append(close);
+  // ALLER VERS : les lieux principaux, en gros boutons au milieu de l'écran, comme les bateaux
+  const lieux = $('simpleLieux');
+  for (const [nom, vue, phrase] of LIEUX) {
+    const b = document.createElement('button');
+    b.className = 'gros';
+    b.textContent = nom;
+    b.onclick = () => { stop(); fermer(); if (boat.current) instruments.home(); aller(vue); dire(phrase); };
+    lieux.append(b);
+  }
+  const close2 = close.cloneNode(true);
+  close2.onclick = fermer;
+  lieux.append(close2);
+  // les deux listes sur deux lignes
+  for (const d of [box, lieux]) d.style.setProperty('--colonnes', Math.ceil(d.children.length / 2));
 
   // RÉGLAGES : ouvre (ou referme) le panneau de réglages détaillé, déplié ; il est fermé au départ.
   const panneau = $('panel');
@@ -133,8 +178,13 @@ export function simpleUI({controls, boat, instruments}) {
     $('chartOpen')?.click();
     dire('La carte du lac. Touchez le lac pour choisir où aller.');
   }
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sCarte: carte, sReglages: reglages}))
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sLieux: allerVers, sCarte: carte, sReglages: reglages}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
+  // Les boutons pour diriger le bateau vont en bas au milieu de l'écran ; la colonne de gauche reste la même partout.
+  const barre = document.createElement('div');
+  barre.id = 'simpleBarre';
+  barre.append($('sGauche'), $('sAvant'), $('sDroite'));
+  document.body.append(barre);
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);
   maintenu($('sAvant'), 'forward', 1);
@@ -151,6 +201,7 @@ export function simpleUI({controls, boat, instruments}) {
   function update(dt) {
     const bord = !!boat.current;
     $('simple').classList.toggle('abord', bord);
+    $('simpleBarre').classList.toggle('abord', bord);
     $('sPonton').lastElementChild.textContent = bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }

@@ -5,7 +5,9 @@
 // aspect : photos du propriétaire (dôme gris aux lucarnes, toboggans verts en hélice, plage pleine en été, ponton de
 // planches grises sur pieux).
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
+import {BRAS} from './data.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
 import {createDinghy} from './props/bateaux.js';
@@ -187,6 +189,55 @@ export function createLoisirs(data, {low} = {}) {
       g.name = 'ponton-bois';
       group.add(g);
     }
+  }
+
+  // ---------------------------------------------------------------- le petit pont de bois du chemin de la rive est
+  // (vue aérienne et coordonnées du propriétaire, 47°37'53.9"N 6°07'38.8"E ; orthophoto IGN) : juste avant la plage, le chemin
+  // passe sur un bras d'eau qui relie l'étang de l'est au lac, par un pont de bois nord-sud de 17 m : tablier de planches
+  // grises en travers, deux longerons, pieux dans l'eau, garde-corps de bois des deux côtés. Pièces fusionnées : deux maillages.
+  {
+    const S = [775.0, 332.5], E = [776.6, 349.5], L = Math.hypot(E[0] - S[0], E[1] - S[1]), ang = Math.atan2(E[1] - S[1], E[0] - S[0]);
+    // (photo du propriétaire : pont neuf en mélèze clair, garde-corps pleins de lattes verticales serrées sous une lisse plate,
+    // gros poteaux aux bouts, tablier un peu bombé)
+    const yd = Math.max(h(...S), h(...E), .5) + .12, W = 2.4, bombe = u => .3 * Math.sin(Math.PI * Math.min(1, Math.max(0, u / L)));
+    const bois = [], sombre = [];
+    const bx = (arr, sx, sy, sz, x, y, z, ry = 0) => arr.push(new T.BoxGeometry(sx, sy, sz).rotateY(ry).translate(x, y, z));
+    for (let u = .1; u < L; u += .17) bx(bois, .15, .05, W, u, bombe(u), 0);
+    for (const v of [-.9, .9]) for (let u = 0; u < L; u += L / 8) bx(sombre, L / 8 + .02, .24, .16, u + L / 16, bombe(u + L / 16) - .16, v);
+    for (let u = 0; u <= L + .01; u += L / 4) for (const v of [-.95, .95]) sombre.push(new T.CylinderGeometry(.11, .11, 2.6, 6).translate(u, -1.35, v));
+    for (const v of [-W / 2 + .06, W / 2 - .06]) {
+      for (let u = .05; u < L; u += .1) bx(bois, .075, .92, .03, u, bombe(u) + .52, v);                     // lattes serrées
+      for (let u = 0; u < L; u += L / 12) {
+        const m = u + L / 24, y = bombe(m);
+        bx(bois, L / 12 + .02, .05, .16, m, y + 1.0, v);                                                    // lisse plate
+        bx(bois, L / 12 + .02, .1, .06, m, y + .1, v);                                                      // lisse basse
+      }
+      for (const u of [0, L]) bx(bois, .18, 1.3, .18, u, .5, v);                                            // poteaux d'about
+    }
+    const g = new T.Group();
+    g.add(new T.Mesh(mergeGeometries(bois), new T.MeshStandardMaterial({color: 0xc4895a, roughness: .85})));
+    g.add(new T.Mesh(mergeGeometries(sombre), new T.MeshStandardMaterial({color: 0x4a4038, roughness: .9})));
+    g.position.set(S[0], yd, S[1]);
+    g.rotation.y = -ang;
+    g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    g.name = 'petit-pont';
+    group.add(g);
+    // le bras d'eau (creusé dans le relief par data.js, BRAS) : un ruban d'eau verte et calme au niveau du lac, de la rive
+    // jusqu'au nord-est, un peu plus large que le lit pour mourir dans les berges
+    const pts = [], idx = [];
+    for (let i = 0; i < BRAS.length; i++) {
+      const [x, z, w] = BRAS[i], [px, pz] = BRAS[Math.max(0, i - 1)], [nx, nz] = BRAS[Math.min(BRAS.length - 1, i + 1)];
+      let tx = nx - px, tz = nz - pz; const l = Math.hypot(tx, tz); tx /= l; tz /= l;
+      const hw = w / 2 + 1.2;
+      pts.push(x - tz * hw, .02, z + tx * hw, x + tz * hw, .02, z - tx * hw);
+      if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    // (eau verte, à l'ombre des arbres : peu de reflet du ciel, comme sur les vues aériennes)
+    const eau = new T.Mesh(geo, new T.MeshStandardMaterial({color: 0x1f2c18, roughness: .1, metalness: 0, envMapIntensity: .55, side: T.DoubleSide}));
+    eau.receiveShadow = true; eau.name = 'bras-d-eau';
+    group.add(eau);
   }
 
   // ---------------------------------------------------------------- pêcheurs

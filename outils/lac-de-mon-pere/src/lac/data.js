@@ -50,6 +50,37 @@ export function shoreProfile(g){
   }
 }
 
+// Le bras d'eau qui passe sous le petit pont de bois du chemin de la rive est, longe le camping entre deux rangs d'arbres
+// et remonte au nord-est (orthophoto IGN, vues aériennes du propriétaire) : [x, z, largeur] le long de son axe. Le fond
+// descend à 70 cm sous le lac au milieu, les berges remontent en pente douce sur 2,5 m.
+export const BRAS = [[768, 341.5, 13], [776, 341, 11], [792, 339, 10], [811, 332, 10], [830, 324, 10], [845, 313, 10],
+  [858, 298, 9], [869, 281, 9], [879, 264, 9], [890, 247, 9], [905, 232, 8]];
+export function distBras(x, z) {
+  let best = 1e9, w = 0;
+  for (let i = 0; i < BRAS.length - 1; i++) {
+    const [ax, az, aw] = BRAS[i], [bx, bz, bw] = BRAS[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; w = aw + (bw - aw) * t; }
+  }
+  return [best, w];
+}
+function creuserBras(g) {
+  for (let j = 0; j < g.h; j++) {
+    const z = g.z0 + (j + .5) * g.cell;
+    if (z < 220 || z > 356) continue;
+    for (let i = 0; i < g.w; i++) {
+      const x = g.x0 + (i + .5) * g.cell;
+      if (x < 762 || x > 912) continue;
+      const [d, w] = distBras(x, z), m = w / 2;
+      if (d > m + 2.5) continue;
+      const fond = -.7 * Math.max(0, 1 - (d / m) ** 2), t = Math.min(1, Math.max(0, (d - m + .5) / 3));
+      const k = i + j * g.w;
+      g.y[k] = Math.min(g.y[k], fond * (1 - t) + g.y[k] * t - (1 - t) * .15);
+    }
+  }
+}
+
 export async function loadData(progress) {
   const meta = await (await fetch(url('lake.json'))).json();
   progress?.(.1, 'Relief IGN du lac');
@@ -58,6 +89,8 @@ export async function loadData(progress) {
   progress?.(.2, 'Bâtiments de la BD TOPO');
   const buildings = await (await fetch(url('buildings.json'))).json();
   shoreProfile(lake);
+  // Le bras d'eau de la rive est (absent du relief IGN, qui prend sa surface pour le sol) : creusé dans les grilles.
+  for (const g of [lake, near]) creuserBras(g);
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);

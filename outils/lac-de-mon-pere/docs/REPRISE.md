@@ -189,6 +189,20 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   camping-car dans l'allée ; le **cerisier** au milieu de la pelouse (`trees.js`, espèce `cerisier` : trois troncs gris,
   houppier large) avec sa balançoire (siège vert, arceau orange) ; jeunes fruitiers devant la façade, arbre taillé en boule.
 
+- Rue et voisins (vues de la rue de mai 2025) : coin sud-est du mur en large pan coupé, portail coulissant qui glisse vers
+  l'ouest, poteau d'arrêt de bus jaune, panneau « voie sans issue » (plaque de rue sans nom), bornes rondes, poteau
+  électrique de bois ; voisin du nord : sous-sol (porte de garage, soupirail) au pied du pignon, piliers de pierre beige.
+- Interface : plus de choix du bateau en bas de l'écran (`#dock` masqué) ; gros bouton **ALLER VERS** : 12 lieux en gros
+  boutons au milieu (maison, jardin, fenêtre, ponton, base de voile, plage, barrage, coucher de soleil, la Motte, Ludolac,
+  petit pont, vue aérienne) ; BATEAUX et ALLER VERS sur deux lignes ; la colonne de gauche reste la même à bord (PONTON
+  devient RENTRER, à sa place) ; GAUCHE / AVANCER / DROITE en bas au milieu (`#simpleBarre`) ; RENTRER force le retour au
+  ponton si le débarquement n'a pas pris. Vues `ludolac` et `pont` (camera.js).
+- Le petit pont de bois du chemin de la rive est (coordonnées et photos du propriétaire : 47°37'53.9"N 6°07'38.8"E) :
+  mélèze clair, garde-corps à lattes, tablier bombé (`loisirs.js`) ; le **bras d'eau** qu'il franchit, longeant le camping
+  entre deux rangs d'arbres, est creusé dans le relief au chargement (`data.js`, `BRAS`, `creuserBras`) avec un ruban d'eau
+  verte (`loisirs.js`) et des arbres sur ses berges (`trees.js`).
+- Gilets de sauvetage pour tous les équipages (`equipage.js`, `gilet` : coque, col et sangles accrochés à l'os Spine1).
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;

@@ -96,6 +96,34 @@ export function habiller(h, {cheveux, haut, bas}) {
   m.customProgramCacheKey = () => 'equipage';
   m.needsUpdate = true;
 }
+// Gilet de sauvetage (demande du propriétaire : en bateau, tout le monde en porte un) : une coque ovale de mousse autour du
+// buste, du haut des hanches au bas du cou, un col épais, deux sangles noires à boucle ; accrochée à l'os du milieu du dos
+// (Spine1), elle suit le buste dans toutes les poses. Orange, rouge ou jaune, comme ceux de l'école de voile.
+const GILETS = [0xf26a1b, 0xe8342a, 0xf2c418, 0xf26a1b];
+const geoGilet = new Map();
+function gilet(h, couleur) {
+  const nm = h.os.map(b => b.name), P = k => h.P[nm.indexOf(k)], os = h.os[nm.indexOf('Spine1')];
+  if (!os || !P('Neck') || !P('Hips')) return;
+  const y0 = P('Hips').y + .12, y1 = P('Neck').y - .03, hy = y1 - y0, c = P('Spine1');
+  const larg = Math.max(.15, Math.abs(P('LeftArm').x - P('RightArm').x) * .5);
+  const cle = h.nom + larg.toFixed(3) + hy.toFixed(3);
+  if (!geoGilet.has(cle)) {
+    const coque = new T.CylinderGeometry(larg * .98, larg * .92, hy, 18, 1, true).scale(1, 1, .78);
+    const col = new T.TorusGeometry(larg * .62, .035, 6, 16).rotateX(Math.PI / 2).scale(1, 1, .85).translate(0, hy / 2, -.01);
+    geoGilet.set(cle, {coque, col, sangle: new T.BoxGeometry(larg * 2.02, .03, larg * 1.6)});
+  }
+  const g = geoGilet.get(cle);
+  const mat = new T.MeshStandardMaterial({color: couleur, roughness: .55, side: T.DoubleSide});
+  const noir = new T.MeshStandardMaterial({color: 0x161616, roughness: .6});
+  const v = new T.Group();
+  v.add(new T.Mesh(g.coque, mat), new T.Mesh(g.col, mat));
+  for (const dy of [-.28, .05]) { const sg = new T.Mesh(g.sangle, noir); sg.position.y = dy * hy; sg.scale.set(1, 1, .82); v.add(sg); }
+  // (dans le repère de l'os au repos, aligné sur celui du modèle : le centre du buste, un peu en avant)
+  v.position.set(-c.x, (y0 + y1) / 2 - c.y, .015 - c.z);
+  v.name = 'gilet';
+  os.add(v);
+}
+
 // Poulie d'écoute de grand-voile de chaque bateau (repère du pont) : l'écoute part de là jusqu'à la main.
 const POULIE = {caravelle: [-2.18, .46, 0], optimist: [-.58, .26, 0], dart: [-1.49, .613, 0]};
 
@@ -124,6 +152,7 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     habiller(h, tenue || {cheveux: pick(CHEVEUX, 5), haut: pick(HAUTS, 7), bas: pick(BAS, 3)});
     // Un enfant n'est pas un adulte réduit : tête proportionnellement plus grosse (vérificateur).
     if (taille < .85) { const head = h.os[h.J.Head]; if (head) head.scale.setScalar(1 + (1 - taille) * .6); }
+    gilet(h, GILETS[(graine * 3 + 1) % GILETS.length]);
     root.add(h.groupe);
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }).catch(e => console.warn('équipage', e));

@@ -22,6 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
+import {BRAS} from './data.js';
 import {weatherUniforms} from './precip.js';
 import {distantTrees} from './canopy.js';
 
@@ -746,6 +747,19 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       [-759,-283,8,4,0,7],[-773,-287,13,5,0,1],[-738,-303,9,4,0,6],
       [-727,-277,8,4.5,0,0],[-724,-280,9.3,4,0,0],[-721,-277,8,4,0,0],
       [-713,-251,6,3.8,0,7],[-723,-254,4.4,2.4,0,2]);
+    // Les deux rangs d'arbres qui bordent le bras d'eau de la rive est (vues aériennes du propriétaire) : aulnes, frênes,
+    // érables, un tous les 7 m de chaque côté, à 2,5 m de l'eau.
+    {
+      const gb = rng(531);
+      for (let i = 0; i < BRAS.length - 1; i++) {
+        const [ax, az, aw] = BRAS[i], [bx, bz] = BRAS[i + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
+        for (let d = 3; d < L; d += 7) for (const s of [-1, 1]) {
+          const o = s * (aw / 2 + 2.5 + gb() * 2), x = ax + tx * d - tz * o, z = az + tz * d + tx * o, hh = 9 + gb() * 7;
+          if (x < 779) continue;
+          list.push([x, z, hh, hh * (.3 + gb() * .1), 0, [2, 6, 0, 2][Math.floor(gb() * 4)]]);
+        }
+      }
+    }
     // Saules de l'anse et de la rive en face de la passerelle.
     list.push([-588,-455,14,7.8,0,3,true],[-493,-438,16,8,0,3,true],
       [-459,-435,15,7,0,3,true],[-46,79,13,6.4,0,3,true]);
