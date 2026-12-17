@@ -11,6 +11,7 @@ import {createGrass, coverMask} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
+import {createGate} from './lac/portes.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {createPerf} from './lac/perf.js';
 import {createPrecip, weatherizeScene, setSaison} from './lac/precip.js';
@@ -187,6 +188,9 @@ async function start() {
     const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
     if (r < 1.2) o.layers.set(1);
   });
+  // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
+  const portes = street.portes.map(g => createGate(data, g));
+  for (const g of portes) scene.add(g.group);
   const appliquer = r => {
     maxPixels = low ? Math.min(r.pixels, 1300000) : r.pixels;
     resizeScreen();
@@ -215,6 +219,7 @@ async function start() {
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
     perf.t('terrain', () => terrain.lod(camera));
+    for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));

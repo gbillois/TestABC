@@ -927,6 +927,7 @@ export function createStreet(data, {low} = {}) {
   // (gardée telle que la BD TOPO la décrit par buildings.js)
 
   // --- clôtures : muret blanc enduit, palissade de lattes brun foncé, piliers, portillon
+  const portes = [];   // portes animées (portes.js) : portillon du jardin, grille de la base
   const fenceY = (x, z) => ground(x, z);
   const fence = (pts, gates = []) => {
     const wallC = srgb(.92, .92, .89), wood = srgb(.38, .28, .22);
@@ -951,14 +952,16 @@ export function createStreet(data, {low} = {}) {
         B.box(x, y + 1.22, z, l / n, .07, .03, rot, wood, 4);
       }
     }
-    for (const [gx, gz, gw, rot] of gates) {
+    for (const [gx, gz, gw, rot, anime] of gates) {
       const c = Math.cos(rot), s = Math.sin(rot), y = Math.max(fenceY(gx, gz), roadY[sAtZ(gz)] + .2) - .15;
       for (const e of [-1, 1]) {
         const px = gx + c * e * (gw / 2 + .2), pz = gz + s * e * (gw / 2 + .2);
         B.box(px, y, pz, .4, 1.55, .4, rot, srgb(.94, .94, .91), 3);
         B.box(px, y + 1.55, pz, .48, .08, .48, rot, srgb(.86, .86, .83), 7);
       }
-      if (gw < 1.6) {
+      // portillon animé (portes.js) : seulement les piliers ici, le vantail est un objet à part qui s'ouvre
+      if (gw < 1.6 && anime) portes.push({hinge: [gx - c * gw / 2, gz - s * gw / 2], end: [gx + c * gw / 2, gz + s * gw / 2], y, style: 'bois', hauteur: 1.18, dedans: [gx - 2, gz], nom: 'portillon'});
+      else if (gw < 1.6) {
         for(let l=0;l<11;l++){
           const d=(l-5)*gw/11;
           B.box(gx+c*d,y+.21,gz+s*d,.074,1.18,.052,rot,srgb(.57,.4,.27),4);
@@ -971,7 +974,7 @@ export function createStreet(data, {low} = {}) {
 
   // devant la maison à étage (de z -251 à -226), puis le long de la rue transversale
   // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
-  fence([[-764.7, -251], [-764.4, -226.5], [-766.5, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2]]);
+  fence([[-764.7, -251], [-764.4, -226.5], [-766.5, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2, true]]);
   {
     // Allée en dalles jusqu'au portillon, main courante et petit escalier.
     const landing = roadY[sAtZ(-248.9)] + .25, bottom=ground(-771.36,-248.9)+.084;
@@ -1058,7 +1061,7 @@ export function createStreet(data, {low} = {}) {
     }
   }
 
-  const sheds = clubAccess(B,group,data,{cylAxis,signMesh,placeSign,rnd,flags});
+  const sheds = clubAccess(B,group,data,{cylAxis,signMesh,placeSign,rnd,flags,portes});
   for (const b of sheds) replacedObjs.add(b);
   plantShrubs(group, B.shrubs, low);
   const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}));
@@ -1095,5 +1098,5 @@ export function createStreet(data, {low} = {}) {
     glowMat.color.setRGB(.25 + 3.5 * n, .24 + 2.6 * n, .22 + 1.4 * n);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
-  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: B.pos.length / 9};
+  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: B.pos.length / 9, portes};
 }

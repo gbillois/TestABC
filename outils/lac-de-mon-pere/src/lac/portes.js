@@ -1,0 +1,48 @@
+// Portes qui s'ouvrent quand on arrive : le portillon de bois du jardin de la maison bleue et la grille de la base de
+// voile. Chaque vantail tourne sur ses gonds (amorti, 1,2 s environ) quand le promeneur est à moins de 3,2 m, vers
+// l'intérieur (côté jardin, côté base), et se referme quand il s'éloigne.
+import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+function box(w, h, d, x, y, z) { return new T.BoxGeometry(w, h, d).translate(x, y, z); }
+
+// hinge, end : [x, z] des deux bouts du vantail fermé ; y : pied ; dedans : [x, z] d'un point du côté où il s'ouvre.
+export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, dedans, nom}) {
+  const L = Math.hypot(end[0] - hinge[0], end[1] - hinge[1]);
+  const parts = [];
+  if (style === 'bois') {
+    // portillon de lattes verticales brunes, deux traverses, poignée
+    for (let i = 0; i < 11; i++) parts.push(box(.074, hauteur - .06, .052, (i + .5) * L / 11, .21 + (hauteur - .06) / 2, 0));
+    for (const h of [.28, hauteur * .93]) parts.push(box(L, .075, .045, L / 2, h, .031));
+  } else {
+    // grille de barreaux crème, cadre et lisses
+    const n = Math.ceil(L / .166);
+    for (let i = 0; i <= n; i++) parts.push(box(.03, hauteur, .03, i * L / n, .14 + hauteur / 2, 0));
+    for (const h of [.23, hauteur + .1]) parts.push(box(L, .06, .045, L / 2, h, 0));
+  }
+  const mat = new T.MeshStandardMaterial({color: style === 'bois' ? 0x6b4a33 : 0xe4ddbb, roughness: style === 'bois' ? .85 : .45, metalness: style === 'bois' ? 0 : .5});
+  const leaf = new T.Mesh(mergeGeometries(parts), mat);
+  leaf.castShadow = leaf.receiveShadow = true;
+  if (style === 'bois') {
+    const knob = new T.Mesh(new T.SphereGeometry(.035, 10, 8), new T.MeshStandardMaterial({color: 0x1c1c1a, metalness: .6, roughness: .4}));
+    knob.position.set(L - .12, .98, .07);
+    leaf.add(knob);
+  }
+  const pivot = new T.Group();
+  pivot.name = nom || 'porte';
+  pivot.position.set(hinge[0], y, hinge[1]);
+  const base = Math.atan2(-(end[1] - hinge[1]), end[0] - hinge[0]);
+  pivot.rotation.y = base;
+  pivot.add(leaf);
+  // sens d'ouverture : vers le point « dedans »
+  const mx = (hinge[0] + end[0]) / 2, mz = (hinge[1] + end[1]) / 2;
+  const nx = -(end[1] - hinge[1]) / L, nz = (end[0] - hinge[0]) / L;
+  const sens = ((dedans[0] - mx) * nx + (dedans[1] - mz) * nz) > 0 ? -1 : 1;
+  let ouvert = 0;
+  function update(dt, px, pz) {
+    const pres = Math.hypot(px - mx, pz - mz) < 3.2;
+    ouvert += ((pres ? 1 : 0) - ouvert) * Math.min(1, dt * 2.6);
+    pivot.rotation.y = base + sens * ouvert * 1.75;
+  }
+  return {group: pivot, update, centre: [mx, mz]};
+}

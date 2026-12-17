@@ -228,7 +228,8 @@ export function clubAccess(B,group,data,tools) {
     for(const v of [.09,height])post(p(0,v),p(f.L,v),gate?.06:.025,metal);
     if(!gate)for(let i=0;i<f.L;i+=.135)post(p(i,.095),p(i,height),.0076,frame);
   }
-  fence(-712.8,-289.4,-714.4,-282.8,1.5,true);
+  // la grille d'entrée de la base : un vantail animé (portes.js), dessiné à part
+  tools.portes?.push({hinge: [-712.8, -289.4], end: [-714.4, -282.8], y: h(-713.6, -286.1) + .0, style: 'grille', hauteur: 1.5, dedans: [-700, -286], nom: 'grille-base'});
   fence(-714.4,-282.8,-712.5,-274.1,1.52);
   fence(-712.8,-289.4,-707.6,-295.8,1.5);
   // Limite des places réservées et haie de thuya devant le bardage.
