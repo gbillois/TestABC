@@ -1184,6 +1184,27 @@ export function createStreet(data, {low, orthoColor} = {}) {
         }
       }
     }
+    // Les clôtures des voisins le long de la petite rue (vue vers l'ouest, photo 02) : au sud, de hauts murs blancs enduits
+    // (1,4 m) à piliers ; au nord, au-delà du portail de la maison bleue, des murets blancs à palissade ; des entrées libres
+    {
+      const blanc = srgb(.9, .9, .87), chap = srgb(.84, .84, .81);
+      const murSud = [[-772, -220.9], [-800, -223.6], [-840, -227.1], [-864, -228.6]];
+      const entrees = [[-782, 3.2], [-806, 3.4], [-826, 3.2], [-848, 3.6]];
+      for (let i = 0; i < murSud.length - 1; i++) {
+        const [ax, az] = murSud[i], [bx, bz] = murSud[i + 1], L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bz - az, bx - ax);
+        for (let d = 0; d < L; d += 1) {
+          const x = ax + (bx - ax) * (d + .5) / L, z = az + (bz - az) * (d + .5) / L;
+          if (entrees.some(([ex, w]) => Math.abs(x - ex) < w / 2)) continue;
+          const y = ground(x, z);
+          B.box(x, y - .2, z, 1.01, 1.6, .22, rot, blanc, 3);
+          B.box(x, y + 1.4, z, 1.03, .06, .28, rot, chap, 7);
+        }
+      }
+      for (const [ex, w] of entrees) { const t = (ex - murSud[0][0]) / (murSud.at(-1)[0] - murSud[0][0]), z = murSud[0][1] + (murSud.at(-1)[1] - murSud[0][1]) * t;
+        for (const e of [-1, 1]) { const x = ex + e * (w / 2 + .2), y = ground(x, z); B.box(x, y - .2, z, .42, 1.95, .42, 0, blanc, 3); B.box(x, y + 1.75, z, .5, .08, .5, 0, chap, 7); } }
+      fence([[-804.5, -232.4], [-830, -234.2]]);
+      fence([[-833.5, -234.4], [-862, -235.6]]);
+    }
     // Mobilier de la rue (vues de mai 2025) : le poteau d'arrêt de bus jaune sur le grand trottoir devant le jardin, le
     // panneau bleu « voie sans issue » au coin de la petite rue (plaque de rue laissée sans nom), les bornes rondes de
     // béton du trottoir devant le voisin, le poteau électrique de bois et sa lanterne dans la petite rue.
