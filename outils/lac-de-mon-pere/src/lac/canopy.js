@@ -159,11 +159,12 @@ export function distantTrees(trees, uniforms, low) {
         vec2 uv = (vec2(mod(cell,4.),floor(cell*.25)) + clamp(st,.014,.986))*.25;
         vec3 a = texture2D(crowns,uv,-.35).rgb;
         float leaf = smoothstep(.015,.84,leafAmount + .38 * (seed-.45));
-        float bare = a.b * (1.52+.56*(1.-leaf));
+        // (arbres nus au loin : une dentelle de branches, pas une masse pleine)
+        float bare = a.b * (1.05+.25*(1.-leaf));
         float canopy = a.g * leaf;
         float cover = smoothstep(.085,.67,max(bare,canopy) * rangeFade);
         if(cover < .08) discard;
-        vec3 bark = vec3(.069,.055,.046) * (.72 + seed * .5);
+        vec3 bark = vec3(.11,.095,.08) * (.72 + seed * .5);
         vec3 fall = mix(vec3(.18,.083,.026),vec3(.31,.22,.07),seed);
         vec3 base = mix(pigment.rgb,fall,autumn);
         float mid = patchUV.x * 2. - 1.;

@@ -1,0 +1,274 @@
+// L'autre rive, face à la base de voile : le Ludolac (centre aquatique : bâtiment rond à coupole de zinc, bassin
+// olympique, bassin ludique, pataugeoire ronde, tour des toboggans verts), la plage de sable et sa zone de baignade
+// (boudin rouge et bouées orange), les deux pontons de bois ; et sur la rive sud, à la mise à l'eau de la Fédération de
+// pêche, des pêcheurs sur la berge et deux autres dans une barque. Positions : OpenStreetMap (loisirs-osm.js) ;
+// aspect : photos du propriétaire (dôme gris aux lucarnes, toboggans verts en hélice, plage pleine en été, ponton de
+// planches grises sur pieux).
+import * as T from 'three';
+import {OSM} from './loisirs-osm.js';
+import {creerHeros} from './voyageurs/heros.js';
+import {habiller} from './equipage.js';
+import {createDinghy} from './props/bateaux.js';
+
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+const centre = pts => pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]);
+const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
+function inPoly(x, z, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+// Un contour (x, z) en forme plate posée à la hauteur y (repère du monde).
+function flat(poly, y, mat, inset = 0) {
+  const [cx, cz] = centre(poly);
+  const shape = new T.Shape(poly.map(([x, z]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return new T.Vector2(x - dx / d * inset - cx, -(z - dz / d * inset - cz)); }));
+  const g = new T.ShapeGeometry(shape, 4);
+  g.rotateX(-Math.PI / 2);
+  const m = new T.Mesh(g, mat);
+  m.position.set(cx, y, cz);
+  return m;
+}
+function edgeTube(poly, y, r, mat) {
+  const pts = [...poly, poly[0]].map(([x, z]) => V(x, y, z));
+  return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts, false, 'catmullrom', 0), pts.length * 4, r, 5), mat);
+}
+
+export function createLoisirs(data, {low} = {}) {
+  const group = new T.Group();
+  group.name = 'loisirs';
+  const h = (x, z) => data.heightAt(x, z);
+  const rnd = seeded(907);
+  const anim = [];
+
+  // ---------------------------------------------------------------- Ludolac : bassins
+  {
+    const eau = new T.MeshStandardMaterial({color: 0x34b9d8, roughness: .08, metalness: .1, emissive: 0x0a3a48, emissiveIntensity: .35});
+    const margelle = new T.MeshStandardMaterial({color: 0xe8e2d2, roughness: .8});
+    const ligne = new T.MeshStandardMaterial({color: 0xd23b2b, roughness: .5});
+    for (const k of ['bassin1', 'bassin2', 'bassin3', 'bassin4']) {
+      const poly = OSM[k], [cx, cz] = centre(poly), y = Math.max(...poly.map(([x, z]) => h(x, z)), h(cx, cz)) + .06;
+      const w = flat(poly, y, eau, .25); w.name = k; group.add(w);
+      group.add(edgeTube(poly, y + .05, .22, margelle));
+      // lignes d'eau du bassin olympique (rectangle de 50 m)
+      if (k === 'bassin1') {
+        const [a, b, c, d] = poly;
+        for (let i = 1; i < 8; i++) {
+          const t = i / 8, p = V(a[0] + (d[0] - a[0]) * t, y + .03, a[1] + (d[1] - a[1]) * t), q = V(b[0] + (c[0] - b[0]) * t, y + .03, b[1] + (c[1] - b[1]) * t);
+          const L = p.distanceTo(q), m = new T.Mesh(new T.CylinderGeometry(.06, .06, L, 6), ligne);
+          m.position.copy(p).lerp(q, .5); m.quaternion.setFromUnitVectors(V(0, 1, 0), q.clone().sub(p).normalize());
+          group.add(m);
+        }
+      }
+    }
+    // grille verte autour du parc aquatique (le long du chemin du bord du lac)
+  }
+
+  // ---------------------------------------------------------------- Ludolac : bâtiment rond à coupole
+  {
+    const poly = OSM.ludolac, [cx, cz] = centre(poly);
+    const R = Math.max(...poly.map(([x, z]) => Math.hypot(x - cx, z - cz))) * .92, y = h(cx, cz);
+    const zinc = new T.MeshStandardMaterial({color: 0x8d9398, roughness: .45, metalness: .55});
+    const mur = new T.MeshStandardMaterial({color: 0xd9dbd6, roughness: .7});
+    const vitre = new T.MeshStandardMaterial({color: 0x2c3e4a, roughness: .15, metalness: .4});
+    const b = new T.Group();
+    const socle = new T.Mesh(new T.CylinderGeometry(R, R, 4.2, 48, 1), mur); socle.position.y = 2.1;
+    const bande = new T.Mesh(new T.CylinderGeometry(R + .03, R + .03, 1.6, 48, 1, true), vitre); bande.position.y = 2.4;
+    const toit = new T.Mesh(new T.ConeGeometry(R * 1.04, 4.2, 48, 1), zinc); toit.position.y = 4.2 + 2.1;
+    const lanterne = new T.Mesh(new T.CylinderGeometry(R * .28, R * .3, 1.4, 24), zinc); lanterne.position.y = 4.2 + 3.9;
+    const chapeau = new T.Mesh(new T.ConeGeometry(R * .32, 1.2, 24), zinc); chapeau.position.y = 4.2 + 5.2;
+    b.add(socle, bande, toit, lanterne, chapeau);
+    // lucarnes rectangulaires sur la coupole (photos : une couronne de huit)
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 + .2, rr = R * .62;
+      const l = new T.Mesh(new T.BoxGeometry(1.6, .5, 1.2), new T.MeshStandardMaterial({color: 0xbfd2dc, roughness: .2, metalness: .3}));
+      l.position.set(Math.cos(a) * rr, 4.2 + 2.1 + 4.2 * (.5 - .62 / 1.04 * .5) , Math.sin(a) * rr);
+      l.rotation.y = -a; l.rotation.z = -.38;
+      b.add(l);
+    }
+    // passerelle de bois sur pilotis qui fait le tour (photo aérienne du propriétaire)
+    const bois = new T.MeshStandardMaterial({color: 0x8a6a4a, roughness: .85});
+    const pas = new T.Mesh(new T.RingGeometry(R + .4, R + 2.2, 48, 1, Math.PI * .1, Math.PI * 1.3), bois);
+    pas.rotation.x = -Math.PI / 2; pas.position.y = 3.2;
+    b.add(pas);
+    for (let i = 0; i <= 14; i++) {
+      const a = Math.PI * .1 + Math.PI * 1.3 * i / 14;
+      const p = new T.Mesh(new T.CylinderGeometry(.09, .09, 3.2, 6), new T.MeshStandardMaterial({color: 0x3c6e8f, roughness: .5}));
+      p.position.set(Math.cos(a) * (R + 2.1), 1.6, -Math.sin(a) * (R + 2.1)); b.add(p);
+    }
+    b.position.set(cx, y - .1, cz);
+    b.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+    b.name = 'ludolac';
+    group.add(b);
+  }
+
+  // ---------------------------------------------------------------- tour des toboggans et toboggans verts en hélice
+  {
+    const arr = centre(OSM.bassin4), [px, pz] = [arr[0] - 9, arr[1] - 5];
+    const y0 = h(px, pz);
+    const beton = new T.MeshStandardMaterial({color: 0xb7b3aa, roughness: .8});
+    const vert = new T.MeshStandardMaterial({color: 0x3fae5a, roughness: .35});
+    const tour = new T.Group();
+    const fut = new T.Mesh(new T.CylinderGeometry(1.4, 1.6, 11, 8), beton); fut.position.y = 5.5;
+    const plate = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, .3, 8), beton); plate.position.y = 11;
+    const garde = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 1.1, 8, 1, true), new T.MeshStandardMaterial({color: 0x9aa5ad, roughness: .5, metalness: .4, side: T.DoubleSide, transparent: true, opacity: .7})); garde.position.y = 11.7;
+    const toit = new T.Mesh(new T.ConeGeometry(3, 1.4, 8), new T.MeshStandardMaterial({color: 0x6e7479, roughness: .6})); toit.position.y = 13.8;
+    for (let i = 0; i < 4; i++) { const p = new T.Mesh(new T.CylinderGeometry(.08, .08, 2, 6), beton); const a = i * Math.PI / 2 + .4; p.position.set(Math.cos(a) * 2.4, 12.2, Math.sin(a) * 2.4); tour.add(p); }
+    tour.add(fut, plate, garde, toit);
+    tour.position.set(px, y0, pz);
+    group.add(tour);
+    // deux toboggans : hélices qui descendent de la plate-forme jusqu'au bassin d'arrivée
+    for (const [sens, r0, tours] of [[1, 5.5, 1.6], [-1, 7.5, 1.2]]) {
+      const pts = [];
+      for (let i = 0; i <= 80; i++) {
+        const t = i / 80, a = sens * t * tours * Math.PI * 2;
+        const r = r0 * (1 - .35 * t);
+        const cx = px + (arr[0] - px) * t * t, cz = pz + (arr[1] - pz) * t * t;
+        pts.push(V(cx + Math.cos(a) * r * (1 - t * .8), y0 + 10.6 * (1 - t) + .5, cz + Math.sin(a) * r * (1 - t * .8)));
+      }
+      const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 160, .55, 10), vert);
+      tube.castShadow = true;
+      group.add(tube);
+      for (let i = 4; i < 80; i += 9) { const p = pts[i], pied = new T.Mesh(new T.CylinderGeometry(.1, .1, p.y - y0, 6), beton); pied.position.set(p.x, (p.y + y0) / 2, p.z); group.add(pied); }
+    }
+  }
+
+  // ---------------------------------------------------------------- plage : zone de baignade, parasols, serviettes
+  {
+    // boudin rouge flottant et bouées orange, le long du côté « large » de la zone de baignade
+    const zone = OSM.baignade.filter(([x, z]) => h(x, z) < -.2);
+    const rouge = new T.MeshStandardMaterial({color: 0xc8262a, roughness: .5}), orange = new T.MeshStandardMaterial({color: 0xf07a1e, roughness: .45});
+    if (zone.length > 1) {
+      const pts = zone.map(([x, z]) => V(x, .08, z));
+      const ligne = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), zone.length * 10, .16, 8), rouge);
+      group.add(ligne);
+      const curve = new T.CatmullRomCurve3(pts), L = curve.getLength();
+      const bouees = [];
+      for (let s = 0; s < L; s += 3.2) { const p = curve.getPointAt(s / L), b = new T.Mesh(new T.SphereGeometry(.24, 12, 8), orange); b.position.copy(p); group.add(b); bouees.push(b); }
+      anim.push(t => bouees.forEach((b, i) => { b.position.y = .1 + .04 * Math.sin(t * 1.6 + i * .7); }));
+    }
+    // parasols et serviettes sur le sable (seulement dans le contour de la plage, au sec)
+    const sable = OSM.plage, [cx, cz] = centre(sable);
+    const couleurs = [0xd8342c, 0x2f7fd0, 0xf2c418, 0x2e9e5b, 0xf28ab0, 0xffffff];
+    let n = 0;
+    for (let k = 0; k < 400 && n < (low ? 10 : 22); k++) {
+      const x = cx + (rnd() - .5) * 110, z = cz + (rnd() - .5) * 110;
+      if (!inPoly(x, z, sable) || h(x, z) < .15) continue;
+      const y = h(x, z), c = couleurs[n % couleurs.length];
+      const serv = new T.Mesh(new T.PlaneGeometry(.9, 1.8), new T.MeshStandardMaterial({color: couleurs[(n + 2) % couleurs.length], roughness: .9}));
+      serv.rotation.set(-Math.PI / 2, 0, rnd() * Math.PI); serv.position.set(x, y + .02, z); group.add(serv);
+      if (n % 2 === 0) {
+        const p = new T.Group();
+        const mat = new T.Mesh(new T.CylinderGeometry(.025, .025, 2.2, 6), new T.MeshStandardMaterial({color: 0xdddddd})); mat.position.y = 1.1;
+        const toile = new T.Mesh(new T.ConeGeometry(1.1, .45, 8, 1, true), new T.MeshStandardMaterial({color: c, roughness: .7, side: T.DoubleSide})); toile.position.y = 2.1;
+        p.add(mat, toile); p.position.set(x + .7, y, z); p.rotation.z = (rnd() - .5) * .25; group.add(p);
+      }
+      n++;
+    }
+  }
+
+  // ---------------------------------------------------------------- pontons de bois (planches grises sur pieux)
+  {
+    const planche = new T.MeshStandardMaterial({color: 0x8a8378, roughness: .9}), pieu = new T.MeshStandardMaterial({color: 0x4a4038, roughness: .9});
+    for (const k of ['ponton1', 'ponton2']) {
+      const [[ax, az], [bx, bz]] = OSM[k];
+      // le bout à terre est celui qui est au sec
+      const [s, e] = h(ax, az) > h(bx, bz) ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
+      const L = Math.hypot(e[0] - s[0], e[1] - s[1]) + 1.5, ang = Math.atan2(e[1] - s[1], e[0] - s[0]);
+      const g = new T.Group();
+      for (let i = 0; i < L / .22; i++) { const p = new T.Mesh(new T.BoxGeometry(.18, .05, 1.4), planche); p.position.set(i * .22, .55, 0); p.material = planche; g.add(p); }
+      for (let i = 0; i <= L / 2.4; i++) for (const sz of [-.62, .62]) { const p = new T.Mesh(new T.CylinderGeometry(.08, .08, 2, 6), pieu); p.position.set(i * 2.4, -.45, sz); g.add(p); }
+      for (const sz of [-.66, .66]) { const l = new T.Mesh(new T.BoxGeometry(L, .12, .08), pieu); l.position.set(L / 2, .47, sz); g.add(l); }
+      g.position.set(s[0], Math.max(0, h(s[0], s[1]) - .4), s[1]);
+      g.rotation.y = -ang;
+      g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      g.name = 'ponton-bois';
+      group.add(g);
+    }
+  }
+
+  // ---------------------------------------------------------------- pêcheurs
+  const pecheurs = [];
+  {
+    // Rive sud, à la mise à l'eau de la Fédération de pêche (OSM) : deux pêcheurs sur la berge, un debout, un assis sur
+    // un pliant ; plus au large, une barque verte de pêche (photo : barque à fond plat, moteur, deux pêcheurs assis).
+    const canne = () => {
+      const g = new T.Group();
+      const brin = new T.Mesh(new T.CylinderGeometry(.006, .018, 3.6, 6), new T.MeshStandardMaterial({color: 0x1d1f22, roughness: .4})); brin.position.y = 1.8;
+      const moulinet = new T.Mesh(new T.CylinderGeometry(.04, .04, .05, 10), new T.MeshStandardMaterial({color: 0x9a9fa3, metalness: .6, roughness: .4})); moulinet.position.set(0, .35, .05); moulinet.rotation.z = Math.PI / 2;
+      g.add(brin, moulinet);
+      const fil = new T.Mesh(new T.CylinderGeometry(.002, .002, 1, 3), new T.MeshBasicMaterial({color: 0xdddddd}));
+      g.userData.fil = fil;
+      return g;
+    };
+    // point de berge au bord de l'eau près de (x, z), et cap vers le large
+    const berge = (x, z) => {
+      let best = [x, z], d0 = 1e9;
+      for (let a = 0; a < 24; a++) for (let r = 0; r < 25; r += 1) {
+        const px = x + Math.cos(a / 24 * 6.283) * r, pz = z + Math.sin(a / 24 * 6.283) * r;
+        if (h(px, pz) > .25 && h(px, pz) < .8) { const near = [0, 1, 2, 3].some(k => h(px + Math.cos(k * 1.57) * 2.5, pz + Math.sin(k * 1.57) * 2.5) < -.1); if (near && r < d0) { d0 = r; best = [px, pz]; } }
+      }
+      const gx = h(best[0] + 3, best[1]) - h(best[0] - 3, best[1]), gz = h(best[0], best[1] + 3) - h(best[0], best[1] - 3);
+      return {x: best[0], z: best[1], vers: Math.atan2(-gx, -gz)};   // rotation y du modèle (+z) vers l'eau
+    };
+    const places = [berge(-122, 268), berge(-112, 272)];
+    places.forEach((pl, i) => {
+      const g = new T.Group(); g.position.set(pl.x, h(pl.x, pl.z), pl.z); g.rotation.y = pl.vers; group.add(g);
+      const c = canne(); g.add(c, c.userData.fil);
+      if (i === 1) { const pliant = new T.Mesh(new T.BoxGeometry(.45, .42, .4), new T.MeshStandardMaterial({color: 0x2e4a30, roughness: .8})); pliant.position.set(0, .21, -.1); g.add(pliant); }
+      const seau = new T.Mesh(new T.CylinderGeometry(.16, .14, .3, 12), new T.MeshStandardMaterial({color: 0xd9d4c8, roughness: .6})); seau.position.set(.55, .15, -.3); g.add(seau);
+      creerHeros(i ? 'arlen' : 'aventurier', {base: './personnages/', mouvements: i === 0}).then(H => {
+        habiller(H, {cheveux: i ? '#7d7a76' : '#4a2f1b', haut: i ? '#3f5a3a' : '#5b4a2e', bas: '#2e3a2a'});
+        g.add(H.groupe);
+        pecheurs.push({H, g, c, debout: i === 0});
+      }).catch(() => {});
+    });
+    // la barque, ancrée à 35 m du bord
+    const pl = places[0], bx = pl.x + Math.sin(pl.vers) * 35, bz = pl.z + Math.cos(pl.vers) * 35;
+    const barque = createDinghy({L: 3.6, B: .8, color: 0x4f5e3a, inner: 0x5d6b45, motor: true, plank: true, hump: false});
+    const bg = new T.Group(); bg.add(barque); bg.position.set(bx, -.02, bz); bg.rotation.y = pl.vers + 1.2; group.add(bg);
+    anim.push(t => { bg.position.y = -.02 + .03 * Math.sin(t * 1.3); bg.rotation.z = .02 * Math.sin(t * .9); });
+    [[-.7, 'aventurier', '#c8302a'], [.55, 'arlen', '#e8602a']].forEach(([u, nom, gilet], i) => {
+      const g = new T.Group(); g.position.set(u, .32, 0); g.rotation.y = i ? Math.PI : 0; barque.add(g);
+      const c = canne(); g.add(c, c.userData.fil);
+      creerHeros(nom, {base: './personnages/'}).then(H => {
+        habiller(H, {cheveux: i ? '#141414' : '#8a6a3a', haut: gilet, bas: '#3d4a2a'});
+        g.add(H.groupe); pecheurs.push({H, g, c, debout: false, barque: true});
+      }).catch(() => {});
+    });
+  }
+
+  const e = new T.Euler(0, 0, 0, 'YXZ'), et = new T.Euler(0, 0, 0, 'YXZ');
+  let t = 0;
+  function update(dt, camera) {
+    t += dt;
+    for (const f of anim) f(t);
+    for (const p of pecheurs) {
+      const {H, c} = p;
+      const pres = !camera || camera.position.distanceTo(p.g.getWorldPosition(V())) < 160;
+      if (!pres) continue;
+      const touche = Math.sin(t * .3 + (p.debout ? 0 : 2)) > .97;      // de temps en temps, il ferre
+      if (p.debout) {
+        H.allure(dt, 0);
+        const m = H.ou('RightHand'), m2 = H.ou('LeftHand') || m;
+        c.position.copy(m).lerp(m2, .4);
+      } else {
+        e.set(.18, 0, 0, 'YXZ'); et.set(-.15 + .05 * Math.sin(t * .4), .2 * Math.sin(t * .23), 0, 'YXZ');
+        const hy = p.barque ? .05 : .32;
+        H.asseoir({bassin: V(0, H.hanche.y * .52 + hy * 0, -.05), dos: e, tete: et, jambes: 'banc',
+          mainG: V(.08, H.hanche.y * .52 + .25, .38), mainD: V(-.06, H.hanche.y * .52 + .3, .3),
+          poleG: V(.7, -1, -.3), poleD: V(-.7, -1, -.3), paumeG: V(0, 1, 0), paumeD: V(0, 1, 0), serre: 1.2});
+        c.position.set(0, H.hanche.y * .52 + .25, .35);
+      }
+      // la canne : vers le large, levée de 35° (55° quand il ferre)
+      c.rotation.set(Math.PI / 2 - (touche ? .95 : .62), 0, 0);
+      // le fil, du scion jusqu'à l'eau, 4 m devant
+      const tip = V(0, 3.6, 0).applyEuler(c.rotation).add(c.position), eau = V(0, -p.g.position.y - (p.barque ? .3 : 0) + .02, tip.z + 3.5);
+      const fil = c.userData.fil, d = eau.clone().sub(tip);
+      fil.position.copy(tip).lerp(eau, .5); fil.scale.set(1, d.length(), 1); fil.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+    }
+  }
+  return {group, update};
+}

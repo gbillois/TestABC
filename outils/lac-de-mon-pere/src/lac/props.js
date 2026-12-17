@@ -11,7 +11,7 @@
 // Les constructeurs sont dans props/ : bateaux.js, flotteurs.js, roseaux.js, outils.js.
 import * as T from 'three';
 import {pier,south,footbridge,berth,entrance} from './dock.js';
-import {deg, fwdOf, yawOf, seeded, dayOfYear, ramp, triangles} from './props/outils.js';
+import {deg, fwdOf, yawOf, seeded, dayOfYear, ramp, triangles, waterMask} from './props/outils.js';
 import {createDinghy, createPedalo, createOptimist, createCatamaran} from './props/bateaux.js';
 import {createFloatingPontoon, createArm, createRock, createGangway} from './props/flotteurs.js';
 import {createReeds} from './props/roseaux.js';
@@ -218,6 +218,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   const beach = (obj, name, x, z, heading, lift = 0) => {
     const {halfL, halfW} = obj.userData.size;
     restOnGround(data, obj, x, z, heading, halfL, halfW, lift);
+    if (obj.position.y < .4) waterMask(obj, halfL, halfW);
     avoid.push({x, z, r: halfL + .6});
     return put(obj, name);
   };

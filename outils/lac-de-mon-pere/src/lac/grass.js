@@ -4,19 +4,20 @@
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
 import * as T from 'three';
-import {weatherUniforms} from './precip.js';
+import {weatherUniforms, empreinteGLSL} from './precip.js';
 import {inGreve, noPave, gravelAt} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
   attribute vec4 shape;   // cap, inclinaison, largeur, graine
-  uniform float time, windForce, fadeStart, fadeEnd, snowCover;
+  uniform float time, windForce, fadeStart, fadeEnd, snowCover, screenH;
   uniform vec2 windDir;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
   #include <common>
   #include <logdepthbuf_pars_vertex>
   #include <shadowmap_pars_vertex>
+  ` + empreinteGLSL + `
   void main() {
     float t = position.y;                       // 0 au pied, 1 à la pointe
     vec2 dir = vec2(cos(shape.x), sin(shape.x));
@@ -25,11 +26,18 @@ const vertexShader = /* glsl */`
     float d = distance(cameraPosition.xz, base.xz);
     // Sous la neige, l'herbe disparaît presque (seules les pointes dépassent).
     float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d)) * (1. - .8 * snowCover);
+    // les brins couchés dans les pas (dans la neige)
+    if (snowCover > .2) h *= 1. - empreinte(base.xz);
     // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
     float gust = .55 + .45 * sin(time * 1.7 + base.x * .35 + base.z * .21 + shape.w * 6.28);
     vec2 bend = dir * shape.y + windDir * windForce * gust * .5;
     float k = t * t;
-    vec3 p = base + side * position.x * shape.z * (1. - .85 * t)
+    // Un brin n'est jamais plus étroit qu'environ un pixel (sinon il apparaît et disparaît d'une image à l'autre :
+    // scintillement) : au loin il s'élargit, et il se raccourcit pour garder la même masse.
+    float pix = 1.3 * d / (projectionMatrix[1][1] * screenH);
+    float wide = max(shape.z, pix * 1.15);
+    h *= mix(1., .7, smoothstep(shape.z, shape.z * 3., pix));
+    vec3 p = base + side * position.x * wide * (1. - .85 * t)
            + vec3(bend.x * k * h, t * h * (1. - .25 * dot(bend, bend)), bend.y * k * h);
     vNormal = normalize(vec3(dir.x, .55, dir.y) + vec3(bend.x, 0., bend.y) * .5);
     vWorld = p;
@@ -137,7 +145,8 @@ export function coverMask(objects) {
 export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   const covered = coverMask(covers);
   const max = low ? 60000 : 380000;
-  const R = low ? 16 : 26;
+  // (34 m et un fondu sur les 40 % du bout : les brins n'apparaissent plus d'un coup devant le promeneur)
+  const R = low ? 22 : 34;
   // Un pli suffit pour la courbure à cette échelle, même au premier plan.
   const geo = new T.InstancedBufferGeometry();
   const pos = [-.5,0,0, .5,0,0, -.5,.58,0, .5,.58,0, 0,1,0];
@@ -157,8 +166,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     uniforms: {
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
-      fadeStart: {value: R * .7}, fadeEnd: {value: R},
-      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0}, snowCover: weatherUniforms.snowCover,
+      fadeStart: {value: R * .6}, fadeEnd: {value: R}, screenH: {value: 900},
+      sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0}, snowCover: weatherUniforms.snowCover, pas: weatherUniforms.pas,
     },
     vertexShader, fragmentShader, side: T.DoubleSide,
   });
@@ -214,7 +223,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     const hx = Math.sin(heading), hz = -Math.cos(heading);
     // Densité réglée pour tenir dans le budget : sinon le tirage, fait rangée par rangée, s'arrêtait net
     // sur une ligne droite (bandes claires sans brins). Intégrale de la densité sur le secteur de ±85°.
-    const sector = 2 * Math.PI * .47;
+    // tout autour du promeneur (un secteur devant lui faisait surgir les brins quand il tournait)
+    const sector = 2 * Math.PI;
     const expected = 5000 * sector * 8 * Math.log((1 + (R / 4) ** 2) / (1 + (.6 / 4) ** 2));
     const cap = Math.max(1000, Math.floor(max * budget));
     const fit = Math.min(1, cap * .92 / expected);
@@ -224,7 +234,6 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         const px = (gx + .5) * cell, pz = (gz + .5) * cell;
         const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
         if (r > R || r < .6) continue;
-        if ((dx * hx + dz * hz) / r < Math.cos(Math.PI * .47)) continue;
         const density = 5000 / (1 + (r / 4) ** 2) * cell * cell * (r < 4 ? 1 : fit);    // brins par cellule
         let count = Math.floor(density) + (hash(gx, gz, 1) < density % 1 ? 1 : 0);
         if (!count) continue;
@@ -255,6 +264,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
       u.dull.value = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
     }
     u.time.value = time;
+    u.screenH.value = innerHeight * Math.min(devicePixelRatio, 2);
     u.sunDir.value.copy(env.sunDir);
     u.sunColor.value.copy(env.sunColor);
     u.skyLight.value.copy(env.skyLight);
@@ -268,7 +278,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     const moved = Math.hypot(camera.position.x - cx, camera.position.z - cz);
     let turn = Math.abs(heading - ch) % (Math.PI * 2);
     if (turn > Math.PI) turn = Math.PI * 2 - turn;
-    if (moved > 3 || turn > .35) generate(camera.position.x, camera.position.z, heading);
+    // (régénéré tous les 1,5 m : les cellules sont tirées au hasard de façon fixe, seuls les brins du bord changent)
+    if (moved > 1.5) generate(camera.position.x, camera.position.z, heading);
   }
   function setDensity(f) { if (Math.abs(f - budget) < .01) return; budget = f; cx = 1e9; }
   return {mesh, update, setDensity};

@@ -8,6 +8,7 @@
 import * as T from 'three';
 import {createCatamaran, createOptimist, createPedalo} from './props/bateaux.js';
 import {deckAt} from './dock.js';
+import {waterMask} from './props/outils.js';
 
 // Repère local d'OpenStreetMap (x vers l'est, y vers le nord, origine au nœud du club 47,63824 N ; 6,10840 E) vers
 // le repère du jeu (Lambert 93 décalé : x est, z sud). Club : (-678,8 ; -338,9) ; convergence des méridiens 2,26°.
@@ -195,14 +196,12 @@ export function createBase(data, {low} = {}) {
       pd.position.set(x, h(x, z) + .02, z);
       pd.rotation.y = Math.atan2(nz, -nx);
       group.add(pd);
+      if (pd.position.y < .4) waterMask(pd, 1.45, .8);
     });
     // tapis bleu sur le gravier, au ras de l'eau, avec trois paddles posés dessus
     {
       const [x, z] = at(19, .3);
-      const tapis = new T.Mesh(new T.PlaneGeometry(9, 2.2), new T.MeshStandardMaterial({color: 0x1f3fbf, roughness: .9}));
-      tapis.rotation.set(-Math.PI / 2, 0, yaw);
-      tapis.position.set(x, h(x, z) + .03, z);
-      group.add(tapis);
+      // (le tapis bleu des photos est retiré : vu du jeu, il faisait une tache bleue étrange devant les bateaux)
       for (let k = 0; k < 3; k++) {
         const sup = paddle(k === 1 ? .8 : 1);
         const [px, pz] = at(16 + k * 3, .35 + (k % 2) * .4);

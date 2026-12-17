@@ -97,3 +97,24 @@ export function triangles(obj) {
   });
   return Math.round(n);
 }
+
+// Masque d'eau sous une coque posée au bord : un disque invisible à la surface du lac (y = 0 du monde), aux dimensions
+// de la coque, qui n'écrit que la profondeur et passe juste avant l'eau (transparente) : le lac n'est plus dessiné dans
+// le fond d'un bateau tiré sur la grève dont le plancher est sous le niveau de l'eau.
+export function waterMask(obj, halfL, halfW) {
+  const mask = new T.Mesh(new T.CircleGeometry(.5, 32), new T.MeshBasicMaterial({colorWrite: false, transparent: true, depthWrite: true}));
+  mask.rotation.x = -Math.PI / 2;
+  mask.scale.set(halfL * 1.75, halfW * 1.6, 1);
+  mask.renderOrder = -1;
+  mask.name = 'masque-eau';
+  obj.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(obj.matrixWorld).invert();
+  // le disque reste horizontal à y = 0 même si la coque est inclinée sur la pente
+  const p = new T.Vector3(obj.position.x, .02, obj.position.z).applyMatrix4(inv);
+  mask.position.copy(p);
+  mask.quaternion.copy(obj.quaternion).invert().multiply(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)));
+  // sens du grand axe : celui de la coque (x local)
+  mask.quaternion.multiply(new T.Quaternion());
+  obj.add(mask);
+  return mask;
+}

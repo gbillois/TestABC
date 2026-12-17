@@ -532,7 +532,8 @@ const leafFragment = lightPars + /* glsl */`
     float alpha = A.a * (1. + .07 * lod);
     // Ramilles nues : au loin, le lacis de brindilles plus fines qu'un pixel fait une masse grise continue (IMG_3019 :
     // rideau d'arbres nus sombre dans la brume), pas quelques traits isolés.
-    if (cell > 2.5) alpha *= 1. + .9 * lod;
+    // (renfort léger seulement : trop fort, l'arbre nu se lisait comme un houppier plein et sombre en hiver)
+    if (cell > 2.5) alpha *= 1. + .25 * lod;
     vec3 V = normalize(cameraPosition - vWorld);
     vec3 panel = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     alpha *= smoothstep(.06, .3, abs(dot(panel, V)));
@@ -558,7 +559,8 @@ const leafFragment = lightPars + /* glsl */`
     // Ramilles nues (case 3 de l'atlas, l'hiver) : toujours couleur bois, jamais teintées comme des feuilles (vérificateur :
     // arbres « verts » en janvier).
     if (A.b > .5 || cell > 2.5) {
-      col = vec3(.13, .115, .1) * (.6 + 1.2 * A.r);
+      // ramilles : gris brun clair, comme les bouleaux, peupliers et frênes nus au soleil d'hiver
+      col = vec3(.2, .18, .155) * (.6 + 1.2 * A.r);
       back = 0.; spec = 0.;
     } else {
       float leafId = A.g;
@@ -689,10 +691,12 @@ export function buildSpecies(low) {
   });
 }
 
-export async function createTrees(data, {low, orthoColor, list: given, skip = null}) {
+export async function createTrees(data, {low, orthoColor, list: given, skip = null, extra = [], espece = null}) {
   // Deux maxima LiDAR sont des toitures et non des arbres.
   const list = given || (await (await fetch(data.url('trees.json'))).json()).filter(([x,z]) =>
-    !(x === -783 && z === -247 || x === -779 && z === -267 || x === -731 && z === -311) && !(skip && skip(x, z)));
+    !(x === -783 && z === -247 || x === -779 && z === -267 || x === -731 && z === -311) && !(skip && skip(x, z))
+    // (les arbres ajoutés à la main remplacent les maxima LiDAR à moins de 4 m)
+    && !extra.some(e => Math.hypot(e[0] - x, e[1] - z) < 4)).concat(extra);
   const group = new T.Group();
   group.name = 'arbres';
   const atlas = sprayAtlas(low ? 512 : 1024);
@@ -743,6 +747,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     const ground = data.heightAt(x, z);
     let k;
     if (forced != null) k = forced;
+    else if (espece && espece(x, z, h) != null) k = espece(x, z, h);
     else if (kind === 1) k = r() < .6 ? 4 : 5;
     else if (ground < 1.6) {
       // berges et ripisylve : saules blancs, frênes et aulnes, érables negundo

@@ -9,10 +9,12 @@
 export const NIVEAUX = [
   // échelle de rendu (fraction de la résolution de l'écran, plafonnée en pixels), MSAA, post (occlusion + halo),
   // reflet (fraction), ombres (taille de la carte, 0 = sans), herbe (fraction des brins), équipages (images entre deux poses)
-  {nom: 'minimal', pixels: .9e6, msaa: 0, post: false, reflet: .25, ombres: 0, herbe: .3, poses: 4},
-  {nom: 'léger', pixels: 1.3e6, msaa: 0, post: false, reflet: .33, ombres: 0, herbe: .45, poses: 3},
-  {nom: 'moyen', pixels: 1.8e6, msaa: 2, post: true, reflet: .4, ombres: 1024, herbe: .6, poses: 2},
-  {nom: 'bon', pixels: 2.4e6, msaa: 2, post: true, reflet: .5, ombres: 1024, herbe: .8, poses: 2},
+  // (anticrénelage 4× gardé partout : sans lui, les brins d'herbe plus fins qu'un pixel scintillaient ; sur une puce
+  // Apple il coûte peu)
+  {nom: 'minimal', pixels: .9e6, msaa: 4, post: false, reflet: .25, ombres: 0, herbe: .3, poses: 4},
+  {nom: 'léger', pixels: 1.3e6, msaa: 4, post: false, reflet: .33, ombres: 0, herbe: .45, poses: 3},
+  {nom: 'moyen', pixels: 1.8e6, msaa: 4, post: true, reflet: .4, ombres: 1024, herbe: .6, poses: 2},
+  {nom: 'bon', pixels: 2.4e6, msaa: 4, post: true, reflet: .5, ombres: 1024, herbe: .8, poses: 2},
   {nom: 'beau', pixels: 3.2e6, msaa: 4, post: true, reflet: .5, ombres: 2048, herbe: 1, poses: 1},
   {nom: 'superbe', pixels: 4e6, msaa: 4, post: true, reflet: .6, ombres: 2048, herbe: 1, poses: 1},
 ];
@@ -43,10 +45,11 @@ export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
       attente -= dt;
       if (attente > 0) return;
       const budget = 1000 / cible;
-      if (frameMs > budget * 1.25 && niveau > 0) {
+      // (au-dessus de 30 images/s visées : on descend dès qu'on passe sous 27 ; on remonte quand on dépasse 45)
+      if (frameMs > budget * 1.1 && niveau > 0) {
         // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
         this.niveau = niveau - 1; attente = 2; bonnes = 0;
-      } else if (frameMs < budget * .8 && niveau < NIVEAUX.length - 1) {
+      } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1) {
         // large marge pendant 6 s de suite : on remonte d'un cran
         if ((bonnes += dt) > 6) { this.niveau = niveau + 1; attente = 3; bonnes = 0; }
       } else bonnes = 0;

@@ -9,7 +9,20 @@ import * as T from 'three';
 // Réglage partagé par tous les matériaux (valeurs mises à jour à chaque image).
 export const weatherUniforms = {snowCover: {value: 0}, wetness: {value: 0}, rainRate: {value: 0},
   // Poids des saisons (printemps, été, automne, hiver), fondus d'un mois sur l'autre : pour les haies, arbustes, pelouses.
-  saison: {value: new T.Vector4(0, 1, 0, 0)}};
+  saison: {value: new T.Vector4(0, 1, 0, 0)},
+  // Empreintes dans la neige : les 48 derniers pas du promeneur (x, z, cap, côté), comme au château des Voyageurs du temps.
+  pas: {value: Array.from({length: 48}, () => new T.Vector4(1e6, 1e6, 0, 0))}};
+let pasN = 0, pasPos = null, pasCote = 1;
+// À chaque image : un pas tous les 70 cm de marche, pied gauche puis pied droit, à 12 cm de l'axe.
+export function marcher(x, z, cap, aPied) {
+  if (!aPied) { pasPos = null; return; }
+  if (!pasPos) { pasPos = [x, z]; return; }
+  const d = Math.hypot(x - pasPos[0], z - pasPos[1]);
+  if (d < .7) return;
+  pasPos = [x, z]; pasCote = -pasCote;
+  const a = cap * Math.PI / 180, ox = Math.cos(a) * .12 * pasCote, oz = Math.sin(a) * .12 * pasCote;
+  weatherUniforms.pas.value[pasN++ % 48].set(x + ox, z + oz, a, pasCote);
+}
 
 // Jour de l'année -> poids des quatre saisons (milieux : 15 avril, 15 juillet, 15 octobre, 15 janvier).
 export function setSaison(month, day) {
@@ -43,8 +56,38 @@ const vertexBody = `
     #endif
     vWeatherW = (modelMatrix * ww).xyz; }
 `;
+export const empreinteGLSL = `uniform vec4 pas[48];
+float empreinte(vec2 p) {
+  float e = 0.;
+  for (int i = 0; i < 48; i++) {
+    vec2 d = p - pas[i].xy;
+    if (dot(d, d) > .09) continue;
+    float c = cos(pas[i].z), s = sin(pas[i].z);
+    vec2 q = vec2(d.x * c + d.y * s, d.x * s - d.y * c);
+    float sole = 1. - smoothstep(.8, 1., length(q / vec2(.065, .12) - vec2(0., .4)));
+    float heel = 1. - smoothstep(.8, 1., length(q / vec2(.045, .05) + vec2(0., 2.)));
+    e = max(e, max(sole, heel));
+  }
+  return e;
+}
+`;
 const fragmentPars = `varying vec3 vWeatherW;
 uniform float snowCover, wetness;
+uniform vec4 pas[48];
+// empreinte de chaussure : ellipse de 28 x 11 cm, talon et semelle séparés
+float empreinte(vec2 p) {
+  float e = 0.;
+  for (int i = 0; i < 48; i++) {
+    vec2 d = p - pas[i].xy;
+    if (dot(d, d) > .09) continue;
+    float c = cos(pas[i].z), s = sin(pas[i].z);
+    vec2 q = vec2(d.x * c + d.y * s, d.x * s - d.y * c);           // q.x en travers, q.y le long du pas
+    float sole = 1. - smoothstep(.8, 1., length(q / vec2(.065, .12) - vec2(0., .4)));
+    float heel = 1. - smoothstep(.8, 1., length(q / vec2(.045, .05) + vec2(0., 2.)));
+    e = max(e, max(sole, heel));
+  }
+  return e;
+}
 float wxHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(wxHash(i), wxHash(i + vec2(1, 0)), f.x), mix(wxHash(i + vec2(0, 1)), wxHash(i + vec2(1, 1)), f.x), f.y); }
@@ -61,6 +104,8 @@ const fragmentBody = `
     // Neige : épaisse sur le plat, absente sur les murs ; bord découpé par le bruit ; légèrement bleutée à l'ombre.
     float sn = snowCover * smoothstep(.42, .74, upF + .36 * (nz - .5)) * smoothstep(.0, .25, snowCover * 1.4 - .25 * nz);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .95) * (.92 + .1 * nz), sn);
+    // empreintes : neige tassée plus sombre et bleutée au fond du pas
+    if (sn > .3) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .51, .66), empreinte(vWeatherW.xz) * sn);
     roughnessFactor = mix(roughnessFactor, .82, sn);
     metalnessFactor = mix(metalnessFactor, 0., sn);
   }

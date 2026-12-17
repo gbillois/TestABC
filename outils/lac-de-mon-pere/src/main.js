@@ -11,11 +11,13 @@ import {createGrass, coverMask} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
+import {createLoisirs} from './lac/loisirs.js';
+import {OSM} from './lac/loisirs-osm.js';
 import {createGate} from './lac/portes.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {createPerf} from './lac/perf.js';
-import {createPrecip, weatherizeScene, setSaison} from './lac/precip.js';
+import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
@@ -91,7 +93,24 @@ async function start() {
   const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
   const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
-  const trees = await createTrees(data, {low, orthoColor, skip: skipArbre});
+  // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
+  // peupliers fuselés au bord de l'eau) : un peuplier tous les 7 m, 24 à 29 m de haut.
+  const peupliers = [];
+  { const row = OSM.peupliers;
+    for (let i = 0; i < row.length - 1; i++) {
+      const [ax, az] = row[i], [bx, bz] = row[i + 1], L = Math.hypot(bx - ax, bz - az);
+      for (let d = 0; d < L; d += 7) { const t = d / L, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        if (data.heightAt(x, z) > .3) peupliers.push([x, z, 24 + 5 * Math.abs(Math.sin(x * 1.7 + z)), 2.2, 1, 4]); }
+    } }
+  // Les grands arbres du haut du lac, le long du chemin qui part de la maison bleue vers la gauche (rive nord puis est,
+  // jusqu'à la plage) : des peupliers d'Italie fuselés (souvenir du propriétaire et ses photos). Ceux de plus de 14 m, à
+  // moins de 45 m de la rive, au nord de la base de voile et sur la rive est.
+  const rive = terrain.shoreAt;
+  const espece = (x, z, ht) => {
+    const nord = z < -360 && x > -720, est = x > 450 && z < 470;
+    return (nord || est) && ht > (nord ? 10 : 14) && rive(x, z) < 45 && rive(x, z) > -1 ? 4 : null;
+  };
+  const trees = await createTrees(data, {low, orthoColor, skip: skipArbre, extra: peupliers, espece});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
   const weather = createWeather(scene, renderer, low);
@@ -120,6 +139,9 @@ async function start() {
   // Abords de la base de voile (OpenStreetMap et photos du club) : enrochement, parc à catamarans, anse, bouées.
   const base = createBase(data, {low});
   scene.add(base.group);
+  // L'autre rive : Ludolac, plage, pontons de bois ; pêcheurs sur la rive sud (OpenStreetMap et photos).
+  const loisirs = createLoisirs(data, {low});
+  scene.add(loisirs.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
   scene.add(fauna.group);
@@ -178,7 +200,18 @@ async function start() {
   const reflections = polish(scene, low);
   const optics = createOptics(renderer, camera, low || params.has('direct'));
   // Mesure des performances (window.lac.perf.report(renderer)) et qualité adaptative (?qualite=0..5 la fige).
-  const perf = createPerf({auto: !params.has('qualite'), depart: params.has('qualite') ? +params.get('qualite') : low ? 1 : 2});
+  // Qualité : automatique par défaut (au moins 30 images/s, la résolution baisse d'abord), ou forcée dans le panneau
+  // (mémorisée sur cet appareil) ou par ?qualite=0..5.
+  let choixQualite = params.get('qualite') ?? (() => { try { return localStorage.getItem('lac:qualite'); } catch (e) { return null; } })() ?? 'auto';
+  const perf = createPerf({cible: 30, auto: choixQualite === 'auto', depart: choixQualite === 'auto' ? (low ? 1 : 2) : +choixQualite});
+  $('qualite').value = choixQualite;
+  $('qualite').onchange = () => {
+    choixQualite = $('qualite').value;
+    try { localStorage.setItem('lac:qualite', choixQualite); } catch (e) {}
+    perf.auto = choixQualite === 'auto';
+    if (!perf.auto) perf.niveau = +choixQualite;
+    $('qualite').blur();
+  };
   // Calque « détail » (1) : vu par la caméra, mais ni dans le reflet du lac ni dans les ombres (leurs caméras ne voient
   // que le calque 0). L'herbe, les petites feuilles des buissons, la flore, la pluie et les embruns.
   camera.layers.enable(1);
@@ -228,10 +261,12 @@ async function start() {
     perf.t('simple', () => simple.update(dt));
     setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt));
+    perf.t('loisirs', () => loisirs.update(dt, camera));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
     perf.t('terrain', () => terrain.lod(camera));
+    marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
     perf.t('weather', () => weather.update(dt, time, camera));
@@ -272,7 +307,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Le lac de mon père</title>
-  <script type="module" crossorigin src="./assets/index-CL8qhaqc.js"></script>
+  <script type="module" crossorigin src="./assets/index-AsNsrTq8.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-CUznmCAv.css">
 </head>
 <body>
@@ -25,6 +25,11 @@
     </header>
     <select aria-label="Choisir le départ ou une vue" id="view"></select>
     <div class="body" id="settings">
+      <label>Qualité graphique <select id="qualite">
+        <option value="auto">Automatique (30 images/s au moins)</option>
+        <option value="0">Minimale</option><option value="1">Légère</option><option value="2">Moyenne</option>
+        <option value="3">Bonne</option><option value="4">Belle</option><option value="5">Superbe</option>
+      </select></label>
       <label class="barreur"><input id="crew" type="checkbox"> Afficher le barreur à bord</label>
       <label>Date <input id="date" type="date" value="2026-06-20"></label>
       <label>Heure <span id="hourText"></span>

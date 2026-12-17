@@ -149,7 +149,8 @@ function cylAxis(B, p0, p1, r, color, pat = 0, n = 12, caps = true) {
 }
 
 // Panneau écrit (texte dessiné dans un canevas au chargement : aucune image fournie).
-function signMesh(lines, {w, h, bg = '#5b2a86', fg = '#ffffff', border = null, sizes = null, weight = '700', align = 'center', picto = null}) {
+// reserve : part de la largeur gardée à droite pour un logo (le texte se centre dans le reste, sans le chevaucher)
+function signMesh(lines, {w, h, bg = '#5b2a86', fg = '#ffffff', border = null, sizes = null, weight = '700', align = 'center', picto = null, reserve = 0}) {
   const k = 256, cv = document.createElement('canvas');
   cv.width = Math.round(k * w); cv.height = Math.round(k * h);
   const g = cv.getContext('2d');
@@ -161,7 +162,8 @@ function signMesh(lines, {w, h, bg = '#5b2a86', fg = '#ffffff', border = null, s
     const sz = (sizes ? sizes[i] : .6 / lines.length) * cv.height;
     g.font = `${weight} ${sz}px "Helvetica Neue", Arial, sans-serif`;
     const y = cv.height * (i + .5) / lines.length;
-    g.fillText(t, align === 'center' ? cv.width / 2 : cv.height * .12, y, cv.width * .92);
+    const W2 = cv.width * (1 - reserve);
+    g.fillText(t, align === 'center' ? W2 / 2 : cv.height * .12, y, W2 * .92);
   });
   const tex = new T.CanvasTexture(cv);
   tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
@@ -543,7 +545,7 @@ function clubhouse(B, group, data, ring, flags) {
   for (const [f, w] of [[.14, 2.6], [.745, 3]]) {
     const c = onFacade(f, 3.05, .08);
     // (photos : « Base de Voile » en grand, « Jean-Marie Savet » en italique dessous, logo Vesoul agglo à droite)
-    const m = signMesh(['Base de Voile', 'Jean-Marie Savet'], {w: w * 1.25, h: w * .3, bg: '#6a3a91', fg: '#ffffff', sizes: [.5, .24],
+    const m = signMesh(['Base de Voile', 'Jean-Marie Savet'], {w: w * 1.25, h: w * .3, bg: '#6a3a91', fg: '#ffffff', sizes: [.5, .24], reserve: .24,
       picto(c, W, H) { c.fillStyle = '#fff'; c.beginPath(); c.arc(W - H * .52, H * .5, H * .38, 0, 7); c.fill();
         c.fillStyle = '#c42821'; c.beginPath(); c.moveTo(W - H * .62, H * .7); c.lineTo(W - H * .52, H * .22); c.lineTo(W - H * .4, H * .7); c.fill(); }});
     group.add(placeSign(m, c.p.x, c.p.y, c.p.z, c.e.nx, c.e.nz));
