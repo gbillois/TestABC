@@ -97,3 +97,19 @@ Les Voyageurs du temps, `jeux/lac/`), **réécrites** dans nos shaders (aucun fi
 Changements : la distance à la rive et la direction de la terre viennent de notre carte du fond (2 m) au lieu de la
 coordonnée de chenal de Sierra ; axe fixe le long de la rive ; vaguelettes atténuées au-delà de 14 à 48 m ; un minimum
 de vaguelettes même par calme. Crédit : « Sierra Water by Rehan » (CC BY 4.0 pour la part non logicielle).
+
+## 12. Personnages en modèles 3D (ajout du 17 décembre 2026, à la demande du propriétaire)
+
+Les deux héros des Voyageurs du temps (dépôt privé du propriétaire, commit `087bef3`), modèles 3D générés pour lui
+(Tripo/Meshy, squelette Mixamo) et préparés par `outils/humain/tripo/preparer.mjs` de ce dépôt. Ce sont les premiers
+fichiers du jeu qui ne sont pas faits en code ; le propriétaire l'a demandé explicitement.
+
+| Fichier | SHA-256 | Rôle |
+| --- | --- | --- |
+| `personnages/aventurier.bin` | `c2faa707fe7108b7…` | l'aventurier roux (maillage, squelette, mouvements repos, marche, course) |
+| `personnages/aventurier.jpg` | `dd2ee491f83ccbaf…` | sa peinture |
+| `personnages/arlen.bin` | `58f2f8e348bd0e4a…` | Arlen (maillage, squelette, course) |
+| `personnages/arlen.jpg` | `738c7db91b274c0a…` | sa peinture |
+| `outils/lac-de-mon-pere/src/lac/voyageurs/heros.js` | `394a720aa1dfb586…` | lecture des fichiers, poses assises et debout, allure (copie exacte) |
+
+Pas de réseau, pas de code dynamique : `heros.js` lit les deux fichiers par `fetch` sur le même site.

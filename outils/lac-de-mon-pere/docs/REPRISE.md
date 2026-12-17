@@ -1,4 +1,4 @@
-# Reprise du travail (état au 17 décembre 2026, quatrième séance)
+# Reprise du travail (état au 17 décembre 2026, cinquième séance)
 
 Branche : `claude/elegant-ride-mmfcx4` (tout est poussé). `main` n'est pas encore mis à jour avec ce travail.
 
@@ -107,11 +107,25 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - **Abords de la base de voile** (`src/lac/base.js`, d'après OpenStreetMap et les photos du club) : enrochement de la
   pointe, plage de gravier et parc à catamarans, planches et dériveurs dans l'anse, tables de pique-nique, bouées.
 
+## Fait pendant la cinquième séance (17 décembre 2026) — `main` est à jour
+- **Personnages en modèles 3D** (demande du propriétaire, AUDIT.md section 12) : l'aventurier roux et Arlen des Voyageurs
+  du temps (`personnages/`, `src/lac/voyageurs/heros.js`).
+  - `joueur.js` : l'aventurier roux est le personnage jouable à pied, vu de dos dans les vues de promenade
+    (`VUES_TIERS`), avec marche et course ; V passe à la première personne. Il est aussi le barreur visible à bord.
+  - `equipage.js` remplace `crew.js` (même interface) : personnages assis par cinématique inverse, main sur le stick et
+    sur l'écoute (corde de la poulie à la main), poignée du moteur sur la Louisette ; tenues tirées au sort (cheveux,
+    haut, pantalon recolorés par zone du squelette) ; enfants dans les Optimist (taille 0,68 à 0,74, tête plus grosse).
+  - Véliplanchistes en modèle 3D (`voisins.js`, pose debout).
+- **Louisette et pédalo jouables depuis la grève** (`fleet.js`, entrées `lou` et `pedalo-greve`) : moteur électrique
+  (1,9 m/s) et pédalo lent (1,45 m/s), l'objet posé disparaît pendant la sortie ; sons synthétisés
+  (`audio/moteurs-doux.js`). Interface simple : BATEAUX > Louisette / Pédalo de la grève.
+- **Saisons** sur les haies, arbustes et pelouses (`precip.js` : `setSaison`, `saisonGLSL`), arbres en fleurs au printemps.
+- Vérification : trois passages du vérificateur sur des gros plans (`/tmp/crew-shots.cjs` : caméra qui suit chaque
+  bateau voisin ; mettre `window.lac.joueur.tiers = false` pour que la caméra du joueur ne prenne pas la main).
+
 ## Reste à faire, par priorité
-0. **Personnages comme Arlen** : les équipages sont ceux de `crew.js` (en code). Arlen (Les Voyageurs du temps,
-   `jeux/lac/heros.js` + `arlen.bin`/`arlen.jpg`, modèle Meshy du propriétaire) pourrait marcher à la place du papa
-   en vue extérieure ou naviguer sur une planche : à faire avec l'accord explicite, ce serait le premier modèle non
-   fait en code du jeu.
+0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
+   le véliplanchiste vu de très près reste perfectible (gréement simplifié).
 1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,
    pas de sillage en V derrière un oiseau qui nage (IMG_3019 en montre un net).
 2. **Rive d'en face** (`amarrage`, `cygne`, `roseauxsud`) : bande d'arbres basse et uniforme ; il manque les peupliers en
@@ -123,7 +137,8 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 6. Puis mettre à jour `main` (avec l'accord du propriétaire).
 
 ## Rappels
-- Tout en code : aucune texture, modèle ni son téléchargé, même CC0.
+- Tout en code : aucune texture, modèle ni son téléchargé, même CC0 — sauf les deux héros des Voyageurs du temps,
+  modèles du propriétaire, ajoutés à sa demande (AUDIT.md section 12).
 - Aucune photo de référence, adresse ni donnée personnelle dans le dépôt ; libellés neutres pour la rue.
 - Ne pas ajouter de personnes : les photos en montrent, le jeu non.
 - Serveur local toujours sur `127.0.0.1`.
