@@ -123,6 +123,16 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - Vérification : trois passages du vérificateur sur des gros plans (`/tmp/crew-shots.cjs` : caméra qui suit chaque
   bateau voisin ; mettre `window.lac.joueur.tiers = false` pour que la caméra du joueur ne prenne pas la main).
 
+## Contrôle par la vue aérienne (17 décembre 2026)
+- `tools/tour-aerien.cjs` rend 30 tuiles de 200 m le long de la rive, vues du dessus ; on les compare à l'orthophoto IGN
+  découpée sur la même emprise (le sol du jeu est drapé de la même orthophoto : il se superpose exactement).
+- Constaté et corrigé : prés et bois derrière la digue nord noircis (fond du lac appliqué hors du lac), toits des
+  maisons refaites trop rouges (couleur lue sur l'orthophoto), arbres LiDAR sur les toits et sur l'enrobé, platanes de
+  la pointe de la base supprimés à tort (rétablis), ombre du soleil mal lue par l'eau depuis la profondeur inversée.
+- Bâtiments, rive, chemins, plage, piscine : calés (écart de l'ordre du mètre).
+- Reste : herbiers aquatiques au nord (taches brunes dans l'eau sur l'orthophoto), la Durgeon n'est pas de l'eau
+  animée.
+
 ## Reste à faire, par priorité
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
    le véliplanchiste vu de très près reste perfectible (gréement simplifié).

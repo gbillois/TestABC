@@ -602,7 +602,7 @@ const AXIS = [[-762.5, -352], [-761.5, -338], [-757.5, -328.5], [-751.8, -320], 
   [-757.44,-200],[-759.75,-181],[-762.21,-155]];
 const HALF = 3.47;
 
-export function createStreet(data, {low} = {}) {
+export function createStreet(data, {low, orthoColor} = {}) {
   const group = new T.Group();
   group.name = 'avenue';
   let seed = 4242;
@@ -902,7 +902,8 @@ export function createStreet(data, {low} = {}) {
     if (sp0 && sp0.doorFace === 'avenue') sp0.doorFace = Math.cos(r.ang) > 0 ? 3 : 2;   // le pignon qui regarde l'est
     const sp = sp0 || {
       storeys: b.h > 6.2 ? 2 : 1, eave: b.h > 6.2 ? 5.4 : 3, pitch: .62 + .12 * rnd(), attic: b.h > 5,
-      wall: srgb(.9, .87, .8).multiplyScalar(.92 + .1 * rnd()), roof: srgb(.551, .349, .26).multiplyScalar(.75 + .35 * rnd()),
+      wall: srgb(.9, .87, .8).multiplyScalar(.92 + .1 * rnd()), // couleur du toit lue sur l'orthophoto (vue aérienne : beaucoup de toits gris anthracite, pas que des tuiles rouges)
+      roof: (() => { if (!orthoColor) return srgb(.551, .349, .26).multiplyScalar(.75 + .35 * rnd()); const c = new T.Color(); orthoColor(cx, cz, c); const l = c.r * .3 + c.g * .59 + c.b * .11; return c.r - c.b > .06 && c.r > c.g ? srgb(.58, .34, .25).multiplyScalar(.8 + .3 * rnd()) : new T.Color().setScalar(Math.min(.09, l * .55)).add(new T.Color(.008, .01, .014)); })(),
       doorFace: rnd() < .5 ? 0 : 1, doorAt: 0, chimneys: [[r.L * (rnd() - .5) * .5, r.W * .1]],
     };
     house(B, data, {...r, ...sp}, rnd);

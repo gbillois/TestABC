@@ -86,7 +86,11 @@ async function start() {
   data.surfaceAt = surfaceMap([street.group], data);
   data.inBuilding = buildingMap(data);
   // ni dans l'eau (pied plus bas que 10 cm au-dessus du lac : maxima LiDAR sur des branches au-dessus de l'eau)
-  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3;
+  // (seulement sur l'enrobé : gris peu saturé sur l'orthophoto ; les pelouses redessinées, comme celle de la pointe de la
+  // base avec ses trois grands platanes, gardent leurs arbres — vérifié contre la vue aérienne)
+  const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
+  // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
+  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   const trees = await createTrees(data, {low, orthoColor, skip: skipArbre});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');

@@ -136,7 +136,8 @@ export function createWeather(scene, renderer, low) {
       if (f.lengthSq() > 1e-6) f.normalize();
       const texel = 116 / res;
       const tx = Math.round((c.x + f.x * 23) / texel) * texel, tz = Math.round((c.z + f.z * 23) / texel) * texel;
-      sun.target.position.set(tx, Math.max(0, c.y - 30), tz);
+      // (boîte posée sur le sol, même vue de haut : sinon une part du lac tombait hors de la carte d'ombre et s'assombrissait)
+      sun.target.position.set(tx, Math.min(Math.max(0, c.y - 30), 8), tz);
       sun.position.copy(sun.target.position).addScaledVector(env.sunDir, 650);
       sun.target.updateMatrixWorld();
     }

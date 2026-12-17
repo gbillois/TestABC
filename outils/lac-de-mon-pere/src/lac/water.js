@@ -115,7 +115,12 @@ const fragmentShader = /* glsl */`
     float sum=0.;
     for(int k=0;k<4;k++){
       float z=unpackRGBAToDepth(texture2D(shadeMap,uv.xy+offset));
+      // (profondeur inversée, main.js : le plus proche du soleil est le plus grand ; le test s'inverse)
+      #ifdef USE_REVERSED_DEPTH_BUFFER
+      sum+=smoothstep(-.00029,.00014,uv.z-z+.000195);
+      #else
       sum+=smoothstep(-.00029,.00014,z-uv.z+.000195);
+      #endif
       offset=vec2(-offset.y,offset.x);
     }
     return mix(.25*sum,1.,smoothstep(.425,.497,edge));

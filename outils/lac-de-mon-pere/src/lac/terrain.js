@@ -235,7 +235,10 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           diffuseColor.rgb=max(vec3(0.),mix(vec3(lum0),diffuseColor.rgb,1.45))*1.12;
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
-          float under=smoothstep(.02,-.12,vLand.y);
+          // fond du lac seulement dans le lac (carte des rives : négatif dans l'eau) : derrière la digue nord, les prés et les
+          // bois plus bas que le niveau du lac gardent leur couleur (ils étaient noirs, vue aérienne)
+          float lakeIn=gravelBand>.5?1.-smoothstep(-.6,.4,texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r):0.;
+          float under=smoothstep(.02,-.12,vLand.y)*lakeIn;
           // Fond de vase sombre dès 15 cm d'eau (eau turbide : on ne voit plus le fond au-delà).
           vec3 bed=mix(diffuseColor.rgb*.75,lakeTint,smoothstep(.0,.3,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
