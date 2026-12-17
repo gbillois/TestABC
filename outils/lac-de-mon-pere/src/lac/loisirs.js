@@ -241,7 +241,8 @@ export function createLoisirs(data, {low} = {}) {
       const [x, z, w] = BRAS[i], [px, pz] = BRAS[Math.max(0, i - 1)], [nx, nz] = BRAS[Math.min(BRAS.length - 1, i + 1)];
       let tx = nx - px, tz = nz - pz; const l = Math.hypot(tx, tz); tx /= l; tz /= l;
       const hw = w / 2 + 1.2;
-      pts.push(x - tz * hw, .02, z + tx * hw, x + tz * hw, .02, z - tx * hw);
+      // (3 cm sous le niveau du lac : là où le ruban passe sous le lac, à l'embouchure, c'est l'eau du lac qu'on voit)
+      pts.push(x - tz * hw, -.03, z + tx * hw, x + tz * hw, -.03, z - tx * hw);
       if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
     }
     const geo = new T.BufferGeometry();
