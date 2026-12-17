@@ -196,12 +196,13 @@ export function kayak(){
 
 // Les coutures, les renforts et les lés colorés restent dans les UV du tissu.
 // Le guindant reste fixé au mât, le creux se déplace avec le vent apparent.
-function sailCloth(kind,base,span,top,dy,foot,gaff=0) {
+function sailCloth(kind,base,span,top,dy,foot,gaff=0,teinte=null) {
   const cat=kind==='dart', jib=kind==='foc';
   const c=document.createElement('canvas');
   c.width=512;c.height=1024;
   const g=c.getContext('2d');
-  g.fillStyle=cat?'#eeeade':'#f1f0e2';g.fillRect(0,0,512,1024);
+  // (teinte : voile colorée des Optimist de l'école, bleu ciel ou blanche ; photo du départ du cours)
+  g.fillStyle=teinte||(cat?'#eeeade':'#f1f0e2');g.fillRect(0,0,512,1024);
   if(cat){
     for(const [y,h,color] of [[56,111,'#24577b'],[172,53,'#2191a7'],[244,18,'#d69128'],[758,108,'#126580'],[872,71,'#16405a']]){
       g.fillStyle=color;g.fillRect(0,y,512,h);
@@ -255,13 +256,13 @@ function sailCloth(kind,base,span,top,dy,foot,gaff=0) {
   return {mesh,pose};
 }
 
-export function sailingDinghy(kind){
+export function sailingDinghy(kind,teinte=null){
   const dart=kind==='dart';
   const group=dart?createCatamaran(true):createOptimist();
   const base=dart?V(.855,1.19,0):V(.742,.813,0);
   const top=dart?V(.34,8.637,0):V(.742,2.77,0);
   const width=dart?2.846:1.702;
-  const main=sailCloth(kind,base,width,top.x-base.x,top.y-base.y,dart?-.146:.076,dart?0:.594);
+  const main=sailCloth(kind,base,width,top.x-base.x,top.y-base.y,dart?-.146:.076,dart?0:.594,teinte);
   group.add(main.mesh);
   const jib=dart?sailCloth('foc',V(2.2,1.02,0),1.743,-1.793,6.652,.303):null;
   if(jib)group.add(jib.mesh);

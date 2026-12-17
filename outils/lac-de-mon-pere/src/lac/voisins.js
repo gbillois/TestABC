@@ -234,15 +234,23 @@ export function createVoisins(data, water, {low} = {}) {
   const fromNow = () => cap(-water.state.dir.x, -water.state.dir.y);
   placeCourse(fromNow());
   const loinDuParcours = ([x, z]) => Math.hypot(x - C[0], z - C[1]) > 110;
+  // ligne de départ de l'école : 40 m devant le ponton de la base, un bateau tous les 6 m, en travers du vent
+  const ligne = i => {
+    const [ux, uz] = fwdOf(fromNow() + 90), x0 = -648 + Math.cos(.6) * 45, z0 = -358 + Math.sin(.6) * 45;
+    return [x0 + ux * (i - 2) * 6, z0 + uz * (i - 2) * 6];
+  };
+  let depart = 25;   // secondes avant le départ du cours
   const list = (low ? FLOTTE.slice(0, 6) : FLOTTE).map((f, i) => {
     const spec = f.id === 'planche' ? {id: 'planche', type: 'voile', length: 2.7, beam: .7} : vessels.find(v => v.id === f.id);
     const role = f.role || 'libre';
-    const boat = f.id === 'planche' ? windsurfCraft(data, water, i) : craft(data, water, spec);
-    // Départ : l'école sur son parcours (en file), les autres devant la base, hors du parcours.
+    // voiles de l'école : bleu ciel et blanches (photo du départ du cours)
+    const boat = f.id === 'planche' ? windsurfCraft(data, water, i) : craft(data, water, spec, role === 'ecole' ? ['#5aa9e6', '#f4f4ee', '#3d8fd6'][i % 3] : null);
+    // Départ : l'école alignée devant la base (photo : les Optimist en ligne, prêts à partir), les autres au large.
     let x = -600, z = -330;
     for (let k = 0; k < 300; k++) {
       const a = rnd() * Math.PI * 2, r = role === 'libre' ? 60 + 260 * rnd() : 10 + 35 * rnd();
       const ox = role === 'libre' ? -648 : C[0], oz = role === 'libre' ? -340 : C[1];
+      if (role === 'ecole' && k === 0) { const [lx, lz] = ligne(i); if (deep(lx, lz)) { x = lx; z = lz; break; } }
       const px = ox + Math.cos(a) * r, pz = oz + Math.sin(a) * r;
       if (deep(px, pz) && deep(px + 10, pz) && deep(px, pz + 10) && (role !== 'libre' || loinDuParcours([px, pz]))) { x = px; z = pz; break; }
     }
@@ -267,6 +275,7 @@ export function createVoisins(data, water, {low} = {}) {
     const W = water.state;
     const from = cap(-W.dir.x, -W.dir.y);       // d'où vient le vent
     if (Math.abs(wrap(from - course.from)) > 40) placeCourse(from);
+    depart -= dt;
     const ecole = list.filter(e => e.role === 'ecole');
     const cg = ecole.reduce((a, e) => [a[0] + e.boat.state.x / ecole.length, a[1] + e.boat.state.z / ecole.length], [0, 0]);
     t += dt;
@@ -287,6 +296,14 @@ export function createVoisins(data, water, {low} = {}) {
         continue;
       }
       let tx, tz;
+      if (e.role === 'ecole' && depart > 0) {
+        // avant le départ : chacun reste sur la ligne, bout au vent (voile qui faseye)
+        const [lx, lz] = ligne(list.indexOf(e));
+        const want = Math.hypot(lx - s.x, lz - s.z) > 4 ? cap(lx - s.x, lz - s.z) : from;
+        e.boat.update(dt, {rudder: clamp(wrap(want - s.heading) / 28, -1, 1), sheet: 1, forward: 0, clear: (x, z) => data.heightAt(x, z) < -.35});
+        poser(e, far, dt);
+        continue;
+      }
       if (e.role === 'ecole') {
         // le parcours : bouée suivante dès qu'on l'a contournée (à moins de 9 m)
         [tx, tz] = course.marks[e.idx];

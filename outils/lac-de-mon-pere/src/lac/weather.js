@@ -34,6 +34,8 @@ export const SKIES = {
   // Plafond bas de stratocumulus gris sombre, en rouleaux serrés, sans trouée (IMG_6511, 26 mai 2022) : lumière plate.
   sombre: {label: 'Gris sombre', storm: .5, haze: 1.1, visibility: 16, clouds: .5, stratus: 1, brightness: .61, threshold: .41, cumSize: 1.56, stratusTexture: 1, stratusBright: .72, stratusDark: .95},
   // Brume de novembre (IMG_3019) : les peupliers d'en face, à 1,2 km, ne sont plus qu'une silhouette gris bleu (Koschmieder : 3 km).
+  // Aube d'été (photo du propriétaire) : ciel clair, brume légère qui monte du lac, soleil bas et doré.
+  aube: {label: 'Aube brumeuse', storm: 0, haze: 2, visibility: 5, clouds: .05, cirrus: .3, puff: .6, cover: -.2},
   brume: {label: 'Brume', storm: .3, haze: 2, visibility: 3, clouds: .2, stratus: 1, threshold: .4, brightness: .92, neutral: .14, stratusTexture: .05, stratusBright: 1, stratusDark: .1, stratusBase: 300},
   // Pluie et neige (précipitations : precip.js). Plafond bas et gris, lumière plate.
   pluie: {label: 'Pluie', storm: .55, haze: 1.6, visibility: 6, clouds: .4, stratus: 1, stratusTexture: .4, stratusBright: .7, stratusDark: .75, rain: 1},

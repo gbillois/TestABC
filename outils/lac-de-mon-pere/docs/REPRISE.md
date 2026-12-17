@@ -133,7 +133,19 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - Reste : herbiers aquatiques au nord (taches brunes dans l'eau sur l'orthophoto), la Durgeon n'est pas de l'eau
   animée.
 
+## Fait le 17 décembre 2026 (après-midi)
+- Ludolac, plage, pontons de bois, pêcheurs (`loisirs.js`, contours OSM dans `loisirs-osm.js`).
+- Peupliers d'Italie : rideau de la rive est (OSM) et grands arbres du haut du lac (`espece` dans main.js).
+- Durgeon : eau et nénuphars le long du tracé IGN, barrage du déversoir (`durgeon.js`), vue `barrage` recalée.
+- Vues `coucher` (ponton de la plage, équinoxe) et `lever` (ponton de la base, brume d'aube, préréglage `aube`).
+- École de voile : voiles bleu ciel et blanches, alignement devant la base pendant 25 s puis départ sur le parcours.
+- Qualité graphique réglable (panneau), automatique par défaut à 30 images/s au moins ; herbe sans scintillement ni
+  brins qui surgissent ; empreintes de pas dans la neige ; arbres nus d'hiver ajourés.
+- Contrôle par la vue aérienne : `tools/tour-aerien.cjs`.
+
 ## Reste à faire, par priorité
+0. **Abords** : la cabane en bois et ses parasols rouges, les dériveurs à voiles orange et vertes sur l'herbe, la brume
+   qui monte du lac à l'aube, les mouettes du coucher de soleil, les rochers calcaires du bord (photo du héron).
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
    le véliplanchiste vu de très près reste perfectible (gréement simplifié).
 1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,

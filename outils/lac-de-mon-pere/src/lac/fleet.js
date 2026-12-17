@@ -98,9 +98,9 @@ function powerDrive(water,spec) {
   return {state:s,reset,update};
 }
 
-export function craft(data,water,spec) {
+export function craft(data,water,spec,teinte=null) {
   if(spec.id==='caravelle')return createBoat(data,water);
-  const mesh=smallCraft(spec.id);
+  const mesh=teinte&&spec.type==='voile'?sailingDinghy(spec.id,teinte):smallCraft(spec.id);
   const drive=spec.type==='voile'?sailDrive(data,water,spec.id):powerDrive(water,spec);
   const group=new T.Group();
   group.add(mesh.group);

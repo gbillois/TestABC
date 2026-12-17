@@ -24,6 +24,14 @@ export function createViews(data) {
     {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-768,z:-247.9,heading:277,pitch:4,fov:64},
     {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.75,z:-246.4,above:6,heading:93,pitch:-9,fov:55},
     // (départ du jeu : regard vers la Motte, cap 105°, par-dessus les bateaux du ponton)
+    // Photos du propriétaire : coucher de soleil depuis le ponton de bois de la plage (regard à l'ouest, vers la base de
+    // voile et les toits de Vaivre) ; lever du soleil dans la brume, depuis la pointe de la base, vers les peupliers et la Motte.
+    // (au bout à terre du ponton de bois, dans son axe : le soleil se couche droit devant, à l'équinoxe)
+    {id:'coucher',label:'Coucher de soleil, ponton de la plage',mode:'pied',x:771.5,z:405.8,eye:1.45,heading:268,pitch:-4,fov:58,
+      ambiance:{date:'2026-03-22',h:18.75,sky:'beau',wind:0,from:225}},
+    // (sur le ponton flottant de la base, au-dessus de l'enrochement)
+    {id:'lever',label:'Lever du soleil dans la brume',mode:'pied',...pier.at(13,-.3),eye:1.45,heading:72,pitch:1,fov:55,
+      ambiance:{date:'2026-09-02',h:7.2,sky:'aube',wind:0,from:225}},
     {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:106,pitch:-1,fov:60,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),
@@ -114,7 +122,8 @@ export function createViews(data) {
     {id: 'eau', label: 'Au milieu du lac', mode: 'eau', x: -180, z: 40, heading: 80, pitch: -3},
     {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
-    {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 25, z: dc[1] + 10, heading: 60, pitch: -6},
+    // (sur la berge, face au barrage, comme la photo du propriétaire)
+    {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 18, z: dc[1] - 22, heading: 142, pitch: -6, fov: 55},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
     {id: 'motte', label: 'Depuis la Motte de Vesoul', mode: 'vol', x: 2600, z: 520, y: 175, heading: 285, pitch: -6},
   ];

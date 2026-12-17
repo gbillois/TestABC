@@ -12,6 +12,7 @@ import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
 import {createLoisirs} from './lac/loisirs.js';
+import {createDurgeon} from './lac/durgeon.js';
 import {OSM} from './lac/loisirs-osm.js';
 import {createGate} from './lac/portes.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
@@ -142,6 +143,9 @@ async function start() {
   // L'autre rive : Ludolac, plage, pontons de bois ; pêcheurs sur la rive sud (OpenStreetMap et photos).
   const loisirs = createLoisirs(data, {low});
   scene.add(loisirs.group);
+  // Le Durgeon (eau et nénuphars) et le barrage du déversoir.
+  const durgeon = createDurgeon(data, {low});
+  scene.add(durgeon.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
   scene.add(fauna.group);
@@ -262,6 +266,7 @@ async function start() {
     setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt));
     perf.t('loisirs', () => loisirs.update(dt, camera));
+    durgeon.update(dt);
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
