@@ -28,9 +28,13 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
   let echelle = 1, pression = 0, depuis = 0, est = 1000 / cible;
   const surEchelle = [];
   let t0 = 0, derniere = performance.now(), frameMs = 16.7, cpuMs = 0;
-  let niveau = depart, attente = 2.5, bonnes = 0;
+  let niveau = depart, attente = 2.5, bonnes = 0, rapide = false;
   const ecouteurs = [];
   return {
+    // Mise en route (derrière l'écran de chargement) : on s'adapte vite, un cran toutes les 8 images, pour que le jeu soit
+    // fluide dès qu'il s'affiche (avant : jusqu'à 30 s de saccades le temps de trouver la bonne résolution).
+    set rapide(v) { rapide = !!v; },
+    get rapide() { return rapide; },
     debut() { t0 = performance.now(); cpuMs = 0; },
     // Chronomètre une étape : perf.t('eau', () => water.update(...)).
     t(nom, f) {
@@ -53,7 +57,7 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
         pression = Math.max(0, Math.min(40, pression + (est > budget0 * 1.04 ? 1 : -2)));
         depuis++;
         const avant = echelle;
-        if (pression >= 20 && depuis > 36) echelle = Math.max(.5, echelle - .1);
+        if (pression >= (rapide ? 5 : 20) && depuis > (rapide ? 8 : 36)) echelle = Math.max(.5, echelle - .1);
         else if (est < budget0 * .78 && pression === 0 && depuis > 420) echelle = Math.min(1, echelle + .05);
         if (echelle !== avant) { depuis = 0; pression = 0; for (const f of surEchelle) f(echelle); }
       }
@@ -64,7 +68,7 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
       // (au-dessus de 30 images/s visées : on descend dès qu'on passe sous 27 ; on remonte quand on dépasse 45)
       if (frameMs > budget * 1.1 && niveau > 0 && (!dynamique || echelle <= .5)) {
         // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
-        this.niveau = niveau - 1; attente = 2; bonnes = 0;
+        this.niveau = niveau - 1; attente = rapide ? .5 : 2; bonnes = 0;
       } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1 && (!dynamique || echelle >= 1)) {
         // large marge pendant 6 s de suite : on remonte d'un cran
         if ((bonnes += dt) > 6) { this.niveau = niveau + 1; attente = 3; bonnes = 0; }

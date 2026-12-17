@@ -126,7 +126,14 @@ export function simpleUI({controls, boat, instruments}) {
     if (ouvrir) { panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }
     dire(ouvrir ? 'Réglages ouverts.' : 'Réglages fermés.');
   }
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sReglages: reglages}))
+  // CARTE : la carte du lac (la même que le bouton « Carte et parcours » ou la touche N) ; un second appui la referme.
+  function carte() {
+    const d = $('chart');
+    if (d?.open) { $('closeChart')?.click(); dire('Carte fermée.'); return; }
+    $('chartOpen')?.click();
+    dire('La carte du lac. Touchez le lac pour choisir où aller.');
+  }
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sCarte: carte, sReglages: reglages}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);

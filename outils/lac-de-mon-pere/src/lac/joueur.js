@@ -41,7 +41,8 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     lacet += (((Math.PI - h - lacet) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 10);
     H.groupe.position.set(c.x, sol, c.z);
     H.groupe.rotation.set(0, lacet, 0);
-    H.allure(dt, Math.min(vitesse, 6));
+    // Toujours une démarche de marche (demande du propriétaire), à reculons quand il recule (il ne court plus en arrière).
+    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true);
     // Caméra : derrière et au-dessus, le tangage du regard fait monter ou descendre l'orbite.
     const pitch = THREE_clamp(c.pitch * Math.PI / 180, -.9, .5);
     const dx = Math.sin(h), dz = -Math.cos(h);
@@ -58,6 +59,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     get tiers() { return tiers; },
     set tiers(v) { tiers = !!v; },
     get pret() { return !!H; },
+    get heros() { return H; },
   };
 }
 const THREE_clamp = (v, a, b) => Math.min(b, Math.max(a, v));

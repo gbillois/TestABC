@@ -314,7 +314,26 @@ async function start() {
     perf.t('optics', () => optics.render(scene));
     perf.fin(dt);
   }
+  // Mise en route derrière l'écran de chargement (demande du propriétaire : « je préfère attendre sur l'écran de chargement
+  // et que ça ne rame pas après ») : tous les shaders compilés d'avance, puis le jeu tourne caché jusqu'à ce que le
+  // personnage soit là et que les images arrivent à la cadence visée (la résolution dynamique a trouvé son cran), 25 s au plus.
+  progress(.94, 'Préparation des images');
+  try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('compileAsync', e); }
+  perf.rapide = true;
   renderer.setAnimationLoop(frame);
+  {
+    const debut = performance.now(), budget = 1000 / 30;
+    let stable = 0;
+    while (performance.now() - debut < 25000) {
+      await new Promise(r => setTimeout(r, 200));
+      const ecoule = (performance.now() - debut) / 1000;
+      progress(.95 + .05 * Math.min(1, ecoule / 12), 'Mise en route');
+      const pret = joueur.pret && ecoule > 3;
+      stable = pret && (perf.frameMs < budget * 1.12 || (perf.echelle <= .5 && perf.niveau === 0)) ? stable + 1 : 0;
+      if (stable >= 8) break;   // 1,6 s de suite à la bonne cadence
+    }
+    perf.rapide = false;
+  }
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();

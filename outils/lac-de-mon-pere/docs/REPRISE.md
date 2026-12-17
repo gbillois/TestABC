@@ -159,6 +159,26 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - Plage en sable clair jusqu'à l'eau (terrain.js : elle était prise pour de l'enrobé), sans herbe.
 - Rochers calcaires ocre et coquelicots sur la rive sud (photo du héron).
 
+## Fait le 18 décembre 2026 (demandes du propriétaire)
+- Interface : boutons ronds du temps dans la colonne de gauche (bloc 2 × 2) ; gros bouton **CARTE** (ouvre la carte du lac,
+  un second appui la referme).
+- Héros : plus de jupette (`equipage.js`, `oterJupette` : triangles du pan sous l'aine retirés, haut du pan resserré sur les
+  cuisses, le tout sous la ceinture recoloré comme le pantalon) ; toujours une démarche de marche, même vite
+  (`heros.js`, `allure(..., marcheSeule)`) ; à reculons il marche à reculons, à 40 % de la vitesse (`camera.js`).
+- Démarrage : shaders compilés d'avance (`renderer.compileAsync`), puis le jeu tourne caché derrière l'écran de chargement
+  (« Mise en route ») avec une adaptation rapide (`perf.rapide`) jusqu'à 1,6 s de cadence stable (25 s au plus) : plus de
+  saccades les 30 premières secondes (mesuré : 9 s de chargement, puis 31 à 40 i/s d'emblée sur le M4).
+- École de voile : ligne de départ à 55 m au sud du ponton, parcours à 120-200 m vers le sud (caps 160-200°), bateaux libres
+  à plus de 150 m : la vue de départ montre le lac et la Motte sans bateau devant.
+- Enrochement de la pointe (près du ponton noir) : blocs de calcaire gris clair anguleux (enveloppes convexes), enfoncés,
+  avec des vides (les boules sombres serrées passaient pour des buissons).
+- Portillon de la maison bleue : la clôture s'arrête exactement aux piliers (un tronçon de 1 m débordait dans l'ouverture) ;
+  ouverture à 85°, le long de la main courante.
+- Abords de la maison bleue d'après l'orthophoto (WMS Lambert 93, `BBOX` en EPSG:2154, comparée à la vue de dessus du jeu) :
+  allée de dalles du bas de l'escalier du portillon à la façade est, terrasse dallée le long de la façade sud (la haie qui y
+  était n'existe pas), allée gravillonnée de 4 m le long du pignon ouest jusqu'à la rue du sud, deux arbustes ronds.
+  Écarts notés et laissés : sur l'orthophoto, le mur du jardin côté avenue est oblique (13°) et le coin sud est en pan coupé.
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;

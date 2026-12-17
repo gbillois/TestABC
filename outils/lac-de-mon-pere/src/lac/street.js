@@ -943,21 +943,32 @@ export function createStreet(data, {low, orthoColor} = {}) {
       const [x0, z0] = pts[k], [x1, z1] = pts[k + 1];
       const l = Math.hypot(x1 - x0, z1 - z0), rot = Math.atan2(z1 - z0, x1 - x0);
       const n = Math.max(1, Math.round(l / 1));
+      // ouvertures des portails sur ce côté : de l'axe d'un pilier à l'autre (avant, la clôture était coupée par tronçons
+      // entiers de 1 m : un tronçon débordait de 50 cm dans l'ouverture et le portillon le traversait en s'ouvrant)
+      const ux = (x1 - x0) / l, uz = (z1 - z0) / l, trous = [];
+      for (const [gx, gz, gw] of gates) {
+        const a = (gx - x0) * ux + (gz - z0) * uz, d = Math.abs((gx - x0) * -uz + (gz - z0) * ux);
+        if (d < .4 && a > -gw && a < l + gw) trous.push([a - gw / 2 - .2, a + gw / 2 + .2]);
+      }
       for (let j = 0; j < n; j++) {
-        const t0 = j / n, t1 = (j + 1) / n, tm = (t0 + t1) / 2;
+        // le tronçon, moins les ouvertures (au plus deux morceaux)
+        let morceaux = [[j * l / n, (j + 1) * l / n]];
+        for (const [a, b] of trous) morceaux = morceaux.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, Math.min(v, a)], [Math.max(u, b), v]].filter(([p, q]) => q - p > .05));
+        for (const [u, v] of morceaux) {
+        const t0 = u / l, t1 = v / l, tm = (t0 + t1) / 2, lm = v - u;
         const x = x0 + (x1 - x0) * tm, z = z0 + (z1 - z0) * tm;
-        if (gates.some(([gx, gz, gw]) => Math.hypot(gx - x, gz - z) < gw / 2)) continue;
         const y = Math.max(fenceY(x, z), roadY[sAtZ(z)] + .2) - .15;
-        B.box(x, y - .14, z, l / n + .001, .76, .22, rot, wallC, 3);
-        B.box(x, y + .62, z, l / n + .02, .05, .26, rot, srgb(.85, .85, .82), 7);
+        B.box(x, y - .14, z, lm + .001, .76, .22, rot, wallC, 3);
+        B.box(x, y + .62, z, lm + .02, .05, .26, rot, srgb(.85, .85, .82), 7);
         // lattes
-        const m = Math.round(l / n / .201);
+        const m = Math.max(1, Math.round(lm / .201));
         for (let q = 0; q < m; q++) {
           const tt = t0 + (t1 - t0) * (q + .5) / m;
           B.box(x0 + (x1 - x0) * tt, y + .67, z0 + (z1 - z0) * tt, .075, .72 + .03 * rnd(), .022, rot, wood.clone().multiplyScalar(.85 + .3 * rnd()), 4, true);
         }
-        B.box(x, y + .82, z, l / n, .07, .03, rot, wood, 4);
-        B.box(x, y + 1.22, z, l / n, .07, .03, rot, wood, 4);
+        B.box(x, y + .82, z, lm, .07, .03, rot, wood, 4);
+        B.box(x, y + 1.22, z, lm, .07, .03, rot, wood, 4);
+        }
       }
     }
     for (const [gx, gz, gw, rot, anime] of gates) {
@@ -968,7 +979,9 @@ export function createStreet(data, {low, orthoColor} = {}) {
         B.box(px, y + 1.55, pz, .48, .08, .48, rot, srgb(.86, .86, .83), 7);
       }
       // portillon animé (portes.js) : seulement les piliers ici, le vantail est un objet à part qui s'ouvre
-      if (gw < 1.6 && anime) portes.push({hinge: [gx - c * gw / 2, gz - s * gw / 2], end: [gx + c * gw / 2, gz + s * gw / 2], y, style: 'bois', hauteur: 1.18, dedans: [gx - 2, gz], nom: 'portillon'});
+      if (gw < 1.6 && anime) portes.push({hinge: [gx - c * gw / 2, gz - s * gw / 2], end: [gx + c * gw / 2, gz + s * gw / 2], y, style: 'bois', hauteur: 1.18, dedans: [gx - 2, gz], nom: 'portillon',
+        // (ouvert à 85° : il vient se ranger le long de la main courante de l'escalier, sans la traverser)
+        angle: 1.48});
       else if (gw < 1.6) {
         for(let l=0;l<11;l++){
           const d=(l-5)*gw/11;
@@ -1001,6 +1014,36 @@ export function createStreet(data, {low, orthoColor} = {}) {
       [-771.33,-241.72,.69,.79],[-773.24,-240.16,1.21,1.45]]) {
       B.blob(x,ground(x,z)+h*.4,z,r,h*.68,r*.93,srgb(.257,.337,.15),rnd);
     }
+  }
+  {
+    // Les chemins autour de la maison bleue, d'après l'orthophoto IGN (WMS en Lambert 93, comparée à la vue de dessus du jeu) :
+    //  - du bas de l'escalier du portillon à la façade est, une allée de dalles claires (pas japonais serrés) ;
+    //  - le long de la façade sud, une terrasse dallée de 1,4 m ;
+    //  - le long du pignon ouest, l'allée gravillonnée (béton désactivé clair) qui descend jusqu'à la rue du sud.
+    const dalle = () => srgb(.66, .63, .57).multiplyScalar(.86 + .22 * rnd());
+    const pose = (x, z, lx, lz, rot, pat, c) => { const y = ground(x, z) + .03; B.box(x, y - .15, z, lx, .15, lz, rot, c, pat); };
+    for (let k = 0; k < 11; k++) {
+      const t = k / 10, x = -771.55 - 6.5 * t, z = -248.9 - .35 * t;
+      pose(x, z, .5, .95, -.05, 7, dalle());
+    }
+    // terrasse : la façade sud de l'emprise BD TOPO va de (-780, -242.4) à (-793.6, -245.5), la terrasse de 1,9 m au pied
+    {
+      const ax = -780.25, az = -241.3, bx = -793.85, bz = -244.4, L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bz - az, bx - ax);
+      const n = Math.round(L / .6);
+      for (let k = 0; k < n; k++) for (const w of [-.63, 0, .63]) {
+        const t = (k + .5) / n, x = ax + (bx - ax) * t - Math.sin(rot) * w, z = az + (bz - az) * t + Math.cos(rot) * w;
+        pose(x, z, .58, .61, rot, 7, dalle());
+      }
+    }
+    // allée ouest : 3 m de large, du coin sud-ouest de la maison à la rue
+    // (en carreaux de 1 m sur 1 m posés chacun au niveau du sol : l'allée suit la pente sans faire de marche)
+    for (let z = -246; z < -229; z += 1) for (let x = -797.4; x < -793.5; x += 1) {
+      const cx = x + .5, cz = z + .5, y = Math.max(ground(x, z), ground(x + 1, z), ground(x, z + 1), ground(x + 1, z + 1)) + .03;
+      B.box(cx, y - .4, cz, 1.01, .4, 1.01, 0, srgb(.5, .48, .44).multiplyScalar(.95 + .08 * rnd()), 14);
+    }
+    // les arbustes ronds isolés de la pelouse sud (taches sombres de l'orthophoto)
+    for (const [x, z, r, h] of [[-785.2, -239.6, .62, .9], [-784.6, -235.9, .52, .75]])
+      B.blob(x, ground(x, z) + h * .4, z, r, h * .68, r * .93, srgb(.24, .33, .14), rnd);
   }
   // décroché, puis devant la maison basse aux panneaux (portillon et portail)
   fence([[-764.7, -251], [-761,-251.3],[-761,-258]], []);
@@ -1049,7 +1092,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-778.5, -253.2], [-766, -252.6]], 2.75, .9, darkGreen);                 // haie haute entre les deux jardins
   hedge([[-765.5, -250.6], [-765.6, -249.85]], 1.38, .7, green);
   hedge([[-767.8,-251.9],[-766.8,-253.35]],1.54,.8,green);
-  hedge([[-785,-240.5],[-800,-241.8]],1.6,1.3,green);
+  // (haie le long de la façade sud retirée : l'orthophoto y montre la terrasse, voir les chemins de la maison bleue)
   hedge([[-770,-254],[-766,-255]],1.72,1.25,green);
   hedge([[-778,-229],[-789,-230]],1.77,1.2,green);
   hedge([[-765.4, -233], [-765.6, -228]], 1.2, .8, green);

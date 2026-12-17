@@ -7,7 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 function box(w, h, d, x, y, z) { return new T.BoxGeometry(w, h, d).translate(x, y, z); }
 
 // hinge, end : [x, z] des deux bouts du vantail fermé ; y : pied ; dedans : [x, z] d'un point du côté où il s'ouvre.
-export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, dedans, nom}) {
+export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, dedans, nom, angle = 1.75}) {
   const L = Math.hypot(end[0] - hinge[0], end[1] - hinge[1]);
   const parts = [];
   if (style === 'bois') {
@@ -42,7 +42,7 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
   function update(dt, px, pz) {
     const pres = Math.hypot(px - mx, pz - mz) < 3.2;
     ouvert += ((pres ? 1 : 0) - ouvert) * Math.min(1, dt * 2.6);
-    pivot.rotation.y = base + sens * ouvert * 1.75;
+    pivot.rotation.y = base + sens * ouvert * angle;
   }
   return {group: pivot, update, centre: [mx, mz]};
 }

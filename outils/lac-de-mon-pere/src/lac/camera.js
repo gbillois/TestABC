@@ -202,7 +202,8 @@ export function createControls(camera, dom, data, water, boat) {
     s.heading += turn * dt * 79;
     const fast = k('ShiftLeft') || k('ShiftRight') || touch.fast;
     const max = s.mode === 'vol' ? (fast ? 160 : 45) : s.mode === 'eau' ? 2.2 : (fast ? 8.6 : 3.6);
-    const target = fwd * max;
+    // (à pied, on recule au petit pas : 40 % de la vitesse)
+    const target = fwd * max * (s.mode === 'pied' && fwd < 0 ? .4 : 1);
     s.speed += (target - s.speed) * Math.min(1, dt * (s.mode === 'eau' ? .8 : 9));
     const h = s.heading * Math.PI / 180;
     const dx = Math.sin(h), dz = -Math.cos(h);

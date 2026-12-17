@@ -30,10 +30,46 @@ function regions(h) {
   const kind = names.map(nm => /Head|Neck/.test(nm) ? 0 : /Hand/.test(nm) ? 3 : /UpLeg|(Left|Right)Leg$/.test(nm) ? 2 : /Foot|Toe/.test(nm) ? 3 : 1);
   const reg = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) reg[i * 4 + kind[si.getComponent(i, k)]] += sw.getComponent(i, k);
+  // aventurier : sous la ceinture, ce qui reste de la tunique (le haut de la jupette) prend la couleur du pantalon
+  if (h.nom === 'aventurier') {
+    const pos = ge.attributes.position, ceinture = h.P[names.indexOf('Hips')].y + .06;
+    for (let i = 0; i < n; i++) if (pos.getY(i) < ceinture && reg[i * 4 + 3] < .5) { reg[i * 4] = reg[i * 4 + 1] = 0; reg[i * 4 + 2] = 2; }
+  }
   ge.setAttribute('region', new T.BufferAttribute(reg, 4));
   geoRegions.set(ge, true);
 }
+// La tunique de l'aventurier descend en jupette jusqu'à mi-cuisse (demande du propriétaire : « enlève-lui la jupette ») :
+// on retire du maillage (partagé par toutes ses copies) les triangles de ce pan, sous la ceinture et à plus de 10 cm de
+// l'axe des cuisses ; dessous, les jambes du pantalon sont déjà modelées.
+const sansJupe = new WeakSet();
+function oterJupette(h) {
+  const ge = h.mesh.geometry;
+  if (h.nom !== 'aventurier' || sansJupe.has(ge)) return;
+  sansJupe.add(ge);
+  const nm = h.os.map(b => b.name), Pb = k => h.P[nm.indexOf(k)];
+  const cuisses = [[Pb('LeftUpLeg'), Pb('LeftLeg')], [Pb('RightUpLeg'), Pb('RightLeg')]];
+  const aine = Pb('LeftUpLeg').y, ceinture = Pb('Hips').y + .06, coupe = aine - .03, bas = Pb('LeftLeg').y + .1;
+  const pos = ge.attributes.position, v = V(), q = V(), jupe = new Uint8Array(pos.count);
+  // point de l'axe de la cuisse la plus proche à la hauteur du sommet (au-dessus de l'aine : l'axe prolongé vers le haut)
+  const axe = (a, b, y) => { const t = (y - a.y) / (b.y - a.y); return q.lerpVectors(a, b, t); };
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    if (v.y > ceinture || v.y < bas) continue;
+    let d = 1e9, best = null;
+    for (const [a, b] of cuisses) { const c = axe(a, b, v.y), dd = Math.hypot(v.x - c.x, v.z - c.z); if (dd < d) { d = dd; best = c.clone(); } }
+    if (v.y < coupe) { jupe[i] = d > .1 ? 1 : 0; continue; }
+    // de l'aine à la ceinture : le pan évasé est resserré sur les cuisses et le bassin (rayon permis : 10 cm en bas, 16 à la ceinture)
+    const r = .1 + .06 * clamp((v.y - coupe) / (ceinture - coupe), 0, 1);
+    if (d > r) { const k = r / d; pos.setXYZ(i, best.x + (v.x - best.x) * k, v.y, best.z + (v.z - best.z) * k); }
+  }
+  pos.needsUpdate = true;
+  const idx = ge.index ? ge.index.array : Array.from({length: pos.count}, (_, i) => i), garde = [];
+  for (let k = 0; k < idx.length; k += 3) if (!(jupe[idx[k]] && jupe[idx[k + 1]] && jupe[idx[k + 2]])) garde.push(idx[k], idx[k + 1], idx[k + 2]);
+  ge.setIndex(garde);
+  ge.computeVertexNormals();
+}
 export function habiller(h, {cheveux, haut, bas}) {
+  oterJupette(h);
   regions(h);
   const col = c => c ? new T.Color(c) : new T.Color(0, 0, 0);
   const u = {hairCol: {value: col(cheveux)}, topCol: {value: col(haut)}, legCol: {value: col(bas)},
@@ -53,7 +89,8 @@ export function habiller(h, {cheveux, haut, bas}) {
         // haut et pantalon : la teinte choisie, éclairée comme le tissu d'origine
         float top = smoothstep(.5, .9, vRegion.y) * use.y, leg = smoothstep(.5, .9, vRegion.z) * use.z;
         diffuseColor.rgb = mix(diffuseColor.rgb, topCol * clamp(lum / .22, .45, 1.5), top);
-        diffuseColor.rgb = mix(diffuseColor.rgb, legCol * clamp(lum / .12, .5, 1.6), leg);
+        // (2 : l'ancienne tunique, un tissu clair : éclairée par rapport à sa propre luminance)
+        diffuseColor.rgb = mix(diffuseColor.rgb, legCol * clamp(lum / (vRegion.z > 1.5 ? .5 : .12), .5, 1.6), leg);
       }`);
   };
   m.customProgramCacheKey = () => 'equipage';

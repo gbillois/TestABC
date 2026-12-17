@@ -174,12 +174,14 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     }
     hc.x += w * (c.H[a * 3] * (1 - u) + c.H[b * 3] * u); hc.y += w * (c.H[a * 3 + 1] * (1 - u) + c.H[b * 3 + 1] * u); hc.z += w * (c.H[a * 3 + 2] * (1 - u) + c.H[b * 3 + 2] * u);
   }
-  // l'allure à la vitesse v (m/s), à reculons si sens < 0 : repos, marche et course mêlés, à la cadence de la vitesse (les pieds ne glissent pas)
-  function allure(dt, v, sens = 1) {
+  // l'allure à la vitesse v (m/s), à reculons si sens < 0 : repos, marche et course mêlés, à la cadence de la vitesse (les pieds ne glissent pas).
+  // marcheSeule : jamais de course, même vite (le pas s'allonge et s'accélère : une marche rapide).
+  function allure(dt, v, sens = 1, marcheSeule = false) {
     if (!MV) return;
     const C = MV.clips, vM = C.marche.vitesse, vC = C.course.vitesse;
-    const cours = lisse(v, vM * 1.25, vC * .75), bouge = lisse(v, .1, vM * .55), veut = { repos: 1 - bouge, marche: bouge * (1 - cours), course: bouge * cours };
-    C.marche.f += sens * dt * MV.fps * Math.min(1.7, Math.max(.45, v / vM)); C.course.f += sens * dt * MV.fps * Math.min(1.35, Math.max(.6, v / vC));
+    const cours = marcheSeule ? 0 : lisse(v, vM * 1.25, vC * .75), bouge = lisse(v, .1, vM * .55), veut = { repos: 1 - bouge, marche: bouge * (1 - cours), course: bouge * cours };
+    // (marche rapide : la cadence monte comme la racine de la vitesse, le reste vient d'un pas plus long, que les pieds glissent un peu)
+    C.marche.f += sens * dt * MV.fps * (marcheSeule && v > vM ? Math.min(1.6, Math.sqrt(v / vM)) : Math.min(1.7, Math.max(.45, v / vM))); C.course.f += sens * dt * MV.fps * Math.min(1.35, Math.max(.6, v / vC));
     cumul.fill(0); hc.set(0, 0, 0); let somme = 0;
     for (const c in W) { W[c] += (veut[c] - W[c]) * (1 - Math.exp(-dt * 9)); if (W[c] > .002) somme += W[c]; }
     for (const c in W) if (W[c] > .002) ajouterImage(C[c], C[c].f, W[c] / somme);

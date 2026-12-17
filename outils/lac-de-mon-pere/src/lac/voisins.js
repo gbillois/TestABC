@@ -206,10 +206,11 @@ export function createVoisins(data, water, {low} = {}) {
     }
     return [-300, -100];
   }
-  // Le parcours de l'école : un plan d'eau libre de 60 m de rayon, à 120-260 m du ponton de la base.
-  let C = [-560, -300];
+  // Le parcours de l'école : un plan d'eau libre de 60 m de rayon, à 120-200 m du ponton de la base, sur sa droite (vers le
+  // sud, caps 160 à 200°) : au lancement du jeu, du bout du ponton face à la Motte, on voit le lac sans l'école devant soi.
+  let C = [-640, -200];
   for (let k = 0; k < 400; k++) {
-    const a = rnd() * Math.PI * 2, r = 120 + 140 * rnd();
+    const a = (70 + 40 * rnd()) * Math.PI / 180, r = 120 + 80 * rnd();
     const px = -648 + Math.cos(a) * r, pz = -358 + Math.sin(a) * r;
     if ([[0, 0], [60, 0], [-60, 0], [0, 60], [0, -60], [42, 42], [-42, -42], [42, -42], [-42, 42]].every(([u, v]) => deep(px + u, pz + v))) { C = [px, pz]; break; }
   }
@@ -234,9 +235,10 @@ export function createVoisins(data, water, {low} = {}) {
   const fromNow = () => cap(-water.state.dir.x, -water.state.dir.y);
   placeCourse(fromNow());
   const loinDuParcours = ([x, z]) => Math.hypot(x - C[0], z - C[1]) > 110;
-  // ligne de départ de l'école : 40 m devant le ponton de la base, un bateau tous les 6 m, en travers du vent
+  // ligne de départ de l'école : 55 m au sud du ponton de la base (à droite, hors du champ de la vue de départ), un bateau
+  // tous les 6 m, en travers du vent
   const ligne = i => {
-    const [ux, uz] = fwdOf(fromNow() + 90), x0 = -648 + Math.cos(.6) * 45, z0 = -358 + Math.sin(.6) * 45;
+    const [ux, uz] = fwdOf(fromNow() + 90), x0 = -648 + Math.cos(1.48) * 55, z0 = -358 + Math.sin(1.48) * 55;
     return [x0 + ux * (i - 2) * 6, z0 + uz * (i - 2) * 6];
   };
   let depart = 25;   // secondes avant le départ du cours
@@ -248,7 +250,7 @@ export function createVoisins(data, water, {low} = {}) {
     // Départ : l'école alignée devant la base (photo : les Optimist en ligne, prêts à partir), les autres au large.
     let x = -600, z = -330;
     for (let k = 0; k < 300; k++) {
-      const a = rnd() * Math.PI * 2, r = role === 'libre' ? 60 + 260 * rnd() : 10 + 35 * rnd();
+      const a = rnd() * Math.PI * 2, r = role === 'libre' ? 150 + 200 * rnd() : 10 + 35 * rnd();
       const ox = role === 'libre' ? -648 : C[0], oz = role === 'libre' ? -340 : C[1];
       if (role === 'ecole' && k === 0) { const [lx, lz] = ligne(i); if (deep(lx, lz)) { x = lx; z = lz; break; } }
       const px = ox + Math.cos(a) * r, pz = oz + Math.sin(a) * r;

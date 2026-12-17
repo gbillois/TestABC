@@ -6,6 +6,7 @@
 //  - des tables de pique-nique en bois grisé sur la pelouse de la pointe ;
 //  - les petites bouées blanches de mouillage devant la plage et une bouée orange devant l'enrochement.
 import * as T from 'three';
+import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import {createCatamaran, createOptimist, createPedalo} from './props/bateaux.js';
 import {deckAt} from './dock.js';
 import {waterMask} from './props/outils.js';
@@ -48,36 +49,38 @@ export function createBase(data, {low} = {}) {
     return h(x + nx * 3, z + nz * 3) > h(x - nx * 3, z - nz * 3) ? [nx, nz] : [-nx, -nz];
   };
 
-  // ---- enrochement : blocs anguleux gris sombre, en partie dans l'eau, serrés le long de la pointe
+  // ---- enrochement : blocs de calcaire anguleux (enveloppes convexes de points tirés dans un pavé : de grandes faces planes
+  // et des arêtes vives, comme les blocs de carrière), gris clair un peu beige, couchés et enfoncés dans le gravier et l'eau,
+  // de tailles mêlées, avec des vides (avant : des boules sombres serrées tous les 80 cm, qu'on prenait pour des buissons)
   {
-    const geos = [0, 1, 2].map(k => {
-      const g = new T.IcosahedronGeometry(1, 1);
-      const p = g.attributes.position, r = seeded(11 + k);
-      for (let i = 0; i < p.count; i++) {
-        const v = new T.Vector3().fromBufferAttribute(p, i);
-        v.multiplyScalar(.75 + .45 * r()).multiply(new T.Vector3(1.15, .7, 1));
-        p.setXYZ(i, v.x, v.y, v.z);
-      }
-      g.computeVertexNormals();
+    const geos = [0, 1, 2, 3].map(k => {
+      const r = seeded(11 + k), pts = [];
+      for (let i = 0; i < 16; i++) pts.push(new T.Vector3((r() - .5) * 1.5, (r() - .5) * .8, (r() - .5) * 1.1));
+      const g = new ConvexGeometry(pts);
+      g.computeBoundingBox(); g.translate(0, -g.boundingBox.min.y, 0);
       return g;
     });
-    const mat = new T.MeshStandardMaterial({color: 0x5f625f, roughness: .92, flatShading: true});
-    const spots = along(POINTE, low ? 1.3 : .8);
+    const mat = new T.MeshStandardMaterial({color: 0xa49e92, roughness: .9, flatShading: true});
+    const spots = along(POINTE, low ? 1.6 : 1.1);
     const meshes = geos.map(g => new T.InstancedMesh(g, mat, spots.length * 2));
-    const counts = [0, 0, 0];
+    const counts = [0, 0, 0, 0];
     const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), sc = new T.Vector3(), pos = new T.Vector3(), col = new T.Color();
     for (const [x, z, tx, tz] of spots) {
       const [lx, lz] = landward(x, z, tx, tz);
-      for (const off of [-.6, .7]) {
-        const px = x + lx * off + (rnd() - .5) * .5, pz = z + lz * off + (rnd() - .5) * .5;
+      for (const off of [-.7, .8]) {
+        if (rnd() < .25) continue;
+        const px = x + lx * off + (rnd() - .5) * .7, pz = z + lz * off + (rnd() - .5) * .7;
         if (deckAt(px, pz) != null) continue;
-        const k = Math.floor(rnd() * 3), s = .35 + .45 * rnd();
-        e.set(rnd() * .6, rnd() * 6.28, rnd() * .6);
+        const k = Math.floor(rnd() * 4), s = .35 + .55 * rnd() ** 1.5;
+        e.set((rnd() - .5) * .35, rnd() * 6.28, (rnd() - .5) * .35);
         q.setFromEuler(e);
-        sc.set(s, s * (.8 + .4 * rnd()), s);
-        pos.set(px, Math.max(h(px, pz), -.25) + s * .25, pz);
+        sc.set(s, s * (.7 + .3 * rnd()), s);
+        // enfoncé du tiers de sa hauteur dans le gravier (ou le fond, sous l'eau)
+        pos.set(px, Math.max(h(px, pz), -.45) - s * .8 * .3, pz);
         meshes[k].setMatrixAt(counts[k], m.compose(pos, q, sc));
-        meshes[k].setColorAt(counts[k]++, col.setScalar(.75 + .45 * rnd()));
+        // calcaire : du gris clair au beige, quelques blocs plus sombres (mouillés, lichens)
+        const l = .82 + .3 * rnd();
+        meshes[k].setColorAt(counts[k]++, col.setRGB(l, l * (.97 + .03 * rnd()), l * (.9 + .06 * rnd())));
       }
     }
     meshes.forEach((mesh, k) => { mesh.count = counts[k]; mesh.name = 'enrochement'; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); });
