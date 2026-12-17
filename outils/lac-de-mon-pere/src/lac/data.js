@@ -50,11 +50,13 @@ export function shoreProfile(g){
   }
 }
 
-// Le bras d'eau qui passe sous le petit pont de bois du chemin de la rive est, longe le camping entre deux rangs d'arbres
-// et remonte au nord-est (orthophoto IGN, vues aériennes du propriétaire) : [x, z, largeur] le long de son axe. Le fond
+// Le bras d'eau — le Durgeon — qui passe sous le petit pont de bois du chemin de la rive est, longe le camping entre deux
+// rangs d'arbres et remonte au nord-est jusqu'au barrage déversoir (orthophoto IGN, BD TOPO, vues aériennes du propriétaire) : [x, z, largeur] le long de son axe. Le fond
 // descend à 70 cm sous le lac au milieu, les berges remontent en pente douce sur 2,5 m.
 export const BRAS = [[768, 341.5, 13], [776, 341, 11], [792, 339, 10], [811, 332, 10], [830, 324, 10], [845, 313, 10],
-  [858, 298, 9], [869, 281, 9], [879, 264, 9], [890, 247, 9], [905, 232, 8]];
+  [858, 298, 9], [869, 281, 9], [879, 264, 9], [890, 247, 9], [905, 232, 8],
+  // (c'est le Durgeon : il remonte, d'après la BD TOPO, jusqu'au pied du barrage déversoir — le propriétaire)
+  [921, 222, 8], [935, 214, 8], [943, 203, 8], [952, 190, 8], [960, 181, 8], [977, 179, 8], [995, 184, 8], [1012, 190, 9]];
 export function distBras(x, z) {
   let best = 1e9, w = 0;
   for (let i = 0; i < BRAS.length - 1; i++) {
@@ -68,10 +70,10 @@ export function distBras(x, z) {
 function creuserBras(g) {
   for (let j = 0; j < g.h; j++) {
     const z = g.z0 + (j + .5) * g.cell;
-    if (z < 220 || z > 356) continue;
+    if (z < 165 || z > 356) continue;
     for (let i = 0; i < g.w; i++) {
       const x = g.x0 + (i + .5) * g.cell;
-      if (x < 762 || x > 912) continue;
+      if (x < 762 || x > 1020) continue;
       const [d, w] = distBras(x, z), m = w / 2;
       if (d > m + 2.5) continue;
       const fond = -.7 * Math.max(0, 1 - (d / m) ** 2), t = Math.min(1, Math.max(0, (d - m + .5) / 3));
