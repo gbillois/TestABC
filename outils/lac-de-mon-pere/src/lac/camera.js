@@ -130,6 +130,10 @@ export function createViews(data) {
     {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 18, z: dc[1] - 22, heading: 142, pitch: -6, fov: 55},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
     {id: 'motte', label: 'Depuis la Motte de Vesoul', mode: 'vol', x: 2600, z: 520, y: 175, heading: 285, pitch: -6},
+    // Sur le parvis de la chapelle Notre-Dame de la Motte (chapelle.js), au sud, face à l'arc qui regarde la vieille ville ;
+    // soleil du matin sur cette face.
+    {id: 'chapelle', label: 'La chapelle de la Motte', mode: 'pied', x: 2663, z: 537.2, heading: 337, pitch: 16, fov: 66,
+      ambiance: {date: '2026-06-20', h: 10.5, sky: 'cumulus', wind: 2, from: 270}},
   ];
 }
 

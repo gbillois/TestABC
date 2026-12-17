@@ -1,5 +1,6 @@
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
+import {estChapelle} from './chapelle.js';
 
 export async function orthoSampler(src, level) {
   const img = new Image();
@@ -26,6 +27,8 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const b of data.buildings) {
     if (skip && skip(b)) continue;
+    // la chapelle de la Motte a son modèle détaillé (chapelle.js)
+    if (estChapelle(b)) continue;
     let ring = b.r;
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     if (ring.length < 3) continue;

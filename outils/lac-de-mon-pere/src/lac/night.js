@@ -3,9 +3,12 @@
 //  - position de la Lune : algorithme simplifié de Paul Schlyter (précision ~0,5° avec les
 //    principales perturbations), phase d'après l'élongation au Soleil ;
 //  - éclairage public : quelques points lumineux par bâtiment de la BD TOPO (orangés ou blancs) ;
-//  - chapelle de la Motte : mise en lumière blanche (projecteurs), d'après la photo.
+//  - chapelle de la Motte : rubans de diodes blanc bleuté le long des arêtiers de la flèche, des rampants des pignons et
+//    des aiguilles des pinacles, lumière chaude sous la voûte (IMG_5277 : arcs jaunes, flèche bleutée ; photos de nuit de
+//    Wikimedia Commons). Les murs éclairés et l'intérieur ocre sont dans chapelle.js (émission de nuit des matières).
 import * as T from 'three';
 import {VESOUL, convergence, parisOffset} from './sun.js';
+import {CHAPELLE, chapelleRepere, estChapelle} from './chapelle.js';
 
 const rad = Math.PI / 180;
 const rev = x => ((x % 360) + 360) % 360;
@@ -59,7 +62,7 @@ export function moonPosition(year, month, day, hours, {lat, lon} = VESOUL) {
 }
 
 const lightsVertex = /* glsl */`
-  attribute vec4 lamp;   // couleur (0 orangé, 1 blanc), taille, graine, 0
+  attribute vec4 lamp;   // couleur (0 orangé, 1 blanc, 2 diode blanc bleuté, 3 chaude sous la voûte), taille, graine, 0
   uniform float night, pixelRatio;
   varying float vKind, vNight;
   #include <common>
@@ -68,9 +71,14 @@ const lightsVertex = /* glsl */`
     vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.);
     gl_Position = projectionMatrix * mv;
     // Taille apparente : un halo de quelques pixels qui ne disparaît pas au loin.
-    gl_PointSize = night < .02 ? 0. : clamp(lamp.y * 1280. * projectionMatrix[1][1] / -mv.z, 4.7, 17.) * pixelRatio;
+    float s = lamp.y * 1280. * projectionMatrix[1][1] / -mv.z, sc = clamp(s, 4.7, 17.);
+    gl_PointSize = night < .02 ? 0. : sc * pixelRatio;
     vKind = lamp.x;
     vNight = night * (.65 + .35 * lamp.z);
+    // Chapelle : des centaines de petites diodes ; au loin, grossies au minimum de 4,7 px, elles gardent leur énergie
+    // (rapport des aires) au lieu de se fondre en un pâté aveuglant. La lueur chaude de la voûte (3) s'efface de près,
+    // où les murs ocre éclairés de chapelle.js prennent le relais.
+    if (lamp.x > 1.5) vNight *= min(1., pow(s / sc, 1.25)) * (lamp.x > 2.5 ? 1. - smoothstep(3., 10., s) : 1.);
     #include <logdepthbuf_vertex>
   }
 `;
@@ -84,32 +92,10 @@ const lightsFragment = /* glsl */`
     float r = length(c) * 2.;
     float a = exp(-r*r*14.) + .16*exp(-r*r*2.7);
     if (a < .02) discard;
-    vec3 col = vKind > .5 ? vec3(1., .93, .82) : vec3(1., .5, .091);
+    vec3 col = vKind > 2.5 ? vec3(1., .7, .28) : vKind > 1.5 ? vec3(.66, .78, 1.) : vKind > .5 ? vec3(1., .93, .82) : vec3(1., .5, .091);
     gl_FragColor = vec4(col * a * 8. * vNight, a * vNight);
   }
 `;
-// Chapelle illuminée : panneau vertical lumineux en forme de nef et de clocher pointu.
-const chapelFragment = /* glsl */`
-  uniform float night;
-  varying vec2 vUv;
-  #include <common>
-  #include <logdepthbuf_pars_fragment>
-  void main() {
-    #include <logdepthbuf_fragment>
-    vec2 p = vUv * 2. - 1.;              // x de -1 à 1, y de -1 (pied) à 1 (pointe)
-    float tower = step(abs(p.x), .32) * step(p.y, .25);
-    float spire = step(abs(p.x), .32 * (1. - (p.y - .25) / .75)) * step(.25, p.y);
-    float nave = step(abs(p.x), .95) * step(p.y, -.45);
-    float shape = max(max(tower, spire), nave);
-    float glow = exp(-dot(p * vec2(1.1, .6), p * vec2(1.1, .6)) * 1.6) * .45;
-    float a = max(shape, glow) * night;
-    if (a < .01) discard;
-    // Mise en lumière blanc bleuté (IMG_5277 : la statue se détache, bleutée, au sommet de la colline).
-    vec3 col = mix(vec3(.6, .75, 1.), vec3(.86, .93, 1.), shape);
-    gl_FragColor = vec4(col * (shape * 6. + glow * 1.6), a);
-  }
-`;
-
 export async function createNight(data, {low}) {
   const group = new T.Group();
   group.name = 'nuit';
@@ -118,12 +104,11 @@ export async function createNight(data, {low}) {
   let s = 4242;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const pos = [], lamp = [];
-  let chapel = null;
   for (const b of list) {
     const r = b.r || [];
     if (!r.length) continue;
     const cx = r.reduce((t, p) => t + p[0], 0) / r.length, cz = r.reduce((t, p) => t + p[1], 0) / r.length;
-    if (b.u === 'Religieux' && Math.hypot(cx - 2657, cz - 525) < 30) chapel = {x: cx, z: cz, h: b.h || 12};
+    if (estChapelle(b)) continue;   // éclairée à part, ci-dessous
     // Fenêtres et lampadaires : neuf maisons sur dix en montrent au moins un (IMG_5277 : un chapelet
     // de lumières au pied de la Motte et le long de la rive) ; plus pour les grands bâtiments.
     const area = Math.abs(r.reduce((t, p, k) => { const q = r[(k + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
@@ -136,6 +121,39 @@ export async function createNight(data, {low}) {
       lamp.push(rnd() < .82 ? 0 : 1, 1 + 1.1 * rnd(), rnd(), 0);
     }
   }
+  // Chapelle de la Motte : points le long des lignes du modèle (repère local de chapelle.js).
+  {
+    const R = chapelleRepere(data), C = CHAPELLE, a = C.A - C.ret, b = C.B - C.ret;
+    const put = (x, y, z, kind, size) => {
+      const [wx, wz] = R.toWorld(x, z);
+      pos.push(wx, R.y0 + y, wz);
+      lamp.push(kind, size, .7 + .3 * rnd(), 0);
+    };
+    const line = (p, q, step, kind, size) => {
+      const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / step));
+      for (let i = 0; i <= n; i++) put(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n, p[2] + (q[2] - p[2]) * i / n, kind, size);
+    };
+    // arêtiers de la flèche, au-dessus des toits
+    const [f0, f1, fr] = C.fleche, y = C.mur + C.gx * C.pente;
+    for (let k = 0; k < 8; k++) {
+      const th = Math.PI / 8 + k * Math.PI / 4, r = (fr + .08) * (f1 - y) / (f1 - f0);
+      line([r * Math.sin(th), y, r * Math.cos(th)], [0, f1 + .1, 0], .3, 2, .22);
+    }
+    // rampants des quatre pignons
+    for (let f = 0; f < 4; f++) {
+      const g = f % 2 ? C.gz : C.gx, off = (f % 2 ? b : a) + .12, h = g * C.pente, rot = [Math.PI / 2, 0, -Math.PI / 2, Math.PI][f];
+      const P = (s, yy) => [s * Math.cos(rot) + off * Math.sin(rot), yy, -s * Math.sin(rot) + off * Math.cos(rot)];
+      line(P(-g - .1, C.mur + .3), P(0, C.mur + h + .3), .3, 2, .22);
+      line(P(g + .1, C.mur + .3), P(0, C.mur + h + .3), .3, 2, .22);
+    }
+    // aiguilles des pinacles (arêtes d'angle)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const th = Math.PI / 4 + k * Math.PI / 2, px = sx * (a - .5), pz = sz * (b - .5);
+      line([px + .42 * Math.sin(th), C.pinacle[0] + .3, pz + .42 * Math.cos(th)], [px, C.pinacle[2] + .05, pz], .3, 2, .2);
+    }
+    // lueur chaude sous la voûte : colonne de grosses lueurs au milieu des arcs, vue de loin
+    for (let yy = .8; yy < C.clef; yy += .7) put(0, yy, 0, 3, 1.4);
+  }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('lamp', new T.Float32BufferAttribute(lamp, 4));
@@ -144,18 +162,6 @@ export async function createNight(data, {low}) {
     transparent: true, depthWrite: false, blending: T.AdditiveBlending}));
   lights.frustumCulled = false;
   group.add(lights);
-
-  if (chapel) {
-    const h = chapel.h * 2.4;
-    const quad = new T.PlaneGeometry(chapel.h * 1.72, h);
-    const chapelMat = new T.ShaderMaterial({uniforms, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      vertexShader: 'varying vec2 vUv;\n#include <common>\n#include <logdepthbuf_pars_vertex>\nvoid main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);\n#include <logdepthbuf_vertex>\n}',
-      fragmentShader: chapelFragment});
-    const sign = new T.Mesh(quad, chapelMat);
-    sign.position.set(chapel.x, data.heightAt(chapel.x, chapel.z) + h / 2 - 1, chapel.z);
-    sign.onBeforeRender = (r, sc, cam) => { sign.rotation.y = Math.atan2(cam.position.x - sign.position.x, cam.position.z - sign.position.z); };
-    group.add(sign);
-  }
 
   function update(night) {
     uniforms.night.value = night;

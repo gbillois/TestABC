@@ -14,6 +14,7 @@ import {createBase} from './lac/base.js';
 import {createLoisirs} from './lac/loisirs.js';
 import {createDurgeon} from './lac/durgeon.js';
 import {createAmbiances} from './lac/ambiances.js';
+import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
 import {createGate} from './lac/portes.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
@@ -150,6 +151,9 @@ async function start() {
   // Brume du lac au lever du soleil, mouettes au coucher.
   const ambiances = createAmbiances(data, {low});
   scene.add(ambiances.group);
+  // La chapelle Notre-Dame de la Motte, modèle détaillé (chapelle.js).
+  const chapelle = createChapelle(data, {low});
+  scene.add(chapelle.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
   scene.add(fauna.group);
@@ -281,6 +285,7 @@ async function start() {
     perf.t('base', () => base.update(dt));
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     durgeon.update(dt);
+    chapelle.update(weather.state.night || 0);
     perf.t('ambiances', () => ambiances.update(dt, camera, weather));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));

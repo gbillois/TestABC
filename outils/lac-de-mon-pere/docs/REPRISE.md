@@ -203,6 +203,13 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   verte (`loisirs.js`) et des arbres sur ses berges (`trees.js`).
 - Gilets de sauvetage pour tous les équipages (`equipage.js`, `gilet` : coque, col et sangles accrochés à l'os Spine1).
 
+- Chapelle Notre-Dame de la Motte (`chapelle.js`, branchée dans main.js ; l'emprise BD TOPO est sautée dans buildings.js) :
+  édicule néogothique de 1855-1857 ouvert sur quatre faces (piles d'angle sur soubassement de pierre, arcs brisés à
+  voussures, pignons aigus à oculus, pinacles d'ardoise, flèche octogonale avec boule et croix, plafond à caissons ocre,
+  Vierge blanche de 3,5 m derrière des grilles, emmarchement, parvis gravillonné) ; mesures relevées sur une élévation de
+  Wikimedia Commons et calées sur l'emprise et la hauteur IGN ; mise en lumière de nuit refaite (night.js) ; vue
+  `chapelle` sur le parvis. Arc-en-ciel et jet d'eau en gouttes (features.js), Durgeon jusqu'au barrage (data.js BRAS).
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
