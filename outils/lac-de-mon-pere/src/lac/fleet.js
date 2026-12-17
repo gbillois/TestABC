@@ -104,6 +104,19 @@ export function craft(data,water,spec) {
   const drive=spec.type==='voile'?sailDrive(data,water,spec.id):powerDrive(water,spec);
   const group=new T.Group();
   group.add(mesh.group);
+  // Masque d'eau : une ellipse invisible à la flottaison, à l'intérieur de la coque, qui n'écrit que la profondeur et
+  // passe juste avant le lac (transparent, ordre -1) : l'eau n'est plus dessinée par-dessus le fond du bateau (on voyait
+  // les vagues à travers le plancher de la Louisette). Pas pour les voiliers, dont le pont est au-dessus de l'eau.
+  if(spec.type!=='voile'){
+    const box=new T.Box3().setFromObject(mesh.group), size=box.getSize(new T.Vector3()), c=box.getCenter(new T.Vector3());
+    const mask=new T.Mesh(new T.CircleGeometry(.5,40),new T.MeshBasicMaterial({colorWrite:false,transparent:true,depthWrite:true}));
+    mask.rotation.x=-Math.PI/2;
+    mask.scale.set(size.x*.86,size.z*.82,1);
+    mask.position.set(c.x,-spec.y+.025,c.z);
+    mask.renderOrder=-1;
+    mask.name='masque-eau';
+    mesh.group.add(mask);
+  }
   const s=drive.state;
   const eyePos=new T.Vector3();
   function update(dt,input){

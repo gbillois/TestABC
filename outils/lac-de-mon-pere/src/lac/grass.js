@@ -87,7 +87,7 @@ const fragmentShader = /* glsl */`
 
 // Masque des surfaces dures (enrobé, trottoirs, bordures, aire des camping-cars) : les faces presque
 // horizontales des objets donnés, rastérisées en cellules de 20 cm. Aucun brin n'y pousse.
-function coverMask(objects) {
+export function coverMask(objects) {
   const cell = .2, tris = [];
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
   const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3();

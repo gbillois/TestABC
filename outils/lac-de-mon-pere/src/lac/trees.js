@@ -689,10 +689,10 @@ export function buildSpecies(low) {
   });
 }
 
-export async function createTrees(data, {low, orthoColor, list: given}) {
+export async function createTrees(data, {low, orthoColor, list: given, skip = null}) {
   // Deux maxima LiDAR sont des toitures et non des arbres.
   const list = given || (await (await fetch(data.url('trees.json'))).json()).filter(([x,z]) =>
-    !(x === -783 && z === -247 || x === -779 && z === -267 || x === -731 && z === -311));
+    !(x === -783 && z === -247 || x === -779 && z === -267 || x === -731 && z === -311) && !(skip && skip(x, z)));
   const group = new T.Group();
   group.name = 'arbres';
   const atlas = sprayAtlas(low ? 512 : 1024);

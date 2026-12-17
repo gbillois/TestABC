@@ -107,11 +107,17 @@ export function motorhomeArea(B,group,data,tools) {
   for(const [a,b] of ends)line(a,b,.097);
   line(ends[0][0],ends[5][0],.094);
   curb(ends.map(r=>r[1]),.051,.15);
-  for(const index of [0,2]){
+  // À chaque lancement, l'aire change : aucun camping-car, un seul (sur l'une des cinq places) ou deux, voire trois,
+  // de modèles tirés au sort (demande du propriétaire). ?campings=0..3 le fixe.
+  const fixe=new URLSearchParams(location.search).get('campings');
+  const nombre=fixe!=null?+fixe:[0,1,1,2,2,3][Math.floor(Math.random()*6)];
+  const places=[0,1,2,3,4].sort(()=>Math.random()-.5).slice(0,nombre);
+  const modeles=[()=>van('profilé'),()=>van('capucine',0xefede0,0x8c463b),()=>van('profilé',0xf4f2ec,0x2f4a6b),()=>van('capucine',0xf1efe7,0x3d5c3a)];
+  for(const index of places){
     const [a,b]=ends[index].map((p,k)=>mid(p,ends[index+1][k],.5));
-    const p=mid(a,b,index===0?.512:.493), tilt=Math.atan2(b[1]-a[1],b[0]-a[0])+(index===0?.012:Math.PI-.036);
+    const p=mid(a,b,.5), tilt=Math.atan2(b[1]-a[1],b[0]-a[0])+(Math.random()<.5?.012:Math.PI-.036);
     const c=Math.cos(tilt),s=Math.sin(tilt);
-    const vehicle=index===0?van('profilé'):van('capucine',0xefede0,0x8c463b);
+    const vehicle=modeles[Math.floor(Math.random()*modeles.length)]();
     const elevation=(u,v)=>height(p[0]+c*u-s*v,p[1]+s*u+c*v);
     const slope=(elevation(2.4,0)-elevation(-1.8,0))/4.2;
     const camber=(elevation(0,1)-elevation(0,-1))/2;

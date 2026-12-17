@@ -7,7 +7,7 @@ import {createTerrain} from './lac/terrain.js';
 import {createBuildings, orthoSampler} from './lac/buildings.js';
 import {createTrees} from './lac/trees.js';
 import {createFeatures} from './lac/features.js';
-import {createGrass} from './lac/grass.js';
+import {createGrass, coverMask} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
@@ -77,7 +77,11 @@ async function start() {
   scene.add(await createBuildings(data, nearColor, {skip: street.skip}));
   scene.add(street.group);
   progress(.52, 'Les arbres, à leur hauteur mesurée par le LiDAR');
-  const trees = await createTrees(data, {low, orthoColor});
+  // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
+  // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
+  const surRoute = coverMask([street.group]);
+  const skipArbre = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3;
+  const trees = await createTrees(data, {low, orthoColor, skip: skipArbre});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
   const weather = createWeather(scene, renderer, low);
