@@ -134,7 +134,7 @@ export function distantTrees(trees, uniforms, low) {
         vec3 world = origin.xyz + right * shape.x * position.x;
         world.y += origin.w * (.5 + position.y);
         vec4 mvPosition = viewMatrix * vec4(world, 1.);
-        rangeFade = smoothstep(limit - 19., limit, d);
+        rangeFade = smoothstep(limit - 24., limit, d);
         gl_Position = rangeFade > 0. ? projectionMatrix * mvPosition : vec4(2.,2.,2.,1.);
         pigment = vec4(shade.rgb, shape.y + shade.w * .9);
         #include <logdepthbuf_vertex>

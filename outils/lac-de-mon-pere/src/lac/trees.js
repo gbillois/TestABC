@@ -464,8 +464,15 @@ const common = /* glsl */`
 `;
 const lightPars = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
-  uniform float snowCover;
+  uniform float snowCover, limit;
   uniform vec4 saison;
+  // Apparition en fondu tramé sur les 24 derniers mètres avant la limite des arbres en volume (au-delà, les ramures
+  // lointaines de canopy.js prennent le relais, elles-mêmes en fondu) : plus d'arbre qui surgit d'un coup.
+  bool horsFondu(vec3 w) {
+    float d = length(cameraPosition.xz - w.xz);
+    float a = smoothstep(limit, limit - 24., d);
+    return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > a;
+  }
 `;
 
 const leafVertex = common + /* glsl */`
@@ -516,6 +523,7 @@ const leafFragment = lightPars + /* glsl */`
     vec2 uv = (vec2(mod(cell, 2.), floor(cell / 2.)) + vec2(cv.x, 1. - cv.y)) * .5;
     // (techniques reprises de la forêt de Sierra Water, réécrites : biais de mip selon la distance,
     //  plans vus par la tranche effacés, cœur du houppier plus sombre au loin, contre-jour, reflet du ciel)
+    if (horsFondu(vWorld)) discard;
     float dist = length(cameraPosition - vWorld);
     float fade = smoothstep(33., 120., dist);
     vec4 A = texture2D(albedo, uv, mix(-.4, .2, fade));
@@ -615,6 +623,7 @@ const woodFragment = lightPars + /* glsl */`
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
   void main() {
     #include <logdepthbuf_fragment>
+    if (horsFondu(vWorld)) discard;
     // fissures verticales de l'écorce, plus marquées sur le tronc
     vec2 q = vec2(vUv.x * 2., vUv.y * .9);
     float ridge = abs(vn(q + vn(q * vec2(1., 3.)) * .8) * 2. - 1.);
@@ -663,10 +672,11 @@ function treeShadow(mesh, leaves) {
 }
 
 // Niveaux de détail : distance maximale et part des rameaux dessinés.
+// (seuils repoussés : les sauts de densité se voyaient en marchant ; la passe de performances a libéré la marge)
 const LODS = [
-  {d: 37, keep: 1, wood: 3},
-  {d: 79, keep: .36, wood: 2},
-  {d: 145, keep: .155, wood: 1},
+  {d: 55, keep: 1, wood: 3},
+  {d: 110, keep: .36, wood: 2},
+  {d: 190, keep: .155, wood: 1},
 ];
 
 export function buildSpecies(low) {
@@ -688,7 +698,7 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   const atlas = sprayAtlas(low ? 512 : 1024);
   const shared = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
-    time: {value: 0}, wind: {value: .5}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, gust: {value: 0},
+    time: {value: 0}, wind: {value: .5}, limit: {value: 150}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, gust: {value: 0},
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
@@ -810,10 +820,11 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   let previousLimit = 0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
-    const limit = low ? 75 : T.MathUtils.clamp(5200 / camera.fov, 96, 145);
+    const limit = low ? 90 : T.MathUtils.clamp(7000 / camera.fov, 120, 190);
     if (Math.hypot(cx - last.x, cz - last.z) < 3 && Math.abs(camera.position.y - last.y) < 3 && Math.abs(limit - previousLimit) < 1) return;
     previousLimit = limit;
     distant.material.uniforms.limit.value = limit;
+    shared.limit.value = limit;
     last.copy(camera.position);
     const fill = buckets.map(() => 0);
     for (const t of trees) {
