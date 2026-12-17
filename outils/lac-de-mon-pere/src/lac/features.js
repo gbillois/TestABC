@@ -25,12 +25,12 @@ function fountain(x, z, height, low) {
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main(){
-        float coeur = step(seed.w, .3);                       // 30 % des gouttes : le cœur du jet, presque vertical
+        float coeur = step(seed.w, .55);                       // 30 % des gouttes : le cœur du jet, presque vertical
         float t = fract(time / vol + seed.x) * vol;
-        float ang = mix(radians(.4), radians(3.4), seed.y * seed.y) * (1. - .75 * coeur), az = seed.z * 6.2832;
-        float vh = v0 * sin(ang) * (1. + .5 * smoothstep(.4, .6, t / vol)), vv = v0 * cos(ang) * (1. - .06 * seed.w);
+        float ang = mix(radians(.2), radians(1.8), seed.y * seed.y) * (1. - .8 * coeur), az = seed.z * 6.2832;
+        float vh = v0 * sin(ang) * (1. + 1.4 * smoothstep(.42, .55, t / vol)), vv = v0 * cos(ang) * (1. - .04 * seed.w);
         vec3 p = vec3(cos(az) * vh * t, vv * t - 4.905 * t * t, sin(az) * vh * t);
-        p.xz += vent * t * t * .35;
+        p.xz += vent * t * t * .12;
         vT = t / vol;
         vA = smoothstep(-.3, .6, p.y) * (1. - .55 * smoothstep(.55, 1., vT));
         if (p.y < -.2) vA = 0.;

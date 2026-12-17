@@ -102,9 +102,9 @@ export function createLoisirs(data, {low} = {}) {
     group.add(dalle);
     // bassins : parois carrelées, fond clair, margelle blanche, eau translucide
     const carrelage = new T.MeshStandardMaterial({color: 0xbfe9f2, roughness: .35});
-    const fondMat = new T.MeshStandardMaterial({color: 0x9fe0ee, roughness: .4});
+    const fondMat = new T.MeshStandardMaterial({color: 0x63cfe3, roughness: .4});
     const margelle = new T.MeshStandardMaterial({color: 0xf1efe8, roughness: .7});
-    const eau = new T.MeshStandardMaterial({color: 0x2fc3dc, roughness: .04, metalness: .05, transparent: true, opacity: .62, envMapIntensity: .8});
+    const eau = new T.MeshStandardMaterial({color: 0x12aecb, roughness: .04, metalness: .05, transparent: true, opacity: .74, envMapIntensity: .7});
     const bleu = new T.MeshStandardMaterial({color: 0x1b3e78, roughness: .5});
     const inox = new T.MeshStandardMaterial({color: 0xd6dadd, roughness: .25, metalness: .9});
     polys.forEach((poly, n) => {
@@ -219,7 +219,9 @@ export function createLoisirs(data, {low} = {}) {
       }
     }
     const cab = new T.Mesh(new T.CylinderGeometry(2.9, 2.9, .3, 8), gris); cab.position.y = 12.2; tour.add(cab);
-    const gc = new T.Mesh(new T.CylinderGeometry(2.9, 2.9, 1.1, 8, 1, true), new T.MeshStandardMaterial({color: 0xe9ebe8, roughness: .5, side: T.DoubleSide})); gc.position.y = 12.9; tour.add(gc);
+    // (plate-forme ajourée : lisses et barreaux, pas de cabine pleine — vérificateur, photos)
+    for (const yy of [12.75, 13.35]) { const l = new T.Mesh(new T.TorusGeometry(2.85, .045, 4, 8), blanc); l.rotation.x = Math.PI / 2; l.rotation.z = Math.PI / 8; l.position.y = yy; tour.add(l); }
+    for (let i = 0; i < 40; i++) { const a2 = i / 40 * Math.PI * 2, bb = new T.Mesh(new T.BoxGeometry(.04, .9, .04), blanc); bb.position.set(Math.cos(a2) * 2.82, 12.85, Math.sin(a2) * 2.82); tour.add(bb); }
     for (let i = 0; i < 8; i++) { const a2 = i * Math.PI / 4 + Math.PI / 8, p = new T.Mesh(new T.BoxGeometry(.12, 2.4, .12), gris); p.position.set(Math.cos(a2) * 2.8, 13.5, Math.sin(a2) * 2.8); tour.add(p); }
     const toit = new T.Mesh(new T.ConeGeometry(3.2, 1.1, 8), new T.MeshStandardMaterial({color: 0x6e7479, roughness: .6})); toit.position.y = 15.2; toit.rotation.y = Math.PI / 8; tour.add(toit);
     const mat2 = new T.Mesh(new T.CylinderGeometry(.04, .04, 3.5, 6), blanc); mat2.position.y = 17.3; tour.add(mat2);
@@ -451,11 +453,11 @@ export function createLoisirs(data, {low} = {}) {
       }
     };
     const [px, pz] = centre(sable);
-    tire(px, pz, 60, (x, z) => inPoly(x, z, sable) && h(x, z) > .15, low ? 6 : 14, ['allonge', 'assis', 'allonge', 'debout']);
+    tire(px, pz, 60, (x, z) => inPoly(x, z, sable) && h(x, z) > .15, low ? 6 : 18, ['allonge', 'assis', 'allonge', 'debout']);
     tire(px, pz, 70, (x, z) => inPoly(x, z, OSM.baignade) && h(x, z) < -.4 && h(x, z) > -1.4, low ? 3 : 7, ['nage']);
-    for (const b of bassins) { const [bx, bz] = centre(b); tire(bx, bz, 30, (x, z) => inPoly(x, z, b), low ? 2 : 5, ['bassin']); }
+    for (const b of bassins) { const [bx, bz] = centre(b); tire(bx, bz, 30, (x, z) => inPoly(x, z, b), low ? 2 : 6, ['bassin']); }
     const [lx, lz] = centre(OSM.bassin2);
-    tire(lx, lz, 45, (x, z) => !bassins.some(b => inPoly(x, z, b)) && !inPoly(x, z, OSM.ludolac) && h(x, z) > .5 && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 8, ['allonge', 'assis']);
+    tire(lx, lz, 45, (x, z) => !bassins.some(b => inPoly(x, z, b)) && !inPoly(x, z, OSM.ludolac) && h(x, z) > .5 && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 12, ['allonge', 'assis', 'debout']);
     places.forEach((pl, i) => {
       const g = new T.Group(); g.visible = false; group.add(g);
       const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? ludoEau - 1.2 : Math.hypot(pl.x - centre(OSM.bassin2)[0], pl.z - centre(OSM.bassin2)[1]) < 42 ? Math.max(h(pl.x, pl.z), ludoSol) : h(pl.x, pl.z);

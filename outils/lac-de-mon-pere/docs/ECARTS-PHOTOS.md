@@ -147,3 +147,80 @@ Même cadrage que la photo 02 (quasi identique), mêmes écarts : rue en herbe a
 ---
 
 *Fichier des points de vue recalés : `/tmp/cmp-maison/vues-calees.json`. Aucun fichier source du jeu n'a été modifié ; seules des captures de comparaison ont été (re)générées dans `/tmp/cmp-maison/`.*
+
+
+## Thèmes « plage, base de voile, jet d'eau, Ludolac » — tour 1 (18 décembre 2026)
+
+Corrigé après ce tour : eau des bassins du Ludolac plus turquoise, plate-forme du haut de la tour ajourée (lisses et
+barreaux), jet d'eau en colonne fine avec bouquet en haut, un peu plus de monde l'été (plage, bassins, plage minérale).
+Restent (contrôlés sur les images) : la base de voile vue de l'eau (façade claire, enseignes, catamarans sans voile, point
+de vue à recaler), le toboggan plus ample avec bac de réception, la seconde structure de toboggan bleue et blanche, la
+passerelle de bois du dôme, la teinte du lac dans les criques abritées.
+
+Rapport détaillé du vérificateur :
+
+# Écarts photo / rendu — « Le lac de mon père » (lot 2)
+
+Méthode : comparaison photo (haut) / rendu du jeu (bas) pour chaque couple `-cote.jpg`, recoupée avec le fondu 50 % `-fondu.jpg`. Date/heure de rendu : 18/07/2026, 15h, ciel beau. Deux points de vue (21-plage, 31-plage) ont été recalés une fois ; le détail est en fin de document et dans `vues-calees.json`.
+
+### Étape 1 — points de vue
+
+- **21-plage** et **31-plage** : le rendu d'origine (x=792,z=460 et x=790,z=470, pitch=0) était à 95-100 % de l'eau jusqu'au bord inférieur de l'image — la caméra était posée au ras de la ligne de rive, donc aucun sable au premier plan contrairement aux photos (prises depuis l'intérieur de la plage, parmi les baigneurs). Corrigé en les reculant de ~15 m vers l'intérieur du polygone de plage (OSM `plage`) et en inclinant la vue vers le bas (pitch -8° et -18°). Après recalage, la ligne d'eau, la ligne de bouées et la rive opposée s'alignent bien avec les photos. Nouveaux paramètres enregistrés dans `/tmp/cmp-t2/vues-calees.json` ; nouveaux rendus dans `/tmp/cmp-t2-v2/`.
+- **16/24/25/27/28-ludolac**, **30-jet-d-eau**, **32/33/34-base-de-voile** : alignement des fondus jugé correct (horizon, bâtiments, tour de toboggan, ponton bien superposés) — pas de second recalage nécessaire.
+- Remarque : **16-ludolac** et **27-ludolac** utilisent exactement le même point de vue (x=632,z=552,cap=310) pour deux photos différentes — redondant mais sans conséquence sur l'analyse.
+
+### Plage (21, 31 — rendus recalés)
+
+1. **Foule quasi absente.** Photo 31 : plage pleine, >60 personnes (allongées, debout, enfants dans l'eau). Rendu : 4-6 silhouettes éparses sur toute la plage. Écart de densité le plus visible du lot.
+2. **Parasols/serviettes = aplats géométriques sans texture.** Rendu : triangles et pentagones plats unis (jaune, rose, bleu, vert, orange) posés sur le sable, sans tissu, plis ni motif. Photo : parasols et serviettes texturés, couleurs variées réalistes. À habiller d'une texture tissu même simple.
+3. **Couleur de l'eau du lac trop pâle/grisée à cet endroit.** Photo (zone large, hors reflets) : bleu-gris saturé type #52a4c7 (cf. mesure jet-d'eau, même plan d'eau). Rendu : #89a5b9, plus clair et désaturé. Donne un effet « laiteux » au lieu de l'eau du lac.
+4. Ponton bois + pédalos (zone 759-772, 391-406) bien présents mais seulement en minuscule au loin dans 21 ; pas de quoi recadrer, juste à noter si des pédalos de premier plan sont voulus côté plage.
+5. Ciel jeu uni sans nuages, alors que les deux photos montrent des cumulus épars (mineur, dépend du preset météo utilisé pour la capture).
+
+### Ludolac (16, 24, 25, 27, 28)
+
+1. **Toboggan hélicoïdal : volume/trajectoire faux.** Photo (16/24/27, même tour) : le tube vert part du sommet, s'écarte largement de la tour (grand rayon, on voit le jour entre tube et structure) et redescend en oblique sur ~15-20 m vers un bassin de réception séparé, avec un tapis bleu de sortie à côté de la tour. Rendu : double hélice serrée « ADN », rayon très petit, colle au mât, retombe directement dans le petit bassin rond au pied de la tour, aucun tronçon ne s'écarte vers une zone de réception distincte. Fix : élargir le rayon des boucles et ajouter un tronçon final excentré vers un bac de réception séparé, comme en photo.
+2. **Sommet de la tour fermé au lieu d'ouvert.** Photo : plateforme circulaire à claire-voie avec garde-corps, mât et fanion flottant, utilisateurs visibles en haut. Rendu : cabine pleine noire/opaque, pas de garde-corps visible, pas de fanion. Fix : ajourer la plateforme sommitale et ajouter un fanion sur le mât.
+3. **Seconde structure de toboggan manquante.** Photo 25 (zoom confirmé) : à gauche de la tour verte, une structure bleu/blanc distincte (toboggans raides, escalier, terrasse à parasols rouges) — absent du rendu, qui ne montre que des arbres à cet endroit.
+4. **Eau des bassins trop pâle/délavée.** Mesure : bassin olympique photo ≈ #71c1d4 (turquoise saturé) vs rendu ≈ #91a4a6 (gris-bleu terne) ; bassin ludique photo ≈ #6c705c (zone mixte) vs rendu pataugeoire ≈ #bae0e8 (bleu pâle lacté). Il manque la saturation turquoise typique du carrelage/traitement de piscine.
+5. **Densité de foule très insuffisante.** Photos 16/24/27 : dalle et bassins bondés (>100 personnes visibles). Rendu : 2-3 avatars. Écart le plus massif de la série Ludolac.
+6. **Passerelle bois manquante (vue aérienne 28).** Photo : passerelle surélevée à garde-corps bleu reliant le dôme au parc, en arc de cercle. Rendu : absente, juste du dallage au sol.
+7. **Anomalie de texture/ombre violette.** Vue aérienne 28, au sol près du chemin d'accès/parking (zone autour de x≈600-650, z≈600-650) : larges taches violet/magenta dans les zones d'ombre de la pelouse, nettement visibles au zoom, ne correspondant à aucun élément réel (devrait être vert sombre ombré). Bug de teinte d'ombre à corriger dans le matériau d'herbe/sol.
+8. Bus et zone de stationnement (haut-droite de la photo 28) absents du rendu — mineur.
+
+### Jet d'eau (30)
+
+1. **Couleur de l'eau du lac trop grise.** Photo (zone calme, loin du jet) : #52a4c7. Rendu : #89a5b9. Moins saturé, moins bleu — cohérent avec l'écart constaté aussi côté plage/base de voile : l'eau du lac manque globalement de saturation turquoise sous ce ciel/heure.
+2. **Forme du jet.** Photo : colonne fine et bien verticale sur presque toute la hauteur, bouquet d'embruns concentré uniquement en haut (+ arc-en-ciel). Rendu : nuage de particules large dès la base, moins net comme un jet unique et rectiligne. Fix : resserrer la dispersion des particules sur les 2/3 inférieurs du jet.
+3. Hauteur et position du jet dans le cadre : bon accord avec la photo (le jet est bien centré, au-dessus de la ligne d'arbres, cohérent avec 19 m).
+4. Pas de nuages dans le ciel du rendu (photo : quelques cumulus) — mineur.
+
+### Base de voile (32, 33, 34)
+
+1. **Couleur du bâtiment du club fausse.** Photo : bardage clair beige/crème (#a49c8c). Rendu : bardage gris foncé/ardoise (#444d56). Écart net et simple à corriger (teinte du matériau).
+2. **Eau de la crique trop bleue et trop propre.** Photo (zone hors reflets) : brun-vert trouble (#979385), cohérent avec une crique peu brassée. Rendu : bleu saturé de piscine (#1f4462). Il faut une teinte d'eau spécifique pour cette zone abritée (plus trouble/verdâtre que le large du lac).
+3. **Drapeau rouge géant hors d'échelle (photo 33).** Un aplat rouge uni occupe toute la hauteur du bord gauche du cadre — taille/position incohérentes avec un fanion de club normal ; ressemble à un prop (pavillon) mal dimensionné ou positionné à toucher la caméra. À vérifier et recaler.
+4. **Catamarans sans voile.** Rendu : mâts, bômes et trampolines corrects, mais toile de voile absente (devrait être enroulée/visible sur la bôme comme en photo 32/34).
+5. **Enseigne et signalétique du club absentes** (« Base de Voile Jean-Marie Savet », logos, banderoles « EF Voile ») — probablement un choix délibéré (pas de texte), à confirmer, sinon prévoir un panneau générique à la bonne échelle/couleur.
+6. **Aucune foule / matériel au sol.** Photos 32/33 : des dizaines de kayaks, paddles, canoës colorés empilés au sol + groupe de personnes en gilet. Rendu : sol en pelouse nue, un seul voilier/quelques catamarans. Écart de densité d'objets/personnes, cohérent avec les autres sites.
+7. Maisons du lotissement en arrière-plan (34) : modèle unique répété à l'identique plusieurs fois — manque de variété (mineur).
+
+### Liste consolidée des corrections (par impact visuel décroissant)
+
+1. **Densité de foule très insuffisante sur tous les sites d'été** (plage ≈(790,470), Ludolac ≈(600-650,490-590), base de voile ≈(-650,-320)) : photos bondées, rendu presque vide (quelques avatars). Augmenter fortement le nombre de personnages/objets au sol en préset « été plein ».
+2. **Toboggan hélicoïdal du Ludolac (tour vers 618-650, 519-535) : rayon des boucles trop petit et trajectoire fausse.** Le tube doit s'écarter largement du mât et redescendre vers un bac de réception séparé avec tapis de sortie, au lieu de former une double hélice serrée retombant au pied de la tour.
+3. **Eau des bassins du Ludolac trop pâle/délavée** (#91a4a6/#bae0e8 au lieu d'un turquoise saturé ~#6fb8cc) : resaturer le matériau d'eau de piscine.
+4. **Eau du lac trop bleue/saturée dans les zones calmes et abritées** (crique base de voile ≈(-645,-310) : attendu brun-vert trouble #97938; jet d'eau ≈(154,112)/plage ≈(800,475) : attendu #52a4c7, rendu #89a5b9) : désaturer/réchauffer la teinte d'eau selon la zone (crique trouble vs plan d'eau ouvert).
+5. **Bâtiment de la base de voile : couleur gris-ardoise (#444d56) au lieu de beige/crème (#a49c8c).**
+6. **Parasols et serviettes de plage : aplats géométriques sans texture** — à remplacer par des meshes/texture tissu simples (plage ≈(790,470)).
+7. **Sommet du mirador du toboggan fermé (cabine pleine, pas de garde-corps ni fanion)** au lieu d'une plateforme ajourée avec drapeau, comme en photo (≈(630,525)).
+8. **Seconde structure de toboggan (bleu/blanc, escalier + terrasse à parasols) manquante** à l'ouest de la tour verte du Ludolac (≈(600-615,515-530)).
+9. **Catamarans de la base de voile sans voile** (toile manquante sur la bôme) ≈(-655 à -700,-320 à -360).
+10. **Drapeau rouge hors d'échelle/mal placé** dans la scène base de voile (vue ≈(-655,-330)) — prop à recaler ou redimensionner.
+11. **Patch violet/magenta anormal dans les ombres au sol près de l'accès Ludolac** (≈(600-650,600-650)) : bug de teinte d'ombre sur le matériau herbe/sol.
+12. **Passerelle bois surélevée manquante** reliant le dôme du Ludolac au parc (≈(595,570)).
+13. **Jet d'eau : dispersion des embruns trop large dès la base** (≈(325,139)) ; resserrer en colonne fine avec bouquet concentré en haut.
+14. Points de vue plage (21, 31) à utiliser avec les paramètres recalés de `vues-calees.json` pour toute vérification future depuis cet endroit (caméra d'origine posée dans l'eau).
+15. Bus/zone de stationnement et files d'attente non représentés près du Ludolac (≈(650,650)) — mineur.
+16. Enseignes/texte du club de voile absents (si voulu, prévoir panneau générique) — mineur, probablement volontaire.
+17. Ciel sans nuages lors des rendus alors que les photos en montrent — dépend du préréglage météo utilisé, mineur.
