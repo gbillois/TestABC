@@ -465,6 +465,7 @@ const common = /* glsl */`
 const lightPars = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
   uniform float snowCover;
+  uniform vec4 saison;
 `;
 
 const leafVertex = common + /* glsl */`
@@ -557,6 +558,10 @@ const leafFragment = lightPars + /* glsl */`
       vec3 fall = pick < .3 ? vec3(.36, .25, .06) : pick < .6 ? vec3(.32, .15, .05) : pick < .85 ? vec3(.26, .19, .09) : vec3(.44, .34, .1);
       float turnA = clamp(autumn * (.6 + .8 * fract(vSeed * 7.3)) + (leafId - .5) * .3 * autumn, 0., 1.);
       col = mix(green, fall * (.55 + .9 * A.r), turnA);
+      // Printemps : feuilles jeunes, vert tendre ; un arbre sur six en fleurs (blanc rosé, merisier, aubépine).
+      col = mix(col, col * vec3(1.08, 1.28, .68) + vec3(.01, .02, 0.), saison.x * (1. - turnA));
+      float bloom = saison.x * step(fract(vSeed * 5.17), .17) * step(.55, fract(leafId * 11.3 + vData.y * 3.));
+      col = mix(col, vec3(.92, .84, .86) * (.7 + .4 * A.r), bloom);
     }
     // Neige posée sur les feuilles et les rameaux tournés vers le ciel (Les Voyageurs du temps : neige sur les cartes).
     col = mix(col, vec3(.86, .89, .95) * (.75 + .3 * A.r), snowCover * smoothstep(.0, .55, N.y + .45 * (fract(vSeed * 17.3) - .5)));
@@ -681,7 +686,7 @@ export async function createTrees(data, {low, orthoColor, list: given}) {
   const atlas = sprayAtlas(low ? 512 : 1024);
   const shared = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
-    time: {value: 0}, wind: {value: .5}, snowCover: weatherUniforms.snowCover, gust: {value: 0},
+    time: {value: 0}, wind: {value: .5}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, gust: {value: 0},
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};

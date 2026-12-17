@@ -12,7 +12,7 @@ import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
-import {createPrecip, weatherizeScene} from './lac/precip.js';
+import {createPrecip, weatherizeScene, setSaison} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
@@ -162,6 +162,7 @@ async function start() {
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     simple.update(dt);
+    setSaison(weather.state.month, weather.state.day);
     base.update(dt);
     precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U});
     voisins.update(dt, camera);

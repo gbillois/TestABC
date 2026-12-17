@@ -21,6 +21,7 @@ import {motorhomeArea} from './aire.js';
 import {flagRig} from './flags.js';
 import {clubAccess} from './club.js';
 import {plantShrubs} from './shrubs.js';
+import {weatherUniforms, saisonGLSL} from './precip.js';
 import {aggregate, pavementGLSL} from './surfaces.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -178,6 +179,7 @@ function placeSign(m, x, y, z, nx, nz) {
 function patterned(material) {
   material.onBeforeCompile = shader => {
     shader.uniforms.gritMap = {value: aggregate()};
+    shader.uniforms.saison = weatherUniforms.saison;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float pat;\nattribute vec2 puv;\nvarying float vPat;\nvarying vec2 vPuv;\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPat = pat; vPuv = puv; vWp = (modelMatrix * vec4(position, 1.)).xyz;');
@@ -190,7 +192,9 @@ varying vec3 vWp;
 float sh1(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
-float sfbm(vec2 p) { return .5 * sn(p) + .25 * sn(p * 2.03 + 7.) + .125 * sn(p * 4.1 + 3.) + .125 * sn(p * 8.3 + 11.); }`)
+float sfbm(vec2 p) { return .5 * sn(p) + .25 * sn(p * 2.03 + 7.) + .125 * sn(p * 4.1 + 3.) + .125 * sn(p * 8.3 + 11.); }
+uniform vec4 saison;
+` + saisonGLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float pt = floor(vPat + .5);
   float roughAdd = 0.;
@@ -257,6 +261,7 @@ float sfbm(vec2 p) { return .5 * sn(p) + .25 * sn(p * 2.03 + 7.) + .125 * sn(p *
     // feuillage taillé : touffes claires et trous sombres
     float n = sn(vPuv * 9.) * .6 + sn(vPuv * 23.) * .4;
     diffuseColor.rgb *= .22 + .61 * n;
+    diffuseColor.rgb = saisonFeuille(diffuseColor.rgb, sh1(floor(vWp.xz * .4) + 7.), saison);
   } else if (pt == 10.) {
     float wear = sfbm(vWp.xz * 3.);
     diffuseColor.rgb *= .8 + .25 * wear;

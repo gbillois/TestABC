@@ -7,7 +7,30 @@
 import * as T from 'three';
 
 // Réglage partagé par tous les matériaux (valeurs mises à jour à chaque image).
-export const weatherUniforms = {snowCover: {value: 0}, wetness: {value: 0}, rainRate: {value: 0}};
+export const weatherUniforms = {snowCover: {value: 0}, wetness: {value: 0}, rainRate: {value: 0},
+  // Poids des saisons (printemps, été, automne, hiver), fondus d'un mois sur l'autre : pour les haies, arbustes, pelouses.
+  saison: {value: new T.Vector4(0, 1, 0, 0)}};
+
+// Jour de l'année -> poids des quatre saisons (milieux : 15 avril, 15 juillet, 15 octobre, 15 janvier).
+export function setSaison(month, day) {
+  const doy = (Date.UTC(2001, month, day) - Date.UTC(2001, 0, 1)) / 864e5;
+  const w = c => Math.max(0, 1 - Math.min(Math.abs(doy - c), 365 - Math.abs(doy - c)) / 91.25);
+  const v = [w(105), w(196), w(288), w(15)], s = v[0] + v[1] + v[2] + v[3];
+  weatherUniforms.saison.value.set(v[0] / s, v[1] / s, v[2] / s, v[3] / s);
+}
+
+// Feuillage des haies et arbustes selon la saison : vert tendre au printemps, roux et jaune à l'automne ; l'hiver, les
+// persistants (h < 0,45 : laurier, thuya, troène) deviennent vert sombre et terne, les caducs brun gris (feuilles sèches,
+// charmille). h : un tirage par buisson.
+export const saisonGLSL = /* glsl */`
+  vec3 saisonFeuille(vec3 c, float h, vec4 s) {
+    float lum = dot(c, vec3(.3, .59, .11));
+    vec3 spring = c * vec3(1.06, 1.22, .72) + vec3(.012, .02, 0.);
+    vec3 autumn = mix(c, vec3(lum * 1.7, lum * 1.0, lum * .32) * mix(vec3(1., .72, .5), vec3(1.05, 1., .6), fract(h * 7.3)), .55 + .4 * h);
+    vec3 winter = h < .45 ? mix(vec3(lum), c, .5) * vec3(.82, .86, .8) : vec3(lum * 1.15, lum * .98, lum * .78);
+    return c * s.y + spring * s.x + autumn * s.z + winter * s.w;
+  }
+`;
 
 // Neige et sol mouillé sur un MeshStandardMaterial quelconque : position monde calculée au sommet (instances comprises),
 // normale tirée des dérivées écran (face tournée vers le ciel), petit bruit pour un bord de neige irrégulier.

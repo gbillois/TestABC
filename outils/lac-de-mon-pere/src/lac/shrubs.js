@@ -1,6 +1,7 @@
 // De petits bouquets en 3D sortent de la masse sombre de chaque buisson.
 // Branches réparties en spirale, feuilles par paires puis une feuille terminale.
 import * as T from 'three';
+import {weatherUniforms, saisonGLSL} from './precip.js';
 
 function foliage(n) {
   let seed = n * 117;
@@ -45,7 +46,9 @@ export function plantShrubs(group, list, low) {
   const geo=foliage(low ? 125 : 390);
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.8});
   material.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',`
+    s.uniforms.saison=weatherUniforms.saison;
+    s.fragmentShader='uniform vec4 saison;\n'+saisonGLSL+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      diffuseColor.rgb=saisonFeuille(diffuseColor.rgb,fract(vColor.g*91.7+vColor.r*37.1),saison);`).replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>
       // Les limbes sont translucides et gardent la normale du houppier.
       normal *= faceDirection;
