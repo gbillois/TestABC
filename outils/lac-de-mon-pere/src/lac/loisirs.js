@@ -10,7 +10,8 @@ import {OSM} from './loisirs-osm.js';
 import {BRAS} from './data.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
-import {createDinghy} from './props/bateaux.js';
+import {createDinghy, createPedalo} from './props/bateaux.js';
+import {waterMask} from './props/outils.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const centre = pts => pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]);
@@ -140,7 +141,10 @@ export function createLoisirs(data, {low} = {}) {
   // ---------------------------------------------------------------- plage : zone de baignade, parasols, serviettes
   {
     // boudin rouge flottant et bouées orange, le long du côté « large » de la zone de baignade
-    const zone = OSM.baignade.filter(([x, z]) => h(x, z) < -.2);
+    // (seulement le côté du large : les cinq premiers points du contour OSM, du nord au sud ; les deux bouts, ancrés près
+    // du bord, sont ramenés dans l'eau s'ils tombent sur le sable ; le long de la plage, pas de boudin)
+    const zone = OSM.baignade.slice(0, 5).map(p => p.slice());
+    for (const [a, b] of [[0, 1], [4, 3]]) for (let k = 0; k < 20 && h(...zone[a]) > -.15; k++) { zone[a][0] += (zone[b][0] - zone[a][0]) * .08; zone[a][1] += (zone[b][1] - zone[a][1]) * .08; }
     const rouge = new T.MeshStandardMaterial({color: 0xc8262a, roughness: .5}), orange = new T.MeshStandardMaterial({color: 0xf07a1e, roughness: .45});
     if (zone.length > 1) {
       const pts = zone.map(([x, z]) => V(x, .08, z));
@@ -177,17 +181,36 @@ export function createLoisirs(data, {low} = {}) {
     for (const k of ['ponton1', 'ponton2']) {
       const [[ax, az], [bx, bz]] = OSM[k];
       // le bout à terre est celui qui est au sec
-      const [s, e] = h(ax, az) > h(bx, bz) ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
+      const [s0, e] = h(ax, az) > h(bx, bz) ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
+      // (raccordé à la rive : on recule le bout à terre jusqu'au sec, sinon le ponton flottait à un mètre du bord)
+      const ux = (s0[0] - e[0]) / Math.hypot(s0[0] - e[0], s0[1] - e[1]), uz = (s0[1] - e[1]) / Math.hypot(s0[0] - e[0], s0[1] - e[1]);
+      const s = s0.slice();
+      for (let k = 0; k < 40 && h(...s) < .25; k++) { s[0] += ux * .25; s[1] += uz * .25; }
+      s[0] += ux * .6; s[1] += uz * .6;
       const L = Math.hypot(e[0] - s[0], e[1] - s[1]) + 1.5, ang = Math.atan2(e[1] - s[1], e[0] - s[0]);
       const g = new T.Group();
       for (let i = 0; i < L / .22; i++) { const p = new T.Mesh(new T.BoxGeometry(.18, .05, 1.4), planche); p.position.set(i * .22, .55, 0); p.material = planche; g.add(p); }
       for (let i = 0; i <= L / 2.4; i++) for (const sz of [-.62, .62]) { const p = new T.Mesh(new T.CylinderGeometry(.08, .08, 2, 6), pieu); p.position.set(i * 2.4, -.45, sz); g.add(p); }
       for (const sz of [-.66, .66]) { const l = new T.Mesh(new T.BoxGeometry(L, .12, .08), pieu); l.position.set(L / 2, .47, sz); g.add(l); }
-      g.position.set(s[0], Math.max(0, h(s[0], s[1]) - .4), s[1]);
+      g.position.set(s[0], 0, s[1]);
       g.rotation.y = -ang;
       g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
       g.name = 'ponton-bois';
       group.add(g);
+    }
+    // des pédalos amarrés le long du ponton de la plage, côté sud, nez vers le ponton (demande du propriétaire)
+    {
+      const [[ax, az], [bx, bz]] = OSM.ponton2, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
+      const couleurs = [0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
+      couleurs.slice(0, low ? 2 : 4).forEach((c, i) => {
+        const d = 3 + i * 2.1, x = ax + tx * d - tz * 2.1, z = az + tz * d + tx * 2.1;
+        if (h(x, z) > -.3) return;
+        const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
+        pd.position.set(x, .02, z);
+        pd.rotation.y = Math.atan2(-tz, tx) + Math.PI / 2 + (i % 2 ? .05 : -.04);
+        waterMask(pd, 1.45, .8);
+        group.add(pd);
+      });
     }
   }
 

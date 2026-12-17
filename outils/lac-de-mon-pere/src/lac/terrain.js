@@ -293,6 +293,11 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
             vec3 asphalt=mix(vec3(.08,.08,.082),vec3(.17,.166,.158),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
+            // Les chemins de promenade (tour du lac) sont en gravillons clairs, plus clairs et un peu plus chauds que l'enrobé
+            // sur l'orthophoto (vues aériennes du propriétaire) : beige clair, grain de gravillons.
+            float gravillon=smoothstep(.5,.62,lum0)*smoothstep(-.005,.03,raw.r-raw.b);
+            vec3 gravC=vec3(.44,.39,.31)*mix(.84,1.12,grit)*mix(.93,1.06,n2);
+            asphalt=mix(asphalt,gravC,gravillon);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
             vec3 sableC=vec3(.62,.55,.42)*mix(.88,1.08,vn(q*1.3))*mix(.9,1.05,grain.r)*(1.-.12*smoothstep(.15,-.05,vLand.y));

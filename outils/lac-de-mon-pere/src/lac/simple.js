@@ -153,7 +153,8 @@ export function simpleUI({controls, boat, instruments}) {
     const b = document.createElement('button');
     b.className = 'gros';
     b.textContent = nom;
-    b.onclick = () => { stop(); fermer(); if (boat.current) instruments.home(); aller(vue); dire(phrase); };
+    // (« Le ponton » : depuis la maison ou l'avenue, on y va à pied par la marche guidée, comme l'ancien bouton PONTON)
+    b.onclick = vue === 'depart' ? () => { if (boat.current) instruments.home(); ponton(); } : () => { stop(); fermer(); if (boat.current) instruments.home(); aller(vue); dire(phrase); };
     lieux.append(b);
   }
   const close2 = close.cloneNode(true);
@@ -183,7 +184,8 @@ export function simpleUI({controls, boat, instruments}) {
   // Les boutons pour diriger le bateau vont en bas au milieu de l'écran ; la colonne de gauche reste la même partout.
   const barre = document.createElement('div');
   barre.id = 'simpleBarre';
-  barre.append($('sGauche'), $('sAvant'), $('sDroite'));
+  // (RENTRER, ex-PONTON, rejoint la barre : MAISON, FENÊTRE et PONTON ne sont plus dans la colonne, ils sont dans ALLER VERS)
+  barre.append($('sGauche'), $('sAvant'), $('sDroite'), $('sPonton'));
   document.body.append(barre);
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);

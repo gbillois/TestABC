@@ -312,7 +312,9 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 @media (max-height: 820px) { #simple .gros { min-height: 54px; } #simple { gap: 9px; } }
 
 /* ---------- La colonne de gauche ne change plus à bord ; GAUCHE / AVANCER / DROITE en bas au milieu ---------- */
-#simple.abord #sMaison, #simple.abord #sFenetre, #simple.abord #sBateaux { display: flex !important; }
+/* MAISON, FENÊTRE et PONTON sont dans ALLER VERS ; RENTRER est dans la barre du bas, à bord */
+#simple #sMaison, #simple #sFenetre { display: none !important; }
+#simple.abord #sBateaux { display: flex !important; }
 #simpleBarre { position: fixed; z-index: 4; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   display: none; gap: 18px; }
 #simpleBarre.abord { display: flex; }
