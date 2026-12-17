@@ -935,7 +935,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     // (enduit bleu ciel franc : demande du propriétaire, « la maison bleue plus bleue »)
     // (couleur reprise des vues de la petite rue, mai 2025 : bleu ciel un peu grisé, soubassement blanc ; façade sud : deux
     // fenêtres à l'étage à encadrement de pierre, un soupirail, un velux)
-    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.6, .73, .86), roof: srgb(.58, .34, .23), doorFace: 0, doorAt: 2, door: srgb(.55, .6, .62),
+    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.6, .73, .86), roof: srgb(.5, .33, .27), doorFace: 0, doorAt: 2, door: srgb(.55, .6, .62),
       plinth: srgb(.9, .9, .87), encadrement: true, pignonEst: srgb(.93, .93, .9),
       sud: {fenetres: [[-2.9, 3.0, .9, 1.3, .06], [.6, 3.0, .9, 1.3, .06], [-.6, .25, .55, .4, 0]], velux: [-3.4, 1.4, 2.4, .66]},
       // souche double de brique sur le pan nord, près du pignon de l'avenue (vue depuis l'avenue) ; porte d'entrée au bout
@@ -1167,6 +1167,22 @@ export function createStreet(data, {low, orthoColor} = {}) {
       for (const e of [-.2, .2]) B.box(bx, ys, bz + e, .36, .3, .04, 0, vert);      // flancs
       B.box(bx + .15, ys + .12, bz, .08, .05, .34, 0, orange);                       // arceau de devant
       B.box(bx + .1, ys + .02, bz, .14, .12, .07, 0, orange);
+    }
+    // La petite rue (impasse, le long du jardin au sud) : enrobé de 5,5 m de mur à mur, de l'avenue au carrefour de
+    // l'ouest, d'après l'orthophoto (il n'y avait que de la pelouse : vérificateur, vues de la rue)
+    {
+      const axe = [[-758, -219.2, 8.5], [-770, -221.6, 6.4], [-785, -224.3, 5.6], [-800, -226.6, 5.6], [-820, -228.6, 5.6], [-840, -230.1, 5.6], [-867, -231.6, 6.5], [-880, -232.2, 6]];
+      const enrobe = srgb(.25, .25, .25);
+      for (let i = 0; i < axe.length - 1; i++) {
+        const [ax, az, aw] = axe[i], [bx, bz, bw] = axe[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 2);
+        const tx = (bx - ax) / L, tz = (bz - az) / L;
+        for (let k = 0; k < n; k++) {
+          const P = t => { const x = ax + (bx - ax) * t, z = az + (bz - az) * t, w = (aw + (bw - aw) * t) / 2; return [x, z, w]; };
+          const [x0, z0, w0] = P(k / n), [x1, z1, w1] = P((k + 1) / n);
+          const pt = (x, z, o, w) => V3(x - tz * o * w, Math.max(ground(x - tz * o * w, z + tx * o * w), .2) + .035, z + tx * o * w);
+          for (const [o0, o1] of [[-1, 0], [0, 1]]) B.quad(pt(x0, z0, o0, w0), pt(x0, z0, o1, w0), pt(x1, z1, o1, w1), pt(x1, z1, o0, w1), enrobe, 1);
+        }
+      }
     }
     // Mobilier de la rue (vues de mai 2025) : le poteau d'arrêt de bus jaune sur le grand trottoir devant le jardin, le
     // panneau bleu « voie sans issue » au coin de la petite rue (plaque de rue laissée sans nom), les bornes rondes de
