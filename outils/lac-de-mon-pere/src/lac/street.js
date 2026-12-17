@@ -1041,6 +1041,15 @@ export function createStreet(data, {low, orthoColor} = {}) {
       const cx = x + .5, cz = z + .5, y = Math.max(ground(x, z), ground(x + 1, z), ground(x, z + 1), ground(x + 1, z + 1)) + .03;
       B.box(cx, y - .4, cz, 1.01, .4, 1.01, 0, srgb(.5, .48, .44).multiplyScalar(.95 + .08 * rnd()), 14);
     }
+    // le camping-car garé dans l'allée, nez vers la rue (vue aérienne du propriétaire : à la place de la voiture rouge)
+    {
+      const cc = van('capucine', 0xf1efe7, 0x3d5c3a), x = -795.4, z = -235.6;
+      const av = ground(x, z + 2.8), ar = ground(x, z - 3.2);
+      cc.position.set(x, Math.max(av, ar) + .12, z);
+      cc.rotation.set(0, -Math.PI / 2, Math.atan((av - ar) / 6), 'YXZ');
+      cc.name = 'camping-car-maison';
+      group.add(cc);
+    }
     // les arbustes ronds isolés de la pelouse sud (taches sombres de l'orthophoto)
     for (const [x, z, r, h] of [[-785.2, -239.6, .62, .9], [-784.6, -235.9, .52, .75]])
       B.blob(x, ground(x, z) + h * .4, z, r, h * .68, r * .93, srgb(.24, .33, .14), rnd);
