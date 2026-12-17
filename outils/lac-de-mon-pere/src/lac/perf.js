@@ -19,8 +19,14 @@ export const NIVEAUX = [
   {nom: 'superbe', pixels: 4e6, msaa: 4, post: true, reflet: .6, ombres: 2048, herbe: 1, poses: 1},
 ];
 
-export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
+export function createPerf({cible = 60, depart = 3, auto = true, dynamique = true} = {}) {
   const etapes = new Map();
+  // Résolution dynamique (comme Sierra Water, stage.js) : une échelle de 0,5 à 1 appliquée à la résolution du niveau.
+  // Une « pression » monte à chaque image trop lente et descend vite sinon ; à 20, on baisse l'échelle d'un cran
+  // (au plus une fois toutes les 36 images) ; on la remonte après 7 s de marge confortable. Les niveaux de qualité ne
+  // changent qu'une fois l'échelle au plus bas (ou au plus haut) : la résolution bouge d'abord, le reste ensuite.
+  let echelle = 1, pression = 0, depuis = 0, est = 1000 / cible;
+  const surEchelle = [];
   let t0 = 0, derniere = performance.now(), frameMs = 16.7, cpuMs = 0;
   let niveau = depart, attente = 2.5, bonnes = 0;
   const ecouteurs = [];
@@ -41,15 +47,25 @@ export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
       const intervalle = maintenant - derniere;
       derniere = maintenant;
       if (intervalle < 250) frameMs = frameMs * .93 + intervalle * .07;
+      const budget0 = 1000 / cible;
+      if (dynamique && intervalle < 250 && !document.hidden) {
+        est += .065 * (Math.min(intervalle, 80) - est);
+        pression = Math.max(0, Math.min(40, pression + (est > budget0 * 1.04 ? 1 : -2)));
+        depuis++;
+        const avant = echelle;
+        if (pression >= 20 && depuis > 36) echelle = Math.max(.5, echelle - .1);
+        else if (est < budget0 * .78 && pression === 0 && depuis > 420) echelle = Math.min(1, echelle + .05);
+        if (echelle !== avant) { depuis = 0; pression = 0; for (const f of surEchelle) f(echelle); }
+      }
       if (!auto) return;
       attente -= dt;
       if (attente > 0) return;
       const budget = 1000 / cible;
       // (au-dessus de 30 images/s visées : on descend dès qu'on passe sous 27 ; on remonte quand on dépasse 45)
-      if (frameMs > budget * 1.1 && niveau > 0) {
+      if (frameMs > budget * 1.1 && niveau > 0 && (!dynamique || echelle <= .5)) {
         // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
         this.niveau = niveau - 1; attente = 2; bonnes = 0;
-      } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1) {
+      } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1 && (!dynamique || echelle >= 1)) {
         // large marge pendant 6 s de suite : on remonte d'un cran
         if ((bonnes += dt) > 6) { this.niveau = niveau + 1; attente = 3; bonnes = 0; }
       } else bonnes = 0;
@@ -62,6 +78,8 @@ export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
       for (const f of ecouteurs) f(NIVEAUX[n], n);
     },
     get reglage() { return NIVEAUX[niveau]; },
+    get echelle() { return echelle; },
+    surEchelleChange(f) { surEchelle.push(f); },
     surChangement(f) { ecouteurs.push(f); f(NIVEAUX[niveau], niveau); },
     get frameMs() { return frameMs; },
     set auto(v) { auto = !!v; },
@@ -70,7 +88,7 @@ export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
       const lignes = [...etapes].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.padEnd(12)} ${v.toFixed(2)} ms`);
       const info = renderer?.info.render;
       return {image: +frameMs.toFixed(2), ips: +(1000 / frameMs).toFixed(1), cpu: +[...etapes.values()].reduce((a, b) => a + b, 0).toFixed(2),
-        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, appels: info?.calls, triangles: info?.triangles, etapes: lignes};
+        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, echelle: +echelle.toFixed(2), appels: info?.calls, triangles: info?.triangles, etapes: lignes};
     },
   };
 }

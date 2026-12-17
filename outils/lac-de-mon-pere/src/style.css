@@ -269,3 +269,15 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
   #haut .rond svg { width: 34px; height: 34px; }
   #haut .rond::after { top: 68px; font-size: 15px; }
 }
+
+/* ---------- Écran 16/9 : la colonne de gros boutons à gauche, le panneau de réglages s'ouvre à côté ---------- */
+#simple { left: max(14px, env(safe-area-inset-left)); top: 50%; bottom: auto; transform: translateY(-50%);
+  flex-direction: column; flex-wrap: nowrap; gap: 12px; width: auto; max-height: calc(100vh - 24px); }
+#simple .gros { min-width: 190px; min-height: 84px; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 10px 18px; font-size: 26px; }
+#simple .gros svg { width: 44px; height: 44px; flex: none; }
+#simple .petit { align-self: stretch; flex-direction: row; justify-content: center; gap: 8px; }
+#panel { left: calc(max(14px, env(safe-area-inset-left)) + 262px) !important; }
+#panel.ferme { display: none !important; }
+#navigation { bottom: calc(var(--edge) + 3px) !important; left: calc(50% + 110px) !important; }
+#simpleSay { left: calc(50% + 110px); }
+@media (max-height: 640px) { #simple .gros { min-height: 62px; font-size: 20px; } #simple .gros svg { width: 32px; height: 32px; } }

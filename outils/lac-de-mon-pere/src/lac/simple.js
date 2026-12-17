@@ -117,7 +117,16 @@ export function simpleUI({controls, boat, instruments}) {
   close.onclick = fermer;
   box.append(close);
 
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux}))
+  // RÉGLAGES : ouvre (ou referme) le panneau de réglages détaillé, déplié ; il est fermé au départ.
+  const panneau = $('panel');
+  panneau.classList.add('ferme');
+  function reglages() {
+    const ouvrir = panneau.classList.contains('ferme');
+    panneau.classList.toggle('ferme', !ouvrir);
+    if (ouvrir) { panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }
+    dire(ouvrir ? 'Réglages ouverts.' : 'Réglages fermés.');
+  }
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sReglages: reglages}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);

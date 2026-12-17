@@ -3,6 +3,7 @@
 // glissent pas). La vue à la première personne reste celle des photos de référence ; la touche V passe de l'une à l'autre.
 import * as T from 'three';
 import {creerHeros} from './voyageurs/heros.js';
+import {habiller} from './equipage.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set(['papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
@@ -13,6 +14,8 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   const orbite = {d: 3.6, h: 1.05};
   creerHeros(nom, {base: './personnages/', mouvements: true}).then(h => {
     H = h;
+    // Tenue d'aujourd'hui (demande du propriétaire : « plus moderne ») : veste polaire bleu marine, jean ; ses cheveux roux.
+    habiller(h, {cheveux: null, haut: '#26406a', bas: '#3a5578'});
     h.groupe.visible = false;
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(h.groupe);

@@ -45,9 +45,9 @@ async function start() {
     // test de profondeur précoce reste actif (la profondeur logarithmique rendait chaque image 4 à 8 fois plus lente).
     logarithmicDepthBuffer: params.has('logdepth'), reversedDepthBuffer: !params.has('logdepth'), powerPreference: 'high-performance'});
   // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
-  let maxPixels = low ? 1300000 : 2400000;
+  let maxPixels = low ? 1300000 : 2400000, perfRef = null;
   function resizeScreen() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (innerWidth * innerHeight))));
+    renderer.setPixelRatio((perfRef?.echelle ?? 1) * Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (innerWidth * innerHeight))));
     renderer.setSize(innerWidth, innerHeight, false);
   }
   resizeScreen();
@@ -207,7 +207,16 @@ async function start() {
   // Qualité : automatique par défaut (au moins 30 images/s, la résolution baisse d'abord), ou forcée dans le panneau
   // (mémorisée sur cet appareil) ou par ?qualite=0..5.
   let choixQualite = params.get('qualite') ?? (() => { try { return localStorage.getItem('lac:qualite'); } catch (e) { return null; } })() ?? 'auto';
-  const perf = createPerf({cible: 30, auto: choixQualite === 'auto', depart: choixQualite === 'auto' ? (low ? 1 : 2) : +choixQualite});
+  // Ordinateur modeste (comme Sierra Water) : peu de cœurs ou de mémoire, petite carte graphique intégrée ou rendu logiciel.
+  // On part du niveau minimal et d'au plus 1 million de pixels ; la résolution dynamique fait le reste.
+  const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const carte = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
+  const faible = params.has('faible') || (!params.has('high') && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
+    || renderer.capabilities.maxTextureSize < 8192 || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
+  const perf = createPerf({cible: 30, auto: choixQualite === 'auto', dynamique: !params.has('fixe'),
+    depart: choixQualite === 'auto' ? (low || faible ? 0 : 2) : +choixQualite});
+  perfRef = perf;
+  perf.carte = carte; perf.faible = faible;
   $('qualite').value = choixQualite;
   $('qualite').onchange = () => {
     choixQualite = $('qualite').value;
@@ -242,7 +251,7 @@ async function start() {
   const portes = street.portes.map(g => createGate(data, g));
   for (const g of portes) scene.add(g.group);
   const appliquer = r => {
-    maxPixels = low ? Math.min(r.pixels, 1300000) : r.pixels;
+    maxPixels = low || faible ? Math.min(r.pixels, 1000000) : r.pixels;
     resizeScreen();
     const sz = renderer.getDrawingBufferSize(new T.Vector2());
     water.setReflet(r.reflet);
@@ -255,6 +264,7 @@ async function start() {
     refletTous = r.pixels < 2e6 ? 2 : 1;
   };
   perf.surChangement(appliquer);
+  perf.surEchelleChange(() => appliquer(perf.reglage));
   const clock = new T.Clock();
   let time = 0, hudClock = 0;
   function frame() {

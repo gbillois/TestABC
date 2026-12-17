@@ -32,7 +32,8 @@ export function createViews(data) {
     // (sur le ponton flottant de la base, au-dessus de l'enrochement)
     {id:'lever',label:'Lever du soleil dans la brume',mode:'pied',...pier.at(13,-.3),eye:1.45,heading:72,pitch:1,fov:55,
       ambiance:{date:'2026-09-02',h:7.2,sky:'aube',wind:0,from:225}},
-    {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:106,pitch:-1,fov:60,ambiance:summer},
+    // (départ du jeu : au bout du ponton flottant, face à la Motte ; demande du propriétaire)
+    {id:'depart',label:'Au bout du ponton de la base',mode:'pied',...pier.at(24.4,0),heading:105,pitch:-2,fov:60,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),
     {id:'large',label:'La Caravelle au large',mode:'bateau',vessel:'caravelle',x:-560,z:-300,heading:0,pitch:-5,fov:66,
