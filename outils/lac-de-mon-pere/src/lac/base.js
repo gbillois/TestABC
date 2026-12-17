@@ -267,6 +267,66 @@ export function createBase(data, {low} = {}) {
     return g;
   }
 
+  // ---- façades des hangars de la base (photos du club : grandes portes ouvertes sur un intérieur sombre où l'on voit les
+  // racks de paddles et des coques, fenêtres à cadre blanc, bandeau de bois brun) : bâtiments IGN 2849 et 2850, et 8666.
+  {
+    const noir = new T.MeshStandardMaterial({color: 0x0f1012, roughness: .95});
+    const cadre = new T.MeshStandardMaterial({color: 0xf1efe6, roughness: .6});
+    const vitre = new T.MeshStandardMaterial({color: 0x26343e, roughness: .08, metalness: .5});
+    const bois = new T.MeshStandardMaterial({color: 0x6e4a30, roughness: .85});
+    const sol = new T.MeshStandardMaterial({color: 0x55534f, roughness: .9});
+    const turquoise = new T.MeshStandardMaterial({color: 0x2cb3c9, roughness: .5});
+    const blanc = new T.MeshStandardMaterial({color: 0xf2f2ee, roughness: .4});
+    for (const b of data.buildings) {
+      const r = b.r; if (!r || r.length < 4) continue;
+      const cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length;
+      if (!(Math.hypot(cx + 678, cz + 333) < 3 || Math.hypot(cx + 688.5, cz + 351) < 3 || Math.hypot(cx + 695.7, cz + 354.5) < 3)) continue;
+      // les murs : on équipe ceux qui regardent le lac ou la pelouse (normale vers l'extérieur, longueur > 6 m)
+      const ring = r[0][0] === r.at(-1)[0] && r[0][1] === r.at(-1)[1] ? r.slice(0, -1) : r;
+      const y0 = Math.min(...ring.map(([x, z]) => h(x, z)));
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+        const L = Math.hypot(bx - ax, bz - az); if (L < 6) continue;
+        let nx = (bz - az) / L, nz = -(bx - ax) / L;
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        if (Math.hypot(mx + nx - cx, mz + nz - cz) < Math.hypot(mx - nx - cx, mz - nz - cz)) { nx = -nx; nz = -nz; }
+        // seulement côté lac et pelouse (le sol descend devant le mur)
+        if (h(mx + nx * 8, mz + nz * 8) > y0 + .5) continue;
+        const f = new T.Group();
+        f.position.set(mx + nx * .06, y0, mz + nz * .06);
+        f.rotation.y = Math.atan2(nx, nz);
+        const tx = new T.Vector3(1, 0, 0);
+        // une grande porte ouverte tous les 9 m, des fenêtres entre elles
+        const n = Math.max(1, Math.floor(L / 9));
+        for (let k = 0; k < n; k++) {
+          const u = -L / 2 + (k + .5) * L / n;
+          if (k % 2 === 0 || L < 10) {
+            // porte de hangar ouverte : cadre blanc, intérieur sombre de 3 m de profondeur, racks et coques à l'intérieur
+            const w = Math.min(3.4, L / n - 1.2), hh = 2.9;
+            const fond = new T.Mesh(new T.BoxGeometry(w, hh, 3), noir); fond.position.set(u, hh / 2, -1.55); f.add(fond);
+            const plancher = new T.Mesh(new T.BoxGeometry(w, .05, 3), sol); plancher.position.set(u, .03, -1.5); f.add(plancher);
+            for (const [dx, dy, sx, sy] of [[-w / 2, hh / 2, .14, hh + .14], [w / 2, hh / 2, .14, hh + .14], [0, hh + .02, w + .14, .14]]) {
+              const c = new T.Mesh(new T.BoxGeometry(sx, sy, .08), cadre); c.position.set(u + dx, dy, .02); f.add(c);
+            }
+            // rideau roulé en haut
+            const rideau = new T.Mesh(new T.CylinderGeometry(.18, .18, w, 12), cadre); rideau.rotation.z = Math.PI / 2; rideau.position.set(u, hh - .1, -.1); f.add(rideau);
+            // dedans : un rack de paddles (3 étages) et une coque blanche retournée
+            for (let e = 0; e < 3; e++) { const pd = new T.Mesh(new T.BoxGeometry(w * .8, .12, .7), turquoise); pd.position.set(u - w * .05, .5 + e * .6, -2.3); f.add(pd); }
+            const coque = new T.Mesh(new T.CapsuleGeometry(.5, 1.6, 4, 10), blanc); coque.rotation.z = Math.PI / 2; coque.scale.set(1, 1, .5); coque.position.set(u + w * .2, .45, -1.2); f.add(coque);
+          } else {
+            // fenêtres en bande : cadre blanc, vitre sombre ; bandeau de bois brun au-dessus
+            for (const dx of [-1.2, 1.2]) {
+              const v = new T.Mesh(new T.BoxGeometry(1.5, 1.1, .06), vitre); v.position.set(u + dx, 1.75, .01); f.add(v);
+              const c = new T.Mesh(new T.BoxGeometry(1.64, 1.24, .04), cadre); c.position.set(u + dx, 1.75, -.005); f.add(c);
+            }
+            const band = new T.Mesh(new T.BoxGeometry(L / n - .4, .5, .05), bois); band.position.set(u, 2.75, .02); f.add(band);
+          }
+        }
+        group.add(f);
+      }
+    }
+  }
+
   let t = 0;
   function update(dt) {
     t += dt;

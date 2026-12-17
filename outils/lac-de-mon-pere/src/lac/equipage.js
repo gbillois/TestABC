@@ -19,8 +19,9 @@ const BASSIN = .1;
 // buste et bras : le haut (veste, gilet de sauvetage) ; cuisses et jambes : le pantalon. La texture garde ses ombres et
 // ses plis (luminance), seule la teinte change.
 export const CHEVEUX = [null, '#2a1c12', '#4a2f1b', '#8a6a3a', '#c9a860', '#141414', '#7d7a76', '#6b3a1e'];
-export const HAUTS = ['#c8302a', '#1f3a63', '#e6b422', '#f07f1d', '#2d7d4f', '#e9e8e4', '#3b7fc4', '#7a1f3d', null];
-export const BAS = ['#1d2433', '#2f3d55', '#6b6250', '#151515', '#3d5a80', '#5a5a5a', null];
+// (toujours recolorés : la tenue d'origine des modèles est médiévale)
+export const HAUTS = ['#c8302a', '#1f3a63', '#e6b422', '#f07f1d', '#2d7d4f', '#e9e8e4', '#3b7fc4', '#7a1f3d'];
+export const BAS = ['#1d2433', '#2f3d55', '#6b6250', '#151515', '#3d5a80', '#5a5a5a'];
 const geoRegions = new WeakMap();
 function regions(h) {
   const ge = h.mesh.geometry;
@@ -66,8 +67,8 @@ function siege(id, sail, w) {
   const cat = id === 'dart', opt = id === 'optimist', pedal = id === 'pedales', motor = id === 'zodiac', kayak = id === 'kayak';
   const x = kayak ? -.202 : motor ? -.971 : pedal ? -.226 : cat ? -1.039 : opt ? -.49 : id === 'barque' ? -.892 : -1.27;
   // (Optimist : l'enfant assis sur le plat-bord, plus haut et plus dehors que le fond du cockpit ; vérificateur : « à genoux »)
-  const y = kayak ? .228 : motor ? .612 : pedal ? .692 : cat ? .612 : opt ? .53 : id === 'barque' ? .501 : .493;
-  const z = sail ? w * (cat ? 1.013 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : id === 'barque' ? -.293 : 0;
+  const y = kayak ? .228 : motor ? .612 : pedal ? .692 : cat ? .74 : opt ? .53 : id === 'barque' ? .501 : .493;
+  const z = sail ? w * (cat ? 1.12 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : id === 'barque' ? -.293 : 0;
   return V(x, y, z);
 }
 
@@ -168,7 +169,8 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     toModel(mainG); toModel(mainD);
     poleG = V(.7, -1, -.4); poleD = V(-.7, -1, -.4);
     H.asseoir({
-      bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak || id === 'dart' ? 'kayak' : 'banc',
+      // (catamaran : assis sur la coque au vent, genoux pliés, pieds sur le trampoline — vérificateur : jambes tendues au milieu)
+      bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak ? 'kayak' : 'banc',
       mainG, mainD, poleG, poleD, paumeG: V(-.3, .2, 1), paumeD: V(.3, .2, 1), serre: 1.1,
     });
   }

@@ -39,6 +39,8 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     if (religious) wall.setHSL(.1, .08, .98);
     else if (industrial) wall.setHSL(.08, .05, .62 + .12 * rnd());
     else wall.setHSL(.09 + .03 * rnd(), .15 + .15 * rnd(), .62 + .3 * rnd());
+    // hangars de la base de voile : même bardage crème que le club (photos)
+    if (Math.hypot(cx + 685, cz + 340) < 25) wall.setRGB(.93, .91, .84);
     wall.convertSRGBToLinear();
     if (religious) wall.multiplyScalar(1.6); // enduit blanc en plein soleil, la chapelle se détache sur le ciel
     // Couleur du toit : moyenne de l'ortho sur quelques points intérieurs.

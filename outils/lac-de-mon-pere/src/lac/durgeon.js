@@ -121,8 +121,7 @@ export function createDurgeon(data, {low} = {}) {
     const lame = new T.Mesh(new T.PlaneGeometry(L - 2, 1.2), new T.MeshStandardMaterial({color: 0xe8efee, roughness: .3, transparent: true, opacity: .8, side: T.DoubleSide}));
     lame.position.set(0, yd - .9, -1.4); lame.rotation.x = .25; g.add(lame);
     anim.push(t => { lame.material.opacity = .7 + .12 * Math.sin(t * 9); });
-    const amont = new T.Mesh(new T.PlaneGeometry(L, 13), eau); amont.rotation.x = -Math.PI / 2; amont.position.set(0, yd - 1.5, 7.5); g.add(amont);
-    const aval = new T.Mesh(new T.PlaneGeometry(L - 2, 16), new T.MeshStandardMaterial({color: 0x6e7a62, roughness: .2})); aval.rotation.x = -Math.PI / 2; aval.position.set(0, yd - 1.6, -10); g.add(aval);
+    // (nappes amont et aval retirées : elles traversaient la pelouse ; l'eau de la rivière vient du ruban le long du lit)
     g.position.set(cx, sol - yd + 1.35, cz);
     g.rotation.y = -ang;
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
