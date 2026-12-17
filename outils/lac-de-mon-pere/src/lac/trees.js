@@ -547,7 +547,9 @@ const leafFragment = lightPars + /* glsl */`
     vec3 H = normalize(sunDir + V);
     float spec = pow(max(0., dot(Nl, H)), 40.) * .085 * self;
     vec3 col;
-    if (A.b > .5) {
+    // Ramilles nues (case 3 de l'atlas, l'hiver) : toujours couleur bois, jamais teintées comme des feuilles (vérificateur :
+    // arbres « verts » en janvier).
+    if (A.b > .5 || cell > 2.5) {
       col = vec3(.13, .115, .1) * (.6 + 1.2 * A.r);
       back = 0.; spec = 0.;
     } else {

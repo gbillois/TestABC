@@ -3927,7 +3927,8 @@ void main() {
     float lum = dot(c, vec3(.3, .59, .11));
     vec3 spring = c * vec3(1.06, 1.22, .72) + vec3(.012, .02, 0.);
     vec3 autumn = mix(c, vec3(lum * 1.7, lum * 1.0, lum * .32) * mix(vec3(1., .72, .5), vec3(1.05, 1., .6), fract(h * 7.3)), .55 + .4 * h);
-    vec3 winter = h < .45 ? mix(vec3(lum), c, .5) * vec3(.82, .86, .8) : vec3(lum * 1.15, lum * .98, lum * .78);
+    // (un buisson sur quatre persistant ; les autres, caducs, brun gris sec — vérificateur : hiver trop vert)
+    vec3 winter = h < .25 ? mix(vec3(lum), c, .4) * vec3(.8, .84, .78) : vec3(lum * 1.35, lum * 1.12, lum * .82);
     return c * s.y + spring * s.x + autumn * s.z + winter * s.w;
   }
 `,d3=`varying vec3 vWeatherW;
@@ -4093,7 +4094,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i)
             lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             // Saisons : pelouse plus tendre au printemps, jaunie et terne en hiver (gel, herbe sèche), un peu à l'automne.
             {float lumL=dot(lawn,vec3(.3,.59,.11));
-             vec3 winterL=mix(vec3(lumL),lawn,.35)*vec3(1.12,1.02,.78);
+             vec3 winterL=mix(vec3(lumL),lawn,.2)*vec3(1.3,1.12,.7);
              lawn=lawn*(saison.y+saison.x*.0)+lawn*vec3(1.04,1.12,.8)*saison.x+mix(lawn,winterL,.55)*saison.z+winterL*saison.w;}
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             // Enrobé et béton (chemin du bord, allées, parkings) : gris clair peu saturé sur l'orthophoto. On les garde,
@@ -4403,7 +4404,9 @@ vFacade = facade;`),v.fragmentShader=v.fragmentShader.replace("#include <common>
     vec3 H = normalize(sunDir + V);
     float spec = pow(max(0., dot(Nl, H)), 40.) * .085 * self;
     vec3 col;
-    if (A.b > .5) {
+    // Ramilles nues (case 3 de l'atlas, l'hiver) : toujours couleur bois, jamais teintées comme des feuilles (vérificateur :
+    // arbres « verts » en janvier).
+    if (A.b > .5 || cell > 2.5) {
       col = vec3(.13, .115, .1) * (.6 + 1.2 * A.r);
       back = 0.; spec = 0.;
     } else {

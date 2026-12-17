@@ -259,7 +259,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             // Saisons : pelouse plus tendre au printemps, jaunie et terne en hiver (gel, herbe sèche), un peu à l'automne.
             {float lumL=dot(lawn,vec3(.3,.59,.11));
-             vec3 winterL=mix(vec3(lumL),lawn,.35)*vec3(1.12,1.02,.78);
+             vec3 winterL=mix(vec3(lumL),lawn,.2)*vec3(1.3,1.12,.7);
              lawn=lawn*(saison.y+saison.x*.0)+lawn*vec3(1.04,1.12,.8)*saison.x+mix(lawn,winterL,.55)*saison.z+winterL*saison.w;}
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             // Enrobé et béton (chemin du bord, allées, parkings) : gris clair peu saturé sur l'orthophoto. On les garde,
