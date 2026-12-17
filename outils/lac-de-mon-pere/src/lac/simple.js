@@ -167,6 +167,9 @@ export function simpleUI({controls, boat, instruments}) {
     c.pitch += (-4 - c.pitch) * Math.min(1, dt * 2);
   }
 
+  // Les boutons ronds du temps qu'il fait (saison, météo, heure, son) rejoignent la colonne de gauche, en bloc de 2 x 2.
+  const haut = $('haut');
+  if (haut) { $('simple').insertBefore(haut, $('sVoix')); haut.classList.add('dansColonne'); }
   $('simple').hidden = false;
   return {update, dire};
 }
