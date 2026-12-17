@@ -242,6 +242,30 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     for (const b of list) { b.a = r() * TAU; b.v = speed * (.6 + .8 * r()); b.ph = r() * 100; }
     return dt => {
       list.forEach((b, i) => {
+        // Envol : un canard dérangé (promeneur ou bateau à moins de 9 m) s'enfuit en volant, monte à 9-15 m, file une
+        // quinzaine de secondes, puis plane et se repose sur l'eau plus loin (demande du propriétaire).
+        if (opts.fly && !b.fix) {
+          const dx = b.x - camPos.x, dz = b.z - camPos.z;
+          if (!b.vol && dx * dx + dz * dz < 81 && camPos.y - waterY(b.x, b.z) < 20) {
+            b.vol = {t: 0, y: 0, a: Math.atan2(dz, dx) + (r() - .5) * .6, h: 9 + 6 * r(), v: 8 + 3 * r()};
+          }
+          if (b.vol) {
+            const f = b.vol; f.t += dt;
+            // vire doucement ; au-dessus de la terre après 14 s, il cherche l'eau libre (vers le large)
+            if (f.t > 14 && waterDist(b.x, b.z) < 6) { const gx = waterDist(b.x + 8, b.z) - waterDist(b.x - 8, b.z), gz = waterDist(b.x, b.z + 8) - waterDist(b.x, b.z - 8); f.a += Math.atan2(Math.sin(Math.atan2(gz, gx) - f.a), Math.cos(Math.atan2(gz, gx) - f.a)) * Math.min(1, dt * .8); }
+            else f.a += Math.sin(f.t * .4 + b.ph) * dt * .15;
+            const landing = f.t > 14 && waterDist(b.x, b.z) > 6;
+            f.y += ((landing ? 0 : f.h) - f.y) * Math.min(1, dt * (landing ? .55 : .9));
+            const v = landing ? Math.max(1.5, f.v * Math.min(1, f.y / 4)) : f.v * Math.min(1, .35 + f.t * .5);
+            b.x += Math.cos(f.a) * v * dt; b.z += Math.sin(f.a) * v * dt;
+            mesh.hide(i);
+            opts.fly.set(i, b.x, waterY(b.x, b.z) + .15 + f.y, b.z, yawOf(Math.cos(f.a), Math.sin(f.a)), landing ? -.08 : Math.min(.35, .9 / (1 + f.t)), Math.sin(f.t * .4 + b.ph) * -.25, 1);
+            opts.fly.flap(i, landing && f.y < 3 ? 6 : 17, landing && f.y < 3 ? .2 : .6, b.ph, landing ? .15 : 0);
+            if (landing && f.y < .25) { b.vol = null; b.a = f.a; opts.fly.hide(i); }
+            return;
+          }
+          opts.fly.hide(i);
+        }
         // poule d'eau : nage saccadée (la tête va et vient)
         const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
         const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
@@ -299,6 +323,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         water?.wake?.(b.x,b.z,b.a,opts.len || .45,velocity,b.ph);
       });
       mesh.done();
+      opts.fly?.done();
     };
   }
 
@@ -334,8 +359,11 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   duckM.push(at(-730, -200.4, 97, 3.6, 195, .35, true));
   duckF.push(at(-730, -200.4, 106, 4.4, 192, .35, true));
   const ducksM = flock(mallard(true, 0), duckM.length, 'colverts', low ? null : mallard(true, 1), {far: 260}), ducksF = flock(mallard(false, 0), duckF.length, 'canes', low ? null : mallard(false, 1), {far: 260});
-  const duckStepM = swimmers(duckM, ducksM, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
-  const duckStepF = swimmers(duckF, ducksF, [4, 30], .25, {dabble: true, kind: 'canard', len: .44});
+  // En vol (quand on s'approche à moins de 9 m, ils s'envolent) : mâle tête verte et corps gris, cane brune.
+  const flyM = flock(smallFlyer({len: .58, span: .92, body: '#8d8b84', under: '#a39d90', wingCol: '#6c6a63', head: '#1d5a2f', bill: '#d9b53a', cover: '#2f4f9c'}), duckM.length, 'colverts-en-vol', null, {far: 600});
+  const flyF = flock(smallFlyer({len: .56, span: .9, body: '#7a5f43', under: '#8f7556', wingCol: '#5f4a35', head: '#6e563d', bill: '#b4772f', cover: '#2f4f9c'}), duckF.length, 'canes-en-vol', null, {far: 600});
+  const duckStepM = swimmers(duckM, ducksM, [4, 30], .25, {dabble: true, kind: 'canard', len: .44, fly: flyM});
+  const duckStepF = swimmers(duckF, ducksF, [4, 30], .25, {dabble: true, kind: 'canard', len: .44, fly: flyF});
 
   // Gallinules poules-d'eau : tout près du bord (roselières, berges), nage saccadée.
   const hens = [];
