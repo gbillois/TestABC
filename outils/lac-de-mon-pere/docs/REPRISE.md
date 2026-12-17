@@ -1,4 +1,4 @@
-# Reprise du travail (état au 16 décembre 2026, fin de la troisième séance)
+# Reprise du travail (état au 17 décembre 2026, quatrième séance)
 
 Branche : `claude/elegant-ride-mmfcx4` (tout est poussé). `main` n'est pas encore mis à jour avec ce travail.
 
@@ -13,6 +13,7 @@ Branche : `claude/elegant-ride-mmfcx4` (tout est poussé). `main` n'est pas enco
    `GPU=1 NOUI=1 VP=<l>x<h> node outils/lac-de-mon-pere/tools/shot.mjs http://127.0.0.1:8765/lac-de-mon-pere/ <dossier> <vue…>`
    - `GPU=1` : rendu par la carte graphique (Metal), environ 10 s par vue ; sans lui, rendu logiciel SwiftShader (plusieurs minutes).
    - `NOUI=1` : masque l'interface.
+   - `NOUI=1` masque aussi l'interface simple. Pour tester l'interface simple, voir les scripts de test décrits plus bas.
    - Playwright n'est pas installé dans ce projet ; sur le Mac, on emprunte celui d'un autre dépôt :
      `NODE_PATH=~/Documents/GitHub/TDMultiRush/node_modules`.
    - Format : celui de la photo de la vue (tableau ci-dessous).
@@ -84,7 +85,33 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   - bardage nervuré du club (motif 11 de `street.js`) ;
   - cou du cygne épaissi.
 
+## Fait pendant la quatrième séance (17 décembre 2026)
+- **Travail de Codex repris** (mode navigation, flotte au ponton, carte et parcours, instruments, équipage, embruns,
+  abords de l'aire, post-traitement optique) : il se fabrique et tourne sans erreur ; commité tel quel.
+  Les copies iCloud `lac-de-mon-pere/assets 2/` et `lac-de-mon-pere/index 2.html` (doublons de synchronisation) ne sont
+  pas suivies : à supprimer à la main.
+- **Vues en bateau prises à bord** (à la barre) par défaut ; la caméra extérieure reste au bouton V.
+- **Interface simple pour un joueur malvoyant** (`src/lac/simple.js`) : gros boutons MAISON, FENÊTRE, PONTON, BATEAUX ;
+  à bord GAUCHE, AVANCER, DROITE (à maintenir) et RENTRER ; une voix annonce chaque action (bouton Voix pour la couper).
+  PONTON depuis la maison = **marche guidée** le long du vrai trajet (jardin, portillon, passage piéton, trottoir,
+  carrefour, promenade du club, passerelle) ; BATEAUX = grande liste, montée à bord, écoute réglée seule.
+  Vues `papa` (devant la maison bleue) et `fenetre` (fenêtre de l'étage) sans ambiance imposée.
+  Boutons du temps qu'il fait deux fois plus gros, avec leur valeur écrite dessous ; le bouton météo propose six temps.
+- **Bord de l'eau d'après Sierra Water** (`water.js`, `terrain.js`, AUDIT.md section 11) : vaguelettes de bord, écume,
+  eau transparente à la ligne de contact, grève mouillée brillante.
+- **Autres navigateurs** (`src/lac/voisins.js`) : Dart 16, trois Optimist, une Caravelle et deux planches à voile
+  naviguent seuls avec leur équipage (marques en eau libre, bords au près, évitement des hauts-fonds).
+- **Pluie et neige** (`src/lac/precip.js`) : particules autour du regard, neige qui s'accumule sur toutes les faces
+  tournées vers le ciel (sol, toits, pontons, bateaux, arbres, herbe), sol mouillé, ronds de pluie sur le lac ;
+  arbres plus vivants au vent (rafales).
+- **Abords de la base de voile** (`src/lac/base.js`, d'après OpenStreetMap et les photos du club) : enrochement de la
+  pointe, plage de gravier et parc à catamarans, planches et dériveurs dans l'anse, tables de pique-nique, bouées.
+
 ## Reste à faire, par priorité
+0. **Personnages comme Arlen** : les équipages sont ceux de `crew.js` (en code). Arlen (Les Voyageurs du temps,
+   `jeux/lac/heros.js` + `arlen.bin`/`arlen.jpg`, modèle Meshy du propriétaire) pourrait marcher à la place du papa
+   en vue extérieure ou naviguer sur une planche : à faire avec l'accord explicite, ce serait le premier modèle non
+   fait en code du jeu.
 1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,
    pas de sillage en V derrière un oiseau qui nage (IMG_3019 en montre un net).
 2. **Rive d'en face** (`amarrage`, `cygne`, `roseauxsud`) : bande d'arbres basse et uniforme ; il manque les peupliers en

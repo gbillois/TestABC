@@ -311,7 +311,8 @@ function barre(apply, audio) {
     dire(s.nom);
   };
   $('bMeteo').onclick = () => {
-    const cles = Object.keys(SKIES);
+    // Six temps bien distincts pour le gros bouton (le panneau détaillé garde tous les ciels).
+    const cles = ['beau', 'cumulus', 'nuageux', 'pluie', 'neige', 'brume'];
     const k = cles[(cles.indexOf($('sky').value) + 1) % cles.length];
     regler('sky', k);
     dire(SKIES[k].label);
