@@ -1193,9 +1193,29 @@ export function createStreet(data, {low, orthoColor} = {}) {
       cylAxis(B, V3(px, pg + 7.2, pz), V3(px + 1.3, pg + 7.4, pz + .3), .03, srgb(.5, .5, .5), 0, 6);
       B.box(px + 1.35, pg + 7.2, pz + .3, .35, .12, .2, 0, srgb(.55, .56, .57));
     }
-    // les arbustes ronds isolés de la pelouse sud (taches sombres de l'orthophoto)
-    for (const [x, z, r, h] of [[-785.2, -239.6, .62, .9], [-784.6, -235.9, .52, .75]])
-      B.blob(x, ground(x, z) + h * .4, z, r, h * .68, r * .93, srgb(.24, .33, .14), rnd);
+    // La pelouse vue de la petite rue (mai 2025) : l'arbre taillé en boule aplatie sur un tronc court près de l'angle sud-est
+    // de la maison, un jeune arbre sans feuilles au bord du muret de l'allée, le parterre bordé de pierres au pied de la
+    // façade côté allée, et le banc blanc sur la terrasse de pierres, de l'autre côté de l'allée.
+    {
+      const [x, z] = [-777.4, -240.6], g = ground(x, z);
+      cylAxis(B, V3(x, g, z), V3(x + .05, g + 1.45, z), .09, srgb(.35, .3, .25), 4, 7);
+      B.blob(x, g + 1.95, z, 1.35, .72, 1.3, srgb(.36, .52, .17), rnd, 9, 2);
+      const [bx, bz] = [-791.4, -233.2], bg = ground(bx, bz), bois = srgb(.45, .42, .38);
+      cylAxis(B, V3(bx, bg, bz), V3(bx + .1, bg + 2.1, bz - .05), .05, bois, 4, 6);
+      for (const [dx, dy, dz] of [[.7, .9, .3], [-.6, 1, .2], [.3, 1.1, -.6], [-.2, .9, .7], [.5, 1.3, -.2]])
+        cylAxis(B, V3(bx + .08, bg + 1.4 + dy * .3, bz), V3(bx + dx, bg + 1.4 + dy * 1.1, bz + dz), .022, bois, 4, 5);
+      const pierre = srgb(.7, .64, .54), terre = srgb(.3, .24, .18);
+      for (let k = 0; k < 7; k++) {
+        const t = k / 6, ex = -792.8 + 6.2 * t, ez = -244.05 + 1.4 * t, ey = ground(ex, ez);
+        B.box(ex, ey - .1, ez + .9, 1.0, .42, .22, .224, pierre.clone().multiplyScalar(.9 + .15 * rnd()), 7);
+        B.box(ex, ey - .1, ez + .4, 1.0, .3, .8, .224, terre, 0);
+        if (k % 2) B.blob(ex, ey + .35, ez + .4, .35, .25, .3, srgb(.28, .45, .16), rnd, 9, 1);
+      }
+      const [cx, cz] = [-799.6, -242.8], cg = ground(cx, cz) + .02, blanc = srgb(.93, .93, .91);
+      B.box(cx, cg + .42, cz, 1.5, .05, .42, 0, blanc);
+      B.box(cx, cg + .62, cz - .2, 1.5, .32, .04, 0, blanc);
+      for (const dx of [-.65, .65]) for (const dz of [-.15, .15]) B.box(cx + dx, cg, cz + dz, .05, .42, .05, 0, blanc);
+    }
   }
   // décroché, puis devant la maison basse aux panneaux (portillon et portail)
   fence([[-764.7, -251], [-761,-251.3],[-761,-258]], []);
