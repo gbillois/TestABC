@@ -232,6 +232,11 @@ const SPECIES = [
   {name: 'negundo', fill: .42, H: 10, R: 4.6, cell: 0, crown: .2, stems: 3, nl: [5, 6, 4], LR: [.7, .55, .5], ANG: [.9, .85, .8], Q: [.5, .5, .55],
     up: .03, droop: .05, lean: .35, shape: t => .6 + .8 * Math.pow(Math.sin(Math.PI * t), .6), sprayL: .85, spacing: .24,
     bark: [.38, .35, .3], fissure: .35, tint: [1.2, 1.22, .85]},
+  // 8 : le vieux cerisier de la cour de la maison bleue (photo du propriétaire) : trois troncs gris à lichens qui s'écartent
+  // dès 1 m, grosses branches presque horizontales, houppier large et bas, feuillage vert sombre qui retombe
+  {name: 'cerisier', fill: .62, H: 7.5, R: 4.8, cell: 0, crown: .4, stems: 3, nl: [6, 6, 4], LR: [.78, .6, .5], ANG: [1.0, .9, .8], Q: [.5, .5, .55],
+    up: .02, droop: .035, lean: .5, shape: t => .7 + .7 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.1)), .5), sprayL: .9, spacing: .24,
+    bark: [.43, .42, .39], fissure: .3, tint: [.8, .92, .72]},
 ];
 
 // Pousse d'un arbre selon les règles. Renvoie le bois (axes : points, rayons, ordre) et les rameaux.
@@ -734,7 +739,9 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       [-756.83,-284.04,8,4.31,0,3,true],[-756.39,-280.61,8.7,3.65,0,3,true],
       [-738.73,-278.79,7.59,4.37,0,2],[-697.35,-337,11,4,0,1],
       [-682.34,-337,8.74,4.38,0,2],[-687,-339.2,7.64,4,0,0],
-      [-772,-236,6.2,3.6,0,0],[-782,-237,4,2,0,0],[-792,-241,4.2,2,0,2],
+      [-774.6,-235.2,7.4,4.8,0,8],   // le cerisier au milieu de la pelouse de la maison bleue (photo du propriétaire)
+      [-786.6,-240.2,3.3,1.3,0,0],[-779.3,-239.6,3.5,1.7,0,0],   // jeunes fruitiers devant la façade sud, arbre taillé en boule (vue de la petite rue)
+      [-782,-237,4,2,0,0],[-792,-241,4.2,2,0,2],
       [-800,-232,9,4,0,6],[-780,-275,13,5.9,0,3,true],[-771,-272,11,4.4,0,3,true],
       [-759,-283,8,4,0,7],[-773,-287,13,5,0,1],[-738,-303,9,4,0,6],
       [-727,-277,8,4.5,0,0],[-724,-280,9.3,4,0,0],[-721,-277,8,4,0,0],

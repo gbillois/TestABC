@@ -179,6 +179,16 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   était n'existe pas), allée gravillonnée de 4 m le long du pignon ouest jusqu'à la rue du sud, deux arbustes ronds.
   Écarts notés et laissés : sur l'orthophoto, le mur du jardin côté avenue est oblique (13°) et le coin sud est en pan coupé.
 
+- Maison bleue d'après les vues de la rue (mai 2025) et les photos du propriétaire (gardées hors dépôt) :
+  bleu ciel un peu grisé, soubassement blanc, **pignon de l'avenue blanc** (petite fenêtre et porte du sous-sol au niveau
+  du trottoir, applique) ; façade sud : deux fenêtres d'étage à encadrement de pierre, soupirail, velux ; souche double de
+  cheminée sur le pan nord près de l'avenue ; porte d'entrée au bout est de la façade nord avec perron, escalier vers
+  l'avenue, rambarde et auvent ; garage en appentis contre le pignon ouest (porte basculante blanche) ; allée en contrebas
+  bordée d'un muret de pierres sèches ; mur blanc et palissade le long de la petite rue (la haie qui y était est retirée) ;
+  **portail coulissant** de lattes brunes (`portes.js`, style `coulissant` : il glisse derrière le mur à moins de 5 m) ;
+  camping-car dans l'allée ; le **cerisier** au milieu de la pelouse (`trees.js`, espèce `cerisier` : trois troncs gris,
+  houppier large) avec sa balançoire (siège vert, arceau orange) ; jeunes fruitiers devant la façade, arbre taillé en boule.
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
