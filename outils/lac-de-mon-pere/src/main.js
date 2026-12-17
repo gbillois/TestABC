@@ -10,6 +10,7 @@ import {createFeatures} from './lac/features.js';
 import {createGrass} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
+import {createBase} from './lac/base.js';
 import {createPrecip, weatherizeScene} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
@@ -91,6 +92,9 @@ async function start() {
   $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
   const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(props.group);
+  // Abords de la base de voile (OpenStreetMap et photos du club) : enrochement, parc à catamarans, anse, bouées.
+  const base = createBase(data, {low});
+  scene.add(base.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
   scene.add(fauna.group);
@@ -149,6 +153,7 @@ async function start() {
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     simple.update(dt);
+    base.update(dt);
     precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U});
     voisins.update(dt, camera);
     controls.update(dt);

@@ -1,6 +1,7 @@
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
 import * as T from 'three';
+import {GRAVIER_BASE} from './base.js';
 import {soilGLSL,soilMap,shoreDetail} from './soil.js';
 
 const order = ['lake', 'near', 'far'];
@@ -10,7 +11,9 @@ const order = ['lake', 'near', 'far'];
 // p : part de plaques de galets (1 : un tiers de la grève ; 0 : terre seule).
 // IMG_3092 : rive sud, berge de terre tassée et feuilles mortes, dalle calcaire au bord de l'eau, sans galets.
 // p > 1 : gravier continu (IMG_6501 : le premier plan gauche, aux pieds du photographe, est tout en gravier rose-gris).
-export const GREVES = [{x: -698.6, z: -258.6, r: 6.5, p: 1}, {x: -367.6, z: 297.2, r: 7, p: 0}, {x: -699.4, z: -259.9, r: 1.9, p: 2}, {x: -556.3, z: 254.1, r: 2.45, p: 1.38}];
+export const GREVES = [{x: -698.6, z: -258.6, r: 6.5, p: 1}, {x: -367.6, z: 297.2, r: 7, p: 0}, {x: -699.4, z: -259.9, r: 1.9, p: 2}, {x: -556.3, z: 254.1, r: 2.45, p: 1.38},
+  // plage de gravier de la face nord de la base de voile (parc à catamarans, base.js)
+  ...GRAVIER_BASE];
 export function inGreve(x, z, margin = 0) {
   for (const g of GREVES) if (Math.hypot(x - g.x, z - g.z) < g.r * .82 + margin) return true;
   return false;
