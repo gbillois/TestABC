@@ -199,25 +199,37 @@ export function createLoisirs(data, {low} = {}) {
     const S = [775.0, 332.5], E = [776.6, 349.5], L = Math.hypot(E[0] - S[0], E[1] - S[1]), ang = Math.atan2(E[1] - S[1], E[0] - S[0]);
     // (photo du propriétaire : pont neuf en mélèze clair, garde-corps pleins de lattes verticales serrées sous une lisse plate,
     // gros poteaux aux bouts, tablier un peu bombé)
-    const yd = Math.max(h(...S), h(...E), .5) + .12, W = 2.4, bombe = u => .3 * Math.sin(Math.PI * Math.min(1, Math.max(0, u / L)));
+    // Le tablier part du chemin au ras du sol à chaque bout et monte en pente douce (5° au plus) jusqu'à 60-75 cm au-dessus
+    // de l'eau au milieu : y(u) = pente entre les deux bouts + bosse en sinus.
+    const W = 2.4, gS = h(...S), gE = h(...E), bosse = Math.max(.35, .75 - (gS + gE) / 2);
+    const yDeck = u => { const t = Math.min(1, Math.max(0, u / L)); return gS + (gE - gS) * t + .05 + bosse * Math.sin(Math.PI * t); };
     const bois = [], sombre = [];
     const bx = (arr, sx, sy, sz, x, y, z, ry = 0) => arr.push(new T.BoxGeometry(sx, sy, sz).rotateY(ry).translate(x, y, z));
-    for (let u = .1; u < L; u += .17) bx(bois, .15, .05, W, u, bombe(u), 0);
-    for (const v of [-.9, .9]) for (let u = 0; u < L; u += L / 8) bx(sombre, L / 8 + .02, .24, .16, u + L / 16, bombe(u + L / 16) - .16, v);
-    for (let u = 0; u <= L + .01; u += L / 4) for (const v of [-.95, .95]) sombre.push(new T.CylinderGeometry(.11, .11, 2.6, 6).translate(u, -1.35, v));
+    // (chaque pièce penchée comme la pente locale du tablier)
+    const pente = u => Math.atan2(yDeck(u + .2) - yDeck(u - .2), .4);
+    const bxp = (arr, sx, sy, sz, x, y, z) => arr.push(new T.BoxGeometry(sx, sy, sz).rotateZ(pente(x)).translate(x, y, z));
+    for (let u = .1; u < L; u += .17) bx(bois, .15, .05, W, u, yDeck(u), 0);
+    for (const v of [-.9, .9]) for (let u = 0; u < L; u += L / 10) bxp(sombre, L / 10 + .03, .22, .16, u + L / 20, yDeck(u + L / 20) - .14, v);
+    for (let u = L / 4; u < L - .1; u += L / 4) for (const v of [-.95, .95]) sombre.push(new T.CylinderGeometry(.11, .11, 2.6, 6).translate(u, yDeck(u) - 1.4, v));
     for (const v of [-W / 2 + .06, W / 2 - .06]) {
-      for (let u = .05; u < L; u += .1) bx(bois, .075, .92, .03, u, bombe(u) + .52, v);                     // lattes serrées
-      for (let u = 0; u < L; u += L / 12) {
-        const m = u + L / 24, y = bombe(m);
-        bx(bois, L / 12 + .02, .05, .16, m, y + 1.0, v);                                                    // lisse plate
-        bx(bois, L / 12 + .02, .1, .06, m, y + .1, v);                                                      // lisse basse
+      for (let u = .05; u < L; u += .1) bx(bois, .075, .92, .03, u, yDeck(u) + .52, v);                       // lattes serrées
+      for (let u = 0; u < L; u += L / 14) {
+        const m = u + L / 28;
+        bxp(bois, L / 14 + .03, .05, .16, m, yDeck(m) + 1.0, v);                                              // lisse plate
+        bxp(bois, L / 14 + .03, .1, .06, m, yDeck(m) + .1, v);                                                // lisse basse
       }
-      for (const u of [0, L]) bx(bois, .18, 1.3, .18, u, .5, v);                                            // poteaux d'about
+      for (const u of [0, L]) bx(bois, .18, 1.3, .18, u, yDeck(u) + .5, v);                                   // poteaux d'about
     }
+    // le pont se marche : hauteur du tablier là où l'on est dessus (camera.js, avec les pontons)
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    data.pontAt = (x, z) => {
+      const dx = x - S[0], dz = z - S[1], u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
+      return u > -.3 && u < L + .3 && Math.abs(v) < W / 2 - .15 ? yDeck(u) + .03 : null;
+    };
     const g = new T.Group();
     g.add(new T.Mesh(mergeGeometries(bois), new T.MeshStandardMaterial({color: 0xc4895a, roughness: .85})));
     g.add(new T.Mesh(mergeGeometries(sombre), new T.MeshStandardMaterial({color: 0x4a4038, roughness: .9})));
-    g.position.set(S[0], yd, S[1]);
+    g.position.set(S[0], 0, S[1]);
     g.rotation.y = -ang;
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     g.name = 'petit-pont';
