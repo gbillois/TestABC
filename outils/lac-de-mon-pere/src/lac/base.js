@@ -256,6 +256,51 @@ export function createBase(data, {low} = {}) {
       group.add(g2);
     }
   }
+  // ---- photos du club : une cabane de bois avec des parasols rouges et des tables (la buvette), et des dériveurs à voiles
+  // orange et vertes posés sur l'herbe de la pointe, avec des oriflammes FFV bleues et rouges.
+  {
+    const [x, z] = osm(-28, -70);
+    if (h(x, z) > .2) {
+      const g = new T.Group(), bois = new T.MeshStandardMaterial({color: 0x8a5a36, roughness: .85});
+      const caisse = new T.Mesh(new T.BoxGeometry(4, 2.5, 3), bois); caisse.position.y = 1.25; g.add(caisse);
+      const toit = new T.Mesh(new T.BoxGeometry(4.6, .15, 3.6), new T.MeshStandardMaterial({color: 0x3f3a36, roughness: .7})); toit.position.y = 2.6; toit.rotation.x = .08; g.add(toit);
+      const guichet = new T.Mesh(new T.BoxGeometry(2.2, .9, .1), new T.MeshStandardMaterial({color: 0x15181b})); guichet.position.set(0, 1.5, 1.52); g.add(guichet);
+      for (const [dx, dz] of [[-3.2, 3.5], [0, 4.2], [3.2, 3.5]]) {
+        const p = new T.Group();
+        const m = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.3, 6), new T.MeshStandardMaterial({color: 0xdddddd})); m.position.y = 1.15;
+        const t = new T.Mesh(new T.ConeGeometry(1.4, .5, 8, 1, true), new T.MeshStandardMaterial({color: 0xc8262a, roughness: .7, side: T.DoubleSide})); t.position.y = 2.2;
+        const tb = new T.Mesh(new T.CylinderGeometry(.55, .55, .05, 16), new T.MeshStandardMaterial({color: 0xf2f2ee})); tb.position.y = .75;
+        p.add(m, t, tb); p.position.set(dx, 0, dz); g.add(p);
+      }
+      g.position.set(x, h(x, z), z); g.rotation.y = 2.3;
+      g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      group.add(g);
+    }
+    // dériveurs à voiles colorées sur la pelouse de la pointe, voiles hissées (en attendant le cours)
+    const cols = ['#f07a1e', '#5cbf3a', '#f07a1e', '#f4f4ee', '#5cbf3a'];
+    cols.slice(0, low ? 2 : 5).forEach((c, k) => {
+      const [px, pz] = osm(8 + k * 2.6, -26 + k * 1.4);
+      if (h(px, pz) < .25) return;
+      const o = createOptimist({trolley: true, hull: 0xf3f3ef});
+      const mat = new T.Mesh(new T.CylinderGeometry(.03, .03, 3, 6), new T.MeshStandardMaterial({color: 0xcccccc})); mat.position.set(.74, 1.7, 0); o.add(mat);
+      const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 2.6); sh.lineTo(-1.7, .3); sh.lineTo(0, 0);
+      const voile = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide}));
+      voile.position.set(.74, .45, 0); voile.rotation.y = .4 + .2 * k; o.add(voile);
+      o.position.set(px, h(px, pz), pz); o.rotation.y = 1.2 + .05 * k;
+      group.add(o);
+      flags.push(voile);
+    });
+    // oriflammes FFV bleues et rouges le long de la grève
+    for (const [u, c] of [[-2, 0x23337f], [1, 0xc8262a], [4, 0x23337f], [7, 0xc8262a]]) {
+      const [px, pz] = osm(20 + u, -8 - u * 1.2);
+      if (h(px, pz) < .2) continue;
+      const of = new T.Group();
+      const m0 = new T.Mesh(new T.CylinderGeometry(.025, .03, 3.4, 6), new T.MeshStandardMaterial({color: 0x9a9a9a})); m0.position.y = 1.7; of.add(m0);
+      const sh = new T.Shape(); sh.moveTo(0, .3); sh.lineTo(0, 3.3); sh.quadraticCurveTo(.7, 3.1, .65, 1.3); sh.lineTo(.5, .3); sh.lineTo(0, .3);
+      const fl = new T.Mesh(new T.ShapeGeometry(sh, 10), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide}));
+      of.add(fl); of.position.set(px, h(px, pz), pz); group.add(of); flags.push(fl);
+    }
+  }
   // paddle gonflable blanc et turquoise (3,2 m)
   function paddle(f) {
     const g = new T.Group();

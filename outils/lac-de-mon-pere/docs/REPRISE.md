@@ -143,9 +143,18 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   brins qui surgissent ; empreintes de pas dans la neige ; arbres nus d'hiver ajourés.
 - Contrôle par la vue aérienne : `tools/tour-aerien.cjs`.
 
+## Fait le 17 décembre 2026 (soir)
+- Résolution dynamique comme Sierra Water (`perf.js` : échelle 0,5 à 1 avant les niveaux de qualité), détection d'un
+  ordinateur modeste (départ au niveau minimal, au plus 1 Mpx). Vérifié : sous charge, l'échelle descend à 0,5.
+- Gros boutons en colonne à gauche (écran 16/9) avec RÉGLAGES qui ouvre le panneau ; départ au bout du ponton ;
+  héros en polaire et jean ; équipages toujours en tenue moderne.
+- Base de voile : hangars ouverts (portes, intérieurs, racks), buvette en bois et parasols rouges, dériveurs à voiles
+  orange et vertes sur la pelouse, oriflammes FFV.
+- Brume du lac à l'aube et mouettes au coucher (`ambiances.js`).
+- Photos de référence copiées dans `outils/lac-de-mon-pere/photos-reference/` (hors git).
+
 ## Reste à faire, par priorité
-0. **Abords** : la cabane en bois et ses parasols rouges, les dériveurs à voiles orange et vertes sur l'herbe, la brume
-   qui monte du lac à l'aube, les mouettes du coucher de soleil, les rochers calcaires du bord (photo du héron).
+0. **Abords** : les rochers calcaires du bord (photo du héron) ; du monde sur la plage et au Ludolac l'été.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
    le véliplanchiste vu de très près reste perfectible (gréement simplifié).
 1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,
