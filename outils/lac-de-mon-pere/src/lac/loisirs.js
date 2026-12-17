@@ -240,10 +240,105 @@ export function createLoisirs(data, {low} = {}) {
     });
   }
 
+  // ---------------------------------------------------------------- du monde l'été (plage et Ludolac)
+  // Photos du propriétaire : la plage pleine en juillet (allongés sur les serviettes, assis, baigneurs dans la zone de
+  // baignade), les pelouses et les bassins du Ludolac. Les deux héros des Voyageurs du temps en maillot (tenue recolorée),
+  // posés une fois pour toutes (allongés, assis en tailleur, debout) ; les baigneurs ont de l'eau jusqu'à la poitrine.
+  // Visibles de juin à août, de 10 h à 19 h, par beau temps ; dessinés seulement à moins de 300 m.
+  const gens = [];
+  {
+    const sable = OSM.plage, bassins = ['bassin1', 'bassin2', 'bassin3'].map(k => OSM[k]);
+    const maillots = ['#d8342c', '#1f3fbf', '#111111', '#f2c418', '#2e9e5b', '#f28ab0', '#4a2a7a'];
+    const peaux = ['#e9c4a8', '#c99877', '#8d5a3c'];
+    const places = [];
+    const tire = (cx, cz, rr, ok, n, kinds) => {
+      for (let k = 0, m = 0; k < 600 && m < n; k++) {
+        const x = cx + (rnd() - .5) * 2 * rr, z = cz + (rnd() - .5) * 2 * rr;
+        if (!ok(x, z) || places.some(p => Math.hypot(p.x - x, p.z - z) < 2.2)) continue;
+        places.push({x, z, kind: kinds[m % kinds.length]}); m++;
+      }
+    };
+    const [px, pz] = centre(sable);
+    tire(px, pz, 60, (x, z) => inPoly(x, z, sable) && h(x, z) > .15, low ? 6 : 14, ['allonge', 'assis', 'allonge', 'debout']);
+    tire(px, pz, 70, (x, z) => inPoly(x, z, OSM.baignade) && h(x, z) < -.4 && h(x, z) > -1.4, low ? 3 : 7, ['nage']);
+    for (const b of bassins) { const [bx, bz] = centre(b); tire(bx, bz, 30, (x, z) => inPoly(x, z, b), low ? 2 : 5, ['bassin']); }
+    const [lx, lz] = centre(OSM.bassin2);
+    tire(lx, lz, 45, (x, z) => !bassins.some(b => inPoly(x, z, b)) && !inPoly(x, z, OSM.ludolac) && h(x, z) > .5 && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 8, ['allonge', 'assis']);
+    places.forEach((pl, i) => {
+      const g = new T.Group(); g.visible = false; group.add(g);
+      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? Math.max(...OSM.bassin1.map(([x, z]) => h(x, z))) + .06 - 1.25 : h(pl.x, pl.z);
+      g.position.set(pl.x, y0, pl.z); g.rotation.y = rnd() * 6.28;
+      if (pl.kind === 'allonge' || pl.kind === 'assis') {
+        const serv = new T.Mesh(new T.PlaneGeometry(.9, 1.9), new T.MeshStandardMaterial({color: maillots[(i + 3) % maillots.length], roughness: .9}));
+        serv.rotation.x = -Math.PI / 2; serv.position.set(0, .02, pl.kind === 'allonge' ? -1.35 : .1); g.add(serv);
+      }
+      creerHeros(i % 2 ? 'arlen' : 'aventurier', {base: './personnages/', mouvements: true, ombre: false}).then(H => {
+        // en maillot : haut et bas de la couleur du maillot, ou torse « peau » pour les hommes
+        const m = maillots[i % maillots.length], peau = peaux[i % peaux.length];
+        // femmes (Arlen) : maillot en haut, jambes nues ; hommes : torse nu, short de bain
+        habiller(H, {cheveux: ['#2a1c12', '#4a2f1b', '#c9a860', '#141414', null][i % 5], haut: i % 2 ? m : peau, bas: i % 2 ? peau : m});
+        const q = H.groupe;
+        H.allure(.016, 0);
+        if (pl.kind === 'allonge') { q.rotation.x = -Math.PI / 2; q.position.set(0, .14, -.5); }
+        if (pl.kind === 'assis') {
+          H.asseoir({bassin: V(0, H.hanche.y * .14, 0), dos: new T.Euler(.15, 0, 0, 'YXZ'), tete: new T.Euler(-.1, 0, 0, 'YXZ'), jambes: 'tailleur',
+            mainG: V(.25, H.hanche.y * .3, .3), mainD: V(-.25, H.hanche.y * .3, .3), poleG: V(1, -1, 0), poleD: V(-1, -1, 0), serre: .3});
+        }
+        g.add(q);
+        gens.push({g, H, kind: pl.kind, ph: rnd() * 6});
+      }).catch(() => {});
+    });
+  }
+
+  // ---------------------------------------------------------------- rochers calcaires du bord (photo du héron)
+  // Blocs de calcaire ocre clair, posés en petits amas au bord de l'eau sur la rive sud-ouest, avec des herbes et des
+  // coquelicots entre eux.
+  {
+    const geos = [0, 1, 2].map(k => {
+      const gg = new T.IcosahedronGeometry(1, 1), p = gg.attributes.position, r2 = seeded(70 + k);
+      for (let i = 0; i < p.count; i++) { const v = V().fromBufferAttribute(p, i).multiplyScalar(.75 + .4 * r2()); v.y *= .55; v.x *= 1.3; p.setXYZ(i, v.x, v.y, v.z); }
+      gg.computeVertexNormals(); return gg;
+    });
+    const calcaire = new T.MeshStandardMaterial({color: 0xcdb689, roughness: .95, flatShading: true});
+    const coquelicot = new T.MeshStandardMaterial({color: 0xd2231d, roughness: .6, side: T.DoubleSide});
+    const tige = new T.MeshStandardMaterial({color: 0x4f6b2a, roughness: .8});
+    const berge = (x, z) => {
+      for (let r = 0; r < 30; r += 1) for (let a = 0; a < 16; a++) {
+        const px = x + Math.cos(a / 16 * 6.28) * r, pz = z + Math.sin(a / 16 * 6.28) * r;
+        if (h(px, pz) > .1 && h(px, pz) < .6 && [0, 1, 2, 3].some(k => h(px + Math.cos(k * 1.57) * 2, pz + Math.sin(k * 1.57) * 2) < -.05)) return [px, pz];
+      }
+      return null;
+    };
+    for (const [x, z] of [[-470, 330], [-560, 250], [-230, 300], [-40, 310], [-760, -150]]) {
+      const b = berge(x, z); if (!b) continue;
+      for (let k = 0; k < 7; k++) {
+        const px = b[0] + (rnd() - .5) * 5, pz = b[1] + (rnd() - .5) * 5, s2 = .35 + .6 * rnd();
+        const m = new T.Mesh(geos[k % 3], calcaire);
+        m.scale.setScalar(s2); m.position.set(px, Math.max(h(px, pz), -.3) + s2 * .2, pz); m.rotation.set(rnd() * .4, rnd() * 6.28, rnd() * .3);
+        m.castShadow = m.receiveShadow = true; group.add(m);
+      }
+      for (let k = 0; k < (low ? 6 : 16); k++) {
+        const px = b[0] + (rnd() - .5) * 7, pz = b[1] + (rnd() - .5) * 7; if (h(px, pz) < .1) continue;
+        const ht = .35 + .3 * rnd();
+        const st = new T.Mesh(new T.CylinderGeometry(.006, .008, ht, 4), tige); st.position.set(px, h(px, pz) + ht / 2, pz); group.add(st);
+        const fl = new T.Mesh(new T.CircleGeometry(.045, 8), coquelicot); fl.position.set(px, h(px, pz) + ht, pz); fl.rotation.x = -Math.PI / 2 + .4; group.add(fl);
+      }
+    }
+  }
+
   const e = new T.Euler(0, 0, 0, 'YXZ'), et = new T.Euler(0, 0, 0, 'YXZ');
   let t = 0;
-  function update(dt, camera) {
+  function update(dt, camera, weather) {
     t += dt;
+    // l'été, de 10 h à 19 h, par beau temps : du monde
+    const st = weather?.state, mois = st ? st.month : 6, heure = st ? st.hours : 15;
+    const ete = mois >= 5 && mois <= 7 && heure > 10 && heure < 19 && !['pluie', 'neige', 'orage', 'brume', 'couvert', 'sombre'].includes(st?.sky);
+    for (const p of gens) {
+      const proche = camera && camera.position.distanceTo(p.g.position) < 300;
+      p.g.visible = ete && proche;
+      // les baigneurs bougent un peu (la tête dodeline, le corps tangue)
+      if (p.g.visible && (p.kind === 'nage' || p.kind === 'bassin')) { p.g.position.y += Math.sin(t * 1.3 + p.ph) * .002; p.g.rotation.y += Math.sin(t * .3 + p.ph) * .002; }
+    }
     for (const f of anim) f(t);
     for (const p of pecheurs) {
       const {H, c} = p;

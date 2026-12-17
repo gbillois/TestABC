@@ -279,7 +279,7 @@ async function start() {
     perf.t('simple', () => simple.update(dt));
     setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt));
-    perf.t('loisirs', () => loisirs.update(dt, camera));
+    perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     durgeon.update(dt);
     perf.t('ambiances', () => ambiances.update(dt, camera, weather));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));

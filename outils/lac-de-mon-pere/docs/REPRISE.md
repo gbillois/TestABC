@@ -153,8 +153,14 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - Brume du lac à l'aube et mouettes au coucher (`ambiances.js`).
 - Photos de référence copiées dans `outils/lac-de-mon-pere/photos-reference/` (hors git).
 
+## Fait le 17 décembre 2026 (nuit)
+- Du monde l'été (juin à août, 10 h à 19 h, beau temps) : allongés sur des serviettes, assis, debout, baigneurs, sur la
+  plage et autour des bassins du Ludolac (`loisirs.js`, tenues de bain recolorées).
+- Plage en sable clair jusqu'à l'eau (terrain.js : elle était prise pour de l'enrobé), sans herbe.
+- Rochers calcaires ocre et coquelicots sur la rive sud (photo du héron).
+
 ## Reste à faire, par priorité
-0. **Abords** : les rochers calcaires du bord (photo du héron) ; du monde sur la plage et au Ludolac l'été.
+0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
    le véliplanchiste vu de très près reste perfectible (gréement simplifié).
 1. **Cygnes** (`cygne`, `cygne-pres`) : silhouette encore « bouée » à 13 m, poses identiques d'un cygne à l'autre,

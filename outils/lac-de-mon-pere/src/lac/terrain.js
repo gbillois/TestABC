@@ -286,12 +286,17 @@ export function createTerrain(data, {low, loader, anisotropy}) {
               float t=clamp(dot(vLand.xz-a,ab)/dot(ab,ab),0.,1.);
               paved*=smoothstep(nopaveR[k]*.8,nopaveR[k],length(vLand.xz-a-t*ab));
             }
+            // Plage de sable de la rive est (OpenStreetMap) : sable clair, pas de l'enrobé (vue de la plage).
+            float plageS=smoothstep(58.,46.,distance(vLand.xz,vec2(785.,468.)))*(1.-under);
+            paved*=1.-plageS;
             float grit=mix(.5,.6*vn(q*90.)+.4*th(floor(q*140.)),fine);
             // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
             vec3 asphalt=mix(vec3(.08,.08,.082),vec3(.17,.166,.158),smoothstep(.45,.95,lum0))*mix(.82,1.12,grit)*mix(.92,1.06,n2);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
+            vec3 sableC=vec3(.62,.55,.42)*mix(.88,1.08,vn(q*1.3))*mix(.9,1.05,grain.r)*(1.-.12*smoothstep(.15,-.05,vLand.y));
+            grass=mix(grass,sableC,plageS);
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
             float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
@@ -305,6 +310,8 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             // terre mêlée d'herbe rase vers le haut de la berge
             bankMud=mix(bankMud,lawn*.85,smoothstep(.1,.45,sd+.3*(vn(q*1.7)-.5))*(1.-gw));
             pebble=mix(bankMud,pebble,gw);
+            // la plage : du sable jusqu'à l'eau, mouillé et plus sombre au bord
+            pebble=mix(pebble,vec3(.5,.44,.33)*mix(.8,1.05,vn(q*2.1)),smoothstep(58.,46.,distance(vLand.xz,vec2(785.,468.))));
             // Ligne mouillée au ras de l'eau : galets plus sombres et plus bruns.
             float wet=1.-smoothstep(.0,.194,vLand.y+.05*(earth.g-.5));
             pebble*=mix(vec3(1.),vec3(.55,.5,.45),wet);
