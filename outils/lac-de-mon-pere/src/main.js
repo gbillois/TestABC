@@ -293,7 +293,7 @@ async function start() {
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
     perf.t('spray', () => spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height));
-    perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist));
+    perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera));
     perf.t('trees', () => trees.update(weather.env, weather.state, camera));
     perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera));
     perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));
