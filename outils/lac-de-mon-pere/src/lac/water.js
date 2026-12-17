@@ -90,6 +90,15 @@ const fragmentShader = /* glsl */`
 
   float depthAt(vec2 p) { return texture2D(bedMap, (p - bedRect.xy) / bedRect.zw).r; }
 
+  // Fresnel exact de l'interface air-eau (n = 1,333), moyenne des polarisations s et p (Sierra Water, optics.js
+  // filmFresnel ; MIT). v : cosinus de l'angle d'incidence dans l'air. 2 % à la verticale, 6 % à 60°, 35 % à 85°.
+  float fresnelEau(float v) {
+    v = clamp(v, 0., 1.);
+    float t = sqrt(.43722 + .56278 * v * v);
+    float rs = (v - 1.333 * t) / (v + 1.333 * t), rp = (t - 1.333 * v) / (t + 1.333 * v);
+    return .5 * (rs * rs + rp * rp);
+  }
+
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   // Sans sinus à très grand argument, pour préserver les microbulles à 1 km.
   float salt(vec2 p){
@@ -193,7 +202,8 @@ const fragmentShader = /* glsl */`
     for (int i = 1; i <= 14; i++) {
       float d = 2.2 * float(i * i);
       float h = depthAt(p - windDir * d);
-      if (h <= 0. && fetch >= 400.) fetch = mix(dPrev, d, hPrev / max(1e-3, hPrev - h));
+      // (seul le premier passage à la terre compte : on s'arrête là, quatorze lectures de moins près des rives au vent)
+      if (h <= 0.) { fetch = mix(dPrev, d, hPrev / max(1e-3, hPrev - h)); break; }
       dPrev = d; hPrev = h;
     }
     float shelter = .14 + .86*smoothstep(1., 146., fetch);
@@ -349,10 +359,12 @@ const fragmentShader = /* glsl */`
     }
     reflected /= wsum;
     reflected *= 1. - mist * (.49 + .19*smoothstep(.04,.21,V.y));
-    // Sur une eau ridée, une part des facettes regarde l'observateur : le Fresnel moyen reste
-    // loin de 1 même au ras de l'eau (angle effectif ~ deux écarts-types de pente).
-    float cosE = sqrt(cosV * cosV + 14. * sigma * sigma);
-    float F = .02 + .98 * pow(1. - min(1., cosE), 5.);
+    // Fresnel exact (Sierra). Sur une eau ridée, une part des facettes non résolues regarde l'observateur : au ras de
+    // l'eau le Fresnel moyen reste un peu en deçà de celui du plan (angle effectif ~ un écart-type et demi de pente).
+    // (avant : Schlick, l'angle effectif à 3,7 écarts-types, et un plancher de 5,3 % en regardant vers le bas ; le reflet
+    // du ciel restait faible au loin, le corps de l'eau dominait partout : lac laiteux et plat en plein soleil)
+    float cosE = sqrt(cosV * cosV + 2.2 * sigma * sigma);
+    float F = fresnelEau(cosE);
 
     // Colonne d'eau turbide : on voit le fond seulement là où il y a peu d'eau.
     // (+12 cm : la carte du fond lisse la pente de la grève ; sans cela l'eau paraît claire sur des mètres)
@@ -360,29 +372,88 @@ const fragmentShader = /* glsl */`
     float depth = max(0., hEff) + .12*smoothstep(.0,.35,hEff);
     float cosT = sqrt(1. - (1. - cosV * cosV) / 1.777);
     float Tr = exp(-kd * (depth + depth / cosT));
-    // Lumière qui entre dans l'eau : soleil direct et tout le ciel (sous un ciel couvert, le ciel entier éclaire).
+    // Lumière qui entre dans l'eau (éclairement) : soleil direct et tout le ciel, au même compte que la lumière
+    // hémisphérique du décor (weather.js : 1,6 x 1,55 du ciel). light (moitié du ciel) reste celle de l'écume.
     vec3 light = sunColor * max(0., sunDir.y) * (.135+.865*lightMask) + skyLight * 1.25;
-    vec3 body = bodyColor * light * (1. - .51*mist);
-    // Diffusion en eau libre. La profondeur teinte le vert et absorbe le rouge.
-    float blue=smoothstep(.15,1.43,depth)*smoothstep(.5,.8,bodyColor.b*8.);
-    body*=mix(vec3(1.),vec3(.385,.694,.749),blue*(1.-mist));
+    vec3 irradiance = light + skyLight * 1.25;
+    // Lumière qui ressort de la colonne d'eau (diffusion par les particules), comme dans Sierra Water (optics.js scatter) :
+    // bodyColor est la réflectance de la colonne divisée par pi (setSecchi), quelques pour cent au plus. L'eau du lac
+    // est donc sombre, vert bleu gris, sous un reflet du ciel qui grandit vers l'horizon. (avant : 8 % de l'éclairement
+    // sans le facteur 1/pi, soit l'albédo d'un béton gris : un plan laiteux à midi)
+    vec3 body = bodyColor * irradiance * (1. - .51*mist);
+    // Sous un plafond gris (pluie, brume, gris sombre), l'eau des photos reste gris vert moyen (IMG_6511, IMG_3019) : l'œil
+    // et l'appareil s'adaptent à une scène sans soleil, l'exposition du jeu non. Part diffuse de l'éclairement > 0,7 :
+    // jusqu'à 2,5 fois plus de lumière remontante. En plein soleil (part diffuse ~0,3), rien ne change.
+    float sunE = dot(sunColor, vec3(.2126,.7152,.0722)) * max(0., sunDir.y);
+    float skyE = dot(skyLight, vec3(.2126,.7152,.0722)) * 2.5;
+    body *= 1. + 1.5*smoothstep(.7,.95, skyE/(sunE+skyE+1e-4));
+    // Facettes tournées vers le soleil : un peu plus de lumière réfractée vers l'œil (Sierra, focus), visible de haut.
+    body *= 1. + smoothstep(.105,.78,cosV)*clamp(-1.56*dot(slope,sunDir.xz),-.36,.6)*lightMask;
+    // Ciel blanc uniforme (couvert, IMG_3092) : eau gris clair laiteuse, réglage d'après la photo, gardé.
     body = mix(body,vec3(.43,.44,.407)*skyLight, whiteSky*whiteSky);
 
-    // Scintillement du soleil : rugosité non résolue (Cox et Munk).
-    vec3 H = normalize(sunDir + V);
-    float NH = max(0., dot(N, H));
+    // Soleil sur l'eau, d'après Sierra Water (optics.js directSun) :
+    //  - disque solaire (rayon 0,00465 rad) sur la pente résolue, lobe GGX étroit élargi par la variance des normales
+    //    dans le pixel (plus de traînée floue, des points nets qui scintillent) ;
+    //  - rugosité non résolue de Cox et Munk au loin, là où les rides ne sont plus dessinées (traînée du soleil couchant,
+    //    de la Lune) ;
+    //  - éclats : une seconde population de petites facettes tirées du même spectre, qui renvoient le soleil par
+    //    éclairs isolés hors de la tache principale.
+    float NL = max(0., dot(N, sunDir));
+    vec3 Rv = 2.*cosV*N - V;
+    float ldotr = clamp(dot(Rv, sunDir), 0., 1.);
+    vec3 toRay = Rv - sunDir*ldotr;
+    vec3 closest = normalize(sunDir + toRay*min(1., .00465*inversesqrt(max(1e-6, dot(toRay,toRay)))));
+    vec3 H = normalize(V + closest);
+    float NH = max(0., dot(N, H)), HV = max(0., dot(H, V));
+    float Fs = fresnelEau(HV);
+    vec3 dNx = dFdx(N), dNy = dFdy(N);
+    float variance = .039*(dot(dNx,dNx) + dot(dNy,dNy));
+    float aS = .009 + .014*wakePower + .028*smoothstep(8.,50.,dist);
+    float aa = aS*aS + min(.0034, variance);
+    float dn = (1. - NH*NH) + NH*NH*aa;
+    float Dn = aa / (3.14159265*dn*dn);
+    float sunMask = smoothstep(.001,.09,NL)*smoothstep(0.,.047,cosV);
+    float disk = min(25., Dn*Fs*.183/max(.19,cosV)) + .63*pow(NH,320.)*(.124+.68*Fs);
+    // Au loin, les rides sont sous le pixel : lobe de Cox et Munk (pentes non résolues), d'autant plus que k3 s'éteint.
+    float far = 1. - k3;
     float a2 = roughness2 * (1. + .00035 * dist);
     float t2 = (1. - NH * NH) / max(1e-4, NH * NH);
     float D = exp(-t2 / a2) / (3.14159 * a2 * pow(max(NH, 1e-3), 4.));
-    float NL = max(0., dot(N, sunDir));
-    float Fs = .02 + .98 * pow(1. - max(0., dot(H, V)), 5.);
-    vec3 glint = sunColor * Fs * D * NL / max(.05, 4. * cosV * max(NL, .05)) * smoothstep(-.02, .06, sunDir.y) * glintScale;
+    float broad = Fs * D * NL / max(.05, 4. * cosV * max(NL, .05));
+    // Éclats (Sierra, flashes) : facettes de 1,8 m de spectre lues avec leur empreinte (textureGrad, sans moiré).
+    float flashes = 0.;
+    vec2 qx = dFdx(q), qy = dFdy(q);
+    float activity = smoothstep(.04,.35,strength+.3*calm);
+    // (uniquement de jour, sous un soleil qui fait des reflets nets, et à moins de 180 m : une lecture de texture en plus)
+    if (glintScale*sunDir.y > .005 && activity > .0001 && dist < 180. && V.y > .03 && V.y < .7) {
+      const mat2 coord = mat2(.8936473,-.8258702,.6769428,.7324977);
+      const mat2 turn = mat2(.73441,-.67871,.67871,.73441);
+      vec4 facets = textureGrad(windMap, coord*q/1.76, coord*qx/1.76, coord*qy/1.76) - .5;
+      vec2 rip = (transpose(turn)*facets.ba)*R;  // (repère du monde, comme la pente)
+      vec2 fs = rip*(2.82*min(windForce*1.6+.25*ripple,1.13));
+      vec3 facet = normalize(N + vec3(-fs.x, 0., -fs.y));
+      float align = clamp(dot(facet, H), 0., 1.);
+      float area = abs(qx.x*qy.y - qx.y*qy.x)*waveScale*waveScale;
+      const float facetVar = .001125;
+      float aa2 = facetVar*1.63 + min(.006, area*.72);
+      float spot = aa2/(aa2 + max(0., 1. - align*align));
+      float exposed = smoothstep(.01,.124,dot(facet,sunDir))*smoothstep(.05,.17,dot(facet,V));
+      float edge = 1.53*(.081+.919*smoothstep(.001,.119,1.-NH*NH));
+      float weight = smoothstep(.03,.2,V.y)*(1.-smoothstep(.395,.7,V.y));
+      float energy = facetVar*.75*min(15.1, 105.*Fs);
+      flashes = weight*activity*exposed*edge*energy/aa2*spot*spot*(1.-smoothstep(140.,180.,dist));
+    }
+    // Les reflets du soleil s'atténuent au loin (Sierra : 79 % de 47 à 135 m), sauf la traînée large du soleil bas.
+    float sunFade = 1. - .79*smoothstep(47.,135.,dist);
+    vec3 glint = sunColor * ((disk*sunMask + flashes)*sunFade*(1.-.6*far) + broad*mix(.35,1.,far))
+               * smoothstep(-.02, .06, sunDir.y) * glintScale;
 
-    // Un polynôme de Schlick sous-estime légèrement les angles intermédiaires
-    // sur l'eau chargée. La fraction transmise est diffusée par la colonne d'eau.
+    // La fraction transmise est diffusée par la colonne d'eau ; dans l'eau mince, elle laisse voir le fond (alpha).
     float varLight=clamp(dot(forward,slope)*3.9-ridges*5.9+crest*.69,-.38,.47);
-    F=mix(F,max(F,.053+.09*wakePower),smoothstep(.225,.52,cosV));
-    vec3 colorOut = (F*reflected+(1.-F)*body) * (1.+varLight) + glint*(1.-dusk)*lightMask;
+    F=mix(F,max(F,.02+.09*wakePower),smoothstep(.225,.52,cosV));
+    // (la colonne ne diffuse que sur l'épaisseur d'eau traversée : 1 - Tr ; le fond, rendu par le terrain, fait le reste)
+    vec3 colorOut = (F*reflected+(1.-F)*(1.-Tr)*body) * (1.+varLight) + glint*(1.-dusk)*lightMask;
     colorOut *= (1.-clamp(shadowWake,-.25,.78))*(1.-contact);
     colorOut=mix(colorOut,light*vec3(.397,.464,.504),foam*.94);
     // Ombre de contact (ménisque) et frange d'écume sur la crête des vaguelettes, dans moins de 14 cm d'eau.
@@ -482,14 +553,18 @@ export function createWater(data, renderer, {low,sun}) {
     state.secchi = z;
     // Coefficient d'atténuation diffuse ~ 1,7 / profondeur de Secchi (Poole et Atkins).
     m.uniforms.kd.value = 1.7 / z;
-    // Plus l'eau est chargée (efflorescence), plus elle est verte.
-    const bloom = 1 - T.MathUtils.smoothstep(z, .3, 1.2);
-    // Diffusion par les particules en suspension (eau turbide, AERMC 2023) : le bleu est absorbé, la lumière remontante est vert-jaune.
-    // Mesuré sur IMG_3019 et photo2 : l'eau proche est gris bleu (sRGB 118, 128, 133), pas olive ; elle ne verdit
-    // qu'en efflorescence d'été.
-    // Eau turbide sans algues (novembre, IMG_3092) : gris ; le vert ne vient qu'avec une vraie efflorescence (Secchi < 0,4 m).
+    // Lumière qui ressort de la colonne d'eau, en fraction de l'éclairement divisée par pi (luminance d'une surface
+    // diffuse de même réflectance). Ordres de grandeur des lacs de plaine (réflectance de télédétection Rrs de 0,002 à
+    // 0,01 par stéradian) et de l'eau profonde de Sierra Water (optics.js : vert bleu sombre, le rouge absorbé) :
+    //  - eau claire (Secchi 1,2 m) : bleu vert sombre ; eau ordinaire (0,8 m) : vert bleu gris ;
+    //  - plus l'eau est chargée, plus elle renvoie de lumière (particules en suspension, AERMC 2023) ;
+    //  - efflorescence d'été (Secchi < 0,5 m) : le bleu est absorbé par les algues, la lumière remontante est verte.
+    // (avant : 0,072 à 0,09 sans le facteur 1/pi, eau gris clair laiteuse en plein soleil ; mesure sur IMG_3019 et photo2
+    // faite sous ciel blanc, où le gris vient surtout du reflet du ciel)
+    const turbid = 1 - T.MathUtils.smoothstep(z, .3, 1.2);
     const algae = 1 - T.MathUtils.smoothstep(z, .25, .5);
-    m.uniforms.bodyColor.value.setRGB(.072 + .006 * algae, .082 + .016 * algae, .09 - .03 * algae);
+    const k = .75 + .7 * turbid;
+    m.uniforms.bodyColor.value.setRGB((.0042 + .0024 * algae) * k, (.0118 + .0035 * algae) * k, (.0102 - .0042 * algae) * k);
   }
   setWind(4, 225);
   setSecchi(.8);

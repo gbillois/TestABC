@@ -139,7 +139,8 @@ export function weatherizeScene(scene, skip = []) {
 // ---------------------------------------------------------------- particules
 const pVertex = /* glsl */`
   attribute vec4 seed;              // position de départ dans la boîte (xyz), phase
-  uniform float time, snow, count, active;
+  // (densite : part des gouttes tombées ; nommée « active », mot réservé du GLSL ES 3.0, elle empêchait le shader de compiler)
+  uniform float time, snow, count, densite;
   uniform vec3 centre, box;
   uniform vec2 slant;
   varying float vA, vSnow;
@@ -150,7 +151,7 @@ const pVertex = /* glsl */`
     vUv = uv;
     vSnow = snow;
     // Les instances au-delà de la densité voulue sont rejetées hors champ.
-    if (float(gl_InstanceID) > active * count) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    if (float(gl_InstanceID) > densite * count) { gl_Position = vec4(2., 2., 2., 1.); return; }
     float fall = mix(mix(15., 21., seed.w), mix(1.3, 2.4, seed.w), snow);
     vec3 o = seed.xyz * box;
     o.y -= fall * time;
@@ -200,7 +201,7 @@ export function createPrecip({low} = {}) {
   geo.setAttribute('seed', new T.InstancedBufferAttribute(seed, 4));
   geo.instanceCount = count;
   const mat = new T.ShaderMaterial({
-    uniforms: {time: {value: 0}, snow: {value: 0}, count: {value: count}, active: {value: 0}, centre: {value: new T.Vector3()},
+    uniforms: {time: {value: 0}, snow: {value: 0}, count: {value: count}, densite: {value: 0}, centre: {value: new T.Vector3()},
       box: {value: new T.Vector3(36, 22, 36)}, slant: {value: new T.Vector2()}, tint: {value: new T.Color(1, 1, 1)}},
     vertexShader: pVertex, fragmentShader: pFragment, transparent: true, depthWrite: false,
   });
@@ -216,22 +217,22 @@ export function createPrecip({low} = {}) {
     u.time.value = t;
     u.centre.value.copy(camera.position);
     const falling = Math.max(rain, snow);
-    u.active.value += (falling - u.active.value) * Math.min(1, dt * .8);
+    u.densite.value += (falling - u.densite.value) * Math.min(1, dt * .8);
     u.snow.value = snow > rain ? 1 : 0;
     if (windDir) u.slant.value.set(windDir.x, windDir.y).multiplyScalar(Math.min(6, windSpeed * .8));
     u.tint.value.copy(env.skyLight).multiplyScalar(1.6).addScalar(.25);
-    drops.visible = u.active.value > .01;
+    drops.visible = u.densite.value > .01;
     // La neige tient en 15 s environ et fond en 1 min ; le sol se mouille en 10 s et sèche en 1 min.
     const W = weatherUniforms;
     W.snowCover.value = snow > 0 ? Math.min(1, W.snowCover.value + dt / 15 * snow) : Math.max(0, W.snowCover.value - dt / 60);
     W.wetness.value = rain > 0 ? Math.min(1, W.wetness.value + dt / 10 * rain) : Math.max(0, W.wetness.value - dt / 60);
-    W.rainRate.value = u.active.value * (snow > rain ? 0 : 1);
+    W.rainRate.value = u.densite.value * (snow > rain ? 0 : 1);
   }
   // Sauter l'accumulation (changement de vue ou de météo depuis l'interface).
   function settle({rain = 0, snow = 0}) {
     weatherUniforms.snowCover.value = snow;
     weatherUniforms.wetness.value = rain;
-    mat.uniforms.active.value = Math.max(rain, snow);
+    mat.uniforms.densite.value = Math.max(rain, snow);
   }
   return {drops, update, settle};
 }
