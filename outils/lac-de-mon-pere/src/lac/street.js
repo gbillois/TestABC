@@ -437,6 +437,11 @@ function house(B, data, o, rnd) {
     // fenêtre de comble au pignon
     if (face >= 2 && (storeys === 2 || o.attic)) windowAt(face, 0, eave + .45, .8, .9, o.shut ?? .7);
   }
+  // au pied du pignon de l'avenue (u > 0) : porte de garage du sous-sol, soupiraux, posés sur le sol
+  for (const [a, w, h, kind] of o.sousSol ?? []) {
+    const q = (b, y) => at(L / 2 + .03, y, a + b), p0 = q(0, 0), gd = data.heightAt(p0.x, p0.z) + (kind === 'garage' ? .02 : .35);
+    B.quad(q(w / 2, gd), q(-w / 2, gd), q(-w / 2, gd + h), q(w / 2, gd + h), kind === 'garage' ? srgb(.95, .95, .93) : srgb(.12, .14, .16), kind === 'garage' ? 12 : 6, [[0, 0], [w, 0], [w, h], [0, h]]);
+  }
   // porte d'entrée
   if (o.doorFace != null) {
     const span = o.doorFace < 2 ? L : W;
@@ -938,7 +943,9 @@ export function createStreet(data, {low, orthoColor} = {}) {
       chimneys: [[5.3, -1.05], [5.72, -1.05]], attic: true, perron: true},
     // maison basse aux panneaux solaires, pignon sur l'avenue
     '-776,-265': {storeys: 1, eave: 3, pitch: .58, wall: srgb(.95, .94, .9), roof: srgb(.66, .375, .25), doorFace: 1, doorAt: 1,
-      chimneys: [[1.2, -.9]], solar: {side: 1, u0: -4.54, u1: -.7, rows: 2}, dish: [4.2, -.44], attic: false},
+      // (vue de l'avenue : sous-sol à porte de garage blanche et soupirail au pied du pignon, cheminée près de l'avenue)
+      chimneys: [[3.2, .7]], solar: {side: 1, u0: -4.54, u1: -.7, rows: 2}, dish: [4.2, -.44], attic: false,
+      sousSol: [[-1.3, 2.3, 2.0, 'garage'], [.9, .6, .4, 'fenetre']]},
     // maison basse à véranda, plus au nord
     '-774,-296': {storeys: 1, eave: 3.1, pitch: .7, wall: srgb(.93, .9, .82), roof: srgb(.59, .34, .235), doorFace: 1, doorAt: 0, chimneys: [[-2, .8]]},
   };
@@ -1052,7 +1059,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
 
   // devant la maison à étage (de z -251 à -226), puis le long de la rue transversale
   // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
-  fence([[-764.7, -251], [-764.4, -226.5], [-766.5, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2, true]]);
+  // (coin sud-est en large pan coupé : orthophoto et vue du coin de la petite rue)
+  fence([[-764.7, -251], [-764.45, -228.6], [-768.2, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2, true]]);
   {
     // Allée en dalles jusqu'au portillon, main courante et petit escalier.
     const landing = roadY[sAtZ(-248.9)] + .25, bottom=ground(-771.36,-248.9)+.084;
@@ -1128,7 +1136,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
     // la petite rue : mur blanc et palissade du coin de l'avenue au pilier du portail, puis le portail coulissant de 4 m
     fence([[-778, -224.5], [-792.85, -229.05]]);
     {
-      const hinge = [-793.3, -229.15], end = [-797.5, -229.95], y = ground(-795.4, -229.6) + .02;
+      // (il glisse vers l'ouest, derrière le mur du côté du voisin : vue de la petite rue, portail ouvert)
+      const hinge = [-797.5, -229.95], end = [-793.3, -229.15], y = ground(-795.4, -229.6) + .02;
       for (const [x, z] of [[-793.05, -229.1], [-797.75, -230.0]]) {
         B.box(x, y - .2, z, .42, 1.75, .42, 0, srgb(.94, .94, .91), 3);
         B.box(x, y + 1.55, z, .5, .08, .5, 0, srgb(.86, .86, .83), 7);
@@ -1159,6 +1168,31 @@ export function createStreet(data, {low, orthoColor} = {}) {
       B.box(bx + .15, ys + .12, bz, .08, .05, .34, 0, orange);                       // arceau de devant
       B.box(bx + .1, ys + .02, bz, .14, .12, .07, 0, orange);
     }
+    // Mobilier de la rue (vues de mai 2025) : le poteau d'arrêt de bus jaune sur le grand trottoir devant le jardin, le
+    // panneau bleu « voie sans issue » au coin de la petite rue (plaque de rue laissée sans nom), les bornes rondes de
+    // béton du trottoir devant le voisin, le poteau électrique de bois et sa lanterne dans la petite rue.
+    {
+      const jaune = srgb(.92, .86, .2), gx = -759.6, gz = -238.5, g = ground(gx, gz);
+      B.box(gx, g - .02, gz, .5, .04, .5, 0, srgb(.85, .85, .82), 7);
+      cylAxis(B, V3(gx, g, gz), V3(gx, g + 2.6, gz), .045, jaune, 0, 8);
+      B.box(gx, g + 1.15, gz, .08, .9, .5, 0, jaune);  B.box(gx + .045, g + 1.2, gz, .01, .78, .42, 0, srgb(.9, .9, .88));
+      B.box(gx, g + 2.05, gz, .1, .55, .6, 0, jaune);  B.box(gx + .055, g + 2.08, gz, .01, .45, .5, 0, srgb(.92, .92, .9));
+      const sx = -769.6, sz = -223.7, sg = ground(sx, sz);
+      cylAxis(B, V3(sx, sg, sz), V3(sx, sg + 2.6, sz), .03, srgb(.6, .62, .63), 0, 6);
+      B.box(sx, sg + 2.0, sz, .6, .6, .03, 0, srgb(.1, .3, .7));
+      B.box(sx, sg + 2.1, sz + .02, .1, .34, .01, 0, srgb(.95, .95, .95));
+      B.box(sx, sg + 2.42, sz + .02, .3, .09, .01, 0, srgb(.85, .1, .1));
+      B.box(sx, sg + 1.62, sz, .44, .14, .03, 0, srgb(.1, .3, .7));
+      for (const [x, z] of [[-754.2, -259.5], [-754, -263.8], [-753.4, -277.2], [-753.1, -281.6]]) {
+        const y = ground(x, z);
+        B.cyl(x, y, z, .26, .26, .12, srgb(.6, .6, .58), 7, 12);
+        B.cyl(x, y + .12, z, .26, .06, .2, srgb(.6, .6, .58), 7, 12);
+      }
+      const px = -800.5, pz = -228.4, pg = ground(px, pz);
+      cylAxis(B, V3(px, pg, pz), V3(px, pg + 8.5, pz), .13, srgb(.42, .34, .25), 4, 8);
+      cylAxis(B, V3(px, pg + 7.2, pz), V3(px + 1.3, pg + 7.4, pz + .3), .03, srgb(.5, .5, .5), 0, 6);
+      B.box(px + 1.35, pg + 7.2, pz + .3, .35, .12, .2, 0, srgb(.55, .56, .57));
+    }
     // les arbustes ronds isolés de la pelouse sud (taches sombres de l'orthophoto)
     for (const [x, z, r, h] of [[-785.2, -239.6, .62, .9], [-784.6, -235.9, .52, .75]])
       B.blob(x, ground(x, z) + h * .4, z, r, h * .68, r * .93, srgb(.24, .33, .14), rnd);
@@ -1176,8 +1210,9 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
     for (const t of [0, .45, 1]) {
       const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = ground(x, z) - .1;
-      B.box(x, y, z, .45, 1.1, .45, rot, srgb(.9, .89, .85), 3);
-      B.box(x, y + 1.1, z, .55, .12, .55, rot, srgb(.55, .3, .2), 8);
+      // piliers de pierre beige en assises (vue de l'avenue, mai 2025), chapeau de même pierre
+      B.box(x, y, z, .45, 1.1, .45, rot, srgb(.84, .76, .62), 8);
+      B.box(x, y + 1.1, z, .52, .08, .52, rot, srgb(.86, .8, .68), 7);
     }
   }
   // boîtes aux lettres sur les piliers des portails, côté rue
