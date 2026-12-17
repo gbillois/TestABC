@@ -13,6 +13,7 @@ import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
 import {createLoisirs} from './lac/loisirs.js';
 import {createDurgeon} from './lac/durgeon.js';
+import {createPromeneurs} from './lac/promeneurs.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -148,6 +149,8 @@ async function start() {
   // Le Durgeon (eau et nénuphars) et le barrage du déversoir.
   const durgeon = createDurgeon(data, {low});
   scene.add(durgeon.group);
+  // Promeneurs, joggeurs et cyclistes sur le chemin du tour du lac (OpenStreetMap ; selon la saison, l'heure et le temps).
+  const promeneurs = createPromeneurs(data, scene, {low});
   // Brume du lac au lever du soleil, mouettes au coucher.
   const ambiances = createAmbiances(data, {low});
   scene.add(ambiances.group);
@@ -294,6 +297,7 @@ async function start() {
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
+    perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
