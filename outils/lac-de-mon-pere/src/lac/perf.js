@@ -1,0 +1,73 @@
+// Mesure des performances et qualité adaptative.
+//  - mesure : temps CPU de chaque étape de l'image (moyenne glissante), durée réelle entre deux images (CPU + GPU),
+//    appels de dessin et triangles ; lisible dans window.lac.perf.report() ;
+//  - qualité adaptative : un niveau de 0 (le plus léger) à 5 (le plus beau). Si l'image dépasse le budget (60 i/s visées,
+//    30 au moins), on descend d'un niveau ; si elle tient largement pendant plusieurs secondes, on remonte. Chaque niveau
+//    règle la résolution de rendu, l'anticrénelage, l'occlusion ambiante, la résolution du reflet, les ombres, la densité
+//    de l'herbe et la distance de détail des arbres (voir NIVEAUX).
+
+export const NIVEAUX = [
+  // échelle de rendu (fraction de la résolution de l'écran, plafonnée en pixels), MSAA, post (occlusion + halo),
+  // reflet (fraction), ombres (taille de la carte, 0 = sans), herbe (fraction des brins), équipages (images entre deux poses)
+  {nom: 'minimal', pixels: .9e6, msaa: 0, post: false, reflet: .25, ombres: 0, herbe: .3, poses: 4},
+  {nom: 'léger', pixels: 1.3e6, msaa: 0, post: false, reflet: .33, ombres: 0, herbe: .45, poses: 3},
+  {nom: 'moyen', pixels: 1.8e6, msaa: 2, post: true, reflet: .4, ombres: 1024, herbe: .6, poses: 2},
+  {nom: 'bon', pixels: 2.4e6, msaa: 2, post: true, reflet: .5, ombres: 1024, herbe: .8, poses: 2},
+  {nom: 'beau', pixels: 3.2e6, msaa: 4, post: true, reflet: .5, ombres: 2048, herbe: 1, poses: 1},
+  {nom: 'superbe', pixels: 4e6, msaa: 4, post: true, reflet: .6, ombres: 2048, herbe: 1, poses: 1},
+];
+
+export function createPerf({cible = 60, depart = 3, auto = true} = {}) {
+  const etapes = new Map();
+  let t0 = 0, derniere = performance.now(), frameMs = 16.7, cpuMs = 0;
+  let niveau = depart, attente = 2.5, bonnes = 0;
+  const ecouteurs = [];
+  return {
+    debut() { t0 = performance.now(); cpuMs = 0; },
+    // Chronomètre une étape : perf.t('eau', () => water.update(...)).
+    t(nom, f) {
+      const a = performance.now();
+      const r = f();
+      const d = performance.now() - a;
+      cpuMs += d;
+      etapes.set(nom, (etapes.get(nom) ?? d) * .95 + d * .05);
+      return r;
+    },
+    // Fin d'image : temps réel entre deux images, puis décision d'adapter la qualité.
+    fin(dt) {
+      const maintenant = performance.now();
+      const intervalle = maintenant - derniere;
+      derniere = maintenant;
+      if (intervalle < 250) frameMs = frameMs * .93 + intervalle * .07;
+      if (!auto) return;
+      attente -= dt;
+      if (attente > 0) return;
+      const budget = 1000 / cible;
+      if (frameMs > budget * 1.25 && niveau > 0) {
+        // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
+        this.niveau = niveau - 1; attente = 2; bonnes = 0;
+      } else if (frameMs < budget * .8 && niveau < NIVEAUX.length - 1) {
+        // large marge pendant 6 s de suite : on remonte d'un cran
+        if ((bonnes += dt) > 6) { this.niveau = niveau + 1; attente = 3; bonnes = 0; }
+      } else bonnes = 0;
+    },
+    get niveau() { return niveau; },
+    set niveau(n) {
+      n = Math.max(0, Math.min(NIVEAUX.length - 1, n));
+      if (n === niveau) return;
+      niveau = n;
+      for (const f of ecouteurs) f(NIVEAUX[n], n);
+    },
+    get reglage() { return NIVEAUX[niveau]; },
+    surChangement(f) { ecouteurs.push(f); f(NIVEAUX[niveau], niveau); },
+    get frameMs() { return frameMs; },
+    set auto(v) { auto = !!v; },
+    get auto() { return auto; },
+    report(renderer) {
+      const lignes = [...etapes].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.padEnd(12)} ${v.toFixed(2)} ms`);
+      const info = renderer?.info.render;
+      return {image: +frameMs.toFixed(2), ips: +(1000 / frameMs).toFixed(1), cpu: +[...etapes.values()].reduce((a, b) => a + b, 0).toFixed(2),
+        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, appels: info?.calls, triangles: info?.triangles, etapes: lignes};
+    },
+  };
+}

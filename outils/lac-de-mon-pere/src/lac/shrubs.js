@@ -43,7 +43,8 @@ function foliage(n) {
 }
 
 export function plantShrubs(group, list, low) {
-  const geo=foliage(low ? 125 : 390);
+  // (390 feuilles par buisson faisaient 2,7 millions de triangles, dessinés trois fois : image, reflet, ombres)
+  const geo=foliage(low ? 90 : 170);
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.8});
   material.onBeforeCompile=s=>{
     s.uniforms.saison=weatherUniforms.saison;

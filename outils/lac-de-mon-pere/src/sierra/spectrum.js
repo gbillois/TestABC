@@ -232,7 +232,9 @@ export function createSpectrum(renderer,low){
     type:T.HalfFloatType,wrapS:T.RepeatWrapping,wrapT:T.RepeatWrapping,
     minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
   gradients.texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-  const camera=new T.Camera(), quad=new T.PlaneGeometry(2,2);
+  // (Lac de mon père : caméra orthographique au lieu de T.Camera, qui n'a pas de projection à recalculer quand le
+  // tampon de profondeur est inversé ; le quad plein écran ne s'en sert pas)
+  const camera=new T.OrthographicCamera(-1,1,1,-1,0,1), quad=new T.PlaneGeometry(2,2);
   const u={seed:{value:init},lake:{value:reverse},blend:{value:new T.Vector3(0,1,1)},
     clock:{value:0},inputMap:{value:null},vertical:{value:false},
     lengthPair:{value:new T.Vector2(...periods)}, subsize:{value:2}};

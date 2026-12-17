@@ -261,7 +261,12 @@ export function atmosphere(sunDir,low=false) {
       void main() {
         rd=position;
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        // (Lac de mon père : au fond du tampon de profondeur ; inversé, le fond est 0 et non 1)
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+        gl_Position.z=gl_Position.w*.000001;
+        #else
         gl_Position.z=gl_Position.w*.999999;
+        #endif
       }
     `,
     fragmentShader

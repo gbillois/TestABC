@@ -223,7 +223,7 @@ export function createVoisins(data, water, {low} = {}) {
       crew.mount(boat.deck, boat.state);
     }
     group.add(boat.group);
-    return {spec, boat, crew, target: mark(x, z), tack: rnd() < .5 ? 1 : -1, tackTime: 20 + 30 * rnd()};
+    return {frame: i, spec, boat, crew, target: mark(x, z), tack: rnd() < .5 ? 1 : -1, tackTime: 20 + 30 * rnd()};
   });
 
   function update(dt, camera) {
@@ -248,8 +248,12 @@ export function createVoisins(data, water, {low} = {}) {
       if (!deep(s.x + fx * 22, s.z + fz * 22)) { want = s.heading + 70 * e.tack; if (rnd() < dt) e.target = mark(s.x, s.z); }
       const rudder = clamp(wrap(want - s.heading) / 28, -1, 1);
       e.boat.update(dt, {rudder, sheet: 0, forward: 0, clear: (x, z) => data.heightAt(x, z) < -.35});
-      if (e.crew && e.boat.group.visible && far < 400) e.crew.pose(e.spec, s, dt, true, true);
+      // Pose des équipages : à chaque image de près, moins souvent au loin ou en qualité réduite (perf.js).
+      e.poseT = (e.poseT || 0) + dt;
+      const every = (far > 120 ? 3 : 1) * api.poseEvery;
+      if (e.crew && e.boat.group.visible && far < 400 && ++e.frame % every === 0) { e.crew.pose(e.spec, s, e.poseT, true, true); e.poseT = 0; }
     }
   }
-  return {group, update, list};
+  const api = {group, update, list, poseEvery: 1};
+  return api;
 }

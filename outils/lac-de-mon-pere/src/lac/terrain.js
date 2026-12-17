@@ -38,14 +38,14 @@ export function gravelAt(x, z) {
   return Math.min(1, ss(-590, -620, x) + ss(180, 140, Math.hypot(x - 790, z - 470)));
 }
 
-function buildGrid(g, stride, skirt, inner, low) {
+function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
   // Raffinement local de la grève. Les côtés partagés gardent leurs hauteurs.
   const refine=low?2:4;
   const shore=new Uint8Array(w*h);
   let subdivide=0;
-  if(stride===1)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
+  if(stride===1&&fin)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
     const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
     if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
   }
@@ -55,13 +55,16 @@ function buildGrid(g, stride, skirt, inner, low) {
   let k = 0;
   const put = (i, j, drop) => {
     const x = g.x0 + (i + .5) * g.cell, z = g.z0 + (j + .5) * g.cell;
-    pos[k * 3] = x; pos[k * 3 + 1] = g.y[i + j * g.w] - drop; pos[k * 3 + 2] = z;
+    // sous un niveau plus fin : enfoncé (voir le shader, plus de discard)
+    const under = inner && x > inner.x0 + inner.cell && x < inner.x1 - inner.cell && z > inner.z0 + inner.cell && z < inner.z1 - inner.cell ? .6 : 0;
+    pos[k * 3] = x; pos[k * 3 + 1] = g.y[i + j * g.w] - drop - under; pos[k * 3 + 2] = z;
     uv[k * 2] = (x - g.x0) / W; uv[k * 2 + 1] = 1 - (z - g.z0) / H;
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
   const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1));
   let q = 0;
+  // (face avant vue d'en haut : le matériau du sol est en face unique, le dessous n'est plus dessiné)
   function tri(a,b,c,d,e,f){
     index[q++]=a;index[q++]=b;index[q++]=c;
     index[q++]=d;index[q++]=e;index[q++]=f;
@@ -69,7 +72,7 @@ function buildGrid(g, stride, skirt, inner, low) {
   // Découpage spatial pour que le GPU ne traite pas la moitié du lac
   // derrière la caméra. Les indices et les volumes sont propres à la tuile,
   // les sommets et normales restent partagés jusqu'au raccord.
-  const tiles=[],size=!inner?86:104;
+  const tiles=[],size=tuile||(!inner?86:104);
   for(let z0=0;z0<h-1;z0+=size)for(let x0=0;x0<w-1;x0+=size){
     const from=q,x1=Math.min(x0+size,w-1),z1=Math.min(z0+size,h-1);
     let ymin=Infinity,ymax=-Infinity;
@@ -186,16 +189,24 @@ export function createTerrain(data, {low, loader, anisotropy}) {
     soilMap: {value: soilMap(low)},
     shoreMap: {value: shore.tex},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
+    // 1 pendant la passe du reflet du lac (main.js) : on y saute le détail de près.
+    inMirror: {value: 0},
   };
+  const paires = [];
   order.forEach((name, n) => {
     const g = data.levels[name];
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
     const stride = name === 'far' ? (low ? 5 : 3) : name === 'near' ? (low ? 3 : 2) : 1;
     const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low);
+    // Niveaux de détail du lac : la grève affinée (×16 triangles par case) près de la caméra, la grille simple au-delà de
+    // 110 m (mêmes sommets sur les bords des cases : pas de fente). Le reflet du lac en profite aussi.
+    // (grille deux fois plus lâche, 4 m, au-delà de 110 m ; tuiles de même emprise que les fines : 43 cases de 4 m)
+    const simples = name === 'lake' ? buildGrid(g, 2, 4, inner, low, false, 43) : null;
     const map = loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = anisotropy;
-    const mat = new T.MeshStandardMaterial({map, roughness: .96, metalness: 0, side: T.DoubleSide});
+    // Face unique (le double face dessinait aussi le dessous du sol : un tiers du temps de rendu de la vue).
+    const mat = new T.MeshStandardMaterial({map, roughness: .96, metalness: 0, side: T.FrontSide});
     // Un niveau grossier est masqué là où un niveau plus fin le recouvre.
     const hole = inner ? new T.Vector4(inner.x0 + inner.cell, inner.z0 + inner.cell, inner.x1 - inner.cell, inner.z1 - inner.cell)
       : new T.Vector4(1, 1, -1, -1);
@@ -211,9 +222,10 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
-        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-          if(vLand.x>hole.x&&vLand.x<hole.z&&vLand.z>hole.y&&vLand.z<hole.w)discard;`)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
+        // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
+        // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
+        // tombent sous un niveau plus fin sont enfoncés de 60 cm (buildGrid) : le niveau fin l'emporte à la profondeur.)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor=mix(roughnessFactor,.2,wetFilm);')
         .replace('#include <map_fragment>', `#include <map_fragment>
           // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
@@ -228,7 +240,8 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           vec3 bed=mix(diffuseColor.rgb*.75,lakeTint,smoothstep(.0,.3,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
-          float near=smoothstep(120.,6.,distance(cameraPosition,vLand));
+          // (pas de détail dans le reflet du lac : on n'y distingue ni galet ni brin, et il coûtait autant que l'image)
+          float near=smoothstep(120.,6.,distance(cameraPosition,vLand))*(1.-inMirror);
           // Grève mouillée au ras de l'eau (Sierra Water, landscape.js : film d'eau sombre et brillant) : le reflet du ciel
           // continue sur la berge au lieu de s'arrêter net sur la ligne d'eau.
           float wetGrain=vn(vLand.xz*3.7);
@@ -240,9 +253,8 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             vec4 earth=texture2D(soilMap, q*.34);
             vec4 grain=texture2D(soilMap,mat2(.8,.6,-.6,.8)*q*.925);
             float crumbs=.36+.38*earth.b+.33*grain.g+.36*grain.b+.48*grain.a;
-            vec3 stones=clasts(q*22.,earth.rgb);
-            vec3 pebble=mix(vec3(.24,.18,.092),vec3(.54,.447,.29),stones.y)*(.24+.78*stones.z)*crumbs;
-            pebble*=mix(1.,.4,smoothstep(.05,-.12,vLand.y));
+            // (les galets — une cellule de Voronoï par pixel — ne sont calculés que sur la grève, plus bas)
+            vec3 stones=vec3(0.);
             // Bruits lissés : plus de mosaïque de petits carrés sous les brins d'herbe.
             float n1=vn(q*2.3);
             float n2=vn(q*6.1+7.);
@@ -282,6 +294,9 @@ export function createTerrain(data, {low, loader, anisotropy}) {
             float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
             // Eau turbide : sous 25 cm d'eau, plus de galets visibles, seulement la vase (vérificateur, vue colvert).
             shore*=smoothstep(-.25,-.05,vLand.y);
+            if(shore>.001)stones=clasts(q*22.,earth.rgb);
+            vec3 pebble=mix(vec3(.24,.18,.092),vec3(.54,.447,.29),stones.y)*(.24+.78*stones.z)*crumbs;
+            pebble*=mix(1.,.4,smoothstep(.05,-.12,vLand.y));
             // Hors des grèves de galets (gravelAt) : berge de terre humide et de vase, étroite, au ras de l'eau.
             vec3 bankMud=mix(vec3(.1,.085,.058),vec3(.17,.145,.1),vn(q*2.9))*mix(.8,1.15,n2);
             // terre mêlée d'herbe rase vers le haut de la berge
@@ -298,6 +313,7 @@ export function createTerrain(data, {low, loader, anisotropy}) {
               float gd=distance(vLand.xz,greves[k].xy)/greves[k].z+.18*(n1-.5)+.12*(n2-.5);
               float gm=smoothstep(1.,.78,gd)*(1.-under);
               if(gm>0.){
+                if(stones.z==0.)stones=clasts(q*22.,earth.rgb);
                 vec3 mud=mix(vec3(.06,.052,.035),vec3(.12,.105,.062),vn(q*3.7))*mix(.8,1.15,n2);
                 // Berge sans galets (IMG_3092) : terre tassée sèche, brun gris clair (sRGB 125 à 150, 110 à 128, 88 à 100).
                 mud=mix(mix(vec3(.17,.14,.1),vec3(.26,.21,.15),vn(q*3.7))*mix(.85,1.1,n2),mud,min(greves[k].w,1.));
@@ -320,12 +336,26 @@ export function createTerrain(data, {low, loader, anisotropy}) {
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };
-    for(const geo of tiles){
+    tiles.forEach((geo, i) => {
       const mesh=new T.Mesh(geo,mat);
       mesh.name='terrain-'+name;
       group.add(mesh);
-    }
+      if (!simples?.[i]) return;
+      const loin = new T.Mesh(simples[i], mat);
+      loin.name = 'terrain-'+name+'-simple';
+      loin.visible = false;
+      group.add(loin);
+      paires.push({fin: mesh, loin, c: geo.boundingSphere.center, r: geo.boundingSphere.radius});
+    });
   });
   group.add(shoreDetail(data,low,shore.at));
-  return {group, shared, shoreAt: shore.at};
+  // Choix du détail de chaque tuile du lac : la distance de la caméra au bord de la tuile (sa sphère englobante).
+  function lod(camera) {
+    const p = camera.position;
+    for (const t of paires) {
+      const near = Math.hypot(p.x - t.c.x, p.z - t.c.z) - t.r < 110;
+      t.fin.visible = near; t.loin.visible = !near;
+    }
+  }
+  return {group, shared, shoreAt: shore.at, lod};
 }

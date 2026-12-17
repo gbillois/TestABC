@@ -12,6 +12,7 @@ import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
+import {createPerf} from './lac/perf.js';
 import {createPrecip, weatherizeScene, setSaison} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
@@ -35,10 +36,12 @@ const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 1
 
 async function start() {
   const canvas = $('scene');
-  const renderer = new T.WebGLRenderer({canvas, antialias: !low, logarithmicDepthBuffer: true, powerPreference: 'high-performance'});
+  const renderer = new T.WebGLRenderer({canvas, antialias: !low, // Profondeur inversée et flottante (EXT_clip_control) plutôt que logarithmique : même précision jusqu'à 60 km, mais le
+    // test de profondeur précoce reste actif (la profondeur logarithmique rendait chaque image 4 à 8 fois plus lente).
+    logarithmicDepthBuffer: params.has('logdepth'), reversedDepthBuffer: !params.has('logdepth'), powerPreference: 'high-performance'});
+  // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
+  let maxPixels = low ? 1300000 : 2400000;
   function resizeScreen() {
-    // Conserver une taille raisonnable pour le miroir et les tampons HDR sur un écran Retina.
-    const maxPixels = low ? 1700000 : 3900000;
     renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (innerWidth * innerHeight))));
     renderer.setSize(innerWidth, innerHeight, false);
   }
@@ -56,7 +59,8 @@ async function start() {
   const data = await loadData(progress);
   const loader = new T.TextureLoader();
   const manager = loader.manager;
-  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // (anisotrope ×4 : au-delà, les grandes orthophotos coûtaient cher en vue rasante pour un gain à peine visible)
+  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   progress(.3, 'Le relief et les rives');
   const terrain = createTerrain(data, {low, loader, anisotropy});
@@ -155,42 +159,83 @@ async function start() {
   $('view').addEventListener('change', () => setTimeout(() => precip.settle(precipNow())));
   const reflections = polish(scene, low);
   const optics = createOptics(renderer, camera, low || params.has('direct'));
+  // Mesure des performances (window.lac.perf.report(renderer)) et qualité adaptative (?qualite=0..5 la fige).
+  const perf = createPerf({auto: !params.has('qualite'), depart: params.has('qualite') ? +params.get('qualite') : low ? 1 : 2});
+  // Calque « détail » (1) : vu par la caméra, mais ni dans le reflet du lac ni dans les ombres (leurs caméras ne voient
+  // que le calque 0). L'herbe, les petites feuilles des buissons, la flore, la pluie et les embruns.
+  camera.layers.enable(1);
+  // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
+  // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
+  let refletTous = 1, refletN = 0;
+  { const m = water.mesh, avant = m.onBeforeRender;
+    m.onBeforeRender = function (...a) {
+      if (++refletN % refletTous) return;
+      terrain.shared.inMirror.value = 1; avant.apply(this, a); terrain.shared.inMirror.value = 0;
+    }; }
+  const detail = o => o?.traverse(m => m.layers.set(1));
+  detail(grass.mesh); detail(flora.group); detail(precip.drops); detail(spray.drops);
+  scene.traverse(o => { if (o.name === 'repousses') o.layers.set(1); });
+  // Petits objets (moins de 1,2 m) : hors du reflet et des ombres. Ils faisaient la moitié des appels de dessin du reflet
+  // (chaque maillage d'un bateau voisin, d'un équipage, d'une table) sans s'y distinguer.
+  for (const g of [voisins.group, props.group, base.group]) g.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.boundingSphere || o.geometry.computeBoundingSphere();
+    const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
+    if (r < 1.2) o.layers.set(1);
+  });
+  const appliquer = r => {
+    maxPixels = low ? Math.min(r.pixels, 1300000) : r.pixels;
+    resizeScreen();
+    const sz = renderer.getDrawingBufferSize(new T.Vector2());
+    water.setReflet(r.reflet);
+    water.resize(sz.x, sz.y);
+    optics.resize(sz.x, sz.y);
+    optics.setQualite({msaa: r.msaa, post: r.post});
+    weather.setOmbres(r.ombres);
+    grass.setDensity(r.herbe);
+    voisins.poseEvery = r.poses;
+    refletTous = r.pixels < 2e6 ? 2 : 1;
+  };
+  perf.surChangement(appliquer);
   const clock = new T.Clock();
   let time = 0, hudClock = 0;
   function frame() {
     renderer.info.reset();
+    perf.debut();
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
-    simple.update(dt);
+    perf.t('simple', () => simple.update(dt));
     setSaison(weather.state.month, weather.state.day);
-    base.update(dt);
-    precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U});
-    voisins.update(dt, camera);
-    controls.update(dt);
-    joueur.update(dt);
-    weather.update(dt, time, camera);
-    reflections(weather.env);
-    water.update(dt, time, weather.env, camera, boat);
-    spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height);
-    features.update(dt, time, weather.state.night || 0, weather.env.mist);
-    trees.update(weather.env, weather.state, camera);
-    props.update(dt, time, weather.env, weather.state, camera);
-    fauna.update(dt, time, weather.env, weather.state, camera);
-    flora.update(weather.env, weather.state, camera);
-    night.update(weather.state.night || 0);
-    street.update(weather.env, weather.state, time, dt);
+    perf.t('base', () => base.update(dt));
+    perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
+    perf.t('voisins', () => voisins.update(dt, camera));
+    perf.t('controls', () => controls.update(dt));
+    perf.t('terrain', () => terrain.lod(camera));
+    perf.t('joueur', () => joueur.update(dt));
+    perf.t('weather', () => weather.update(dt, time, camera));
+    perf.t('reflets', () => reflections(weather.env));
+    perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
+    perf.t('spray', () => spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height));
+    perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist));
+    perf.t('trees', () => trees.update(weather.env, weather.state, camera));
+    perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera));
+    perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));
+    perf.t('flora', () => flora.update(weather.env, weather.state, camera));
+    perf.t('night', () => night.update(weather.state.night || 0));
+    perf.t('street', () => street.update(weather.env, weather.state, time, dt));
     // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache et
     // quelques éclats (IMG_5277). Avec l'exposition de nuit, un scintillement plus fort saturait en trait blanc continu.
     water.mesh.material.uniforms.dusk.value = weather.state.night || 0;
     water.mesh.material.uniforms.glintScale.value = (1 - .997 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
     // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
     renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
-    grass.update(camera, -camera.rotation.y, time, weather.env, water, weather.state);
-    audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null);
+    perf.t('grass', () => grass.update(camera, -camera.rotation.y, time, weather.env, water, weather.state));
+    perf.t('audio', () => audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null));
     camera.updateMatrixWorld();
-    chart.update(dt,time);
-    if ((hudClock += dt) > .075) { hudClock = 0; instruments.refresh(); }
-    optics.render(scene);
+    perf.t('chart', () => chart.update(dt,time));
+    if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
+    perf.t('optics', () => optics.render(scene));
+    perf.fin(dt);
   }
   renderer.setAnimationLoop(frame);
   addEventListener('resize', () => {
@@ -205,7 +250,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

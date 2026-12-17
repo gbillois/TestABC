@@ -427,10 +427,11 @@ export function createWater(data, renderer, {low,sun}) {
   };
   const size = new T.Vector2();
   renderer.getDrawingBufferSize(size);
-  const scale = low ? .4 : .75;
+  // Résolution du reflet (fraction de l'écran) : réglée par la qualité adaptative (setReflet).
+  let scale = low ? .33 : .5;
   const mirror = new Reflector(geo, {
     textureWidth: Math.round(size.x * scale), textureHeight: Math.round(size.y * scale),
-    clipBias: .002, shader, multisample: low ? 0 : 4,
+    clipBias: .002, shader, multisample: 0,
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.name = 'lac';
@@ -546,9 +547,12 @@ export function createWater(data, renderer, {low,sun}) {
     u.skyLight.value.copy(env.skyLight);
   }
 
+  let lastW = size.x, lastH = size.y;
   function resize(w, h) {
+    lastW = w; lastH = h;
     mirror.getRenderTarget().setSize(Math.round(w * scale), Math.round(h * scale));
   }
+  function setReflet(f) { if (f === scale) return; scale = f; resize(lastW, lastH); }
 
-  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, state};
+  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, setReflet, state};
 }

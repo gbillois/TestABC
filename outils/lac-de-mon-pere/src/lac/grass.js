@@ -203,6 +203,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   }
 
   // Remplit un secteur de ±60° devant la caméra ; densité décroissante avec la distance.
+  // Part du budget de brins utilisée (qualité adaptative, perf.js).
+  let budget = 1;
   function generate(x0, z0, heading) {
     cx = x0; cz = z0; ch = heading;
     const B = blade.array, S = shape.array;
@@ -214,9 +216,10 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     // sur une ligne droite (bandes claires sans brins). Intégrale de la densité sur le secteur de ±85°.
     const sector = 2 * Math.PI * .47;
     const expected = 5000 * sector * 8 * Math.log((1 + (R / 4) ** 2) / (1 + (.6 / 4) ** 2));
-    const fit = Math.min(1, max * .92 / expected);
-    for (let j = -span; j <= span && n < max; j++) {
-      for (let i = -span; i <= span && n < max; i++) {
+    const cap = Math.max(1000, Math.floor(max * budget));
+    const fit = Math.min(1, cap * .92 / expected);
+    for (let j = -span; j <= span && n < cap; j++) {
+      for (let i = -span; i <= span && n < cap; i++) {
         const gx = Math.floor(x0 / cell) + i, gz = Math.floor(z0 / cell) + j;
         const px = (gx + .5) * cell, pz = (gz + .5) * cell;
         const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
@@ -227,7 +230,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         if (!count) continue;
         const y = grassy(px, pz);
         if (y === null) continue;
-        for (let k = 0; k < count && n < max; k++) {
+        for (let k = 0; k < count && n < cap; k++) {
           const bx = px + (hash(gx, gz, 10 + k) - .5) * cell, bz = pz + (hash(gx, gz, 30 + k) - .5) * cell;
           const s = hash(gx, gz, 50 + k);
           const tall = .06 + .09 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .03 : 0);
@@ -267,5 +270,6 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     if (turn > Math.PI) turn = Math.PI * 2 - turn;
     if (moved > 3 || turn > .35) generate(camera.position.x, camera.position.z, heading);
   }
-  return {mesh, update};
+  function setDensity(f) { if (Math.abs(f - budget) < .01) return; budget = f; cx = 1e9; }
+  return {mesh, update, setDensity};
 }

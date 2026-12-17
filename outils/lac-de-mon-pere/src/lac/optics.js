@@ -14,8 +14,13 @@ const depth = /* glsl */`
   varying vec2 coord;
   uniform sampler2D distanceMap, sceneMap;
   uniform vec2 angle, pixel;
-  uniform float farLog;
-  float eyeZ(vec2 uv) {return exp2(texture2D(distanceMap, uv).r * farLog) - 1.;}
+  uniform float farLog, camNear, camFar;
+  // Distance à l'œil. Profondeur inversée (flottante) : z = n f / ((f - n) d + n) ; profondeur logarithmique (ancienne).
+  float eyeZ(vec2 uv) {
+    float d = texture2D(distanceMap, uv).r;
+    if (farLog < 0.) return camNear * camFar / ((camFar - camNear) * d + camNear);
+    return exp2(d * farLog) - 1.;
+  }
   vec3 positionAt(vec2 uv) {
     // Centrer les trois relevés sur les texels de pleine résolution. Entre deux
     // texels, les arrondis opposés créeraient un faux relief sur l'eau calme.
@@ -83,6 +88,7 @@ const glow = /* glsl */`
 const finish = depth + /* glsl */`
   uniform sampler2D contacts, glowMap;
   uniform vec2 smallPixel;
+  uniform float postOn;
   float filterAO() {
     float z = eyeZ(coord);
     if(z > 65.) return 0.;
@@ -101,9 +107,11 @@ const finish = depth + /* glsl */`
   }
   void main() {
     vec3 c = texture2D(sceneMap,coord).rgb;
-    float ao = filterAO();
-    c *= 1. - vec3(1.,.98,.92) * ao;
-    c += texture2D(glowMap,coord).rgb * .044;
+    if (postOn > .5) {
+      float ao = filterAO();
+      c *= 1. - vec3(1.,.98,.92) * ao;
+      c += texture2D(glowMap,coord).rgb * .044;
+    }
     vec2 lens = (coord - .5);
     c *= 1. - .27 * dot(lens,lens);
     gl_FragColor = vec4(max(c,vec3(0.)),1.);
@@ -113,10 +121,12 @@ const finish = depth + /* glsl */`
 
 export function createOptics(renderer, camera, low) {
   if (low || !renderer.extensions.has('EXT_color_buffer_float')) {
-    return {render: scene => renderer.render(scene, camera), resize() {}};
+    return {render: scene => renderer.render(scene, camera), resize() {}, setQualite() {}};
   }
   const screen = new T.WebGLRenderTarget(1, 1, {
-    type: T.HalfFloatType, samples: 4, depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
+    type: T.HalfFloatType, samples: 4, // profondeur flottante : avec le tampon inversé (main.js), précision constante jusqu'à l'horizon sans profondeur
+    // logarithmique (qui écrivait la profondeur à chaque pixel et coupait le test précoce : 4 à 8 fois plus lent)
+    depthTexture: new T.DepthTexture(1, 1, renderer.capabilities.reversedDepthBuffer ? T.FloatType : T.UnsignedIntType),
   });
   const small = (format = T.RGBAFormat, filter = T.LinearFilter) => new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType, format, depthBuffer: false, minFilter: filter, magFilter: filter,
@@ -126,8 +136,8 @@ export function createOptics(renderer, camera, low) {
     distanceMap: {value: screen.depthTexture}, sceneMap: {value: screen.texture},
     contacts: {value: ao.texture}, glowMap: {value: spread.texture},
     pixel: {value: new T.Vector2()}, smallPixel: {value: new T.Vector2()},
-    angle: {value: new T.Vector2()}, farLog: {value: Math.log2(camera.far + 1)},
-    source: {value: screen.texture}, stepUV: {value: new T.Vector2()}, gain: {value: 1},
+    angle: {value: new T.Vector2()}, farLog: {value: renderer.capabilities.reversedDepthBuffer ? -1 : Math.log2(camera.far + 1)}, camNear: {value: camera.near}, camFar: {value: camera.far},
+    source: {value: screen.texture}, stepUV: {value: new T.Vector2()}, gain: {value: 1}, postOn: {value: 1},
   };
   const make = fragmentShader => new FullScreenQuad(new T.ShaderMaterial({
     uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false,
@@ -143,7 +153,23 @@ export function createOptics(renderer, camera, low) {
   }
   const size = renderer.getDrawingBufferSize(new T.Vector2());
   resize(size.x, size.y);
+  // Qualité : anticrénelage (0, 2, 4) et post-traitement (occlusion ambiante et halo) ; sans post, rendu direct.
+  let post = true;
+  function setQualite({msaa, post: p}) {
+    post = p;
+    if (screen.samples !== msaa) { screen.samples = msaa; screen.dispose(); }
+  }
   function render(scene) {
+    uniforms.camNear.value = camera.near; uniforms.camFar.value = camera.far;
+    uniforms.postOn.value = post ? 1 : 0;
+    if (!post) {
+      // sans occlusion ni halo : rendu dans la cible (profondeur flottante) puis développement direct
+      renderer.setRenderTarget(screen);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      develop.render(renderer);
+      return;
+    }
     const m = camera.projectionMatrix.elements;
     uniforms.angle.value.set(2/m[0],2/m[5]);
     renderer.setRenderTarget(screen);
@@ -163,5 +189,5 @@ export function createOptics(renderer, camera, low) {
     renderer.setRenderTarget(null);
     develop.render(renderer);
   }
-  return {render, resize};
+  return {render, resize, setQualite};
 }

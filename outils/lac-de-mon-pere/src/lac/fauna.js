@@ -212,19 +212,24 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     }, hide(i) { vis[i] = 0; }, flap(i, w, amp, ph, rest) { A[i * 4] = w; A[i * 4 + 1] = amp; A[i * 4 + 2] = ph; A[i * 4 + 3] = rest; },
     pose(i, yaw = 0, pitch = 0, tail = 0, bend = 0) { P[i*4+3]=bend; P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
     done() {
-      let k = 0;
+      // Les oiseaux visibles sont rangés en tête du tableau et seuls ceux-là sont dessinés (count) : les cachés ne
+      // coûtent plus rien (avant, chacun gardait ses triangles, réduit à zéro).
+      let k = 0, j = 0;
       const L2 = lod * lod, F2 = far * far;
       for (let i = 0; i < n; i++) {
-        F.anim.array.set(A.subarray(i * 4, i * 4 + 4), i * 4); F.pose.array.set(P.subarray(i * 4, i * 4 + 4), i * 4);
-        if (!vis[i]) { F.mesh.setMatrixAt(i, ZERO); continue; }
+        if (!vis[i]) continue;
         tmp.fromArray(M, i * 16);
         const dx = M[i * 16 + 12] - camPos.x, dy = M[i * 16 + 13] - camPos.y, dz = M[i * 16 + 14] - camPos.z;
-        if (dx * dx + dy * dy + dz * dz > F2) { F.mesh.setMatrixAt(i, ZERO); continue; }
+        if (dx * dx + dy * dy + dz * dz > F2) continue;
         if (N && k < N.mesh.instanceMatrix.count && dx * dx + dy * dy + dz * dz < L2) {
           N.mesh.setMatrixAt(k, tmp); N.anim.array.set(A.subarray(i * 4, i * 4 + 4), k * 4); N.pose.array.set(P.subarray(i * 4, i * 4 + 4), k * 4);
-          F.mesh.setMatrixAt(i, ZERO); k++;
-        } else F.mesh.setMatrixAt(i, tmp);
+          k++;
+        } else {
+          F.mesh.setMatrixAt(j, tmp); F.anim.array.set(A.subarray(i * 4, i * 4 + 4), j * 4); F.pose.array.set(P.subarray(i * 4, i * 4 + 4), j * 4);
+          j++;
+        }
       }
+      F.mesh.count = j;
       F.mesh.instanceMatrix.needsUpdate = true; F.anim.needsUpdate = true; F.pose.needsUpdate = true;
       if (N) { N.mesh.count = k; N.mesh.instanceMatrix.needsUpdate = true; N.anim.needsUpdate = true; N.pose.needsUpdate = true; }
     }};

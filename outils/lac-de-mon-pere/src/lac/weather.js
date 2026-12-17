@@ -48,6 +48,8 @@ export function createWeather(scene, renderer, low) {
   scene.add(sky);
   const clouds = createClouds(renderer, sky, low);
   const wind = new T.Vector2();
+  // Ombres permises et taille de leur carte : réglées par la qualité adaptative (setOmbres).
+  let ombresPermises = true;
   const sun = new T.DirectionalLight(0xffffff, 3);
   const hemi = new T.HemisphereLight(0x9fb8d8, 0x4a4a3a, 1);
   scene.add(sun, sun.target, hemi);
@@ -140,7 +142,7 @@ export function createWeather(scene, renderer, low) {
     }
     // Ombres seulement quand le soleil éclaire vraiment (ni nuit, ni plafond épais, ni soleil rasant).
     const shadows = dark < .5 && cover > .25 && elev > 1.5;
-    if (sun.castShadow !== shadows) sun.castShadow = shadows;
+    if (sun.castShadow !== (shadows && ombresPermises)) sun.castShadow = shadows && ombresPermises;
     env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).lerp(new T.Color(.49, .53, .58), st)
       .multiplyScalar((.25 + .75 * night) * (1 + .3 * p.storm + .5 * st));
     env.skyLight.multiplyScalar(1 - .97 * dark).add(new T.Color(.006, .0045, .003).multiplyScalar(dark));
@@ -160,5 +162,12 @@ export function createWeather(scene, renderer, low) {
     apply();
   }
   apply();
-  return {sky, sun, hemi, env, state, set, update};
+  function setOmbres(taille) {
+    ombresPermises = taille > 0;
+    if (taille > 0 && sun.shadow.mapSize.x !== taille) {
+      sun.shadow.mapSize.set(taille, taille);
+      sun.shadow.map?.dispose(); sun.shadow.map = null;
+    }
+  }
+  return {sky, sun, hemi, env, state, set, update, setOmbres};
 }
