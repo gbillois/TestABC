@@ -260,7 +260,7 @@ export function clubAccess(B,group,data,tools) {
     const loc=(s,y)=>{const a=f.p(s,y,0); a.y+=h(a.x,a.z);return a;};
     for(let j=0;j<n;j++){
       const a=j*f.L/n,b=(j+1)*f.L/n;
-      B.quad(loc(a,-.08),loc(b,-.08),loc(b,1.76),loc(a,1.76),C(0x69757c),11);
+      B.quad(loc(a,-.08),loc(b,-.08),loc(b,1.76),loc(a,1.76),C(0xe9e4d4),11);
       post(loc(a,0),loc(a,1.84),.066,dark);
       for(const y of [.15,1.13,1.75])post(loc(a,y),loc(b,y),.031,dark);
     }

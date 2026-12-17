@@ -6,7 +6,7 @@
 //  - des tables de pique-nique en bois grisé sur la pelouse de la pointe ;
 //  - les petites bouées blanches de mouillage devant la plage et une bouée orange devant l'enrochement.
 import * as T from 'three';
-import {createCatamaran, createOptimist} from './props/bateaux.js';
+import {createCatamaran, createOptimist, createPedalo} from './props/bateaux.js';
 import {deckAt} from './dock.js';
 
 // Repère local d'OpenStreetMap (x vers l'est, y vers le nord, origine au nœud du club 47,63824 N ; 6,10840 E) vers
@@ -172,10 +172,107 @@ export function createBase(data, {low} = {}) {
       buoys.push(b);
     }
   }
+  // ---- la grève de la face sud-est, d'après les photos du club (été) : entre le grand bâtiment et l'eau, une bande de
+  // gravier où sont alignés les pédalos colorés et un tapis bleu pour les paddles ; sur la pelouse, deux tentes blanches,
+  // des oriflammes bleues, un rack de paddles turquoise, des kayaks jaunes.
+  const flags = [];
+  {
+    const A = osm(-8, -61), Bp = osm(13, -36);
+    const L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), tx = (Bp[0] - A[0]) / L, tz = (Bp[1] - A[1]) / L;
+    // côté terre : la normale qui monte
+    let nx = -tz, nz = tx;
+    if (h(A[0] + nx * 6, A[1] + nz * 6) < h(A[0] - nx * 6, A[1] - nz * 6)) { nx = -nx; nz = -nz; }
+    // point au bord de l'eau à l'abscisse u (m), puis d m vers la terre
+    const edge = u => { const x = A[0] + tx * u, z = A[1] + tz * u; for (let d = -6; d < 12; d += .25) if (h(x + nx * d, z + nz * d) > .05) return [x + nx * d, z + nz * d]; return [x, z]; };
+    const at = (u, d) => { const [x, z] = edge(u); return [x + nx * d, z + nz * d]; };
+    const yaw = Math.atan2(-tz, tx);   // grand axe le long de la rive
+    const mat = c => new T.MeshStandardMaterial({color: c, roughness: .45});
+    // pédalos colorés, nez vers l'eau, côte à côte
+    const couleurs = [0xc2185b, 0x2e9e5b, 0xf2f2ee, 0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
+    couleurs.slice(0, low ? 4 : 7).forEach((c, i) => {
+      const [x, z] = at(2 + i * 1.75, .6);
+      const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
+      pd.position.set(x, h(x, z) + .02, z);
+      pd.rotation.y = Math.atan2(nz, -nx);
+      group.add(pd);
+    });
+    // tapis bleu sur le gravier, au ras de l'eau, avec trois paddles posés dessus
+    {
+      const [x, z] = at(19, .3);
+      const tapis = new T.Mesh(new T.PlaneGeometry(9, 2.2), new T.MeshStandardMaterial({color: 0x1f3fbf, roughness: .9}));
+      tapis.rotation.set(-Math.PI / 2, 0, yaw);
+      tapis.position.set(x, h(x, z) + .03, z);
+      group.add(tapis);
+      for (let k = 0; k < 3; k++) {
+        const sup = paddle(k === 1 ? .8 : 1);
+        const [px, pz] = at(16 + k * 3, .35 + (k % 2) * .4);
+        sup.position.set(px, h(px, z) + .08, pz);
+        sup.rotation.y = yaw + (k - 1) * .08;
+        group.add(sup);
+      }
+    }
+    // rack de paddles turquoise (trois étages, deux de front), près du bâtiment
+    {
+      const [x, z] = at(13, 10);
+      const rack = new T.Group(), steel = mat(0x8a9095);
+      for (const sx of [-1.2, 1.2]) for (const sz of [-.5, .5]) { const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.2, 6), steel); p.position.set(sx, 1.1, sz); rack.add(p); }
+      for (let k = 0; k < 6; k++) { const sup = paddle(1); sup.position.set(0, .45 + Math.floor(k / 2) * .55, (k % 2 - .5) * .62); sup.scale.setScalar(.9); rack.add(sup); }
+      rack.position.set(x, h(x, z), z);
+      rack.rotation.y = yaw;
+      group.add(rack);
+    }
+    // deux tentes blanches (tonnelles de 3 x 3 m) et deux oriflammes bleues
+    for (const [u, d] of [[4, 11], [26, 9]]) {
+      const [x, z] = at(u, d);
+      const tente = new T.Group(), toile = new T.MeshStandardMaterial({color: 0xf6f6f2, roughness: .7, side: T.DoubleSide});
+      const toit = new T.Mesh(new T.ConeGeometry(2.15, 1.1, 4, 1, true), toile);
+      toit.rotation.y = Math.PI / 4; toit.position.y = 2.75;
+      const jupe = new T.Mesh(new T.CylinderGeometry(2.12, 2.12, .25, 4, 1, true), toile);
+      jupe.rotation.y = Math.PI / 4; jupe.position.y = 2.1;
+      tente.add(toit, jupe);
+      for (const sx of [-1.5, 1.5]) for (const sz of [-1.5, 1.5]) { const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.2, 6), mat(0xdedede)); p.position.set(sx, 1.1, sz); tente.add(p); }
+      tente.position.set(x, h(x, z), z);
+      tente.rotation.y = yaw;
+      group.add(tente);
+    }
+    for (const [u, d] of [[9, 6], [30, 5]]) {
+      const [x, z] = at(u, d);
+      const of = new T.Group();
+      const mat0 = new T.Mesh(new T.CylinderGeometry(.025, .03, 3.6, 6), mat(0x9a9a9a)); mat0.position.y = 1.8; of.add(mat0);
+      // voile d'oriflamme : un bord droit le long du mât, l'autre courbe
+      const sh = new T.Shape(); sh.moveTo(0, .3); sh.lineTo(0, 3.5); sh.quadraticCurveTo(.75, 3.3, .7, 1.4); sh.lineTo(.55, .3); sh.lineTo(0, .3);
+      const fl = new T.Mesh(new T.ShapeGeometry(sh, 10), new T.MeshStandardMaterial({color: 0x23337f, roughness: .6, side: T.DoubleSide}));
+      of.add(fl);
+      of.position.set(x, h(x, z), z);
+      group.add(of);
+      flags.push(fl);
+    }
+    // kayaks jaunes sit-on-top, posés sur l'herbe
+    for (let k = 0; k < (low ? 2 : 4); k++) {
+      const [x, z] = at(-4 + k * .9, 5 + (k % 2) * .4);
+      const ky = new T.Mesh(new T.CapsuleGeometry(.36, 2.5, 4, 12), mat(0xf2c418));
+      ky.scale.set(1, 1, .36); ky.rotation.set(0, yaw, Math.PI / 2);
+      const g2 = new T.Group(); g2.add(ky); ky.rotation.set(Math.PI / 2, 0, 0); ky.scale.set(1, 1, .36);
+      g2.position.set(x, h(x, z) + .12, z); g2.rotation.y = yaw + Math.PI / 2 + .1 * k;
+      group.add(g2);
+    }
+  }
+  // paddle gonflable blanc et turquoise (3,2 m)
+  function paddle(f) {
+    const g = new T.Group();
+    const corps = new T.Mesh(new T.CapsuleGeometry(.4 * f, 2.4 * f, 4, 14), new T.MeshStandardMaterial({color: 0x2cb3c9, roughness: .5}));
+    corps.rotation.z = Math.PI / 2; corps.scale.set(.16, 1, 1);
+    const dessus = new T.Mesh(new T.PlaneGeometry(2.4 * f, .62 * f), new T.MeshStandardMaterial({color: 0xeeeae0, roughness: .8}));
+    dessus.rotation.x = -Math.PI / 2; dessus.position.y = .066 * f;
+    g.add(corps, dessus);
+    return g;
+  }
+
   let t = 0;
   function update(dt) {
     t += dt;
     buoys.forEach((b, i) => { b.position.y = .06 + .025 * Math.sin(t * 1.7 + i * 2.1); });
+    flags.forEach((f, i) => { f.rotation.y = .25 * Math.sin(t * 1.4 + i * 1.7); });
   }
   return {group, update};
 }

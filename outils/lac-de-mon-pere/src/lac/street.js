@@ -374,12 +374,12 @@ function house(B, data, o, rnd) {
   const storeys = o.storeys;
   for (const face of [0, 1, 2, 3]) {
     if (face === 3 && o.blue) {
-      // Le volet de la fenêtre haute laisse un mince jour sous sa dernière lame.
+      // Volets roulants ouverts (demande du propriétaire) : seule la lame du haut reste visible.
       for (const sign of [-1,1]) {
-        windowAt(face,sign*W*.215,floor+.86,.98,1.39,.38);
-        windowAt(face,sign*W*.215,floor+3.46,.98,1.52,sign===1?.83:.91);
+        windowAt(face,sign*W*.215,floor+.86,.98,1.39,.06);
+        windowAt(face,sign*W*.215,floor+3.46,.98,1.52,.06);
       }
-      windowAt(face,0,eave+.09,.94,1.48,.89);
+      windowAt(face,0,eave+.09,.94,1.48,.08);
       continue;
     }
     if(face === 3 && o.solar) {
@@ -469,7 +469,8 @@ function clubhouse(B, group, data, ring, flags) {
   for (const [x, z] of ring) { g0 = Math.min(g0, data.heightAt(x, z)); cx += x / ring.length; cz += z / ring.length; }
   const base = g0 - .3, eave = g0 + 3.7, top = eave + .5;
   // bardage blanc cassé un peu gris (IMG_6511 : sRGB 205, 203, 196 à l'ombre du ciel couvert)
-  const white = srgb(.86, .855, .82), cap = srgb(.62, .62, .6);
+  // bardage crème (photos du club : blanc cassé chaud, net au soleil)
+  const white = srgb(.95, .925, .86), cap = srgb(.62, .62, .6);
   // murs fruités : le haut rentre de 12 cm vers l'intérieur
   const inward = ring.map(([x, z]) => { const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1; return [dx / d * .12, dz / d * .12]; });
   const edges = [];
@@ -541,7 +542,10 @@ function clubhouse(B, group, data, ring, flags) {
   // deux enseignes violettes « Base de Voile »
   for (const [f, w] of [[.14, 2.6], [.745, 3]]) {
     const c = onFacade(f, 3.05, .08);
-    const m = signMesh(['Base de Voile'], {w, h: w * .2, bg: '#5c2a83', fg: '#ffffff', sizes: [.62]});
+    // (photos : « Base de Voile » en grand, « Jean-Marie Savet » en italique dessous, logo Vesoul agglo à droite)
+    const m = signMesh(['Base de Voile', 'Jean-Marie Savet'], {w: w * 1.25, h: w * .3, bg: '#6a3a91', fg: '#ffffff', sizes: [.5, .24],
+      picto(c, W, H) { c.fillStyle = '#fff'; c.beginPath(); c.arc(W - H * .52, H * .5, H * .38, 0, 7); c.fill();
+        c.fillStyle = '#c42821'; c.beginPath(); c.moveTo(W - H * .62, H * .7); c.lineTo(W - H * .52, H * .22); c.lineTo(W - H * .4, H * .7); c.fill(); }});
     group.add(placeSign(m, c.p.x, c.p.y, c.p.z, c.e.nx, c.e.nz));
   }
   // mât à drapeau devant l'aile nord, drapeau tricolore
@@ -871,7 +875,7 @@ export function createStreet(data, {low} = {}) {
   const specs = {
     // maison à étage, pignon sur l'avenue : la « maison bleue », enduit bleu ciel
     // (enduit bleu ciel franc : demande du propriétaire, « la maison bleue plus bleue »)
-    '-786,-248': {blue: true, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.66, .82, .97), roof: srgb(.58, .34, .23), doorFace: 0, doorAt: 0,
+    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.66, .82, .97), roof: srgb(.58, .34, .23), doorFace: 0, doorAt: 0,
       chimneys: [[1.3, -2.35], [-3.1, -2.6]], attic: true},
     // maison basse aux panneaux solaires, pignon sur l'avenue
     '-776,-265': {storeys: 1, eave: 3, pitch: .58, wall: srgb(.95, .94, .9), roof: srgb(.66, .375, .25), doorFace: 1, doorAt: 1,
