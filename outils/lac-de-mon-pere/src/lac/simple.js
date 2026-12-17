@@ -17,7 +17,7 @@ const ROUTE = [
 const ETAPES = {2: 'Le portillon du jardin', 4: 'Le passage piéton', 9: 'Le carrefour de la base de voile',
   12: 'Le club de voile', 18: 'La passerelle du ponton'};
 const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
-  pedales: 'Pédalo', barque: 'Canot rouge'};
+  pedales: 'Pédalo du ponton', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la grève'};
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
@@ -84,12 +84,13 @@ export function simpleUI({controls, boat, instruments}) {
   function monter(id) {
     fermer();
     if (boat.current) instruments.home();
-    if (id === 'barque') aller('amarrage'); else aller('depart');
+    const v = vessels.find(v => v.id === id);
+    if (v?.shore) aller(v.shore.view); else if (id === 'barque') aller('amarrage'); else aller('depart');
     instruments.refresh();
     instruments.embark(id);
     if (!boat.current) { dire('Impossible de monter à bord ici.'); return; }
     if (boat.current.type === 'voile') boat.state.auto = true;
-    dire('À bord : ' + NOMS[id] + '. Flèches gauche et droite pour barrer. PONTON pour rentrer.');
+    dire('À bord : ' + NOMS[id] + (v?.shore ? '. Flèches gauche et droite pour diriger, AVANCER pour avancer. PONTON pour revenir sur la grève.' : '. Flèches gauche et droite pour barrer. PONTON pour rentrer.'));
   }
 
   // Boutons maintenus (barre et avance) : chaque bouton ne relâche que sa commande.

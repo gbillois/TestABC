@@ -16,6 +16,8 @@ const icons={
   zodiac:'M5 18h23l7-3q4 0 2 5l-8 5H9L5 21ZM4 24 2 14h6v4M15 18l1-8h6l3 8M9 22h18',
   pedales:'M3 20h35l-7 6H9ZM9 20V9l4-1 3 9h6l6-6h5l4 9M24 13l-2-2m-2 2 4-4',
   barque:'M4 17h23l10-4-7 11H9ZM3 23V12h5v5M14 17l-2-6h10l4 6',
+  lou:'M4 17h23l10-4-7 11H9ZM3 23V12h5v5M14 17l-2-6h10l4 6',
+  'pedalo-greve':'M3 20h35l-7 6H9ZM9 20V9l4-1 3 9h6l6-6h5l4 9M24 13l-2-2m-2 2 4-4',
 };
 const descriptions={
   caravelle:'Dériveur école · Grand-voile et foc',
@@ -25,6 +27,8 @@ const descriptions={
   zodiac:'Semi-rigide · Moteur hors-bord',
   pedales:'Deux places · Roue à aubes',
   barque:'Rive sud · Moteur hors-bord',
+  lou:'Sur la grève · Petit moteur électrique',
+  'pedalo-greve':'Sur la grève · Pédalo, deux places',
 };
 
 export function navigationUI({views,controls,boat,weather,canvas,camera}){
@@ -42,7 +46,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     $('board').setAttribute('aria-label','Embarquer · '+v.name);
   };
   function offer(location) {
-    const next=vessels.filter(v=>!!v.south===location.south);
+    const next=location.shore?vessels.filter(v=>v.shore):vessels.filter(v=>!!v.south===location.south&&!v.shore);
     if(next[0]!==boardable[0]){
       boardable=next;
       $('vessels').replaceChildren();
@@ -70,9 +74,9 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   }
   function disembark(){
     if(!boat.current)return;
-    const south=boat.current.south;
+    const south=boat.current.south, shore=boat.current.shore;
     controls.go(boat.disembark());
-    $('view').value=south?'amarrage':'depart';
+    $('view').value=shore?shore.view:south?'amarrage':'depart';
     refresh();
   }
   function home(){

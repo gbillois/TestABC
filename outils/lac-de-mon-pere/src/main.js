@@ -11,6 +11,7 @@ import {createGrass} from './lac/grass.js';
 import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
+import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {createPrecip, weatherizeScene} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
@@ -85,13 +86,16 @@ async function start() {
   const grass = createGrass(data, {low, shoreAt: terrain.shoreAt, orthoColor, covers: [street.group]});
   scene.add(grass.mesh);
   const boat = createFleet(data, water);
+  // La Louisette et le pédalo de la grève : l'objet posé (props.js) disparaît pendant qu'on navigue avec.
   // D'autres navigateurs sur le lac (bateaux de l'école, planches à voile).
   const voisins = createVoisins(data, water, {low});
   scene.add(voisins.group);
-  $('crew').checked=boat.showCrew=params.has('barreur');
+  // Le barreur (l'aventurier roux, le personnage du joueur) est visible par défaut en vue extérieure ; ?sansbarreur le cache.
+  $('crew').checked=boat.showCrew=!params.has('sansbarreur');
   $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
   const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(props.group);
+  boat.onShore = (name, visible) => { const o = props.group.getObjectByName(name); if (o) o.visible = visible; };
   // Abords de la base de voile (OpenStreetMap et photos du club) : enrochement, parc à catamarans, anse, bouées.
   const base = createBase(data, {low});
   scene.add(base.group);
@@ -135,6 +139,11 @@ async function start() {
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
   const simple=simpleUI({controls,boat,instruments});
+  // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
+  const joueur = createJoueur({scene, camera, controls, data});
+  const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };
+  vueTiers();
+  $('view').addEventListener('change', () => setTimeout(vueTiers));
   const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
   scene.add(chart.group);
   // Pluie, neige, sol mouillé et manteau neigeux sur tous les matériaux opaques (sauf l'eau, le ciel et les nuages).
@@ -157,6 +166,7 @@ async function start() {
     precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U});
     voisins.update(dt, camera);
     controls.update(dt);
+    joueur.update(dt);
     weather.update(dt, time, camera);
     reflections(weather.env);
     water.update(dt, time, weather.env, camera, boat);
@@ -194,7 +204,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

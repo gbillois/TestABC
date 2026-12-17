@@ -14,22 +14,76 @@ const clamp = T.MathUtils.clamp;
 // Hauteur du bassin (os Hips) au-dessus du point d'assise.
 const BASSIN = .1;
 
+// ---- Tenues variées : les zones du corps sont reconnues par les os qui portent chaque sommet (la texture est un atlas en
+// petits morceaux, on ne peut pas y découper les vêtements). Tête : cheveux (les texels saturés et sombres, pas la peau) ;
+// buste et bras : le haut (veste, gilet de sauvetage) ; cuisses et jambes : le pantalon. La texture garde ses ombres et
+// ses plis (luminance), seule la teinte change.
+export const CHEVEUX = [null, '#2a1c12', '#4a2f1b', '#8a6a3a', '#c9a860', '#141414', '#7d7a76', '#6b3a1e'];
+export const HAUTS = ['#c8302a', '#1f3a63', '#e6b422', '#f07f1d', '#2d7d4f', '#e9e8e4', '#3b7fc4', '#7a1f3d', null];
+export const BAS = ['#1d2433', '#2f3d55', '#6b6250', '#151515', '#3d5a80', '#5a5a5a', null];
+const geoRegions = new WeakMap();
+function regions(h) {
+  const ge = h.mesh.geometry;
+  if (geoRegions.has(ge)) return;
+  const names = h.os.map(b => b.name), si = ge.attributes.skinIndex, sw = ge.attributes.skinWeight, n = si.count;
+  const kind = names.map(nm => /Head|Neck/.test(nm) ? 0 : /Hand/.test(nm) ? 3 : /UpLeg|(Left|Right)Leg$/.test(nm) ? 2 : /Foot|Toe/.test(nm) ? 3 : 1);
+  const reg = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) reg[i * 4 + kind[si.getComponent(i, k)]] += sw.getComponent(i, k);
+  ge.setAttribute('region', new T.BufferAttribute(reg, 4));
+  geoRegions.set(ge, true);
+}
+export function habiller(h, {cheveux, haut, bas}) {
+  regions(h);
+  const col = c => c ? new T.Color(c) : new T.Color(0, 0, 0);
+  const u = {hairCol: {value: col(cheveux)}, topCol: {value: col(haut)}, legCol: {value: col(bas)},
+    use: {value: new T.Vector3(cheveux ? 1 : 0, haut ? 1 : 0, bas ? 1 : 0)}};
+  const m = h.mesh.material;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'attribute vec4 region;\nvarying vec4 vRegion;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRegion = region;');
+    sh.fragmentShader = 'varying vec4 vRegion;\nuniform vec3 hairCol, topCol, legCol, use;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      {
+        vec3 c = diffuseColor.rgb;
+        float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-3);
+        float lum = dot(c, vec3(.3, .59, .11));
+        // cheveux : sur la tête, les texels saturés et plus sombres que la peau
+        float hair = vRegion.x * smoothstep(.42, .58, sat) * smoothstep(.42, .22, mx) * use.x;
+        diffuseColor.rgb = mix(diffuseColor.rgb, hairCol * clamp(lum / .1, .35, 1.8), hair);
+        // haut et pantalon : la teinte choisie, éclairée comme le tissu d'origine
+        float top = smoothstep(.5, .9, vRegion.y) * use.y, leg = smoothstep(.5, .9, vRegion.z) * use.z;
+        diffuseColor.rgb = mix(diffuseColor.rgb, topCol * clamp(lum / .22, .45, 1.5), top);
+        diffuseColor.rgb = mix(diffuseColor.rgb, legCol * clamp(lum / .12, .5, 1.6), leg);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'equipage';
+  m.needsUpdate = true;
+}
+// Poulie d'écoute de grand-voile de chaque bateau (repère du pont) : l'écoute part de là jusqu'à la main.
+const POULIE = {caravelle: [-2.18, .46, 0], optimist: [-.58, .26, 0], dart: [-1.49, .613, 0]};
+
 // Place du siège dans le repère du pont (x vers l'avant, y vers le haut, z vers tribord), celle de crew.js.
 function siege(id, sail, w) {
   const cat = id === 'dart', opt = id === 'optimist', pedal = id === 'pedales', motor = id === 'zodiac', kayak = id === 'kayak';
   const x = kayak ? -.202 : motor ? -.971 : pedal ? -.226 : cat ? -1.039 : opt ? -.49 : id === 'barque' ? -.892 : -1.27;
-  const y = kayak ? .228 : motor ? .612 : pedal ? .692 : cat ? .612 : opt ? .449 : id === 'barque' ? .501 : .493;
-  const z = sail ? w * (cat ? 1.013 : opt ? .442 : .653) : motor ? -.106 : pedal ? -.339 : id === 'barque' ? -.293 : 0;
+  // (Optimist : l'enfant assis sur le plat-bord, plus haut et plus dehors que le fond du cockpit ; vérificateur : « à genoux »)
+  const y = kayak ? .228 : motor ? .612 : pedal ? .692 : cat ? .612 : opt ? .53 : id === 'barque' ? .501 : .493;
+  const z = sail ? w * (cat ? 1.013 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : id === 'barque' ? -.293 : 0;
   return V(x, y, z);
 }
 
 // nom : 'aventurier' ou 'arlen' ; taille : 1 pour un adulte (1,70 m), moins pour un enfant (Optimist).
-export function createCrew({nom = 'aventurier', taille = 1} = {}) {
+export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine = 0} = {}) {
   const root = new T.Group();
   root.name = 'Équipage (' + nom + ')';
   let H = null, elapsed = 0, windward = 1;
+  // L'écoute tenue en main : de la poulie à la main, un peu de mou.
+  const rope = new T.Mesh(new T.CylinderGeometry(.006, .006, 1, 6), new T.MeshStandardMaterial({color: 0xd9d2c0, roughness: .8}));
+  rope.visible = false;
+  let deckRef = null;
   creerHeros(nom, {base: DOSSIER, ombre: true}).then(h => {
     H = h;
+    const pick = (a, k) => a[(graine * k + 3) % a.length];
+    habiller(h, tenue || {cheveux: pick(CHEVEUX, 5), haut: pick(HAUTS, 7), bas: pick(BAS, 3)});
     root.add(h.groupe);
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }).catch(e => console.warn('équipage', e));
@@ -38,15 +92,17 @@ export function createCrew({nom = 'aventurier', taille = 1} = {}) {
   const toModel = p => p.applyMatrix4(inv);
   function mount(deck, s) {
     if (root.parent !== deck) deck.add(root);
+    if (rope.parent !== deck) deck.add(rope);
+    deckRef = deck;
     root.visible = true; elapsed = 0; windward = -s.side || 1;
   }
-  function hide() { root.visible = false; }
+  function hide() { root.visible = false; rope.visible = false; }
 
   function pose(spec, s, dt, chase, visible) {
     root.visible = !!visible && !!chase;
     if (!visible || !H) return;
     elapsed += dt;
-    const id = spec.id, sail = spec.type === 'voile', kayak = id === 'kayak', pedal = id === 'pedales';
+    const id = spec.like || spec.id, sail = spec.type === 'voile', kayak = id === 'kayak', pedal = id === 'pedales';
     const motor = id === 'zodiac' || id === 'barque';
     windward = sail ? T.MathUtils.damp(windward, -s.side || windward, 6, dt) : 1;
     const w = Math.sign(windward) || 1;
@@ -71,10 +127,15 @@ export function createCrew({nom = 'aventurier', taille = 1} = {}) {
     // Les mains, dans le repère du pont, puis dans celui du modèle.
     const left = V(Math.cos(theta), 0, -Math.sin(theta));        // la gauche du modèle, dans le pont
     let mainG, mainD, poleG, poleD;
+    let sheetHand = null;
     if (sail) {
       const aftLeft = left.x < 0;
       const tiller = s.grip ? V(...s.grip) : V(seat.x - .126, seat.y + .334, seat.z - .315 * w);
-      const sheet = V(seat.x + .42, seat.y + .3, seat.z - .36 * w);
+      // La main d'écoute : sur l'écoute, entre la poulie et la poitrine, à 40 cm devant l'épaule.
+      const block = V(...(POULIE[id] || [seat.x - .6, seat.y, 0]));
+      const chest = V(seat.x + .1, seat.y + .55 * taille, seat.z - .25 * w * taille);
+      const sheet = chest.clone().lerp(block, Math.min(.7, .42 / Math.max(.3, chest.distanceTo(block))));
+      sheetHand = sheet.clone();
       mainG = aftLeft ? tiller : sheet; mainD = aftLeft ? sheet : tiller;
     } else if (kayak && s.paddleGrips) {
       mainG = V().copy(s.paddleGrips[0]); mainD = V().copy(s.paddleGrips[1]);
@@ -87,10 +148,18 @@ export function createCrew({nom = 'aventurier', taille = 1} = {}) {
     } else {
       mainG = V(seat.x + .4, seat.y + .15, seat.z - .2); mainD = V(seat.x + .4, seat.y + .15, seat.z + .2);
     }
+    // L'écoute : de la poulie jusqu'à la main, puis un bout de mou qui pend.
+    rope.visible = !!sheetHand && root.visible;
+    if (sheetHand) {
+      const a = V(...(POULIE[id] || [seat.x - .6, seat.y, 0])), b = sheetHand, d = b.clone().sub(a);
+      rope.position.copy(a).addScaledVector(d, .5);
+      rope.scale.set(1, d.length(), 1);
+      rope.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+    }
     toModel(mainG); toModel(mainD);
     poleG = V(.7, -1, -.4); poleD = V(-.7, -1, -.4);
     H.asseoir({
-      bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak ? 'kayak' : 'banc',
+      bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak || id === 'dart' ? 'kayak' : 'banc',
       mainG, mainD, poleG, poleD, paumeG: V(-.3, .2, 1), paumeD: V(.3, .2, 1), serre: 1.1,
     });
   }

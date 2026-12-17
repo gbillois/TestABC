@@ -5,7 +5,8 @@
 // planches à voile école (flotteurs blancs, voiles transparentes à liseré orange).
 import * as T from 'three';
 import {craft, vessels} from './fleet.js';
-import {createCrew} from './equipage.js';
+import {createCrew, habiller, CHEVEUX, HAUTS, BAS} from './equipage.js';
+import {creerHeros} from './voyageurs/heros.js';
 import {sailDrive} from './sailing.js';
 import {fwdOf, yawOf} from './props/outils.js';
 
@@ -40,12 +41,13 @@ function windsurf(seed) {
   rig.add(mast);
   // Voile : trapèze de 6 m² en tissu transparent (monofilm), bordure orange, fenêtre plus claire.
   const shape = new T.Shape();
-  shape.moveTo(0, .35); shape.lineTo(0, 4.35); shape.quadraticCurveTo(-1.4, 2.6, -2.25, 1.05); shape.lineTo(-1.9, .5); shape.lineTo(0, .35);
+  // (bordure relevée : le point d'écoute au bout du wishbone, à 1,45 m ; le pied de voile à 40 cm du pont)
+  shape.moveTo(0, .4); shape.lineTo(0, 4.35); shape.quadraticCurveTo(-1.3, 2.7, -2.15, 1.45); shape.quadraticCurveTo(-1.2, .75, 0, .4);
   const sailGeo = new T.ShapeGeometry(shape, 12);
   const film = new T.MeshStandardMaterial({color: 0xe8eef2, roughness: .25, transparent: true, opacity: .62, side: T.DoubleSide, depthWrite: false});
   const sail = new T.Mesh(sailGeo, film);
   rig.add(sail);
-  const edgePts = [[0, 4.35], [-1.4 * .5 - .35, 3.5], [-2.25, 1.05], [-1.9, .5], [0, .35]].map(([x, y]) => new T.Vector3(x, y, 0));
+  const edgePts = [[0, 4.35], [-1.05, 3.3], [-2.15, 1.45], [-1.15, .8], [0, .4]].map(([x, y]) => new T.Vector3(x, y, 0));
   const edge = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(edgePts), 40, .03, 5), new T.MeshStandardMaterial({color: seed % 2 ? 0xf07a1e : 0x2f7fd0, roughness: .5}));
   rig.add(edge);
   // Wishbone : deux arcs de part et d'autre de la voile, à hauteur de poitrine.
@@ -73,6 +75,22 @@ function windsurf(seed) {
   sailor.position.set(-.35, .13, 0);
   g.add(sailor);
   const A = new T.Vector3(), B = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  // Le véliplanchiste en modèle 3D (l'aventurier ou Arlen, tenue tirée au sort) : debout en travers de la planche, pieds
+  // de part et d'autre du pied de mât, penché au vent, les deux mains sur le wishbone. Le bonhomme en code sert en attendant.
+  let H = null;
+  const pilot = new T.Group();
+  g.add(pilot);
+  creerHeros(seed % 2 ? 'arlen' : 'aventurier', {base: './personnages/'}).then(h => {
+    H = h;
+    habiller(h, {cheveux: CHEVEUX[(seed * 3 + 1) % CHEVEUX.length], haut: ['#c8302a', '#1d4f8a', '#e6b422', '#111820'][seed % 4], bas: '#141a22'});
+    h.groupe.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    pilot.add(h.groupe);
+    sailor.visible = false;
+    for (const a of arms) a.visible = false;
+  }).catch(() => {});
+  const inv = new T.Matrix4(), qCorps = new T.Quaternion(), eCorps = new T.Euler(0, 0, 0, 'YXZ');
+  const eDos = new T.Euler(0, 0, 0, 'YXZ'), eTete = new T.Euler(0, 0, 0, 'YXZ');
+  const loc = v => v.applyMatrix4(inv);
   let t = seed * 3.1;
   // Pose : le gréement s'incline au vent et se borde selon l'angle de « bôme » ; le marin se penche à l'opposé.
   function pose(s, dt) {
@@ -81,8 +99,9 @@ function windsurf(seed) {
     const sheet = (s.boomAngle || 20) * deg;
     rig.rotation.set(0, 0, 0);
     rig.rotateY(side * sheet);
-    rig.rotateX(side * .32 + .05 * Math.sin(t * .9));   // incliné au vent
-    rig.rotateZ(-.18);                                  // et vers l'arrière
+    // Le mât penche au vent, vers le véliplanchiste (le haut de la voile passe au-dessus de lui), et un peu vers l'arrière.
+    rig.rotateX(-side * (.17 + .03 * Math.sin(t * .9)));
+    rig.rotateZ(.14);
     const lean = clamp(.25 + Math.abs(s.heel) * 1.6, .2, .62);
     sailor.position.z = -side * .22;
     sailor.rotation.set(-side * lean, side * (.95 - sheet * .4), 0);
@@ -98,6 +117,38 @@ function windsurf(seed) {
       a.quaternion.setFromUnitVectors(up, d.normalize());
     });
     legs.forEach((l, i) => { l.rotation.z = (i ? .08 : -.08) + .05 * Math.sin(t * 1.3 + i); });
+    if (!H) return;
+    // Repère du pilote : sur la planche, côté au vent, tourné vers la voile (et un peu vers l'avant).
+    const dir = new T.Vector3(.45, 0, side).normalize();
+    pilot.position.set(-.42, .13, -side * .3);
+    pilot.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+    pilot.updateMatrix(); pilot.updateMatrixWorld(true);
+    inv.copy(pilot.matrix).invert();
+    const hip = H.hanche.y;
+    // Corps penché en arrière (loin de la voile), bassin reculé et un peu fléchi.
+    eCorps.set(-lean * .85, 0, 0, 'YXZ');
+    qCorps.setFromEuler(eCorps);
+    const bassin = new T.Vector3(0, hip * .9, -.12 - lean * .25);
+    eDos.set(.12, 0, 0, 'YXZ'); eTete.set(.25 + lean * .5, side * .25, 0, 'YXZ');
+    // Pieds : l'avant contre le pied de mât, l'arrière 65 cm derrière, sur le pont (repère de la planche).
+    const fwdFoot = loc(new T.Vector3(.08, .14, -side * .1)), aftFoot = loc(new T.Vector3(-.62, .14, -side * .14));
+    // Mains : sur le wishbone, côté au vent (repère du gréement, puis de la planche).
+    // (le côté du wishbone le plus proche de lui : celui qu'il tient, au vent de la voile)
+    const chest = new T.Vector3(0, 1.35, .2);
+    const hand = (x) => {
+      const pts = [-1, 1].map(k => { const v = new T.Vector3(x, 1.5 - .2 * (-x / 2.05), k * .22 * Math.sin(Math.PI * Math.min(1, -x / 2.05 * 1.15))); rig.localToWorld(v); g.worldToLocal(v); return loc(v); });
+      return pts[0].distanceTo(chest) < pts[1].distanceTo(chest) ? pts[0] : pts[1];
+    };
+    const hF = hand(-.38), hA = hand(-.92);
+    // Le pied avant est à la droite du pilote si la voile est à tribord : on choisit pied et main selon le côté.
+    const frontLeft = fwdFoot.x > aftFoot.x;
+    H.poser({
+      bassin, corps: qCorps, dos: eDos, tete: eTete,
+      piedG: frontLeft ? fwdFoot : aftFoot, piedD: frontLeft ? aftFoot : fwdFoot,
+      genouG: new T.Vector3(.3, 0, 1), genouD: new T.Vector3(-.3, 0, 1), cheville: .15,
+      mainG: frontLeft ? hF : hA, mainD: frontLeft ? hA : hF,
+      poleG: new T.Vector3(.7, -1, -.3), poleD: new T.Vector3(-.7, -1, -.3), serre: 1.1,
+    }, dt);
   }
   return {group: g, deck, pose};
 }
@@ -122,7 +173,8 @@ function windsurfCraft(data, water, seed) {
 
 // ---------------------------------------------------------------- flotte des voisins
 const FLOTTE = [
-  {id: 'dart'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'caravelle'},
+  // Un groupe d'Optimist de l'école (des enfants), comme les stages d'été de la base.
+  {id: 'dart'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'optimist'}, {id: 'caravelle'},
   {id: 'planche'}, {id: 'planche'},
 ];
 
@@ -165,7 +217,8 @@ export function createVoisins(data, water, {low} = {}) {
     let crew = null;
     if (f.id !== 'planche') {
       // L'aventurier roux et Arlen à tour de rôle ; des enfants dans les Optimist.
-      crew = createCrew({nom: i % 2 ? 'arlen' : 'aventurier', taille: f.id === 'optimist' ? .74 : 1});
+      // Enfants (1,30 à 1,40 m) dans les Optimist ; cheveux et tenues tirés au sort pour chacun.
+      crew = createCrew({nom: i % 2 ? 'arlen' : 'aventurier', taille: f.id === 'optimist' ? .68 + .03 * (i % 3) : 1, graine: i + 1});
       crew.mount(boat.deck, boat.state);
     }
     group.add(boat.group);

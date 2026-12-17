@@ -18,6 +18,13 @@ export const vessels=[
   {id:'zodiac',name:'Zodiac',type:'moteur',slot:18.46,length:4.93,beam:2.21,seat:1.277,y:0},
   {id:'pedales',name:'Pédalo',type:'pédales',slot:22.49,length:2.88,beam:1.58,seat:1.19,y:-.12},
   {id:'barque',name:'Canot rouge',type:'moteur',south:true,length:3.23,beam:1.45,seat:1.04,y:-.057},
+  // Pris directement sur la grève de l'aire (IMG_6501), sans passer par le ponton : la Louisette, petit canot vert à moteur
+  // électrique (1,9 m/s, comme un petit zodiac), et le pédalo blanc à dosseret rouge (lent, 1,45 m/s). Leur place sur la
+  // grève est celle des objets posés de props.js, qu'on cache pendant la sortie.
+  {id:'lou',name:'Louisette',type:'moteur',like:'barque',electric:true,limit:1.9,length:2.35,beam:1.32,seat:.9,y:-.05,
+    shore:{prop:'Louisette',x:-697.94,z:-258.06,view:'louisette'}},
+  {id:'pedalo-greve',name:'Pédalo',type:'pédales',like:'pedales',limit:1.45,length:2.88,beam:1.58,seat:1.19,y:-.12,
+    shore:{prop:'pedalo-greve',view:'louisette'}},
 ];
 const clamp=T.MathUtils.clamp;
 const damp=(x,y,r,dt)=>T.MathUtils.damp(x,y,r,dt);
@@ -29,12 +36,14 @@ function smallCraft(id){
   if(id==='zodiac')return inflatable();
   if(id==='pedales')return {group:createPedalo({hull:0xf2eee6,hood:0x9f2737,number:12,pilot:true})};
   if(id==='barque')return {group:createDinghy({L:3.1,B:.72,color:0xc4161e,inner:0xa81a20,motor:true,plank:true,hump:false})};
+  if(id==='lou')return {group:createDinghy({name:true,motor:true})};
+  if(id==='pedalo-greve')return {group:createPedalo({hull:0xf2f1ec,hood:0xc8202c,number:1,flag:true,pilot:true})};
   return sailingDinghy(id);
 }
 
 function powerDrive(water,spec) {
   const motor=spec.type==='moteur', paddle=spec.type==='pagaie';
-  const limit=spec.id==='zodiac'?12.4:motor?5.39:paddle?3.46:2.19;
+  const limit=spec.limit??(spec.id==='zodiac'?12.4:motor?5.39:paddle?3.46:2.19);
   const s={};
   function reset(x,z,heading,u=0){
     Object.assign(s,{x,z,u,v:0,heading,heel:0,pitch:0,y:0,phase:0,stroke:0,rudder:0,
@@ -107,8 +116,9 @@ export function craft(data,water,spec) {
   }
   function eye(camera,look){
     const sail=spec.type==='voile';
-    eyePos.set(spec.id==='kayak'?-.36:spec.id==='pedales'?-.249:-spec.length*.268,
-      spec.seat-spec.y,sail?-s.side*spec.beam*.296:spec.id==='pedales'?-.274:spec.id==='zodiac'?-.119:0);
+    const kind=spec.like||spec.id;
+    eyePos.set(kind==='kayak'?-.36:kind==='pedales'?-.249:-spec.length*.268,
+      spec.seat-spec.y,sail?-s.side*spec.beam*.296:kind==='pedales'?-.274:kind==='zodiac'?-.119:0);
     mesh.group.localToWorld(eyePos);
     camera.position.copy(eyePos);
     camera.rotation.set((look.pitch*deg+s.pitch*.49),-(s.heading+look.heading)*deg,-s.heel*.56,'YXZ');
@@ -122,15 +132,25 @@ export function createFleet(data,water) {
   let showCrew=false;
   let voyage=0,active=null,elapsed=0,blocking=false,followYaw=0,orbitTime=0;
   let previousLook=0,previousPitch=0;
+  // Grève : la place de l'objet posé et le point de mise à l'eau, dans l'axe du regard de la photo (cap 110), là où il y a
+  // au moins 45 cm d'eau.
+  const [gx,gz]=fwdOf(110);
+  const louCam=[-697.94-gx*2.97,-258.06-gz*2.97], [px,pz]=fwdOf(85.7);
+  const shoreAt=spec=>spec.shore.x!=null?spec.shore:{...spec.shore,x:louCam[0]+px*4.22,z:louCam[1]+pz*4.22};
+  function launchPoint(sh){
+    for(let d=1;d<30;d+=.25){const x=sh.x+gx*d,z=sh.z+gz*d;if(data.heightAt(x,z)<-.45)return {x:x+gx*1.2,z:z+gz*1.2};}
+    return {x:sh.x+gx*8,z:sh.z+gz*8};
+  }
   const entries=vessels.map(spec=>{
-    const loc=spec.south?south.at(6.72,4.83):pier.at(spec.slot,-1.47-spec.length*.5);
-    const heading=spec.south?108:pier.heading-90;
+    const sh=spec.shore?shoreAt(spec):null;
+    const loc=sh?launchPoint(sh):spec.south?south.at(6.72,4.83):pier.at(spec.slot,-1.47-spec.length*.5);
+    const heading=sh?110:spec.south?108:pier.heading-90;
     const boat=craft(data,water,spec);
     boat.group.name=spec.name;
-    Object.assign(boat.state,{id:spec.id,type:spec.type,length:spec.length,beam:spec.beam});
+    Object.assign(boat.state,{id:spec.id,type:spec.type,length:spec.length,beam:spec.beam,electric:!!spec.electric,kind:spec.like||spec.id});
     boat.launch(loc.x,loc.z,heading);boat.update(0);
     const rope=model();
-    if(!spec.south){
+    if(!spec.south&&!spec.shore){
       for(const side of [-1,1]){
         const a=pier.at(spec.slot+side*(spec.beam*.44+.361),-.88);
         const b=pier.at(spec.slot+side*spec.beam*.271,-1.58);
@@ -139,7 +159,8 @@ export function createFleet(data,water) {
     }
     const lines=rope.finish('amarres');
     group.add(boat.group,lines);
-    return {spec,boat,loc,heading,lines};
+    if(sh)boat.group.visible=false;
+    return {spec,boat,loc,heading,lines,shore:sh};
   });
   const base=entries[0];
   const crew=createCrew();
@@ -150,6 +171,7 @@ export function createFleet(data,water) {
     const {boat,loc,heading,lines}=active;
     boat.launch(loc.x,loc.z,heading);boat.update(0);
     crew.hide();
+    if(active.shore){boat.group.visible=false;api.onShore?.(active.shore.prop,true);}
     lines.visible=true;active=null;blocking=false;
   }
   function enter(id,x,z,heading) {
@@ -157,6 +179,7 @@ export function createFleet(data,water) {
     voyage++;
     const next=entries.find(e=>e.spec.id===id)||base;
     elapsed=0; active=next;next.lines.visible=false;next.boat.group.visible=true;
+    if(next.shore)api.onShore?.(next.shore.prop,false);
     const here=x==null?next.loc:{x,z};
     followYaw=heading??next.heading;
     previousLook=0;previousPitch=-6;orbitTime=0;
@@ -178,7 +201,7 @@ export function createFleet(data,water) {
       if(near){
         const [along,across]=pier.local(u,v);
         for(const other of entries) {
-          if(other===active||other.spec.south)continue;
+          if(other===active||other.spec.south||other.spec.shore)continue;
           if(Math.abs(along-other.spec.slot)<.42*(beam+other.spec.beam)
             && across< -1.38 && across> -1.5-other.spec.length)return false;
         }
@@ -188,7 +211,7 @@ export function createFleet(data,water) {
   }
   function update(dt,input,view) {
     for(const e of entries){
-      if(e===active)continue;
+      if(e===active||e.shore)continue;
       if(view){
         const d=distance(e.loc,view);
         e.boat.group.visible=e.lines.visible=d<480;
@@ -249,9 +272,13 @@ export function createFleet(data,water) {
     camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
   }
   function boarding(x,z){
+    // Sur la grève : le bateau posé le plus proche, à moins de 5 m.
+    let shore=null,best=5;
+    for(const e of entries)if(e.shore){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
+    if(shore)return {id:shore.spec.id,south:false,shore:true};
     const [a,b]=pier.local(x,z);
     if(pierDistance(x,z)<13.4 && b>=-1.42 && b<13.36&&a>-8&&a<31){
-      const near=entries.slice(0,-1).reduce((p,e)=>Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,base);
+      const near=entries.filter(e=>!e.spec.south&&!e.spec.shore).reduce((p,e)=>Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,base);
       return {id:near.spec.id,south:false};
     }
     const [u,v]=south.local(x,z);
@@ -260,20 +287,27 @@ export function createFleet(data,water) {
   }
   function disembark(){
     const place=active?.spec;
+    if(active?.shore){
+      // Retour sur la grève, à côté du bateau remis à sa place.
+      const sh=active.shore;
+      moor();
+      return {x:sh.x-gx*2.2,z:sh.z-gz*2.2,heading:110,pitch:-9,mode:'pied',fov:66,shore:true};
+    }
     const where=place?.south?south.at(7.5,.57):pier.at(place?.slot??3.1,.12);
     moor();
     return {...where,heading:place?.south?190:114,pitch:-9,mode:'pied',fov:66};
   }
   function home(){
     if(!active)return null;
-    const v=active.spec.south?south.at(7.37,1):pier.at(active.spec.slot,-1);
+    const v=active.shore?active.loc:active.spec.south?south.at(7.37,1):pier.at(active.spec.slot,-1);
     const s=active.boat.state;
     const bearing=(Math.atan2(v.x-s.x,s.z-v.z)/deg+360)%360;
     return {bearing,distance:distance(v,s),bearingOffset:wrap(bearing-s.heading)};
   }
-  return {group,entries,update,eye,enter,moor,disembark,boarding,home,
+  const api={group,entries,update,eye,enter,moor,disembark,boarding,home,
     get state(){return (active||base).boat.state;},
     set showCrew(value){showCrew=!!value;},get showCrew(){return showCrew;},
     get voyage(){return voyage;},
     get current(){return active?.spec;},get blocking(){return blocking;}};
+  return api;
 }

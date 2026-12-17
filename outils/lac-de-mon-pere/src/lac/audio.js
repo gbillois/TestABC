@@ -10,6 +10,7 @@
 import { clamp, smooth, rand, noise } from '../sierra/world.js'
 import { impact, rain, band, bubbles } from './audio/sierra-synth.js'
 import { outboard } from './audio/outboard.js'
+import { electricMotor, paddleWheel } from './audio/moteurs-doux.js'
 import { makePaddleBank } from './audio/paddle-sound.js'
 import * as V from './audio/voices.js'
 import { SKIES } from './weather.js'
@@ -301,6 +302,8 @@ export function createAudio(data, opts = {}) {
     beds.voile = layer('voile', V.flog(ac, random), 2600)
     beds.engine = layer('moteur',outboard(ac,rand(214372)),930)
     beds.propeller = layer('hélice',rush,1200)
+    beds.electrique = layer('moteur', electricMotor(ac, rand(55117)), 5200)
+    beds.pedalier = layer('pédalier', paddleWheel(ac, rand(9071)), 4800)
     const now = ac.currentTime
     for (const c of calls) c.next = now + 1 + 6 * random()
     return true
@@ -365,12 +368,26 @@ export function createAudio(data, opts = {}) {
   // Un seul impact à l'entrée de la pale et un chapelet de gouttes à sa
   // sortie. Coordonnées et transition sèche/mouillée communes avec l'eau.
   function propulsion(b) {
-    const motor=b?.type==='moteur'
+    const electric=!!b?.electric
+    const motor=b?.type==='moteur'&&!electric
     const hand=b?.id==='kayak'
+    const pedal=b?.type==='pédales'
     if(!motor){
       mix(beds.engine,0,0)
-      mix(beds.propeller,0,0)
+      if(!electric)mix(beds.propeller,0,0)
     }
+    // Moteur électrique de la Louisette : sifflement qui monte avec la puissance, bruissement de l'hélice.
+    if(electric){
+      const a=b.heading*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a)
+      const stern=locate(b.x-fx*b.length*.48,b.y+.15,b.z-fz*b.length*.48), th=Math.abs(b.throttle), near=1/Math.hypot(1,stern.distance/8)
+      mix(beds.electrique,(.004+th*.03)*near,stern.pan,2200+2600*th,.55+.75*th,.1)
+      mix(beds.propeller,(.002+th*.018)*near,stern.pan,500+800*th,.8+.3*th,.1)
+    } else mix(beds.electrique,0,0)
+    // Pédalo : la roue à aubes au rythme du pédalier (un tour par seconde à vitesse de croisière).
+    if(pedal){
+      const cad=Math.abs(b.throttle), at=locate(b.x,b.y+.2,b.z)
+      mix(beds.pedalier,(.01+.05*cad)*(cad>.03?1:0)/Math.hypot(1,at.distance/8),at.pan,4800,.45+.75*cad,.15)
+    } else mix(beds.pedalier,0,0)
     if(!hand)wetSide=0
     if(!motor&&!hand)return
     const a=b.heading*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a)
