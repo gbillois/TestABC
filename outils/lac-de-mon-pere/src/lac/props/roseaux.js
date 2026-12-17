@@ -260,10 +260,15 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
   // Touffes des photos d'abord (elles doivent y être quoi qu'il arrive), en eau peu profonde ou sur la berge humide.
   for (const c of clumps) {
     for (let k = 0; k < c.n && n < max; k++) {
-      const a = rnd() * 6.283, r = c.r * Math.sqrt(rnd());
+      // Massif dense au cœur, puis une frange qui s'éclaircit jusqu'à 2,3 fois le rayon, de tiges plus basses et
+      // espacées (demande du propriétaire : roseaux moins en paquets, plus diffus sur les bords).
+      const a = rnd() * 6.283, core = rnd() < .62;
+      const r = core ? c.r * Math.sqrt(rnd()) : c.r * (1 + 1.3 * rnd() ** 1.6);
+      const edge = core ? 0 : (r / c.r - 1) / 1.3;
+      if (!core && rnd() < edge * .6) continue;
       const px = c.x + Math.cos(a) * r, pz = c.z + Math.sin(a) * r;
       if (blocked(px, pz, true) || data.heightAt(px, pz) < -.75) continue;
-      put(px, pz, c.h[0] + (c.h[1] - c.h[0]) * rnd(), true, c.spent, c.lush);
+      put(px, pz, (c.h[0] + (c.h[1] - c.h[0]) * rnd()) * (1 - .45 * edge), true, c.spent, c.lush);
     }
   }
   // Puis le long des rives officielles (et de l'île) par pas de 0,5 m, seulement là où le massif est assez dense.
@@ -277,14 +282,16 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
     for (let k = 0; k < m; k++) {
       const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
       const w = weight(x, z);
-      if (w < .1) continue;
+      // (seuil abaissé : les massifs se prolongent en tiges éparses au lieu de s'arrêter net)
+      if (w < .02) continue;
       steps.push([x, z, (bx - ax) / L, (bz - az) / L, w]);
       total += w;
     }
   }
   const perW = (max - n) / Math.max(total, 1e-6);
   for (const [x, z, tx, tz, w] of steps) {
-    let count = w * perW;
+    // densité qui s'éteint doucement en bord de massif (plus de bord franc)
+    let count = w * perW * T.MathUtils.smoothstep(w, .02, .16);
     count = Math.floor(count) + (rnd() < count % 1 ? 1 : 0);
     let nx = -tz, nz = tx;
     if (shoreAt(x + nx, z + nz) < shoreAt(x - nx, z - nz)) { nx = -nx; nz = -nz; }
