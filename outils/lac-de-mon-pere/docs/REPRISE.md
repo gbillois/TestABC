@@ -210,6 +210,12 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   Wikimedia Commons et calées sur l'emprise et la hauteur IGN ; mise en lumière de nuit refaite (night.js) ; vue
   `chapelle` sur le parvis. Arc-en-ciel et jet d'eau en gouttes (features.js), Durgeon jusqu'au barrage (data.js BRAS).
 
+- Eau du lac d'après Sierra Water (water.js, precip.js : Fresnel exact, colonne d'eau sombre avec facteur 1/pi, disque
+  solaire GGX, éclats, Cox et Munk au loin) : plus de lac laiteux à midi ; ~45-50 i/s au départ sur le M4.
+- Promeneurs, joggeurs, chiens et cyclistes (promeneurs.js, boucle OpenStreetMap de 4,9 km dans promeneurs-osm.js, ODbL).
+- Chemin du tour du lac dessiné en entier (chemin.js : ruban de gravillon clair de 3 m sur le relief ; data.surChemin
+  écarte herbe, plantes et arbres).
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;

@@ -14,6 +14,7 @@ import {createBase} from './lac/base.js';
 import {createLoisirs} from './lac/loisirs.js';
 import {createDurgeon} from './lac/durgeon.js';
 import {createPromeneurs} from './lac/promeneurs.js';
+import {createChemin} from './lac/chemin.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -96,7 +97,11 @@ async function start() {
   // base avec ses trois grands platanes, gardent leurs arbres — vérifié contre la vue aérienne)
   const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
-  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
+  // le chemin du tour du lac (chemin.js) : ni arbre, ni herbe, ni plante dessus
+  const chemin = createChemin(data);
+  scene.add(chemin.mesh);
+  data.surChemin = chemin.surChemin;
+  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
   // peupliers fuselés au bord de l'eau) : un peuplier tous les 7 m, 24 à 29 m de haut.
   const peupliers = [];
