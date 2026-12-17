@@ -23,7 +23,8 @@ export function createViews(data) {
     // (même point que la photo IMG_0957), sans ambiance imposée : la météo reste celle choisie.
     {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-768,z:-247.9,heading:277,pitch:4,fov:64},
     {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.75,z:-246.4,above:6,heading:93,pitch:-9,fov:55},
-    {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:103,pitch:-4,fov:66,ambiance:summer},
+    // (départ du jeu : regard vers la Motte, cap 105°, par-dessus les bateaux du ponton)
+    {id:'depart',label:'Au ponton de la base',mode:'pied',...pier.at(.53,.24),heading:106,pitch:-1,fov:60,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),
     {id:'large',label:'La Caravelle au large',mode:'bateau',vessel:'caravelle',x:-560,z:-300,heading:0,pitch:-5,fov:66,
@@ -197,7 +198,8 @@ export function createControls(camera, dom, data, water, boat) {
     const dx = Math.sin(h), dz = -Math.cos(h);
     const vx=(dx*s.speed - dz*side*max*.84)*dt;
     const vz=(dz*s.speed + dx*side*max*.84)*dt;
-    const canWalk=(x,z)=>deckAt(x,z)!=null||!isWater(x,z);
+    // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
+    const canWalk=(x,z)=>deckAt(x,z)!=null||(!isWater(x,z)&&!data.inBuilding?.(x,z));
     const steps=s.mode==='pied'?Math.max(1,Math.ceil(Math.hypot(vx,vz)/.15)):1;
     for(let i=0;i<steps;i++){
       const nx=s.x+vx/steps, nz=s.z+vz/steps;
@@ -213,7 +215,8 @@ export function createControls(camera, dom, data, water, boat) {
     let y;
     if (s.mode === 'pied') {
       // Hauteur de l'œil : 1,65 m debout ; une vue peut la régler (accroupi au bord de l'eau, sur un marchepied).
-      y = (deckAt(s.x,s.z) ?? Math.max(ground, .2)) + s.eye;
+      // (sur l'enrobé et les trottoirs de la rue refaite, plus hauts que le relief IGN : data.surfaceAt, sol.js)
+      y = (deckAt(s.x,s.z) ?? Math.max(ground, data.surfaceAt?.(s.x, s.z) ?? -Infinity, .2)) + s.eye;
     } else if (s.mode === 'eau') {
       // Assis dans un dériveur : l'œil suit la houle et tangue légèrement.
       const w = water.heightAt(s.x, s.z);

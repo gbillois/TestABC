@@ -12,6 +12,7 @@ import {createFleet} from './lac/fleet.js';
 import {createVoisins} from './lac/voisins.js';
 import {createBase} from './lac/base.js';
 import {createGate} from './lac/portes.js';
+import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {createPerf} from './lac/perf.js';
 import {createPrecip, weatherizeScene, setSaison} from './lac/precip.js';
@@ -81,7 +82,11 @@ async function start() {
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
   // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
   const surRoute = coverMask([street.group]);
-  const skipArbre = (x, z) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3;
+  // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
+  data.surfaceAt = surfaceMap([street.group], data);
+  data.inBuilding = buildingMap(data);
+  // ni dans l'eau (pied plus bas que 10 cm au-dessus du lac : maxima LiDAR sur des branches au-dessus de l'eau)
+  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3;
   const trees = await createTrees(data, {low, orthoColor, skip: skipArbre});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
@@ -98,6 +103,9 @@ async function start() {
   // La Louisette et le pédalo de la grève : l'objet posé (props.js) disparaît pendant qu'on navigue avec.
   // D'autres navigateurs sur le lac (bateaux de l'école, planches à voile).
   const voisins = createVoisins(data, water, {low});
+  // les bateaux voisins sont des obstacles pour celui qu'on pilote (fleet.js : évitement et contact)
+  voisins.joueur = () => boat.current ? boat.state : null;
+  boat.obstacles = () => voisins.list.map(e => ({x: e.boat.state.x, z: e.boat.state.z, r: (e.spec.length || 3) * .5}));
   scene.add(voisins.group);
   // Le barreur (l'aventurier roux, le personnage du joueur) est visible par défaut en vue extérieure ; ?sansbarreur le cache.
   $('crew').checked=boat.showCrew=!params.has('sansbarreur');
@@ -140,7 +148,8 @@ async function start() {
     if (e.key.toLowerCase() === 'm' && !e.repeat) audio.toggle();
     else audio.start();
   });
-  const first = views.find(v => v.id === params.get('view')) || views[0];
+  // Départ par défaut : sur le ponton de la base, face à la Motte (demande du propriétaire).
+  const first = views.find(v => v.id === params.get('view')) || views.find(v => v.id === 'depart') || views[0];
   const baseExposure = {value: 1};
   setupUI({views, controls, weather, water, first, renderer, baseExposure, audio});
   controls.go(first);

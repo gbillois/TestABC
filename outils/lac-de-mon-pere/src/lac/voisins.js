@@ -318,9 +318,11 @@ export function createVoisins(data, water, {low} = {}) {
   function evite(e) {
     const s = e.boat.state, [fx, fz] = fwdOf(s.heading);
     let turn = 0;
-    for (const o of list) {
-      if (o === e) continue;
-      const dx = o.boat.state.x - s.x, dz = o.boat.state.z - s.z, d = Math.hypot(dx, dz);
+    const autres = list.map(o => o === e ? null : o.boat.state).filter(Boolean);
+    const j = api.joueur?.();
+    if (j) autres.push(j);
+    for (const o of autres) {
+      const dx = o.x - s.x, dz = o.z - s.z, d = Math.hypot(dx, dz);
       const ahead = (dx * fx + dz * fz) / (d || 1);
       if (d < 8 || (d < 14 && ahead > .3)) turn += (dx * fz - dz * fx > 0 ? 1 : -1) * 45 * (1 - d / 14);
     }

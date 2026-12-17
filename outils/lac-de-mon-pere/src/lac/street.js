@@ -870,7 +870,8 @@ export function createStreet(data, {low} = {}) {
   const replaced = new Set(), replacedObjs = new Set();
   const specs = {
     // maison à étage, pignon sur l'avenue : la « maison bleue », enduit bleu ciel
-    '-786,-248': {blue: true, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.918, .963, .995), roof: srgb(.58, .34, .23), doorFace: 0, doorAt: 0,
+    // (enduit bleu ciel franc : demande du propriétaire, « la maison bleue plus bleue »)
+    '-786,-248': {blue: true, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.66, .82, .97), roof: srgb(.58, .34, .23), doorFace: 0, doorAt: 0,
       chimneys: [[1.3, -2.35], [-3.1, -2.6]], attic: true},
     // maison basse aux panneaux solaires, pignon sur l'avenue
     '-776,-265': {storeys: 1, eave: 3, pitch: .58, wall: srgb(.95, .94, .9), roof: srgb(.66, .375, .25), doorFace: 1, doorAt: 1,

@@ -107,12 +107,13 @@ export function craft(data,water,spec) {
   // Masque d'eau : une ellipse invisible à la flottaison, à l'intérieur de la coque, qui n'écrit que la profondeur et
   // passe juste avant le lac (transparent, ordre -1) : l'eau n'est plus dessinée par-dessus le fond du bateau (on voyait
   // les vagues à travers le plancher de la Louisette). Pas pour les voiliers, dont le pont est au-dessus de l'eau.
-  if(spec.type!=='voile'){
-    const box=new T.Box3().setFromObject(mesh.group), size=box.getSize(new T.Vector3()), c=box.getCenter(new T.Vector3());
+  // (aussi l'Optimist, dont le fond est sous la flottaison : on voyait l'eau à la place du fond)
+  if(spec.type!=='voile'||spec.id==='optimist'){
+    // taille de la coque seule (la boîte englobante comprend voile, livarde ou moteur)
     const mask=new T.Mesh(new T.CircleGeometry(.5,40),new T.MeshBasicMaterial({colorWrite:false,transparent:true,depthWrite:true}));
     mask.rotation.x=-Math.PI/2;
-    mask.scale.set(size.x*.86,size.z*.82,1);
-    mask.position.set(c.x,-spec.y+.025,c.z);
+    mask.scale.set(spec.length*.84,spec.beam*.8,1);
+    mask.position.set(spec.id==='optimist'?-.05:0,-spec.y+.025,0);
     mask.renderOrder=-1;
     mask.name='masque-eau';
     mesh.group.add(mask);
@@ -236,10 +237,36 @@ export function createFleet(data,water) {
     elapsed+=dt;
     blocking=false;
     const drive={...input,clear(x,z,h){
-      const valid=clear(x,z,h);
+      // les autres bateaux (voisins.js) sont des obstacles : pas de traversée
+      const others=api.obstacles?.()||[];
+      const hit=others.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+active.spec.beam*.6);
+      const valid=!hit&&clear(x,z,h);
       if(!valid)blocking=true;
       return valid;
     }};
+    // Assistance d'évitement (comme Sierra Water) : sondes à 6, 11 et 16 m devant, à ±35° ; s'il n'y a plus assez d'eau
+    // ou qu'un bateau est devant, la barre tourne vers le côté le plus libre et l'on ralentit. Pas près du ponton, de la
+    // base de voile ni de la grève d'où l'on est parti (pour pouvoir accoster).
+    {
+      const s0=active.boat.state, near=pierDistance(s0.x,s0.z)<45||Math.hypot(s0.x+679,s0.z+339)<75||(active.shore&&Math.hypot(s0.x-active.shore.x,s0.z-active.shore.z)<22);
+      if(!near){
+        const others=api.obstacles?.()||[];
+        const libre=(ang,d)=>{
+          const [fx,fz]=fwdOf(s0.heading+ang), x=s0.x+fx*d, z=s0.z+fz*d;
+          let v=Math.min(1,Math.max(0,(-data.groundAt(x,z)-.25)/.6));
+          for(const o of others){const dd=Math.hypot(o.x-x,o.z-z);if(dd<o.r+4)v=Math.min(v,dd/(o.r+4));}
+          return v;
+        };
+        const ahead=Math.min(libre(0,6),libre(0,11)*1.2,libre(0,16)*1.5);
+        if(ahead<1){
+          const gauche=libre(-35,10)+libre(-60,7),droite=libre(35,10)+libre(60,7);
+          const pousse=(1-ahead)*(droite>=gauche?1:-1);
+          drive.rudder=T.MathUtils.clamp((drive.rudder||0)*ahead+pousse*1.2,-1,1);
+          if(drive.forward>0)drive.forward*=.35+.65*ahead;
+          if(active.spec.type==='voile')drive.sheet=Math.max(drive.sheet||0,(1-ahead)*.8);
+        }
+      }
+    }
     // Lancer dans l'axe tant que l'arrière n'a pas dégagé les autres coques.
     const b=active.boat.state, [a,t]=pier.local(b.x,b.z);
     const inRow=local(b.x,b.z)&&a>=0&&a<=26&&t>-7.21&&t<-1;
