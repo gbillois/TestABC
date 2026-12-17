@@ -84,6 +84,8 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     H = h;
     const pick = (a, k) => a[(graine * k + 3) % a.length];
     habiller(h, tenue || {cheveux: pick(CHEVEUX, 5), haut: pick(HAUTS, 7), bas: pick(BAS, 3)});
+    // Un enfant n'est pas un adulte réduit : tête proportionnellement plus grosse (vérificateur).
+    if (taille < .85) { const head = h.os[h.J.Head]; if (head) head.scale.setScalar(1 + (1 - taille) * .6); }
     root.add(h.groupe);
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }).catch(e => console.warn('équipage', e));
@@ -139,6 +141,13 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
       mainG = aftLeft ? tiller : sheet; mainD = aftLeft ? sheet : tiller;
     } else if (kayak && s.paddleGrips) {
       mainG = V().copy(s.paddleGrips[0]); mainD = V().copy(s.paddleGrips[1]);
+    } else if (motor && deckRef?.userData.motor) {
+      // Barre franche du moteur : le moteur pivote avec la barre, la main gauche sur la poignée.
+      const m = deckRef.userData.motor;
+      m.rotation.y = -(s.rudder || 0) * .45;
+      m.updateMatrix();
+      mainG = deckRef.userData.tillerTip.clone().applyMatrix4(m.matrix);
+      mainD = V(seat.x + .4, seat.y + .12, seat.z + .22);
     } else if (motor) {
       const angle = (s.rudder || 0) * .84, up = .164 * Math.sin(.47 - angle);
       mainG = V(-.247 + .25 * up + (id === 'barque' ? .05 : 0), .922 + up - (id === 'barque' ? .1 : 0), -.108 - .164 * Math.cos(.47 - angle));

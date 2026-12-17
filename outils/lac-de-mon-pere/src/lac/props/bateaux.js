@@ -262,6 +262,9 @@ export function createDinghy({L=2.46, B=.858, color=0x304846, inner=0x2d4944, na
     m.add(cowl, band, leg, bracket, tiller);
     m.position.set(-L / 2 - .05, sternHeight - .05, 0);
     boat.add(m);
+    // Le moteur pivote sur sa chaise pour barrer ; la poignée (bout de la barre) dans le repère du moteur.
+    boat.userData.motor = m;
+    boat.userData.tillerTip = new T.Vector3(.46, .25, 0);
   }
   boat.userData.size = {halfL: L / 2, halfW: B + .06};
   return boat;

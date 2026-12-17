@@ -139,7 +139,8 @@ function windsurf(seed) {
       const pts = [-1, 1].map(k => { const v = new T.Vector3(x, 1.5 - .2 * (-x / 2.05), k * .22 * Math.sin(Math.PI * Math.min(1, -x / 2.05 * 1.15))); rig.localToWorld(v); g.worldToLocal(v); return loc(v); });
       return pts[0].distanceTo(chest) < pts[1].distanceTo(chest) ? pts[0] : pts[1];
     };
-    const hF = hand(-.38), hA = hand(-.92);
+    // (assez loin du mât pour ne pas saisir le guindant ni le liseré de la voile : vérificateur)
+    const hF = hand(-.62), hA = hand(-1.18);
     // Le pied avant est à la droite du pilote si la voile est à tribord : on choisit pied et main selon le côté.
     const frontLeft = fwdFoot.x > aftFoot.x;
     H.poser({
