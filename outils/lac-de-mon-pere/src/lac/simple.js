@@ -235,6 +235,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('tour', tourne);
+    if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
     $('sPonton').lastElementChild.textContent = tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }

@@ -935,7 +935,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     // (enduit bleu ciel franc : demande du propriétaire, « la maison bleue plus bleue »)
     // (couleur reprise des vues de la petite rue, mai 2025 : bleu ciel un peu grisé, soubassement blanc ; façade sud : deux
     // fenêtres à l'étage à encadrement de pierre, un soupirail, un velux)
-    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.6, .73, .86), roof: srgb(.5, .33, .27), doorFace: 0, doorAt: 2, door: srgb(.55, .6, .62),
+    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.6, .71, .8), roof: srgb(.5, .33, .27), doorFace: 0, doorAt: 2, door: srgb(.55, .6, .62),
       plinth: srgb(.9, .9, .87), encadrement: true, pignonEst: srgb(.93, .93, .9),
       sud: {fenetres: [[-2.9, 3.0, .9, 1.3, .06], [.6, 3.0, .9, 1.3, .06], [-.6, .25, .55, .4, 0]], velux: [-3.4, 1.4, 2.4, .66]},
       // souche double de brique sur le pan nord, près du pignon de l'avenue (vue depuis l'avenue) ; porte d'entrée au bout
@@ -1112,7 +1112,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     {
       const A = [-793.6, -245.5], g = [.214, -.976], o = [-.976, -.214], P2 = (a, b) => [A[0] + g[0] * a + o[0] * b, A[1] + g[1] * a + o[1] * b];
       const coins = [P2(0, 0), P2(6, 0), P2(6, 3.4), P2(0, 3.4)], sol = Math.max(...coins.map(([x, z]) => ground(x, z))) + .05;
-      const bleu = srgb(.6, .73, .86), blanc = srgb(.9, .9, .87), rot = Math.atan2(o[1], o[0]);
+      const bleu = srgb(.6, .71, .8), blanc = srgb(.9, .9, .87), rot = Math.atan2(o[1], o[0]);
       const [mx, mz] = P2(3, 1.7);
       B.box(mx, sol - .6, mz, 3.4, .95, 6, rot, blanc, 3);                                   // soubassement
       B.box(mx, sol + .35, mz, 3.38, 2.0, 5.98, rot, bleu, 3);                                // murs jusqu'à 2,35 m
@@ -1308,6 +1308,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-765.4, -233], [-765.6, -228]], 1.2, .8, green);
   hedge([[-763,-254],[-763,-257.45]],1.61,1.36,green);
   hedge([[-768, -258.5], [-768, -253.8]], 1.2, .7, green);
+  // haie taillée continue derrière le muret du voisin du nord, côté avenue (vue de l'avenue, vérificateur)
+  hedge([[-758.6, -258.8], [-758.6, -269.2]], 1.5, .9, darkGreen);
   for (const [x, z, r, h] of [[-770, -245.5, 1.1, 1.1], [-768.5, -232, 1.3, 1.4], [-772.5, -236, .9, 1], [-760.5, -270, 1.4, 1.2], [-762, -275.5, 1, 1]])
     B.blob(x, ground(x, z) - .1, z, r, h, r, srgb(.2, .33, .1).multiplyScalar(.85 + .3 * rnd()), rnd, 9, 1);
   {

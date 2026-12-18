@@ -235,7 +235,7 @@ const SPECIES = [
     bark: [.38, .35, .3], fissure: .35, tint: [1.2, 1.22, .85]},
   // 8 : le vieux cerisier de la cour de la maison bleue (photo du propriétaire) : trois troncs gris à lichens qui s'écartent
   // dès 1 m, grosses branches presque horizontales, houppier large et bas, feuillage vert sombre qui retombe
-  {name: 'cerisier', fill: .62, H: 6.8, R: 3.9, cell: 0, crown: .4, stems: 3, nl: [6, 6, 4], LR: [.78, .6, .5], ANG: [1.0, .9, .8], Q: [.5, .5, .55],
+  {name: 'cerisier', fill: .5, H: 6.8, R: 3.9, cell: 0, crown: .4, stems: 3, nl: [6, 6, 4], LR: [.78, .6, .5], ANG: [1.0, .9, .8], Q: [.5, .5, .55],
     up: .02, droop: .035, lean: .5, shape: t => .7 + .7 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.1)), .5), sprayL: .9, spacing: .24,
     bark: [.43, .42, .39], fissure: .3, tint: [.8, .92, .72]},
 ];

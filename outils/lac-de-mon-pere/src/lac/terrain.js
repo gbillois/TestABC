@@ -233,6 +233,10 @@ export function createTerrain(data, {low, loader, anisotropy}) {
           float lum0=dot(diffuseColor.rgb,vec3(.3,.59,.11));
           vec3 raw=diffuseColor.rgb;
           diffuseColor.rgb=max(vec3(0.),mix(vec3(lum0),diffuseColor.rgb,1.45))*1.12;
+          // Ombres de l'orthophoto teintées de bleu violet (ciel, brume, compression) : sur le sol elles faisaient des taches
+          // violettes (vérificateur, Ludolac et vues du dessus) ; on les ramène à une ombre de sous-bois vert sombre.
+          float violet=smoothstep(.0,.07,raw.b-max(raw.g,raw.r*.9))*(1.-smoothstep(.22,.42,lum0));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.1,.05)*(.7+1.6*lum0),violet*.85);
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
           // fond du lac seulement dans le lac (carte des rives : négatif dans l'eau) : derrière la digue nord, les prés et les

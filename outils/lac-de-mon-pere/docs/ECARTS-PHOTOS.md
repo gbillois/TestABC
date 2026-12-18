@@ -224,3 +224,15 @@ Méthode : comparaison photo (haut) / rendu du jeu (bas) pour chaque couple `-co
 15. Bus/zone de stationnement et files d'attente non représentés près du Ludolac (≈(650,650)) — mineur.
 16. Enseignes/texte du club de voile absents (si voulu, prévoir panneau générique) — mineur, probablement volontaire.
 17. Ciel sans nuages lors des rendus alors que les photos en montrent — dépend du préréglage météo utilisé, mineur.
+
+
+## Tour 2 (18 décembre 2026) : corrections des deux rapports
+
+Corrigé et revu en image : teinte de façade de la maison bleue moins saturée ; cerisier moins dense ; haie taillée
+continue devant le voisin du nord côté avenue ; ombres violettes de l'orthophoto ramenées à un vert sombre de sous-bois
+(terrain.js) ; toboggans du Ludolac en boucles amples ; second toboggan bleu et blanc (escalier, plate-forme, glissière
+dans le bassin ludique). Affirmations du vérificateur écartées après contrôle : le garage existe (caché par le
+camping-car), les volets de la maison bleue sont bien blancs, le pavillon du club de voile est déjà blanc crème (le point
+de vue visait le hangar gris), le drapeau de plage proche de la caméra est à l'échelle, les piliers beiges du voisin sont
+ceux de la photo. Restent : la foule de la plage en plein été (limitée pour la fluidité), la passerelle de bois complète
+autour du dôme du Ludolac, la base de voile vue de l'eau (point de vue à recaler), la teinte de l'eau dans les criques.

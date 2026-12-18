@@ -229,8 +229,21 @@ export function createLoisirs(data, {low} = {}) {
     anim.push(t => { drap.rotation.y = Math.sin(t * 2.1) * .25; });
     tour.position.set(px, Math.max(y0, ludoSol), pz);
     group.add(tour);
+    // second toboggan (photos : structure bleue et blanche à l'ouest de la tour) : escalier et plate-forme de 5 m, glissière
+    // ouverte bleue qui descend en courbe dans le bassin ludique
+    {
+      const bleuT = new T.MeshStandardMaterial({color: 0x2f6fc4, roughness: .35}), blancT = new T.MeshStandardMaterial({color: 0xeef0f0, roughness: .5});
+      const [qx, qz] = [600, 517], yq = Math.max(h(qx, qz), ludoSol);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p2 = new T.Mesh(new T.BoxGeometry(.18, 5.2, .18), blancT); p2.position.set(qx + dx * 1.2, yq + 2.6, qz + dz * 1.2); group.add(p2); }
+      const pf = new T.Mesh(new T.BoxGeometry(2.8, .15, 2.8), bleuT); pf.position.set(qx, yq + 5.1, qz); group.add(pf);
+      for (let k = 0; k < 12; k++) { const m = new T.Mesh(new T.BoxGeometry(.9, .08, .3), blancT); m.position.set(qx - 2 + k * .02, yq + .42 * k, qz + 1.6 + k * .25); group.add(m); }
+      const ptsB = [];
+      for (let i = 0; i <= 40; i++) { const t = i / 40; ptsB.push(V(qx + 1.4 + 9 * t, yq + 5.1 - (5.1 - (ludoEau - yq) - .15) * Math.pow(t, .8), qz - 1 - 4 * Math.sin(t * Math.PI))); }
+      const gl = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(ptsB), 60, .5, 10, false), bleuT); group.add(gl);
+    }
     // deux toboggans : hélices qui descendent de la plate-forme jusqu'au bassin d'arrivée
-    for (const [sens, r0, tours] of [[1, 5.5, 1.6], [-1, 7.5, 1.2]]) {
+    // (boucles amples qui s'écartent de la tour, comme sur les photos — vérificateur)
+    for (const [sens, r0, tours] of [[1, 8, 1.25], [-1, 10.5, .95]]) {
       const pts = [];
       for (let i = 0; i <= 80; i++) {
         const t = i / 80, a = sens * t * tours * Math.PI * 2;
