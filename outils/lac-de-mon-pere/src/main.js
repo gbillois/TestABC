@@ -388,7 +388,7 @@ async function start() {
     time += dt;
     perf.t('simple', () => simple.update(dt));
     setSaison(weather.state.month, weather.state.day);
-    perf.t('base', () => base.update(dt));
+    perf.t('base', () => base.update(dt, camera, weather));
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     durgeon.update(dt);
     chapelle.update(weather.state.night || 0);

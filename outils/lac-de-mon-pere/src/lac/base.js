@@ -9,6 +9,8 @@ import * as T from 'three';
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import {createOptimist, createPedalo} from './props/bateaux.js';
 import {parcVoile} from './parc-voile.js';
+import {tableClub} from './table-club.js';
+import {activitesBase} from './activites-base.js';
 import {deckAt} from './dock.js';
 import {waterMask} from './props/outils.js';
 import {buvette} from './buvette.js';
@@ -131,27 +133,9 @@ export function createBase(data, {low} = {}) {
     }
   }
 
-  // ---- tables de pique-nique en bois grisé sur la pelouse de la pointe, posées sur des dalles
-  {
-    const wood = new T.MeshStandardMaterial({color: 0x8b8378, roughness: .9});
-    const slab = new T.MeshStandardMaterial({color: 0xb9b7b0, roughness: .95});
-    for (const [x, y, a] of [[22, -6, .6], [14, 3, .7], [26, -14, .5]]) {
-      const [px, pz] = osm(x, y);
-      if (h(px, pz) < .3 || deckAt(px, pz) != null) continue;
-      const t = new T.Group();
-      const box = (w, hh, d, X, Y, Z, m = wood) => { const b = new T.Mesh(new T.BoxGeometry(w, hh, d), m); b.position.set(X, Y, Z); t.add(b); return b; };
-      box(2.6, .05, 2.4, 0, .02, 0, slab);
-      box(2, .05, .8, 0, .76, 0);
-      for (const s of [-1, 1]) {
-        box(2, .045, .28, 0, .45, s * .62);
-        for (const e of [-1, 1]) { const leg = box(.07, .8, 1.5, e * .78, .4, 0); leg.rotation.x = 0; }
-      }
-      t.position.set(px, h(px, pz), pz);
-      t.rotation.y = a;
-      t.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-      group.add(t);
-    }
-  }
+  // L'aire de pique-nique est sur le replat, sous les platanes.
+  const table = tableClub(data,-663.24,-344.86,.7);
+  group.add(table);
 
   // ---- bouées de mouillage blanches devant la plage, bouée orange devant l'enrochement
   const buoys = [];
@@ -239,8 +223,10 @@ export function createBase(data, {low} = {}) {
   }
   // ---- photos du club : une cabane de bois avec des parasols rouges et des tables (la buvette), et des dériveurs à voiles
   // orange et vertes posés sur l'herbe de la pointe, avec des oriflammes FFV bleues et rouges.
+  const terrasse = buvette(data);
+  const ecole = activitesBase(data, parc, terrasse, table);
+  group.add(terrasse, ecole.group);
   {
-    group.add(buvette(data));
     // dériveurs à voiles colorées sur la pelouse de la pointe, voiles hissées (en attendant le cours)
     // (photos de la base, été : une rangée d'Optimist au bord de l'eau, voiles fluo jaune vert, corail et vert vif, quelques
     // voiles blanches numérotées ; vues du lac : une douzaine de coques blanches alignées devant les bâtiments)
@@ -344,8 +330,9 @@ export function createBase(data, {low} = {}) {
   }
 
   let t = 0;
-  function update(dt) {
+  function update(dt, camera, weather) {
     t += dt;
+    ecole.update(dt, camera, weather);
     buoys.forEach((b, i) => { b.position.y = .06 + .025 * Math.sin(t * 1.7 + i * 2.1); });
     flags.forEach((f, i) => { f.rotation.y = .25 * Math.sin(t * 1.4 + i * 1.7); });
   }

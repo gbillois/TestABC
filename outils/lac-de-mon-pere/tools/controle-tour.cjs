@@ -104,6 +104,7 @@ async function modele() {
       [-734.7,-259],[-731.2,-266],[-728,-271],[-725,-278],[-723.6,-284],[-725,-290.5],
       [-717,-288.5],...accesClub,...accesPonton.slice(1),ponton(berth,7.8),ponton(berth,.1),ponton(1.2,0)],
     barrage:[[1013.22,199.59],[1045.67,184.01]],
+    miseAEau:[[-682.15,-357.43],[-675.96,-364.90]],
     impasse:[[-758,-216.7],[-773,-220.4],[-793.5,-225.5],[-804,-226.7],[-825,-227.9],
       [-840,-229],[-854,-231.5],[-865,-232.4],[-871,-233],[-879,-234.5],[-891,-239.2]],
   };
@@ -247,6 +248,27 @@ async function vegetation() {
   const herbe=scene.getObjectByName('herbe'), flore=scene.getObjectByName('flore');
   const cadre=()=>new Promise(r=>requestAnimationFrame(r));
   const stats={brins:0,fleurs:0,racinesStables:0,arbresDetail:0};
+  // Les deux boucles de l'école de voile doivent rester praticables
+  // avec les objets ET les emprises de collision de la partie chargée.
+  const groupe=scene.getObjectByName('école-de-voile');
+  const fixes=groupe.children.filter(o=>!o.userData.trajet);
+  stats.trajectoires=0;
+  for(const g of groupe.children){
+    if(!g.getObjectByName('Tenue'))throw new Error('Équipier absent au club');
+    const trajet=g.userData.trajet;
+    if(!trajet)continue;
+    const n=Math.ceil(trajet.getLength()*10);
+    for(let i=0;i<n;i++){
+      const {x,z}=trajet.getPointAt(i/n);
+      if(d.groundAt(x,z)<.14||fixes.some(o=>Math.hypot(o.position.x-x,o.position.z-z)<.7))
+        throw new Error('Trajectoire dans un groupe ou dans l’eau à '+x+' / '+z);
+      for(const [u,v] of [[0,0],[.31,0],[-.31,0],[0,.31],[0,-.31]]){
+        if(d.inBuilding(x+u,z+v))throw new Error('Trajectoire dans le matériel à '+x+' / '+z);
+      }
+    }
+    stats.trajectoires++;
+  }
+  if(stats.trajectoires<3)throw new Error('Activité manquante sur les cales');
   // Mesurer la pose finale et non le seul angle du groupe, pour
   // détecter aussi une inversion du modèle sur la serviette.
   stats.serviettes=0;stats.nageurs=0;

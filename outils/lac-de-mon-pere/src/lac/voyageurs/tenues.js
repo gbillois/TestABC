@@ -9,6 +9,8 @@ const coupes={
   debardeur: {manche:0,short:.65,sport:true,taille:.947},
   maillot:   {manche:.54,short:.81,sport:true,panneau:true,taille:.96},
   collant:   {manche:1.88,sport:true,panneau:true,zip:true,taille:.95},
+  deriveur:  {manche:.63,short:.89,sport:true,gilet:true,taille:.96},
+  neoprene:  {manche:1.94,sport:true,gilet:true,taille:.95},
   cycliste:  {manche:.76,short:.89,sport:true,panneau:true,zip:true,taille:.94},
   coupevent: {manche:1.98,sport:true,capuche:true,panneau:true,zip:true},
   polo:      {manche:.62,col:true},
@@ -109,6 +111,45 @@ export function confection(H,modele,corpulence=1) {
     else for(const i of [1,3]){
       const [x,y,z,os]=points[i];
       ovale(x,y,z+.004,.005,.005,.002,SEMELLE,os,1,7,4);
+    }
+  }
+  if(coupe.gilet) {
+    // Aide à la flottabilité courte à larges emmanchures. La mousse,
+    // les sangles et la fermeture suivent les mêmes vertèbres que le
+    // vêtement, y compris quand on se penche au-dessus d'une coque.
+    const r=largeur*(.981+.88*(gabarit-1))+.023;
+    const y0=ceinture+.044, y1=yEpaule-.087;
+    const forme=(t,s,c,e=0)=>{
+      const rx=r*(.971+.077*t)+e,rz=(.143+.022*t)*gabarit+e;
+      return [.003+s*rx,y0+(y1-y0)*t,-.008+c*rz];
+    };
+    const fils=[[-.01,-.028],[0,-.004],[.025,0],[.24,0],[.5,0],[.72,0],[.918,0],[1,-.005],[1.028,-.021]];
+    serie(32,fils,([t,e],s,c)=>{
+      const [x,y,z]=forme(t,s,c,e);
+      point(x,y,z,abs(s)>.924?ANTHRACITE:PAN,dos(y),1-.26*abs(s)**6);
+    });
+    for (const t of [.18,.617]) {
+      serie(32,[t-.064,t-.056,t+.055,t+.066],(f,s,c)=>{
+        const [x,y,z]=forme(f,s,c,.004);
+        point(x,y,z,NOIR,dos(y));
+      });
+      const [,y,z]=forme(t,0,1,.005);
+      ovale(.044,y,z-.002,.026,.018,.009,ANTHRACITE,dos(y),1.2,10,5);
+      ovale(.043,y,z+.004,.009,.012,.005,INOX,dos(y),.81,8,4);
+    }
+    galon(fils.slice(1,-1).map(([t])=>{
+      const [x,y,z]=forme(t,0,1,.004);
+      return [x,y,z,dos(y)];
+    }),.005,NOIR,J.Spine2);
+    for(const s of [-1,1]) {
+      const x=.003+s*largeur*.592;
+      // Bretelles rembourrées de section ovale et pattes réfléchissantes.
+      serie(14,[[y1-.045,.122],[y1+.011,.12],[y1+.102,.077],[yCol+.016,.009],
+        [yCol+.014,-.054],[y1+.088,-.102],[y1,-.14],[y1-.038,-.135]],([y,z],u,w,a,j)=>{
+        const angle=Math.atan2(y-y1,z);
+        point(x+.034*u,y+.019*w*sin(angle),z+.02*w*cos(angle),y>yEpaule+.034?ANTHRACITE:PAN,dos(y));
+      });
+      ovale(x,y1+.052,.122,.021,.027,.007,INOX,J.Spine2,1.3,10,5,-.51);
     }
   }
   if(capuche){
