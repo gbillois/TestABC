@@ -23,6 +23,7 @@
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
 import {CIMES} from './cimes-ign.js';
+import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
 import {weatherUniforms} from './precip.js';
 import {distantTrees} from './canopy.js';
@@ -707,13 +708,29 @@ const LODS = [
   {d: 190, keep: .155, wood: 1},
 ];
 
+// Rayon maximal du bois ET des feuilles, du pied à la hauteur demandée.
+// Calculé une fois par modèle. Les cépées peuvent presque toucher le sol
+// à plusieurs mètres du tronc, bien au-delà du rayon fourni par le LiDAR.
+function enveloppeBasse(wood, leaves) {
+  const rayons = new Float32Array(2 + Math.ceil(leaves.top * 10));
+  for (const {geometry} of [wood,leaves]) {
+    const p = geometry.attributes.position;
+    for (let i=0; i<p.count; i++) {
+      const j = Math.max(0, Math.min(rayons.length-1, Math.floor(p.getY(i)*10)));
+      rayons[j] = Math.max(rayons[j], Math.hypot(p.getX(i),p.getZ(i)));
+    }
+  }
+  for (let j=1; j<rayons.length; j++) rayons[j] = Math.max(rayons[j], rayons[j-1]);
+  return y => rayons[T.MathUtils.clamp(Math.floor(y*10),0,rayons.length-1)];
+}
+
 export function buildSpecies(low) {
   return SPECIES.map((sp, k) => {
     const tree = grow(sp, 100 + k * 17);
     const wood = woodGeometry(tree.axes, sp);
     const leaves = sprayGeometry(tree.sprays, sp, 100 + k);
     if (low) leaves.count = Math.round(leaves.count * .6);
-    return {sp, wood, leaves, top: leaves.top};
+    return {sp, wood, leaves, top: leaves.top, rayonBas: enveloppeBasse(wood,leaves)};
   });
 }
 
@@ -792,7 +809,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   if (!given) for (let i=list.length-1;i>=0;i--) {
     const [x,z,h,rad] = list[i];
     const marge = Math.min(2.5, .8 + (rad || 2)*.12);
-    if (data.groundAt(x,z)<.08 || data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
+    if (data.groundAt(x,z)<.08 || data.niveauRiviere(x,z)!=null || data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
   }
   // L'orthophoto et les cimes à 50 cm permettent de rétablir les
   // alignements que la grille à 2 m confond avec la rive. Une cime qui
@@ -809,7 +826,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       if (couleur.g < .84 * couleur.r || couleur.g < .68 * couleur.b ||
           Math.max(couleur.r,couleur.g,couleur.b) > .37) continue;
       const marge = .92 + .16 * rayon;
-      const admissible = (x,z) => data.groundAt(x,z) > .11 && !data.surChemin(x,z,marge)
+      const admissible = (x,z) => data.groundAt(x,z) > .11 && data.niveauRiviere(x,z)==null && !data.surChemin(x,z,marge)
         && !data.surDalle(x,z,.8) && !data.inBuilding(x,z) && !data.surRoute(x,z);
       let x = cx, z = cz;
       if (!admissible(x,z)) {
@@ -827,8 +844,27 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       list.push([x,z,h,rayon,colonne]);
     }
   }
+  if (!given) {
+    // Jeunes sujets de la bande engazonnée au sud de l'aire. Cimes
+    // isolées sur l'orthophoto, sous le seuil du lissage automatique.
+    for (const [x,z,h] of [[-742.25,-181.75,2.7],[-742.75,-176.25,2.7],[-746.25,-172.25,2.9],
+      [-749.25,-141.25,3.4],[-752.75,-126.75,3.7],[-748.25,-113.75,4.2]]) {
+      if (!data.surRoute(x,z) && !data.surChemin(x,z,1.3) && !list.some(([a,b])=>Math.hypot(a-x,b-z)<2.5))
+        list.push([x,z,h,h*.31,0,0]);
+    }
+    // Réservations du mail et de la terrasse du restaurant. Un seul
+    // tronc par fosse, même lorsqu'une cime est aussi relevée par le MNH.
+    for (const [j,[x,z]] of [...MAIL,[820.94,510.43]].entries()) {
+      for (let i=list.length-1;i>=0;i--)
+        if (Math.hypot(list[i][0]-x,list[i][1]-z)<2.6) list.splice(i,1);
+      if(!data.surRoute(x,z) && !data.inBuilding(x,z) && !data.surChemin(x,z,1.3)){
+        const terrasse = j===MAIL.length;
+        list.push([x,z,terrasse?7.8:5.34+.44*Math.sin(j*12.23),terrasse?2.45:1.9,0,0]);
+      }
+    }
+  }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
-    const ground = data.heightAt(x, z);
+    const ground = (data.groundAt || data.heightAt)(x, z);
     let k;
     if (forced != null) k = forced;
     else if (espece && espece(x, z, h) != null) k = espece(x, z, h);
@@ -842,9 +878,26 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       const q = r();
       k = h > 14 ? (q < .5 ? 1 : 6) : q < .3 ? 6 : q < .45 ? 7 : 0;
     }
+    const echelle = k => T.MathUtils.clamp(rad / species[k].sp.R, h/species[k].top*.65, h/species[k].top*1.5);
+    let sx = echelle(k);
+    if (!given && data.bordChemin) {
+      const p = data.bordChemin(x,z);
+      if (p.distance < 13) {
+        // Réserver 2,65 m au-dessus du chemin, avec marge pour la pente
+        // et le vent. Si la couronne basse est trop large, privilégier
+        // un port en hauteur (frêne) avant de réduire son envergure.
+        const libre = data.groundAt(p.x,p.z) + 2.85 - ground;
+        const limite = t => (p.distance - .28) / species[t].rayonBas(libre * species[t].top/h);
+        if (limite(k) < sx*.78 && limite(6)/echelle(6) > limite(k)/sx) {
+          k = 6;
+          sx = echelle(k);
+          willow = false;
+        }
+        sx = Math.min(sx,limite(k));
+      }
+    }
     const s = species[k].sp;
     const sy = h / species[k].top;
-    const sx = Math.min(sy * 1.5, Math.max(sy * .65, rad / s.R));
     const col = new T.Color();
     orthoColor(x, z, col);
     const l = col.r * .3 + col.g * .59 + col.b * .11;
@@ -855,7 +908,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // Un toit clair ou un reflet dans la cellule IGN ne doit pas blanchir le feuillage.
     col.lerp(new T.Color(.053, .098, .025), .48);
     col.multiplyScalar(Math.min(1, .147 / col.g));
-    return {k, x, y: ground, z, h, rad, willow, rot: r() * TAU, sx, sy, seed: r(), col};
+    return {k, x, y: ground, z, h, rad, rayonRendu: sx * s.R, willow, rot: r() * TAU, sx, sy, seed: r(), col};
   });
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs

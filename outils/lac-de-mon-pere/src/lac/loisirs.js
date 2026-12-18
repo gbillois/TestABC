@@ -81,7 +81,7 @@ export function createLoisirs(data, {low, water} = {}) {
         if (!data.surDalle(px, pz) || data.dansBassin(px, pz, .8)) return false;
       } else {
         const y = data.groundAt(px, pz);
-        if (!inPoly(px, pz, OSM.plage) || y < .3 || Math.abs(y - h0) > .115 || Math.hypot(px - 785, pz - 468) > 46) return false;
+        if (!data.plage.surSable(px,pz) || y < .3 || Math.abs(y - h0) > .115) return false;
       }
     }
     emplacements.push({x, z});
@@ -272,11 +272,7 @@ export function createLoisirs(data, {low, water} = {}) {
     balancoire: [-323, 333.5], tour: [-321.5, 345.5], pyramide: [-310.3, 339.8], ressorts: [[-311.5, 334.8], [-306, 331], [-303.5, 335]],
     banc: [[-318, 324.8], [-311, 327.4]],
   });
-  // et celle de la rive est, derrière la plage (orthophoto)
-  aireDeJeux({
-    zone: [[733.1, 510.1], [750.2, 513.8], [748.9, 532.2], [723.1, 525.5], [723.1, 519.3]],
-    balancoire: [726.5, 521.5], tour: [742.3, 516.8], pyramide: [745.5, 526.5], ressorts: [[738.9, 523], [736.5, 526.3], [740.8, 528.6]], banc: [[731, 512.6]],
-  });
+  // Les jeux de la rive est sont désormais ceux de la maquette de la plage.
 
   // ---------------------------------------------------------------- pêcheurs
   const pecheurs = [];
@@ -353,7 +349,7 @@ export function createLoisirs(data, {low, water} = {}) {
       }
     };
     const [px, pz] = centre(sable);
-    tire(px, pz, 60, (x, z) => inPoly(x, z, sable) && h(x, z) > .15, low ? 6 : 18, ['allonge', 'assis', 'allonge', 'debout']);
+    tire(px, pz, 57, (x, z) => data.plage.surSable(x,z) && !data.surChemin(x,z,.65) && h(x, z) > .3, low ? 6 : 18, ['allonge', 'assis', 'allonge', 'debout']);
     tire(px, pz, 70, (x, z) => inPoly(x, z, OSM.baignade) && h(x, z) < -.4 && h(x, z) > -1.4, low ? 3 : 7, ['nage']);
     for (const b of bassins) { const [bx, bz] = centre(b); tire(bx, bz, 30, (x, z) => inPoly(x, z, b) && data.dansBassin(x, z, -.54), low ? 2 : 6, ['bassin']); }
     const [lx, lz] = centre(OSM.bassin2);

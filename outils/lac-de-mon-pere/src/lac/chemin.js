@@ -2,6 +2,7 @@
 // Un seul axe pour le terrain, la végétation, les passants et le mode « Autour du lac ».
 import * as T from 'three';
 import {TOUR as OSM} from './promeneurs-osm.js';
+import {barrage} from './hydrologie.js';
 
 // [indice du relevé OSM, déport en mètres vers le lac]. Coupes perpendiculaires
 // au chemin, interpolées sous les houppiers. 981 = premier point de la boucle.
@@ -9,7 +10,8 @@ const calage = [
   [0,3.2],[3,3],[7,2.4],[9,1.3],[11,0],[13,-.9],[17,-.5],[23,-.1],[27,.8],[32,2.7],[36,3.2],[44,2.9],[47,2],[53,-.5],[56,-.5],[62,.8],[67,-.6],[70,-.8],[75,-.2],[82,-.6],[86,.1],
   [98,-.1],[106,-1],[112,-1],[116,-.2],[127,-.7],[129,0],[133,0],[139,2.9],[144,1.2],[147,1.2],[151,.3],[163,0],[168,.7],[173,3],[179,.7],[193,.5],[196,0],[205,.8],[212,.1],[230,.7],[245,0],
   [254,.1],[269,.4],[282,-.1],[288,1.1],[295,.2],[301,-.5],[310,.1],[318,0],[325,-.5],[328,0],[330,.1],[333,0],
-  // La zone en travaux reste sur le tracé d'origine.
+  [337,.25],[342,.4],[345,.5],[348,.2],[352,.3],[357,.1],[361,.1],[367,.1],[369,0],
+  [372,0],[374,.72],[379,.8],[384,.52],[386,.4],[388,.1],[391,0],
   [396,0],[404,.35],[409,.5],[418,.3],[425,.1],[436,0],[442,.2],[452,-.3],[472,-.4],[480,0],
   [535,0],[545,.35],[556,.2],[573,.1],[610,.05],[625,.35],[635,0],[649,-.15],[678,.05],[700,-.1],[726,-.2],[759,-.2],[776,0],
   [784,-.6],[792,-1.3],[796,-.65],[800,-1.35],[806,-1.7],[809,-1.8],[814,-.7],[817,-.4],[820,-1.1],[824,-.7],[826,0],[832,0],[837,0],[849,0],
@@ -17,7 +19,7 @@ const calage = [
 ];
 const profils = [
   [0,3.1],[60,3.1],[80,3.25],[140,3.1],[180,3.35],[205,3.15],[225,2.7],[238,3.1],[247,3.45],[286,3.2],[305,3.4],
-  [328,3.2],[332,2.4],[336,2.4],[337,3],[396,3],[445,3.1],[473,3],[530,2.95],[550,3.2],[600,3.2],[620,3],[663,2.85],
+  [328,3.2],[332,2.4],[336,2.4],[337,3.1],[343,3],[347,3.35],[362,3.1],[370,3.2],[372,4.35],[375,4.8],[384,4.8],[389,4.5],[392,4.9],[395,3.15],[396,3],[445,3.1],[473,3],[530,2.95],[550,3.2],[600,3.2],[620,3],[663,2.85],
   [717,2.9],[755,3.1],[780,2.9],[816,2.95],[825,3],[849,3],[853,3.75],[871,3.75],[880,3.25],[915,3.15],[941,3.3],[965,3],[981,3.1]
 ];
 function lire(table, i) {
@@ -38,7 +40,14 @@ for (let i = 0; i < N; i++) {
 // autour du guichet puis traversée de la desserte de la base.
 TOUR.set([774.9,331.5, 775.37,336.4, 775.84,341.4, 776.31,346.4, 776.85,351.4], 2*332);
 TOUR.set([-715.5,-249.8, -716.2,-254.5, -718.9,-258.5, -722.4,-261.6, -726.3,-264.5, -728.3,-268.6,
-  -726.8,-273.3, -724.2,-277.5, -723.2,-282.3, -724.7,-287, -725,-291, -719.5,-294.3], 2*827);
+  -727.8,-273.3, -725.1,-277.5, -723.6,-282.3, -725.1,-287, -725,-291, -719.5,-294.3], 2*827);
+
+// Du portail à la passerelle, en contournant la pelouse de la pointe.
+// Les mêmes points guident la marche automatique depuis la maison.
+export const accesClub = [[-713.6,-286.1],[-710,-284],[-705,-278.2],[-700,-273.3],
+  [-696.9,-274.9],[-692.4,-280.4],[-688,-288],[-678,-302],[-664,-320],[-661,-327],[-661.8,-334.1]];
+export const accesPonton = [accesClub.at(-1),[-658.3,-334.5],[-655.2,-334.3],[-652.5,-335.7],
+  [-650.1,-338.6],[-649.4,-341.8],[-650,-345.6],[-650.57,-348.6]];
 
 // Accès visibles de part et d'autre du tour. Ne pas prendre une ombre
 // d'arbre ou une voiture claire sur l'orthophoto pour une coupure de la voie.
@@ -51,11 +60,22 @@ const acces = [
   [4.1, [[-130.1,279.8],[-131.8,292.1]]],
   [1.4, [[-30.6,270.2],[-24.8,295.4],[-22,310.7]]],
   [2.1, [[486,485],[480.5,488.8],[476.4,490.6],[472,498],[463.9,506],[462.3,508.2],[463.7,516.5],[459.7,524.6],[450.4,531.9],[449.3,541.6],[445.9,555.4]]],
+  // Plage : accès aux deux pontons, promenade des jeux et allée du Ludolac.
+  [2.65, [[772.6,402.5],[773.3,404.7],[778,405.6],[785.9,405.4]], [1.65,3,3.6,5.1]],
+  [2.3, [[769.9,405.6],[773.3,404.7]]],
+  [4.85, [[795,525.95],[810,530.4],[835,538],[915,563.5],[936.5,570]]],
+  [3.1, [[705.6,490.6],[703.5,495.1],[701.5,499.3],[701.3,502.2],[702,508.8],[704.3,518.8],[706.8,528.8],[708.1,536.1],[707.6,542],[703.1,553],[698.5,565]]],
+  [3, [[677,515.5],[694.4,517.4],[704.3,518.8]]],
   [2.6, [[775,311.4],[782,317.8],[799.1,322.4],[819.1,321.2],[832.8,315.8],[857.5,301.2],[867.9,286.5],[878,262.1],[887.3,246.6],[902.3,237.7],[923.1,233.5],[944.4,235.8],[963.5,241.5],[978.5,261],[989,269],[999.7,270.6],[1014.9,263.2]]],
+  // Accès du barrage, de part et d'autre du tablier.
+  [3.7, [[1014.9,263.2],[1019.4,258.4],[1020,255.7],[1015,250.8],[1010.4,244.3],[1006.1,235],[1005.2,225.4],[1006.8,215.4],[1010.7,204.6],barrage.versMonde(15,0)]],
+  [7.6, [[1008,211],[1009.8,205.6],[1011.3,201.4]], [3.7,7.6,5.8]],
+  [1.9, [barrage.versMonde(-15,0),[1046.5,183.2],[1048.1,180.7],[1048.6,177.6],[1047.6,174.8],[1039.7,161.4],[1026.6,141],[1018.4,124.4],[1008.1,104.3]]],
   // Accès aux cales et promenade côté lac de la base.
-  [4.2, [[-715,-282],[-704,-274],[-699,-273],[-694,-278],[-688,-288],[-678,-302],[-664,-320],[-661,-327],[-654,-333]]],
+  [4.2, accesClub],
+  [1.73, accesPonton],
   [3.7, [[-670,-312],[-657,-302]]],
-  [3.3, [[-665,-322],[-659,-331],[-649,-335]]],
+  [3.3, [[-665,-322],[-662,-329],[-661.8,-334.1],[-665.4,-341.1],[-669.5,-346]]],
   [3.2, [[-713,-345],[-705,-346],[-698,-356],[-685,-371]]],
 ];
 const G = 10, key = (i,j) => i * 10000 + j;
@@ -70,9 +90,15 @@ export function createChemin(g) {
   function segment(ax,az,bx,bz,wa,wb,draw=true) {
     const dx = bx-ax, dz = bz-az, l2 = dx*dx+dz*dz;
     if (!l2) return;
-    const d = (x,z) => {
+    const d = (x,z,voisin) => {
       const t = Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l2));
-      return Math.hypot(x-ax-t*dx,z-az-t*dz) - .5*(wa+t*(wb-wa));
+      const bord = Math.hypot(x-ax-t*dx,z-az-t*dz) - .5*(wa+t*(wb-wa));
+      if (voisin && bord < voisin.distance) {
+        voisin.distance = bord;
+        voisin.x = ax + t*dx;
+        voisin.z = az + t*dz;
+      }
+      return bord;
     };
     const m = .5*Math.max(wa,wb)+3;
     const x0 = Math.floor(Math.min(ax,bx)-m), z0 = Math.floor(Math.min(az,bz)-m);
@@ -90,11 +116,12 @@ export function createChemin(g) {
   }
   for (let i=0; i<N; i++) {
     const j = (i+1)%N;
-    // Le tablier, l'aire et la cour sont déjà modélisés. Exclure la plage en travaux.
-    const draw = i<332 || i>=336 && i<337 || i>=396 && i<827 || i>=848;
+    // Le tablier, l'aire et la cour sont déjà modélisés.
+    const draw = i<332 || (i>=336 && i<827) || i>=848;
     segment(TOUR[2*i],TOUR[2*i+1],TOUR[2*j],TOUR[2*j+1],largeur[i],largeur[j],draw);
   }
-  for (const [width,line] of acces) for (let i=1;i<line.length;i++) segment(...line[i-1],...line[i],width,width);
+  for (const [width,line,profil] of acces) for (let i=1;i<line.length;i++)
+    segment(...line[i-1],...line[i],profil?.[i-1]??width,profil?.[i]??width);
   const tex = new T.DataTexture(pixels,w,h,T.RedFormat);
   tex.minFilter = tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
@@ -103,5 +130,15 @@ export function createChemin(g) {
     if (list) for (const d of list) if (d(x,z)<marge) return true;
     return false;
   }
-  return {tex,rect: new T.Vector4(g.x0,g.z0,w,h),surChemin};
+  // Pour les houppiers, chercher le bord le plus proche jusque dans
+  // les cases voisines. Réserver la requête rapide au placement des brins.
+  function bordProche(x,z) {
+    const p = {distance: Infinity}, i = Math.floor(x/G), j = Math.floor(z/G);
+    for (let b=j-1; b<=j+1; b++) for (let a=i-1; a<=i+1; a++) {
+      const list = grid.get(key(a,b));
+      if (list) for (const d of list) d(x,z,p);
+    }
+    return p;
+  }
+  return {tex,rect: new T.Vector4(g.x0,g.z0,w,h),surChemin,bordProche};
 }

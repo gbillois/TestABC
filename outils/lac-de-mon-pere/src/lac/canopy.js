@@ -106,11 +106,11 @@ export function distantTrees(trees, uniforms, low) {
     geo.setAttribute(name, a); return a;
   };
   const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 2);
-  trees.forEach(({x, y, z, h, rad, k, seed, col, willow}, i) => {
+  trees.forEach(({x, y, z, h, rad, rayonRendu = rad, k, seed, col, willow}, i) => {
     const idx = willow ? 12 : (k === 4 || k === 5) ? 8 : k % 2 * 4;
     origin.setXYZW(i, x, y, z, h * (1.002 + seed*.094));
     shade.setXYZW(i, col.r, col.g, col.b, seed);
-    shape.setXY(i, rad * (idx === 8 ? 2.49 : 3.08), idx + Math.floor(seed * 4));
+    shape.setXY(i, rayonRendu * (idx === 8 ? 2.49 : 3.08), idx + Math.floor(seed * 4));
   });
   const mat = new T.ShaderMaterial({
     uniforms: {...uniforms, crowns: {value: crowns(low ? 128 : 256)}},

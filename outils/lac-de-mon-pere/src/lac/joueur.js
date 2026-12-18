@@ -6,7 +6,7 @@ import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
-export const VUES_TIERS = new Set(['papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
+export const VUES_TIERS = new Set(['bord', 'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
 
 export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}) {
   const c = controls.state;

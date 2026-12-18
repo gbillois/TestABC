@@ -2,25 +2,28 @@
 // annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
 import {vessels} from './fleet.js';
-import {pier} from './dock.js';
+import {pier, berth} from './dock.js';
+import {accesClub, accesPonton} from './chemin.js';
 
 const $ = id => document.getElementById(id);
 
 // Trajet à pied relevé sur l'orthophoto (vue du dessus du jeu) : le jardin de la maison bleue, le portillon, le passage
 // piéton de l'avenue, le trottoir côté lac, le carrefour de la base, la promenade le long du club, la passerelle, le ponton.
+const dalle = (a,b) => {const {x,z}=pier.at(a,b);return [x,z];};
 const ROUTE = [
-  [-768, -247.9], [-767.5, -248.9], [-762.5, -248.9], [-760.5, -248.65], [-755.4, -243.13], [-746.6, -241.43], [-744.3, -252],
-  [-744, -270], [-743, -284], [-737, -291], [-725, -292], [-712, -280], [-700, -272], [-690, -282], [-680, -295],
-  [-670, -312], [-662, -328], [-655, -341], [-651.2, -347.6], [-646.4, -355.2], [-647, -357.9],
+  [-771.8,-248.9],[-767.5,-248.9],[-762.43,-248.9],[-760.4,-248.65],[-755.4,-243.13],
+  [-747,-241.6],[-742.6,-240.95],[-740.7,-244.7],[-739.2,-249.3],[-738,-254.8],
+  [-734.7,-259],[-731.2,-266],[-728,-271],[-725,-278],[-723.6,-284],[-725,-290.5],[-717,-288.5],
+  ...accesClub,...accesPonton.slice(1),dalle(berth,7.8),dalle(berth,.1),dalle(1.2,0),
 ];
-// Repères annoncés à la voix pendant la marche (indice du point de passage).
-const ETAPES = {2: 'Le portillon du jardin', 4: 'Le passage piéton', 9: 'Le carrefour de la base de voile',
-  12: 'Le club de voile', 18: 'La passerelle du ponton'};
+const ETAPES = {2:'Le portillon du jardin',4:'Le passage piéton',14:'Le carrefour de la base de voile',
+  17:'Le club de voile',[ROUTE.length-4]:'La passerelle du ponton'};
 const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
   pedales: 'Pédalo du ponton', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la grève'};
 // Les lieux du menu ALLER VERS : [nom du bouton, vue (camera.js), phrase dite]
 const LIEUX = [
   ['Maison bleue', 'papa', 'Devant la maison bleue.'],
+  ['Bord du lac', 'bord', 'Au bord du lac, devant la maison bleue, face à la Motte.'],
   ['Le jardin', 'maison', 'Dans le jardin de la maison bleue.'],
   ['La fenêtre', 'fenetre', 'À la fenêtre de l\'étage.'],
   ['Le ponton', 'depart', 'Au bout du ponton de la base de voile.'],
@@ -104,7 +107,7 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
     dire('Naviguer : choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
-  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; }
+  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; }
   function autourDuLac() {
     stop();
     const d = $('simpleAutour');
@@ -240,7 +243,34 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   // RÉGLAGES : ouvre (ou referme) le panneau de réglages détaillé, déplié ; il est fermé au départ.
   const panneau = $('panel');
   panneau.classList.add('ferme');
+  // RÉGLAGES : seulement le son, la voix et la qualité graphique, en gros boutons ; « Réglages avancés » ouvre l'ancien panneau
+  const reg = $('simpleReglages');
+  const LIGNES_R = [
+    ['Son', [['Activé', true], ['Coupé', false]], () => !$('bSon')?.classList.contains('coupe'), v => { if (v !== !$('bSon').classList.contains('coupe')) $('bSon').click(); }],
+    ['Voix', [['Oui', true], ['Non', false]], () => $('simple').dataset.voix !== 'non', v => { if (v !== ($('simple').dataset.voix !== 'non')) $('sVoix').click(); }],
+    ['Qualité', [['Automatique', 'auto'], ['Légère', '1'], ['Moyenne', '2'], ['Belle', '4'], ['Superbe', '5']], () => $('qualite').value,
+      v => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }],
+  ];
+  const lignesR = LIGNES_R.map(([nom, choix, lire, ecrire]) => {
+    const l = document.createElement('div'); l.className = 'ligne';
+    const t = document.createElement('div'); t.className = 'titre'; t.textContent = nom; l.append(t);
+    const bs = choix.map(([lib, val]) => { const b = document.createElement('button'); b.className = 'gros'; b.textContent = lib;
+      b.onclick = () => { ecrire(val); dire(nom + ' : ' + lib + '.'); marquerR(); }; l.append(b); return [b, val]; });
+    reg.append(l); return {bs, lire};
+  });
+  function marquerR() { for (const {bs, lire} of lignesR) { const cur = lire(); for (const [b, val] of bs) b.setAttribute('aria-pressed', String(val === cur)); } }
+  const avance = document.createElement('button'); avance.className = 'gros avance'; avance.textContent = 'Réglages avancés';
+  avance.onclick = () => { fermer(); panneau.classList.remove('ferme'); panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); };
+  const finR = document.createElement('button'); finR.className = 'gros retour'; finR.textContent = 'Fermer'; finR.onclick = fermer;
+  const basR = document.createElement('div'); basR.className = 'bas'; basR.append(finR, avance); reg.append(basR);
   function reglages() {
+    stop();
+    if (!panneau.classList.contains('ferme')) { panneau.classList.add('ferme'); dire('Réglages fermés.'); return; }
+    if (!reg.hidden) { fermer(); return; }
+    fermer(); marquerR(); reg.hidden = false;
+    dire('Réglages : le son, la voix et la qualité de l\'image.');
+  }
+  function reglagesAvances() {
     const ouvrir = panneau.classList.contains('ferme');
     panneau.classList.toggle('ferme', !ouvrir);
     if (ouvrir) { panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }

@@ -19,6 +19,7 @@ import * as T from 'three';
 import {passengerCar, van} from './vehicles.js';
 import {impasse, jardin, mursImpasse} from './impasse.js';
 import {motorhomeArea} from './aire.js';
+import {accotements} from './accotements.js';
 import {flagRig} from './flags.js';
 import {clubAccess} from './club.js';
 import {dansBase} from './basevoile.js';
@@ -738,10 +739,13 @@ export function createStreet(data, {low, orthoColor} = {}) {
   const roadRanges=[[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-247.95),sAtZ(-202.6)],[sAtZ(-191.54),last]];
   const entreeNord = sAtZ(-221.5), entreeSud = sAtZ(-210.5);
   const ouest = [[0, entreeNord], [entreeSud, last]];
-  const trottoir = i => roadY[i]+.06+.14*T.MathUtils.smoothstep(Math.min(Math.abs(i-entreeNord),Math.abs(i-entreeSud)),0,5);
+  // Bateaux à plat dans l'axe du passage piéton, des deux côtés.
+  const passage=sAtZ(-242.45);
+  const bateau=i=>T.MathUtils.smoothstep(Math.abs(i-passage-.5),2.6,6);
+  const trottoir = i => roadY[i]+.06+.14*bateau(i)*T.MathUtils.smoothstep(Math.min(Math.abs(i-entreeNord),Math.abs(i-entreeSud)),0,5);
   for (const side of [-1, 1]) {
     const ranges = side>0 ? roadRanges : ouest;
-    const haut = side>0 ? i => roadY[i]+.2 : trottoir;
+    const haut = side>0 ? i => roadY[i]+.06+.14*bateau(i) : trottoir;
     const dIn = side * HALF, dOut = side * (HALF + .16);
     for(const [a,b] of ranges) band(a,b,dIn,dOut,haut,granite,7);
     for (let i = 0; i < last; i++) {
@@ -800,8 +804,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   band(0, iN, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
   band(iS, last, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
   // L'aire et ses deux raccordements sont indépendants du profil de l'avenue.
-  for(const [a,b] of [[0,j0],[j1,sAtZ(-260.5)],[sAtZ(-190),last]])
-    band(a,b,HALF+.16,HALF+1.79,i=>roadY[i]+.19,srgb(.44,.43,.41),1);
+  for(const [a,b] of [[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-190),last]])
+    band(a,b,HALF+.16,HALF+1.79,i=>roadY[i]+.06+.13*T.MathUtils.smoothstep(Math.min(Math.abs(i-a),Math.abs(i-b)),0,5),srgb(.44,.43,.41),1);
   // Interpolation sur l'arête est, pour éviter des marches aux accès.
   const east=S.map((v,i)=>{const [x,z]=off(i,HALF);return {x,z,y:roadY[i]};});
   const interpolate=(z,coord)=>{
@@ -811,8 +815,21 @@ export function createStreet(data, {low, orthoColor} = {}) {
     const a=east[i],b=east[Math.min(i+1,last)];
     return T.MathUtils.lerp(a[coord],b[coord],(z-a.z)/(b.z-a.z||1));
   };
-  motorhomeArea(B,group,data,{signMesh,placeSign,cylAxis,
+  const finVoirie=motorhomeArea(B,group,data,{signMesh,placeSign,cylAxis,
     roadHeight:z=>interpolate(z,'y'),roadEdge:z=>interpolate(z,'x')});
+  const departPassage=B.pos.length;
+  // Le passage rejoint l'allée de l'aire par-dessus la bande engazonnée.
+  // Couper les deux extrémités selon leurs profils réels.
+  const raccord = (i,t) => {
+    const [x,z]=off(i,HALF+.16+5.25*t);
+    const y0=roadY[i]+.06+.14*bateau(i), y1=data.groundAt(x,z)+.122-.017*T.MathUtils.smoothstep(t,.87,1);
+    return V3(x,T.MathUtils.lerp(y0,y1,T.MathUtils.smoothstep(t,0,.92)),z);
+  };
+  for(let i=passage-2;i<passage+3;i++) for(let j=0;j<10;j++) {
+    B.quad(raccord(i,j/10),raccord(i,(j+1)/10),raccord(i+1,(j+1)/10),raccord(i+1,j/10),sidewalkColor,1);
+  }
+
+  accotements(data,B,finVoirie,departPassage,low);
 
   // --- mobilier : bornes, bacs à fleurs, lampadaires, arrêt de car
   const concrete = srgb(.6, .58, .55);
@@ -913,6 +930,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   }
   park(van('atelier'),-694.97,-331.94,-.805,true);
   park(passengerCar(0x3f454e,4.35),-702.6,-317.7,-.86,true);
+  park(passengerCar(0x743c38,4.13),-722.55,-342.16,-.21,true);
+  park(passengerCar(0xb7b9b4,4.06),-721.44,-336.98,2.93,true);
   park(passengerCar(0x464d55),-759.32,-307.43,-.234,true);
 
   // Au virage, l'IGN réunit plusieurs pans et garages en une seule emprise.
@@ -1105,10 +1124,15 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
   // (coin sud-est en large pan coupé : orthophoto et vue du coin de la petite rue)
   fence(jardin, [[-762.43, -248.9, 1.1, Math.PI / 2, true]]);
+  // Les marches les plus hautes dépassent parfois la limite de 45 cm de
+  // la carte des sols. La marche reprend exactement le niveau des dalles.
+  const landing = roadY[sAtZ(-248.9)] + .205, bottom=ground(-771.36,-248.9)+.084;
+  const hauteurMarche=k=>T.MathUtils.lerp(landing,bottom,k/15);
+  const solPortillon=(x,z)=> x>=-771.62 && x<=-762.37 && Math.abs(z+248.9)<.59 ?
+    hauteurMarche(T.MathUtils.clamp(Math.round((-762.71-x)/.575),0,15)) : null;
   {
     // Allée en dalles jusqu'au portillon, main courante et petit escalier.
-    const landing = roadY[sAtZ(-248.9)] + .25, bottom=ground(-771.36,-248.9)+.084;
-    const atStep=k=>V3(-762.71-k*.575,landing+(bottom-landing)*k/15,-248.9);
+    const atStep=k=>V3(-762.71-k*.575,hauteurMarche(k),-248.9);
     const steel=srgb(.29,.309,.285);
     for(let i=0;i<16;i++) {
       const p=atStep(i);
@@ -1370,5 +1394,5 @@ export function createStreet(data, {low, orthoColor} = {}) {
     glowMat.color.setRGB(.25 + 3.5 * n, .24 + 2.6 * n, .22 + 1.4 * n);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
-  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: B.pos.length / 9, portes};
+  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: B.pos.length / 9, portes, solPortillon};
 }

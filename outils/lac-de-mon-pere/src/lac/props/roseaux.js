@@ -221,7 +221,7 @@ function reedGeometry(level) {
 
 export function createReeds(data, shoreAt, low, {clumps, avoid}) {
   const max = low ? 6000 : 18000;
-  const lake = data.meta.lake;
+  const lake = data.lacEtBras || data.meta.lake;
   // Roselières vues sur les photos et l'orthophoto (poids relatifs).
   const beds = [
     {x: -692, z: -470, r: 40, w: 1}, {x: -702, z: -432, r: 20, w: .5},   // rive ouest, vue des roseaux (IMG_1649)
@@ -250,6 +250,8 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
   const reedA = new Float32Array(max * 4), shapeA = new Float32Array(max * 4);
   let n = 0;
   const put = (px, pz, H, above, spent=false, lush=false) => {
+    if (data.surChemin?.(px,pz,.47) || data.surRoute?.(px,pz) || data.surDalle?.(px,pz,.45)) return;
+    if (px>765 && px<818 && pz>395 && pz<490) return;
     const y = data.heightAt(px, pz);
     // Pour les touffes des photos, la hauteur choisie est celle qui dépasse de l'eau.
     if (above && y < 0) H -= y;

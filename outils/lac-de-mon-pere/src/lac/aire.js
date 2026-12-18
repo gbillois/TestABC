@@ -149,6 +149,7 @@ export function motorhomeArea(B,group,data,tools) {
   patch(parvis,rgb(0xb1a899),(x,z)=>-.012-.06*T.MathUtils.smoothstep(x,61,65)*T.MathUtils.smoothstep(z,57,62),14);
   curb(gazon,.018,.105);
   curb(parvis.slice(13).map(r=>r[1]),.018,.105);
+  const finVoirie=B.pos.length;
   // Borne de stationnement et signalisation face à l'arrivée des véhicules.
   function sign(x,z,dir,wide,tall,above,lines,opts) {
     const p=point([x,z],above);
@@ -205,4 +206,5 @@ export function motorhomeArea(B,group,data,tools) {
       B.blob(b.x,b.y,b.z,r*(.5+.24*rnd()),r*(.55+.28*rnd()),r*.62,rgb(0x405e25).multiplyScalar(.76+.41*rnd()),rnd);
     }
   }
+  return finVoirie;
 }

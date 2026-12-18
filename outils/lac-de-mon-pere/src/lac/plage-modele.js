@@ -9,24 +9,28 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
-// emprises des bâtiments (coordonnées du jeu)
-export const BATIMENTS_PLAGE = {"R1": [[826.54, 506.43], [833.88, 508.76], [829.95, 521.15], [835.19, 522.82], [842.0, 501.37], [836.76, 499.71], [836.37, 500.92], [829.03, 498.59]], "R2": [[821.98, 520.83], [826.55, 522.28], [827.7, 518.66], [830.47, 519.53], [833.88, 508.76], [826.54, 506.43]], "R3": [[837.65, 515.08], [842.15, 516.5], [843.14, 513.38], [840.32, 512.48], [843.29, 503.12], [841.61, 502.59]], "R4": [[847.15, 531.75], [849.19, 525.32], [836.37, 521.25], [834.33, 527.68]], "R5": [[826.85, 521.32], [827.67, 518.75], [823.1, 517.3], [822.28, 519.87]], "C1": [[854.92, 476.51], [857.35, 468.84], [847.49, 465.71], [845.05, 473.38]], "C2": [[859.26, 469.44], [862.24, 460.05], [848.32, 455.64], [845.34, 465.03]], "C3": [[833.05, 464.75], [840.1, 466.99], [840.38, 466.13], [843.81, 467.22], [844.58, 464.79], [847.49, 465.71], [848.94, 461.13], [835.55, 456.89]], "C4": [[860.02, 475.3], [864.35, 461.67], [860.06, 460.31], [855.73, 473.94]], "C5": [[843.86, 455.8], [847.37, 444.74], [837.27, 441.54], [833.76, 452.6]], "S1": [[822.09, 456.66], [823.23, 453.03], [808.84, 448.47], [807.69, 452.09]], "S2": [[830.76, 459.41], [831.91, 455.78], [823.23, 453.03], [822.09, 456.66]], "G": [[893.53, 473.86], [894.98, 469.29], [888.21, 467.14], [886.76, 471.72]], "V": [[920.91, 521.47], [922.85, 515.37], [911.7, 511.83], [909.76, 517.93]], "J1": [[809.85, 552.44], [812.71, 553.35], [811.74, 556.4], [815.75, 557.67], [817.47, 552.23], [818.61, 552.6], [811.42, 575.28], [808.18, 574.25], [809.99, 568.54], [806.56, 567.45], [810.19, 556.01], [808.85, 555.58]], "J2": [[818.61, 552.6], [824.14, 554.35], [820.6, 565.5], [825.66, 567.1], [821.03, 581.69], [814.83, 579.72], [815.8, 576.67], [811.42, 575.28]], "T1": [[1059.11, 555.45], [1067.88, 527.81], [1061.68, 525.84], [1052.91, 553.48]], "T2": [[1065.3, 557.41], [1074.07, 529.77], [1067.88, 527.81], [1059.11, 555.45]], "T3": [[1063.64, 541.15], [1067.88, 527.81], [1060.73, 525.54], [1056.5, 538.88]]};
+import {BATIMENTS_PLAGE} from './sols-plage-data.js';
+import {mondePlage} from './sols-plage.js';
+import {mobilierPlage} from './mobilier-plage.js';
+
 const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 export const dansPlage = (x, z, m = 0) => x > 760 && x < 1100 && z > 380 && z < 620 && Object.values(BATIMENTS_PLAGE).some(p => [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].some(([a, b]) => dansPoly(x + a, z + b, p)));
 
-export function createPlageModele() {
+export function createPlageModele(data) {
   const group = new T.Group();
   group.name = 'plage-maquette';
   group.position.set(836, 217.5 - 215.7, 513);
   group.rotation.y = -17.6 * Math.PI / 180;
-  const ecarte = /^(Site_|Arbres|Pontons|Flotteurs)/;
+  // Seul le mobilier de repérage remplacé par ses versions détaillées
+  // est masqué. Les jeux et les marquages suivent le relief du jeu.
+  const ecarte = /^(Site_|Arbres|Pontons|Flotteurs|Place_|R_arbre|Eclairage|Bancs|Garde)/;
+  group.add(mobilierPlage(data));
   new GLTFLoader().load('./modeles/plage.glb', g => {
     const parMat = new Map(), mats = new Map();
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
       if (!o.isMesh) return;
-      let q = o, nom0 = ''; while (q) { if (q.name) nom0 = q.name + ' ' + nom0; q = q.parent; }
-      if (ecarte.test(o.name) || /Site_|Arbres|Pontons|Flotteurs/.test(nom0)) return;
+      for (let q=o; q; q=q.parent) if (ecarte.test(q.name)) return;
       const nom = o.material?.name || 'clair';
       if (!mats.has(nom)) {
         const verre = nom === 'vitre';
@@ -34,6 +38,7 @@ export function createPlageModele() {
           side: T.DoubleSide, transparent: nom === 'toile', opacity: nom === 'toile' ? .92 : 1}));
       }
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      poserMobilier(o.name,geo,data);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (!parMat.has(nom)) parMat.set(nom, []);
@@ -46,4 +51,34 @@ export function createPlageModele() {
     }
   }, undefined, e => console.warn('plage', e));
   return group;
+}
+
+
+// Repères des ensembles rigides dans le GLB : le pied du poteau est
+// enterré de 23 cm. Ne pas déformer un toboggan sur une rupture de pente.
+const tours = [[-99,-38,.882],[-73,-39,1.009],[-58,-62,1.148],[-51,-65,1.107],[-44,-57,.989],[-29,-35,1.054]];
+const portiques = [[-103,-37,.909],[-62,-31,.948],[-38,-35,1.145]];
+function poserMobilier(nom,geo,data){
+  const rep = nom.startsWith('Jeux') ? tours : nom.startsWith('Balancoires') ? portiques : null;
+  const peinture=nom.startsWith('Marquage');
+  if(!rep && !peinture) return;
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i), v=-p.getZ(i);
+    if(peinture){
+      const sol=data.groundAt(...mondePlage(u,v));
+      p.setY(i,sol-1.8+.018);
+    }else{
+      let d=Infinity,ancrage;
+      for(const q of rep){
+        const r=Math.hypot(u-q[0],v-q[1]);
+        if(r<d){ancrage=q;d=r;}
+      }
+      const [x,z,y]=ancrage;
+      const sol=data.groundAt(...mondePlage(x,z));
+      p.setY(i,p.getY(i)+sol-y-.23);
+    }
+  }
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
 }

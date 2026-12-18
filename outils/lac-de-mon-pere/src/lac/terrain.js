@@ -38,18 +38,20 @@ export function gravelAt(x, z) {
   return Math.min(1, ss(-590, -620, x) + ss(180, 140, Math.hypot(x - 790, z - 470)));
 }
 
-function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
+function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accotements=null) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
   // Raffinement local de la grève. Les côtés partagés gardent leurs hauteurs.
   const refine=low?2:4;
   const shore=new Uint8Array(w*h);
-  let subdivide=0;
+  let subdivide=0,talus=0;
   if(stride===1&&fin)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
     const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
-    if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
+    if(accotements?.affiner(g.x0+(i+.5)*g.cell,g.z0+(j+.5)*g.cell)){shore[k]=2;talus++;}
+    else if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
   }
-  const cap=w*h+extra+subdivide*(refine+1)**2;
+  const pas=accotements?.n ?? 1;
+  const cap=w*h+extra+subdivide*(refine+1)**2+talus*(pas+1)**2;
   const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
   const origine=g.ortho ?? g;
   const W = origine.x1 - origine.x0, H = origine.z1 - origine.z0;
@@ -63,7 +65,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
-  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1));
+  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1)+talus*6*(pas*pas-1));
   let q = 0;
   // (face avant vue d'en haut : le matériau du sol est en face unique, le dessous n'est plus dessiné)
   function tri(a,b,c,d,e,f){
@@ -84,18 +86,18 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
       const A=pos[a*3+1],B=pos[b*3+1],C=pos[c*3+1],D=pos[d*3+1];
       ymin=Math.min(ymin,A,B,C,D);ymax=Math.max(ymax,A,B,C,D);
       if(!shore[a]){tri(a,c,b,b,c,d);continue;}
-      const start=k;
-      for(let nz=0;nz<=refine;nz++)for(let nx=0;nx<=refine;nx++){
-        const u=nx/refine,v=nz/refine, x=pos[a*3]+u*g.cell,z=pos[a*3+2]+v*g.cell;
+      const start=k, trottoir=shore[a]===2, parts=trottoir?pas:refine;
+      for(let nz=0;nz<=parts;nz++)for(let nx=0;nx<=parts;nx++){
+        const u=nx/parts,v=nz/parts, x=pos[a*3]+u*g.cell,z=pos[a*3+2]+v*g.cell;
         const y=(1-v)*(A+(B-A)*u)+v*(C+(D-C)*u);
         const noise=.037*Math.sin(6*x+4*z)+.028*Math.cos(11*x-8*z)+.02*Math.sin(3*x+z*2);
         pos[k*3]=x;
-        pos[k*3+1]=y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
+        pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
         pos[k*3+2]=z;
         uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
       }
-      for(let dz=0;dz<refine;dz++)for(let dx=0;dx<refine;dx++){
-        const r=start+dx+dz*(refine+1),t=r+refine+1;
+      for(let dz=0;dz<parts;dz++)for(let dx=0;dx<parts;dx++){
+        const r=start+dx+dz*(parts+1),t=r+parts+1;
         tri(r,t,r+1,r+1,t,t+1);
       }
     }
@@ -191,6 +193,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     shoreMap: {value: shore.tex},
     cheminMap: {value: chemin.tex},
     cheminRect: {value: chemin.rect},
+    plageMap: {value: data.plage.tex},
+    plageRect: {value: data.plage.rect},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
     // 1 pendant la passe du reflet du lac (main.js) : on y saute le détail de près.
     inMirror: {value: 0},
@@ -202,7 +206,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     const g = data.levels[name];
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
     const stride = name === 'far' ? (low ? 5 : 3) : name === 'near' ? (low ? 3 : 2) : 1;
-    const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low);
+    const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low,true,0,name==='lake'?data.accotements:null);
     // Niveaux de détail du lac : la grève affinée (×16 triangles par case) près de la caméra, la grille simple au-delà de
     // 110 m (mêmes sommets sur les bords des cases : pas de fente). Le reflet du lac en profite aussi.
     // (grille deux fois plus lâche, 4 m, au-delà de 110 m ; tuiles de même emprise que les fines : 43 cases de 4 m)
@@ -230,7 +234,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
         // tombent sous un niveau plus fin sont enfoncés de 60 cm (buildGrid) : le niveau fin l'emporte à la profondeur.)
@@ -266,6 +270,13 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           float near=(1.-smoothstep(6.,120.,distVue))*(1.-inMirror);
           // La piste reste lisible là où l'orthophoto est masquée par les
           // arbres, même après la fin des textures de détail et dans le reflet.
+          vec2 uvPlage=(vLand.xz-plageRect.xy)/plageRect.zw;
+          vec4 solPlage=texture2D(plageMap,clamp(uvPlage,0.,1.));
+          solPlage*=float(all(equal(uvPlage,clamp(uvPlage,0.,1.))))*(1.-under);
+          float dalle=max(0.,solPlage.a-dot(solPlage.rgb,vec3(1.)));
+          vec3 plageLoin=solPlage.r*vec3(.39,.362,.312)+solPlage.g*vec3(.119,.116,.11)
+            +solPlage.b*vec3(.605,.511,.354)+dalle*vec3(.447,.401,.338);
+          diffuseColor.rgb=diffuseColor.rgb*(1.-solPlage.a)+plageLoin;
           float bord=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).r)*.02;
           float aa=clamp(.65*fwidth(bord),.09,.62);
           float fondPiste=(1.-smoothstep(-aa,aa,bord))*(1.-smoothstep(160.,380.,distVue))*(1.-under);
@@ -314,9 +325,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // La bande BD ORTHO disparaît sous les arbres et déborde sur les
             // accotements. À proximité du tracé mesuré, seul celui-ci fait foi.
             paved*=smoothstep(.15,.83,bord);
-            // Plage de sable de la rive est (OpenStreetMap) : sable clair, pas de l'enrobé (vue de la plage).
-            float plageS=smoothstep(58.,46.,distance(vLand.xz,vec2(785.,468.)))*(1.-under);
-            paved*=1.-plageS;
+            // Le sol du parvis, des cabines et des jeux suit les contours
+            // du dossier Plage. Ne pas recopier le halo blanc de la photo.
+            vec2 plageDist=abs(q-vec2(820.,497.))-vec2(45.,51.);
+            paved*=smoothstep(0.,9.,max(plageDist.x,plageDist.y));
             float grit=mix(.5,.6*vn(q*90.)+.4*th(floor(q*140.)),fine);
             // L'orthophoto surexpose l'enrobé : teintes d'après IMG_1673 (enrobé sRGB 90 à 135 au soleil), un peu plus claires
             // là où l'orthophoto l'est ; les pixels de bord, mêlés d'herbe, restent de la pelouse (pas de liseré sombre).
@@ -328,8 +340,6 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             asphalt=mix(asphalt,gravC,gravillon);
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
-            vec3 sableC=vec3(.62,.55,.42)*mix(.88,1.08,vn(q*1.3))*mix(.9,1.05,grain.r)*(1.-.12*smoothstep(.15,-.05,vLand.y));
-            grass=mix(grass,sableC,plageS);
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
             float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
@@ -343,8 +353,6 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // terre mêlée d'herbe rase vers le haut de la berge
             bankMud=mix(bankMud,lawn*.85,smoothstep(.1,.45,sd+.3*(vn(q*1.7)-.5))*(1.-gw));
             pebble=mix(bankMud,pebble,gw);
-            // la plage : du sable jusqu'à l'eau, mouillé et plus sombre au bord
-            pebble=mix(pebble,vec3(.5,.44,.33)*mix(.8,1.05,vn(q*2.1)),smoothstep(58.,46.,distance(vLand.xz,vec2(785.,468.))));
             // Ligne mouillée au ras de l'eau : galets plus sombres et plus bruns.
             float wet=1.-smoothstep(.0,.194,vLand.y+.05*(earth.g-.5));
             pebble*=mix(vec3(1.),vec3(.55,.5,.45),wet);
@@ -374,6 +382,28 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
                 groundRelief=mix(groundRelief,near*(relief+.0015*grain.r+.0069*stones.z*plaque),gm);
                 diffuseColor.rgb=mix(diffuseColor.rgb,bank,gm*near);
               }
+            }
+            if(solPlage.a>.001){
+              // Sable peigné par le vent, petites rides au bord de l'eau.
+              // Le grain mouillé est plus sombre et réfléchit davantage.
+              float ride=.5+.5*sin(dot(q,vec2(38.,13.))+4.*n1+1.6*earth.g);
+              float rides=mix(.5,ride,mid);
+              float laisse=1.-smoothstep(.055,.37,vLand.y+.05*(n1-.5));
+              vec3 sableC=mix(vec3(.496,.394,.259),vec3(.70,.606,.445),.58*blot+.42*earth.g);
+              sableC*=(.65+.25*grain.r+.32*grit+.1*rides+.06*n2)*mix(vec3(1.),vec3(.49,.434,.359),laisse);
+              vec3 chaux=vec3(.392,.36,.299)*(.65+.28*earth.g+.22*grit+.18*grain.b);
+              vec3 voie=vec3(.127,.126,.118)*(.49+.38*earth.g+.31*grit+.29*grain.b+.095*n1);
+              vec2 cour=mat2(.9532,.3024,.3024,-.9532)*(q-vec2(836.,513.));
+              vec2 uvDalle=cour*vec2(1.25,2.);
+              uvDalle.x+=.5*mod(floor(uvDalle.y),2.);
+              vec2 dJoint=.5-abs(fract(uvDalle)-.5);
+              float joint=(1.-smoothstep(.005,.016+fw,min(dJoint.x,dJoint.y)))*fine;
+              vec3 pavage=vec3(.447,.401,.338)*(.68+.34*earth.g+.19*grit+.11*th(floor(uvDalle))*mid-.36*joint);
+              vec3 mineral=solPlage.r*chaux+solPlage.g*voie+solPlage.b*sableC+dalle*pavage;
+              diffuseColor.rgb=diffuseColor.rgb*(1.-near*solPlage.a)+near*mineral;
+              float reliefPlage=solPlage.b*(.005*rides+.008*n1+.002*grain.a)+dalle*(.00085*grain.b-.0035*joint)
+                +(.0012*earth.b+.0013*grain.r)*(solPlage.g+solPlage.r);
+              groundRelief=groundRelief*(1.-solPlage.a)+near*reliefPlage;
             }
             // Stabilisé calcaire, un peu plus sombre et irrégulier sur les
             // bords. Même altitude et mêmes ombres que le terrain support.

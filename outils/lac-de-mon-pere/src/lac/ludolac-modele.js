@@ -9,6 +9,7 @@ export const BASSINS = {"N": [[597.9, 502.9], [647.6, 508.39], [649.24, 493.48],
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {obstaclePiscine} from './circulation-ludolac.js';
 
 // Emprise minérale lue sur BD ORTHO (Lambert 93), y compris le parvis
 // d'entrée et la liaison avec l'annexe. Le même contour commande la dalle,
@@ -48,7 +49,8 @@ function emprise(polys) {
     return false;
   };
 }
-export const dansLudolac = emprise(Object.values(BATIMENTS));
+const dansBatiment = emprise(Object.values(BATIMENTS));
+export const dansLudolac = (x,z,m=0) => dansBatiment(x,z,m) || obstaclePiscine(x,z,m);
 export const dansBassin = emprise(Object.values(BASSINS));
 export const surDalle = emprise([DALLE]);
 

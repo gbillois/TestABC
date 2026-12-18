@@ -34,16 +34,46 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
       }
       prev=row;
     }
+    return prev;
   }
   // Un seul niveau pour les raccords bitume-bitume. Les faces verticales
   // masquent les bords du remblai sur la pente de la voie.
-  const access=[[-742.6,-289.7],[-732,-290.2],[-724,-291.5],[-717,-296.6],[-713,-303],[-709.5,-315],[-711.6,-329],[-714.3,-340],[-716.3,-347]];
-  ribbon(access,-4.4,4.2,.09,ground);
-  // Sortie du parking vers l'anse : le large enrobé se resserre dans
-  // l'axe du chemin, avec deux petits dégagements pour le stationnement.
-  ribbon([[-715.5,-344],[-716.3,-347],[-718.8,-351.4]],-1.85,1.85,.098,ground);
-  ribbon([[-712,-346],[-707,-344],[-710,-335]],-3.1,3.4,.107,ground);
-  ribbon([[-720,-342],[-718,-334]],-3.3,3.6,.096,ground);
+  const access=[[-742.6,-289.7],[-732,-290.2],[-724,-291.5],[-717,-296.6],[-713,-303],[-709.5,-315]];
+  // Contour unique des deux renfoncements du parking nord. Les profils
+  // terminaux s'enfoncent dans le stabilisé, dans l'axe du chemin.
+  let profil = ribbon(access,-4.4,4.2,.09,ground);
+  const coupes = [
+    [-714.6,-322,-702.7,-321],[-715.5,-326.4,-703.1,-325.4],
+    [-716.6,-330.3,-704.3,-330.4],[-717.5,-334,-704.1,-334.2],
+    [-722.6,-334.2,-704.4,-335.8],[-725,-335.4,-705.1,-338.4],
+    [-726.3,-343.1,-704.7,-344.6],[-721,-344.6,-704.7,-346],
+    [-720.1,-345.4,-705.3,-348],[-720.1,-346.5,-707,-349.5],
+    [-720.4,-348.7,-712.5,-349.6],[-720.9,-349.7,-715.5,-351,.055],
+    [-721.3,-351.6,-718.6,-353.6,-.032],
+  ];
+  for (const [x,z,X,Z,niveau=.09] of coupes) {
+    const gauche=profil[0], droite=profil.at(-1), colonnes=profil.length-1;
+    const n=Math.ceil(Math.max(Math.hypot(x-gauche.x,z-gauche.z),Math.hypot(X-droite.x,Z-droite.z))/.64);
+    for(let i=1;i<=n;i++) {
+      const ligne=[];
+      for(let j=0;j<=colonnes;j++) {
+        const t=j/colonnes, u=i/n;
+        const a=T.MathUtils.lerp(T.MathUtils.lerp(gauche.x,droite.x,t),T.MathUtils.lerp(x,X,t),u);
+        const b=T.MathUtils.lerp(T.MathUtils.lerp(gauche.z,droite.z,t),T.MathUtils.lerp(z,Z,t),u);
+        const y=h(a,b)+T.MathUtils.lerp(gauche.y-h(gauche.x,gauche.z),niveau,u);
+        ligne.push(V(a,y,b));
+        if(j) {
+          const quad=[profil[j-1],profil[j],ligne[j],ligne[j-1]];
+          B.quad(...quad,ground,1,quad.map(p=>[p.x,p.z]));
+        }
+      }
+      for(const j of [0,colonnes]){
+        const descente=V(0,-.18,0);
+        B.quad(profil[j],ligne[j],ligne[j].clone().add(descente),profil[j].clone().add(descente),ground,7);
+      }
+      profil=ligne;
+    }
+  }
   ribbon([[-766.8,-316.1],[-763,-311.8],[-761.4,-303.4]],-8.67,4.62,.077,ground);
   ribbon([[-762,-311],[-755.1,-311],[-752.8,-309.8]],-3.54,2.38,.112,ground);
   ribbon([[-742.6,-290],[-739,-290.1],[-733,-290.2]],-5.7,5.8,.101,ground);

@@ -242,7 +242,8 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
     const mx = Math.max(cPave.r, cPave.g, cPave.b), mn = Math.min(cPave.r, cPave.g, cPave.b);
     return (mx - mn) / Math.max(mx, 1e-3) < .16 && (cPave.r * .3 + cPave.g * .59 + cPave.b * .11) > .3;
   };
-  const sansPlantes = (x, z) => data.surDalle(x, z, .55) || data.surChemin?.(x, z, .45) || data.surRoute?.(x, z) || data.inBuilding?.(x,z);
+  const sansPlantes = (x, z) => data.surDalle(x, z, .55) || data.surChemin?.(x, z, .45) ||
+    data.surRoute?.(x, z) || data.niveauRiviere(x,z)!=null || data.inBuilding?.(x,z);
   const plant = (type, x, z, s = 1) => {
     if (sansPlantes(x, z) || (type !== 0 && surChemin(x, z))) return;
     const P = PLANTS[type], y = Math.max(H(x, z), type === 0 ? 0 : -10);

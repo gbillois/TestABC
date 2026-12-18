@@ -1,4 +1,4 @@
-"""Relevé complémentaire des cimes à moins de 32 m de la promenade.
+"""Relevé des cimes près de la promenade, du bras est et du barrage.
 
 python3 tools/cimes.py, après bake.py. Même repère, pas de 50 cm.
 Les positions de cimes ne déterminent pas à elles seules le pied des arbres.
@@ -38,8 +38,13 @@ def relever():
     tour = np.array(json.loads(source.split('Float32Array(')[1].split(')')[0])).reshape(-1, 2)
     d, k = cKDTree(tour).query(xy)
     h = ndimage.maximum_filter(topo, 5)[j, i]
-    # Plage en travaux et partie aménagée à la main de la base.
-    masque = (d < 32) & ((k < 337) | (k >= 396)) & ((k < 826) | (k > 850))
+    # Exclure la partie aménagée à la main de la base.
+    # Le sentier de la dérivation passe sous une couverture forestière
+    # dense, peu lisible sur les orthophotos à la résolution de jeu.
+    x, z = xy.T
+    derive = (x > 770) & (x < 1090) & (z > 95) & (z < 325)
+    marais = (x > 200) & (x < 462) & (z > 250) & (z < 456)
+    masque = ((d < 32) | derive | marais) & ((k < 826) | (k > 850))
     candidats = np.where(masque)[0]
     retenus = []
     for ix in candidats[np.argsort(-h[candidats])]:

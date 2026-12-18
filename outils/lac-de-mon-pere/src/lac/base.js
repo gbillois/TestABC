@@ -22,9 +22,11 @@ export function osm(x, y) {
 // (la face sud-est, de la cale sud au bout de la pointe, est une grève de gravier où sont les pédalos,
 // et la face nord est la plage de gravier du parc à catamarans : blocs seulement sur le bout de la pointe)
 const POINTE = [[25, -18], [30, -19], [37, -13], [43, -9], [44, -5], [35, 6]];
-const PLAGE = [[35, 6], [31, 8], [18, 16], [-3, 34]];
+// Les huit emplacements sont devant le hangar nord. À l'est du
+// dernier, la pointe est libre pour l'accès à la passerelle du ponton.
+const PARC_CATAMARANS = [[18,16],[-3,34]];
 // Plage de gravier de la face nord (cercles pour terrain.js : x, z, rayon, part de galets).
-export const GRAVIER_BASE = [[30, 8, 6], [21, 15, 7], [10, 24, 7], [0, 31, 6]].map(([x, y, r]) => { const [gx, gz] = osm(x, y); return {x: gx, z: gz, r, p: 2}; });
+export const GRAVIER_BASE = [[30, 8, 6], [15, 13, 7.3], [9, 18.5, 6.8], [2, 24, 7.3], [-4.6, 29, 6.9]].map(([x, y, r]) => { const [gx, gz] = osm(x, y); return {x: gx, z: gz, r, p: 2}; });
 
 const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
 
@@ -88,10 +90,10 @@ export function createBase(data, {low} = {}) {
 
   // ---- parc à catamarans sur la plage de gravier : étraves vers l'eau, 3,4 m d'écart, sur leurs bers
   {
-    const spots = along(PLAGE, 3.4).filter((_, i) => i % 1 === 0).slice(0, low ? 4 : 8);
+    const spots = along(PARC_CATAMARANS, 3.4).slice(0, low ? 4 : 8);
     for (const [x, z, tx, tz] of spots) {
       const [lx, lz] = landward(x, z, tx, tz);
-      let px = x + lx * 5.5, pz = z + lz * 5.5;
+      let px = x + lx * 4.65, pz = z + lz * 4.65;
       for (let k = 0; k < 8 && h(px, pz) < .25; k++) { px += lx; pz += lz; }
       const cat = createCatamaran(rnd() < .5); cat.userData.obstacle = true;
       cat.position.set(px, h(px, pz) + .12, pz);

@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {deckAt,pier,berth,entrance} from './dock.js';
 import {vessels} from './fleet.js';
+import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
 
 // Point de vue de la photo de référence n° 1 (docs/REFERENCES.md). Champ vertical 34°, soit 25,8° en largeur.
 export const PHOTO1 = {x: -701.64, z: -270.91, heading: 103.67, pitch: -3.4, fov: 34};
@@ -21,8 +22,10 @@ export function createViews(data) {
   return [
     // Pour le papa (interface simple) : devant la maison bleue, dans le jardin, face à sa maison ; et la fenêtre de l'étage
     // (même point que la photo IMG_0957), sans ambiance imposée : la météo reste celle choisie.
-    {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-768,z:-247.9,heading:277,pitch:4,fov:64},
+    {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-771.8,z:-248.9,heading:277,pitch:4,fov:64},
     {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.75,z:-246.4,above:6,heading:93,pitch:-9,fov:55},
+    // (départ du jeu : au bord du lac devant la maison bleue, face à la Motte — cap 103° —, après le zoom depuis la fenêtre)
+    {id:'bord',label:'Au bord du lac, devant la maison bleue',mode:'pied',x:-705.5,z:-249,heading:103,pitch:-2,fov:60},
     // (départ du jeu : regard vers la Motte, cap 105°, par-dessus les bateaux du ponton)
     // Photos du propriétaire : coucher de soleil depuis le ponton de bois de la plage (regard à l'ouest, vers la base de
     // voile et les toits de Vaivre) ; lever du soleil dans la brume, depuis la pointe de la base, vers les peupliers et la Motte.
@@ -174,8 +177,10 @@ export function createControls(camera, dom, data, water, boat) {
     camera.updateProjectionMatrix();
   }, {passive: false});
 
+  let passerelle=0;
   function go(view) {
     stop();
+    passerelle=0;
     Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65, eyeEau: view.eye ?? 1.05});
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') {
@@ -219,7 +224,14 @@ export function createControls(camera, dom, data, water, boat) {
     const vx=(dx*s.speed - dz*side*max*.84)*dt;
     const vz=(dz*s.speed + dx*side*max*.84)*dt;
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
-    const canWalk=(x,z)=>deckAt(x,z)!=null||data.pontAt?.(x,z)!=null||(!isWater(x,z)&&!data.dansBassin(x,z,.21)&&!data.inBuilding?.(x,z));
+    if (s.mode!=='pied') passerelle=0;
+    else if (!passerelle && data.dansBassin(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
+    const canWalk=(x,z)=>{
+      if (deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
+      const niveau=niveauPasserelle(x,z,passerelle);
+      return niveau>=0 && (niveau>0 || !data.dansBassin(x,z,.21)) &&
+        !isWater(x,z) && data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
+    };
     const steps=s.mode==='pied'?Math.max(1,Math.ceil(Math.hypot(vx,vz)/.15)):1;
     for(let i=0;i<steps;i++){
       const nx=s.x+vx/steps, nz=s.z+vz/steps;
@@ -230,13 +242,14 @@ export function createControls(camera, dom, data, water, boat) {
         else s.speed=0;
       } else if(s.mode==='eau'&&!isWater(nx,nz)) s.speed=0;
       else {s.x=nx;s.z=nz;}
+      if(s.mode==='pied') passerelle=Math.max(0,niveauPasserelle(s.x,s.z,passerelle));
     }
     const ground = data.heightAt(s.x, s.z);
     let y;
     if (s.mode === 'pied') {
       // Hauteur de l'œil : 1,65 m debout ; une vue peut la régler (accroupi au bord de l'eau, sur un marchepied).
       // (sur l'enrobé et les trottoirs de la rue refaite, plus hauts que le relief IGN : data.surfaceAt, sol.js)
-      y = (deckAt(s.x,s.z) ?? data.pontAt?.(s.x, s.z) ?? Math.max(ground, data.surfaceAt?.(s.x, s.z) ?? -Infinity, .2)) + s.eye;
+      y = (passerelle>0 ? data.ludoSol+passerelle : deckAt(s.x,s.z) ?? data.pontAt?.(s.x, s.z) ?? Math.max(ground, data.surfaceAt?.(s.x, s.z) ?? -Infinity, .2)) + s.eye;
     } else if (s.mode === 'eau') {
       // Assis dans un dériveur : l'œil suit la houle et tangue légèrement.
       const w = water.heightAt(s.x, s.z);

@@ -19,6 +19,7 @@ import {createAutour} from './lac/autour.js';
 import {createBaseVoile, distBase} from './lac/basevoile.js';
 import {dansLudolac} from './lac/ludolac-modele.js';
 import {createPlageModele, dansPlage} from './lac/plage-modele.js';
+import {cartePlage, surTerrasse, solTerrasse} from './lac/sols-plage.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -49,6 +50,7 @@ const $ = id => document.getElementById(id);
 { const f = document.getElementById('fond'), im = new Image(); im.onload = () => { f.style.backgroundImage = 'url(accueil.jpg)'; f.classList.add('pret'); }; im.src = 'accueil.jpg'; }
 // le vent vivant (setupUI le règle selon le type de vent ; appelé à chaque image)
 let vent = () => {};
+let intro = null;   // l'ouverture du jeu (zoom depuis la fenêtre)
 const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 100)}%`; $('status').textContent = label; };
 
 async function start() {
@@ -82,8 +84,8 @@ async function start() {
   progress(.3, 'Le relief et les rives');
   const chemin = createChemin(data.levels.lake);
   data.surChemin = chemin.surChemin;
-  const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
-  scene.add(terrain.group);
+  data.bordChemin = chemin.bordProche;
+  data.plage = cartePlage();
   progress(.4, 'Couleurs de l\'orthophoto');
   const [lakeColor, nearColor] = await Promise.all([
     orthoSampler(data.url('lake_ortho_small.jpg'), data.meta.levels.lake),
@@ -93,12 +95,16 @@ async function start() {
   progress(.45, 'Les maisons de Vaivre-et-Montoille');
   // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
   const street = createStreet(data, {low, orthoColor});
+  // Les bordures sont nécessaires au maillage fin des pelouses.
+  const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
+  scene.add(terrain.group);
   scene.add(await createBuildings(data, nearColor, {skip: street.skip}));
   scene.add(street.group);
   progress(.52, 'Les arbres, à leur hauteur mesurée par le LiDAR');
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
   // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
-  const surRoute = coverMask([street.group]);
+  const surRue = coverMask([street.group]);
+  const surRoute = (x,z) => data.plage.surMineral(x,z) || surRue(x,z);
   // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
   data.surfaceAt = surfaceMap([street.group], data);
   // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
@@ -106,7 +112,12 @@ async function start() {
   { const bd = buildingMap(data), sf = data.surfaceAt;
     data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || dansPlage(x, z, .35) || bd(x, z); };
     data.surfaceAt = (x, z) => {
+      const marche = street.solPortillon(x,z);
+      if (marche != null) return marche;
+      const bord = data.accotements.niveau(x,z);
+      if (bord != null) return bord;
       if (data.surDalle(x, z)) return data.ludoSol;
+      if (surTerrasse(x,z)) return solTerrasse;
       const v = sf(x, z); return distBase(x, z) < 15 ? Math.min(v, data.heightAt(x, z) + .12) : v; }; }
   // ni dans l'eau (pied plus bas que 10 cm au-dessus du lac : maxima LiDAR sur des branches au-dessus de l'eau)
   // (seulement sur l'enrobé : gris peu saturé sur l'orthophoto ; les pelouses redessinées, comme celle de la pointe de la
@@ -116,7 +127,7 @@ async function start() {
   // les bâtiments de la base de voile (maquette du propriétaire)
   scene.add(createBaseVoile(data).group);
   // la zone de la plage (dossier de design du propriétaire)
-  scene.add(createPlageModele());
+  scene.add(createPlageModele(data));
   data.surRoute = surRoute;
   const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
@@ -235,7 +246,7 @@ async function start() {
     else audio.start();
   });
   // Départ par défaut : sur le ponton de la base, face à la Motte (demande du propriétaire).
-  const first = views.find(v => v.id === params.get('view')) || views.find(v => v.id === 'depart') || views[0];
+  const first = views.find(v => v.id === params.get('view')) || views.find(v => v.id === 'bord') || views[0];
   const baseExposure = {value: 1};
   setupUI({views, controls, weather, water, first, renderer, baseExposure, audio});
   controls.go(first);
@@ -345,6 +356,7 @@ async function start() {
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
+    if (intro) intro(dt);
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));
@@ -400,6 +412,30 @@ async function start() {
     water.resize(s.x, s.y);
     optics.resize(s.x, s.y);
   });
+  // Ouverture : on part de la vue de la fenêtre de l'étage (celle de l'écran d'accueil) et la caméra descend en 7 s,
+  // en douceur, jusque derrière le personnage, au bord du lac, face à la Motte (sauf si une vue est demandée dans l'adresse).
+  if (!params.get('view')) {
+    const vf = views.find(v => v.id === 'fenetre'), vb = views.find(v => v.id === 'bord');
+    if (vf && vb) {
+      controls.go(vf); controls.update(0); camera.updateMatrixWorld();
+      const pA = camera.position.clone(), qA = camera.quaternion.clone(), fA = camera.fov;
+      controls.go(vb); joueur.tiers = true; controls.update(0); joueur.update(.016); camera.updateMatrixWorld();
+      const pB = camera.position.clone(), qB = camera.quaternion.clone(), fB = camera.fov;
+      let t = -1.2;   // (1,2 s d'arrêt sur la vue de la fenêtre pendant que l'écran d'accueil s'efface)
+      intro = dt => {
+        t += dt;
+        const k = Math.min(1, Math.max(0, t / 7)), e = k * k * (3 - 2 * k);
+        if (k >= 1) { intro = null; return; }
+        camera.position.lerpVectors(pA, pB, e);
+        // (la caméra monte un peu au milieu du trajet : une courbe au-dessus du jardin et de l'avenue)
+        camera.position.y += Math.sin(Math.PI * e) * 4;
+        camera.quaternion.slerpQuaternions(qA, qB, e);
+        camera.fov = fA + (fB - fA) * e; camera.updateProjectionMatrix();
+        if (controls.touch.forward || controls.keys.size) t = 99;   // un geste du joueur : on y est tout de suite
+      };
+      intro(0);
+    }
+  }
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;

@@ -1,9 +1,11 @@
 // Chargement des données préparées par tools/bake.py (sources IGN, Licence Ouverte Etalab 2.0).
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
-import {avecBras, creuserRives} from './hydrologie.js';
+import {avecBras, creuserRives, niveauRiviere} from './hydrologie.js';
 import {DALLE, surDalle, dansBassin, distanceContour} from './ludolac-modele.js';
 import {distBase, NIVEAU_BASE} from './basevoile.js';
+import {berth, entrance, pier} from './dock.js';
+import {baiePlage, calerPlage} from './sols-plage.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
 
 async function grid(name, info, meta) {
@@ -115,7 +117,8 @@ export async function loadData(progress) {
     lake.y[k] = Math.max(min, lake.y[k]);
   }
   creuserRives(lake);
-  const lacEtBras = avecBras(meta.lake);
+  const lacEtBras = baiePlage(lake,avecBras(meta.lake));
+  calerPlage(lake);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
   const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
   // La base de voile (maquette du propriétaire) est posée sur une plate-forme plane au pied de ses façades : le relief y est
@@ -129,8 +132,22 @@ export async function loadData(progress) {
       g.y[k] = (NIVEAU_BASE - .03) * (1 - s2) + g.y[k] * s2;
     }
   }
+  // Petit remblai sous la tête de la passerelle. Pas de marche de 26 cm
+  // entre le stabilisé et la première dalle, ni de terre sous le ponton.
+  const pied = pier.at(berth, entrance+1.5);
+  for (let j=0;j<lake.h;j++) {
+    const z=lake.z0+(j+.5)*lake.cell;
+    if (Math.abs(z-pied.z)>5) continue;
+    for(let i=0;i<lake.w;i++){
+      const x=lake.x0+(i+.5)*lake.cell;
+      const d=Math.hypot(x-pied.x,z-pied.z);
+      if(d>4.5 || pier.local(x,z)[1]<8.5) continue;
+      const k=j*lake.w+i;
+      lake.y[k]+=(.472-lake.y[k])*Math.min(1,(4.5-d)/2);
+    }
+  }
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);
-  return {meta, levels, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin};
+  return {meta, levels, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin, niveauRiviere};
 }

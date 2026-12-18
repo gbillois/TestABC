@@ -1,19 +1,21 @@
 // Accessoires de baignade. Le sable et la géométrie de la plage restent
 // ceux du terrain. Les deux ancrages dépendent du profil réel du rivage.
 import * as T from 'three';
-import {OSM} from './loisirs-osm.js';
 
 export function ligneBaignade(data, water) {
   const group = new T.Group();
   group.name = 'ligne-baignade';
-  const points = OSM.baignade.slice(0, 5).map(([x, z]) => new T.Vector3(x, .054, z));
+  // Arc de la ligne flottante relevé sur BD ORTHO. Le polygone OSM
+  // délimite la zone de nage, son pourtour ne donne pas les ancrages.
+  const points = [[773,415],[759,428],[743,445],[732,458],[723.5,470],[715,487.2]]
+    .map(([x,z])=>new T.Vector3(x,.045,z));
   const inox = new T.MeshStandardMaterial({color: 0x9ca5a6, metalness: .48, roughness: .38});
   const rouge = new T.MeshStandardMaterial({color: 0xc02729, roughness: .47});
   const orange = new T.MeshStandardMaterial({color: 0xf48621, roughness: .38});
-  for (const [a, b] of [[0, 1], [4, 3]]) {
+  for (const [a, b] of [[0, 1], [points.length-1,points.length-2]]) {
     const p = points[a], dir = p.clone().sub(points[b]).normalize();
     // Prolonger la tangente jusque sur la berge, puis revenir à la ligne d'eau.
-    for (let i = 0; i < 80 && data.groundAt(p.x, p.z) < .20; i++) p.addScaledVector(dir, .1);
+    for (let i = 0; i < 150 && data.groundAt(p.x, p.z) < .20; i++) p.addScaledVector(dir, .1);
     const y = data.groundAt(p.x, p.z);
     const pieu = new T.Mesh(new T.CylinderGeometry(.065, .075, .77, 12), inox);
     pieu.position.set(p.x, y + .19, p.z);
