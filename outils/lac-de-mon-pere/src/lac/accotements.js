@@ -7,7 +7,7 @@ export function accotements(data,B,finVoirie,departPassage,low) {
   // Sommets sur les mailles du MNT. On ne subdivise que les cases que
   // traverse une transition sol minéral / pelouse.
   const x0=-811,z0=-292,x1=-705,z1=-180;
-  const n=low ? 10 : 16, res=n/2, w=(x1-x0)*res+1,h=(z1-z0)*res+1;
+  const n=16, res=n/2, w=(x1-x0)*res+1,h=(z1-z0)*res+1;
   const voirie=new Float32Array(w*h).fill(-Infinity);
   const sol=data.groundAt, relief=data.heightAt;
   // Deux plages de triangles, avant les panneaux, bornes, roues, haies,
@@ -50,7 +50,7 @@ export function accotements(data,B,finVoirie,departPassage,low) {
     front.push(k);
   }
   const tous=[];
-  const portee=Math.ceil(3.35*res);
+  const portee=Math.ceil((low ? 2.45 : 3.35)*res);
   for(let rang=1;rang<=portee;rang++){
     const suivant=[];
     for(const k of front){
@@ -83,9 +83,18 @@ export function accotements(data,B,finVoirie,departPassage,low) {
   const mx=(x1-x0)/2,mz=(z1-z0)/2, actives=new Uint8Array(mx*mz);
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const k=j*w+i,x=x0+i/res,z=z0+j/res, base=sol(x,z);
-    const f=1-T.MathUtils.smoothstep(d[k]/res,.38,3.35);
+    const f=1-T.MathUtils.smoothstep(d[k]/res,.38,portee/res);
     const marge=T.MathUtils.smoothstep(Math.min(x-x0,z-z0,x1-x,z1-z),.12,2.4);
-    const delta=levee[k]*f*marge;
+    let delta=levee[k]*f*marge;
+    // Au droit d'une face verticale, une diagonale du terrain peut
+    // déborder sur le caniveau. Rabattre le sommet intérieur sous la
+    // dalle basse, sans changer l'altitude de la bordure ni la pelouse.
+    if(delta>0 && d[k]===0){
+      for(const o of voisins){
+        const bas=voirie[k+o];
+        if(isFinite(bas) && bas<voirie[k]-.042) delta=Math.min(delta,Math.max(0,bas-base-.013));
+      }
+    }
     levee[k]=base+delta;
     if(delta<.0002) continue;
     const a=Math.floor(i/n),b=Math.floor(j/n);
@@ -97,19 +106,22 @@ export function accotements(data,B,finVoirie,departPassage,low) {
   function affiner(x,z){
     return x>=x0&&x<x1&&z>=z0&&z<z1&&actives[Math.floor((z-z0)*.5)*mx+Math.floor((x-x0)*.5)]===1;
   }
-  function talus(x,z){
+  // Le pied s'appuie sur le dessus de la bordure jusqu'à la première
+  // maille de gazon. Le remblai sous la dalle ne doit pas compter.
+  for(let k=0;k<voirie.length;k++) if(d[k])voirie[k]=levee[k];
+  function talus(x,z,grille=levee){
     const u=(x-x0)*res,v=(z-z0)*res,i=Math.min(w-2,Math.floor(u)),j=Math.min(h-2,Math.floor(v));
     const a=u-i,b=v-j,k=i+j*w;
-    return a+b<=1 ? levee[k]*(1-a-b)+a*levee[k+1]+b*levee[k+w]
-      : levee[k+1+w]*(a+b-1)+(1-a)*levee[k+w]+(1-b)*levee[k+1];
+    return a+b<=1 ? grille[k]*(1-a-b)+a*grille[k+1]+b*grille[k+w]
+      : grille[k+1+w]*(a+b-1)+(1-a)*grille[k+w]+(1-b)*grille[k+1];
   }
   function niveau(x,z){
-    if(x<x0||x>=x1||z<z0||z>=z1)return null;
+    if(x<x0||x>=x1||z<z0||z>=z1||(z< -284 && x> -739))return null;
     const k=Math.round((z-z0)*res)*w+Math.round((x-x0)*res);
-    if(isFinite(voirie[k]))return voirie[k];
+    if(d[k]===0)return voirie[k];
     // Éviter qu'un massif, le châssis d'un véhicule ou la face du
     // muret détectés par la carte générale ne créent une marche.
-    if(d[k]<1.1*res || (x> -762.4 && x< -717 && z> -276 && z< -194)) return talus(x,z);
+    if(d[k]<1.1*res || (x> -766.4 && x< -717 && z> -284 && z< -191)) return talus(x,z,voirie);
     return null;
   }
   data.accotements={n,affiner,talus,niveau};
