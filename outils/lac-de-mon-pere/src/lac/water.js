@@ -103,6 +103,7 @@ const fragmentShader = /* glsl */`
   uniform vec3 color;
   uniform int wakeCount;
   uniform vec4 swimmers[8], strokes[8];  // xz, cap ; longueur, vitesse, phase, distance
+  uniform vec4 parcours[8];             // déplacements filtrés sur 1,45 et 4,25 s
   uniform float dusk, mist, whiteSky, rainRate;
   uniform vec4 bedRect;
   uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
@@ -178,6 +179,30 @@ ${ombresEau}
       float x=-dot(rel,bird.zw),y=dot(rel,side);
       float edge=length(vec2(x*2.35,y*4.86));
       float contact=exp(-abs(edge-1.)*7.);
+      float reduce=1.-smoothstep(.085,.56,pixel/swim.x);
+      vec4 trace=parcours[i];
+      if(dot(trace,trace)>.00001){
+        // L'étrave reste attachée au poitrail, les bras de l'onde
+        // épousent la trajectoire laissée dans le virage. Les pattes
+        // poussent alternativement, avec une traîne de rides plus fines.
+        float r=length(rel);
+        vec2 voie=mix(trace.xy,trace.zw,smoothstep(.86,3.8,r));
+        float ecart=dot(voie,side)/max(.06,length(voie));
+        vec2 axe=normalize(bird.zw+side*ecart*smoothstep(.28,1.22,r)*1.76);
+        float arriere=-dot(rel,axe), lat=dot(rel,vec2(-axe.y,axe.x));
+        float force=smoothstep(.015,.205,max(swim.y,length(trace.zw)*.19));
+        float nappe=force*smoothstep(-.31,.28,arriere)*(1.-smoothstep(1.3,5.+3.*force,arriere));
+        float d=abs(lat)-.18-.238*max(arriere,0.);
+        float onde=d*41./(1.+r*.171)-time*2.38+swim.z+.33*sin(arriere*4.4-time*2.+swim.z+sign(lat));
+        float bras=exp(-abs(d)*6.45);
+        float rides=sin(onde)+.36*sin(1.98*onde+.29*arriere);
+        float battement=.32*exp(-abs(lat)*5.5)*sin(20.*arriere-time*6.2+swim.z+2.7*lat);
+        float remous=nappe*(bras*rides+battement);
+        float proue=sin(edge*8.6-time*2.85)*exp(-abs(edge-1.)*1.6);
+        deltaSlope+=((side*sign(lat)+axe*.29)*remous*.047+normalize(rel+vec2(.0001))*proue*.032)*reduce;
+        shade+=reduce*(.47*contact+.108*nappe*bras+.18*remous+.126*proue+.11*nappe*exp(-abs(lat)*6.));
+        continue;
+      }
       float trail=smoothstep(-.43,.34,x)*(1.-smoothstep(3.,9.,x));
       float amp=trail*smoothstep(.01,.23,swim.y);
       float arm=abs(y)-(.183+max(0.,x)*.252);
@@ -187,7 +212,6 @@ ${ombresEau}
       float wheel=exp(-abs(y)*2.5)*sin(x*15.-time*4.7+swim.z);
       float wave=amp*(crest*sin(ripple)+.31*wheel);
       float bow=sin(edge*9.-time*3.3)*exp(-abs(edge-1.)*1.23);
-      float reduce=1.-smoothstep(.085,.56,pixel/swim.x);
       deltaSlope+=((side*sign(y)+bird.zw*.28)*wave*.036+normalize(rel+vec2(.0001))*bow*.024)*reduce;
       shade+=reduce*(.47*contact+.17*amp*crest+.19*wave+.095*bow+.13*amp*exp(-abs(y)*6.));
     }
@@ -520,6 +544,7 @@ export function createWater(data, renderer, {low,sun}) {
       wakeCount:{value:0}, dusk:{value:0}, mist:{value:0}, whiteSky:{value:0},
       swimmers:{value:Array.from({length:8},()=>new T.Vector4())},
       strokes:{value:Array.from({length:8},()=>new T.Vector4())},
+      parcours:{value:Array.from({length:8},()=>new T.Vector4())},
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
@@ -612,7 +637,7 @@ export function createWater(data, renderer, {low,sun}) {
 
   // Garde les huit nageurs les plus proches sans allocation par image.
   const eye = new T.Vector3();
-  function wake(x,z,a,length,speed,phase) {
+  function wake(x,z,a,length,speed,phase,trace) {
     const u=m.uniforms, n=u.wakeCount.value;
     const d2=(x-eye.x)**2+(z-eye.z)**2;
     if(d2>90**2) return;
@@ -624,6 +649,8 @@ export function createWater(data, renderer, {low,sun}) {
     } else u.wakeCount.value++;
     u.swimmers.value[i].set(x,z,Math.cos(a),Math.sin(a));
     u.strokes.value[i].set(length,speed,phase,d2);
+    if(trace)u.parcours.value[i].copy(trace);
+    else u.parcours.value[i].set(0,0,0,0);
   }
 
   function update(dt, time, env, camera, fleet) {

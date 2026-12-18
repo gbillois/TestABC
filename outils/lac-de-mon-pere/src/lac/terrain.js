@@ -330,6 +330,18 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           if(gravelBand>.5&&distVue<186.&&vLand.y<1.6)r=litLocal(vLand.xz);
           float relatif=vLand.y-r.y*r.w;
           wetFilm=(1.-smoothstep(.025,.246,relatif+.077*(wetGrain-.5)))*smoothstep(-.186,-.019,relatif);
+          // Au ras de l'eau, le miroir voyait le violet de l'ortho brute
+          // sous la grève. Donner au reflet la couleur moyenne des granulats
+          // et de la bande d'herbe qui les surplombe, y compris au téléobjectif.
+          if(inMirror>.5 && gravelBand>.5 && relatif<1.6){
+            float berge=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r;
+            float grevesOuest=1.-smoothstep(-638.,-579.,vLand.x);
+            float sec=smoothstep(.12,1.42,berge+.27*(wetGrain-.5));
+            vec3 rive=mix(vec3(.108,.083,.051),vec3(.243,.196,.137),grevesOuest);
+            rive=mix(rive,vec3(.095,.132,.052),sec)*(.74+.56*wetGrain);
+            float libre=1.-max(max(solPlage.a,solOuest.a),max(voie,fondPiste));
+            diffuseColor.rgb=mix(diffuseColor.rgb,rive,(1.-smoothstep(1.44,3.,berge))*libre*(1.-smoothstep(1.,1.6,relatif)));
+          }
           diffuseColor.rgb*=1.-.45*wetFilm;
           if(near>0.&&relatif>-.51){
             vec2 q=vLand.xz;

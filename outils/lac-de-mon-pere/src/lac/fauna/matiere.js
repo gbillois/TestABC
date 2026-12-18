@@ -22,26 +22,44 @@ export function birdMaterial(time) {
         attribute vec4 aFeat; attribute vec4 aRig; attribute vec3 aPiv;
         uniform float time;
         varying vec3 vObj; varying vec4 vFeat; varying vec4 vRigF;
-        mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`)
+        mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+        void cervicale(inout vec3 p,inout vec3 n,vec2 axe,float a) {
+          mat2 r=rot2(a);
+          p.xy=axe+r*(p.xy-axe);
+          n.xy=r*n.xy;
+        }`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
         vec3 rigPos = position;
         {
           float w = aRig.x > 0. ? aRig.x : aRig.y;
-          if (w > 0.) {
+          if (iPose.w>0. && aRig.y<0.) {
+            // Frémissement des plumes externes, à partir de leur insertion.
+            float t=-aRig.y*iPose.z;
+            rigPos.y+=.024*t;
+            rigPos.z+=sign(position.z)*.015*t;
+            objectNormal.xy=rot2(-.19*t)*objectNormal.xy;
+          } else if (w>0. && iPose.w>0.) {
+            // Cygne : chaîne du crâne vers le thorax. Rotations articulées
+            // autour de la ligne du cou, sans comprimer le milieu du S.
+            float b=iPose.w, plong=iPose.y;
+            // Le bec, les yeux et le crâne sont solidaires même lorsque le
+            // bout du bec descend sous la nuque dans la pose de référence.
+            float haut=smoothstep(.513,.589,position.y+.4*max(0.,position.x-.417));
+            // Une partie du regard se prend à la nuque uniquement.
+            mat2 regard=rot2(-iPose.x*.72*haut);
+            rigPos.xz=vec2(.397,0.)+regard*(rigPos.xz-vec2(.397,0.));
+            objectNormal.xz=regard*objectNormal.xz;
+            cervicale(rigPos,objectNormal,vec2(.361,.6),(-.28*b-.255*plong)*haut);
+            cervicale(rigPos,objectNormal,vec2(.343,.52),(-.54*b-.18*plong)*smoothstep(.451,.571,position.y));
+            cervicale(rigPos,objectNormal,vec2(.389,.33),(.655*b-.252*plong)*smoothstep(.212,.444,position.y));
+            cervicale(rigPos,objectNormal,vec2(.347,.191),(.051*b-.819*plong)*w);
+            regard=rot2(-iPose.x*.28*w);
+            rigPos.xz=aPiv.xz+regard*(rigPos.xz-aPiv.xz);
+            objectNormal.xz=regard*objectNormal.xz;
+          } else if (w > 0.) {
             float pitch = aRig.x > 0. ? -iPose.y * w : iPose.z * w;
             float yaw = aRig.x > 0. ? iPose.x * w : 0.;
             vec3 q = rigPos - aPiv;
-            // Courbure du cou du cygne. La nuque pivote sous le crâne,
-            // le milieu du cou recule et l'épaule reste solidaire du corps.
-            if(iPose.w>0.) {
-              float f=iPose.w*smoothstep(.04,.44,q.y);
-              q.x-=f*(.181-.1*w);
-              q.y-=f*.137;
-              float nod=f*.38;
-              vec2 hinge=vec2(.082,.485)-f*vec2(.081,.137);
-              q.xy=hinge+rot2(-nod)*(q.xy-hinge);
-              objectNormal.xy=rot2(-nod)*objectNormal.xy;
-            }
             q.xy = rot2(pitch) * q.xy; objectNormal.xy = rot2(pitch) * objectNormal.xy;
             q.xz = rot2(-yaw) * q.xz; objectNormal.xz = rot2(-yaw) * objectNormal.xz;
             rigPos = aPiv + q;

@@ -22,6 +22,7 @@ import * as T from 'three';
 import {fromPhoto1} from './camera.js';
 import {mallard, swan, moorhen, heronStanding, heronFlying, kiteFlying, smallFlyer, crowStanding} from './fauna/especes.js';
 import {birdMaterial} from './fauna/matiere.js';
+import {remousCygne} from './fauna/cygne.js';
 
 function rng(seed) {
   let a = (seed * 2654435761) >>> 0 || 1;
@@ -243,9 +244,13 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
 
   // ---- Nageurs : cygnes, colverts, poules d'eau. Ils errent dans une bande de distance au bord.
   function swimmers(list, mesh, band, speed, opts = {}) {
+    const cygne=opts.kind==='cygne';
     for (const b of list) { b.a = r() * TAU; b.v = speed * (.6 + .8 * r()); b.ph = r() * 100; }
     return dt => {
       list.forEach((b, i) => {
+        const debutX=b.x,debutZ=b.z;
+        // Poussée de chaque patte et glisse, déphasées d'un oiseau à l'autre.
+        const cadence=(3.47+.41*Math.sin(b.ph))*time.value+b.ph;
         // Envol : un canard dérangé (promeneur ou bateau à moins de 9 m) s'enfuit en volant, monte à 9-15 m, file une
         // quinzaine de secondes, puis plane et se repose sur l'eau plus loin (demande du propriétaire).
         if (opts.fly && (!b.fix || gene.actif)) {
@@ -272,7 +277,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
           opts.fly.hide(i);
         }
         // poule d'eau : nage saccadée (la tête va et vient)
-        const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
+        const jerk = cygne ? 1+.115*Math.sin(2*cadence) : opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
         const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
         let velocity = b.v * jerk * pause;
         // Dérangé à pied ou en bateau (sans s'envoler) : le cygne s'éloigne en nageant, la poule d'eau file en battant
@@ -292,12 +297,12 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
           if (f.t <= 0) b.fuite = null;
         } else if (b.fix && opts.kind === 'cygne') {
           // Boucle elliptique, avec le cap tangent à la trajectoire : pas de marche arrière.
-          const f=b.fix,t=time.value*.083+(f.still?0:b.ph);
+          const f=b.fix,t=time.value*.083+(f.still?0:b.ph)-.00133*Math.cos(2*cadence);
           const along=f.drift*Math.sin(t), across=.31*f.drift*(1-Math.cos(t));
           b.x=f.x+Math.cos(f.a)*along-Math.sin(f.a)*across;
           b.z=f.z+Math.sin(f.a)*along+Math.cos(f.a)*across;
           b.a=f.a+Math.atan2(.31*Math.sin(t),Math.cos(t));
-          velocity=.083*f.drift*Math.hypot(Math.cos(t),.31*Math.sin(t));
+          velocity=.083*jerk*f.drift*Math.hypot(Math.cos(t),.31*Math.sin(t));
         } else if (b.fix) {
           // oiseau posé pour une vue : il glisse lentement d'avant en arrière sur son cap, sans quitter sa place
           const f = b.fix, u = Math.sin(time.value * .05 + b.ph) * f.drift;
@@ -310,7 +315,8 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         if (want !== null && (gx || gz)) { let da = want - b.a; da = Math.atan2(Math.sin(da), Math.cos(da)); b.a += Math.sign(da) * Math.min(Math.abs(da), dt * .8); }
         else b.a += Math.sin(time.value * .07 + b.ph) * dt * .25;
         const nx = b.x + Math.cos(b.a) * b.v * dt * jerk * pause, nz = b.z + Math.sin(b.a) * b.v * dt * jerk * pause;
-        if (waterDist(nx, nz) > .5) { b.x = nx; b.z = nz; } else b.a += Math.PI * .6;
+        if (waterDist(nx,nz)>.5) { b.x=nx; b.z=nz; }
+        else b.a+=cygne?dt*1.35:Math.PI*.6;
         }
         // colvert qui barbote : la tête sous l'eau, la queue en l'air, quelques secondes
         let pitch = 0;
@@ -322,14 +328,38 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
           const pr = Math.sin(t * .11 + b.ph * 5);                         // toilette : la tête se tourne vers le dos
           if (pr > .9) { const w = Math.min(1, (pr - .9) * 30); hy = mix(hy, 2.5 * Math.sign(Math.sin(b.ph)) + .15 * Math.sin(t * 7), w); hp = .55 * w; }
         }
-        let bend=0;
-        if (opts.kind === 'cygne') {
-          const rest=.5+.5*Math.sin(b.ph*1.72+t*.22);
-          bend = b.fix?.still && b.fix.drift>3 ? .09 : .13+.86*rest;
-          hp=.026*Math.sin(b.ph+t*1.6)+.071*rest;
-          const fd=Math.sin(t*.08+b.ph*4);
-          if(!b.fix?.still && fd>.88) hp+=1.38*T.MathUtils.smoothstep(fd,.88,.97);
-          pitch=.009*Math.sin(t*2.7+b.ph);
+        let bend=0, roulis=0, yEau=waterY(b.x,b.z);
+        if(cygne) {
+          const repos=.5+.5*Math.sin(b.ph*1.72+t*.22);
+          const mange=b.fix?.still||b.fuite ? 0:T.MathUtils.smoothstep(Math.sin(t*.106+b.ph*4),.875,.987);
+          // La tête se redresse avant la fuite. Ne pas couper un plongeon
+          // en cours, même au moment où le bateau franchit le rayon d'alerte.
+          b.plonge=mix(b.plonge??mange,mange,1-Math.exp(-dt*5.2));
+          b.alerte=mix(b.alerte??0,b.fuite?1:0,1-Math.exp(-dt*3.1));
+          const calme=1-b.alerte;
+          const pose=b.fix?.still && b.fix.drift>3 ? .063 : .106+.847*repos;
+          bend=mix(.041,pose,calme*(1-b.plonge));
+          hp=.019*Math.sin(b.ph+t*1.6)+.041*repos+1.414*b.plonge;
+          hy*=1-.76*b.plonge;
+          hy+=.115*Math.sin(b.ph+t*1.28)*calme;
+          tail=.24+.075*Math.sin(b.ph+t*1.73)+.71*b.alerte+.112*b.plonge;
+          pitch=.0065*Math.sin(2*cadence)-.034*b.plonge;
+          roulis=.009*Math.sin(cadence);
+          // Poser le corps sur la pente des rides sous la poitrine et la
+          // queue. La silhouette lointaine conserve la même oscillation.
+          const pres=1-T.MathUtils.smoothstep(Math.hypot(camPos.x-b.x,camPos.z-b.z),24,47);
+          if(pres>0){
+            const dx=.283*Math.cos(b.a),dz=.283*Math.sin(b.a);
+            const avant=waterY(b.x+dx,b.z+dz),arriere=waterY(b.x-dx,b.z-dz);
+            yEau=mix(yEau,.5*(avant+arriere),.63*pres);
+            pitch+=pres*T.MathUtils.clamp((avant-arriere)*1.25,-.124,.124);
+          }
+          // Suivre le déplacement réel plutôt que la consigne de vitesse.
+          // L'onde continue de s'écarter quand les pattes s'arrêtent.
+          if(dt>0 && b.vitesse!=null)velocity=Math.min(1.05,Math.hypot(b.x-debutX,b.z-debutZ)/dt);
+          b.vitesse=mix(b.vitesse??velocity,velocity,1-Math.exp(-dt*3.8));
+          velocity=b.vitesse;
+          remousCygne(b,b.x-debutX,b.z-debutZ,dt);
         }
         if (opts.kind === 'poule') {
           const mv = jerk * pause;
@@ -337,10 +367,10 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
           tail = .35 * Math.pow(Math.max(0, Math.sin(t * 4.5 + b.ph * 2)), 6) * (mv > .1 ? 1 : .4);   // la queue se relève
           hy *= .6;
         }
-        const yaw = yawOf(Math.cos(b.a), Math.sin(b.a)), wy = waterY(b.x, b.z);
-        mesh.set(i, b.x, wy - (opts.sink || 0), b.z, yaw, pitch, 0, b.s || 1);
+        const yaw = yawOf(Math.cos(b.a), Math.sin(b.a));
+        mesh.set(i, b.x, yEau - (opts.sink || 0), b.z, yaw, pitch, roulis, b.s || 1);
         mesh.pose(i,hy,hp,tail,bend);
-        water?.wake?.(b.x,b.z,b.a,opts.len || .45,velocity,b.ph);
+        water?.wake?.(b.x,b.z,b.a,opts.len || .45,velocity,b.ph,cygne ? b.remous : null);
       });
       mesh.done();
       opts.fly?.done();
@@ -365,7 +395,10 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   swanList.push(at(-732,-177,98,11.8,7,1.94,true));
   // Vue du ponton d'amarrage : deux cygnes au loin, à gauche (3 % de la largeur), devant la rive d'en face.
   swanList.push(at(-557.4, 261.1, 344, 120, 80, 1.5), at(-557.4, 261.1, 345.5, 124, 85, 1.5));
-  for (let k = 0; k < 3; k++) { const [x, z] = pick(shoreCells); swanList.push({x, z}, {x: x + 3, z: z + 2}); }
+  for (let k = 0; k < 3; k++) {
+    const [x,z]=pick(shoreCells), s=waterDist(x+3,z+2)>1.4?1:-1;
+    swanList.push({x,z},{x:x+3*s,z:z+2*s});
+  }
   const swans = flock(swan(0), swanList.length, 'cygnes', low ? null : swan(1), {cap: 4});
   const swanStep = swimmers(swanList, swans, [6, 400], .17, {kind: 'cygne', len: 1.05, sink: .039, fuir: {r: 8, v: .9, t: 9}});
 

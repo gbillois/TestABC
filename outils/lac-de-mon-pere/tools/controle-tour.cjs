@@ -22,6 +22,15 @@ async function modele() {
   const {monde} = await src('maison-bleue');
   const {appentis} = await src('fond-jardin');
   const {carteAssises} = await src('assises');
+  const {remousCygne}=await src('fauna/cygne');
+  const traceA=fps=>{
+    const b={vitesse:.2,a:0};
+    remousCygne(b,0,0,0);
+    for(let i=0;i<2*fps;i++)remousCygne(b,0,.2/fps,1/fps);
+    assert.ok(b.remous.x>0 && b.remous.y>0 && b.remous.w/b.remous.z<b.remous.y/b.remous.x);
+    return b.remous;
+  };
+  assert.ok(traceA(30).sub(traceA(120)).length()<.0001,'Sillage dépendant de la cadence');
   const {photometrie,reglerVeille,veille}=await src('eclairage');
   const halos=photometrie([{x:-742,z:-210,hauteur:5},{x:838,z:514,hauteur:5}]).image;
   for(const [x,y] of [[144,124],[154,272]]){
@@ -320,8 +329,32 @@ async function navigateur(options) {
     console.log(await p.evaluate(promenade,options));
     console.log(await p.evaluate(vegetation));
     console.log(await p.evaluate(eclairage));
+    console.log(await p.evaluate(cygne));
     assert.deepEqual(erreurs,[],'Erreur du navigateur ou de compilation des shaders '+erreurs.join('\n'));
   } finally {await b.close();}
+}
+
+async function cygne(){
+  const {controls,water,scene}=window.lac,u=water.mesh.material.uniforms;
+  controls.go({mode:'vol',x:-732,z:-177,y:2.6,heading:98,pitch:-8.5});
+  for(let i=0;i<8;i++)await new Promise(requestAnimationFrame);
+  const pres=scene.getObjectByName('cygnes-pres')||scene.getObjectByName('cygnes');
+  let proches=0;
+  for(let i=0;i<u.wakeCount.value;i++) {
+    const {x,z}=u.strokes.value[i],trajet=u.parcours.value[i];
+    if(x!==1.05) {
+      if(trajet.lengthSq()!==0)throw new Error('Un voisin a hérité du sillage du cygne');
+      continue;
+    }
+    if(!(trajet.length()>0 && trajet.length()<6 && Number.isFinite(z)))throw new Error('Trace du cygne invalide');
+    const {x:cx,y:cz}=u.swimmers.value[i],m=pres.matrix.clone();
+    for(let j=0;j<pres.count;j++) {
+      pres.getMatrixAt(j,m);
+      if(Math.hypot(m.elements[12]-cx,m.elements[14]-cz)<.002)proches++;
+    }
+  }
+  if(!proches)throw new Error('Aucun sillage attaché au cygne visible');
+  return {cygnesAvecSillage:proches};
 }
 
 // Les lentilles réelles, les halos et les sources d'appoint doivent se
