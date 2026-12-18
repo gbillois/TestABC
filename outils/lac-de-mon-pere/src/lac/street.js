@@ -17,6 +17,7 @@
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {passengerCar, van} from './vehicles.js';
+import {localAire,bardageGLSL} from './kiosque.js';
 import {maisonBleue,monde} from './maison-bleue.js';
 import {abords} from './jardin.js';
 import {fruitiers} from './cerisier.js';
@@ -333,6 +334,15 @@ uniform vec4 saison;
     // vitre : reflet du ciel en haut, sombre en bas
     diffuseColor.rgb = mix(vec3(.02, .025, .03), vec3(.16, .2, .26), smoothstep(.0, 1.2, vPuv.y));
     roughAdd = -.8;
+${bardageGLSL}
+  } else if (pt == 24.) {
+    // Ordonnée locale mesurée à partir de la pelouse ou du dallage.
+    float usure=sfbm(vPuv*vec2(4.5,1.66));
+    float pied=1.-smoothstep(.0,.13+.238*usure,vPuv.y);
+    float poussiere=sn(vWp.xz*36. + vec2(vWp.y*21.,-vWp.y*37.));
+    float grain=1.-smoothstep(.012,.065,length(fwidth(vPuv)));
+    diffuseColor.rgb*=.973+.128*(usure-.52)+.201*(poussiere-.5)*grain;
+    diffuseColor.rgb*=1.-pied*(.44+.187*usure)*vec3(.921,.957,1.);
   } else if (pt == 7.) {
     float g = sh1(floor(vPuv * 60.));
     diffuseColor.rgb *= .85 + .25 * g + .15 * (sfbm(vPuv * 2.) - .5);
@@ -388,10 +398,16 @@ function house(B, data, o, rnd) {
   const wall = o.wall, plinth = o.plinth ?? srgb(.55, .54, .5), white = srgb(.93, .93, .9);
   // murs (enduit), soubassement plus sombre
   const corners = [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]];
+  data.assises.push(corners.map(([u,v])=>{ const q=at(u,base,v);return [q.x,q.z]; }));
   for (let i = 0; i < 4; i++) {
     const [u0, w0] = corners[i], [u1, w1] = corners[(i + 1) % 4];
     const len = Math.hypot(u1 - u0, w1 - w0);
-    B.quad(at(u0, base, w0), at(u1, base, w1), at(u1, floor, w1), at(u0, floor, w0), plinth, 7, [[0, 0], [len, 0], [len, floor - base], [0, floor - base]]);
+    const A=at(u0,base,w0),D=at(u1,base,w1);
+    const ga=data.groundAt(A.x,A.z),gb=data.groundAt(D.x,D.z);
+    B.quad(A,D, at(u1,floor,w1), at(u0,floor,w0), plinth, 24,
+      [[0,base-ga],[len,base-gb],[len,floor-gb],[0,floor-ga]]);
+    const centre=at((u0+u1)/2,floor-.033,(w0+w1)/2);
+    B.box(centre.x,centre.y,centre.z,len-.015,.037,.079,ang+i*Math.PI/2,plinth.clone().multiplyScalar(1.19),7);
     B.quad(at(u0, floor, w0), at(u1, floor, w1), at(u1, eave, w1), at(u0, eave, w0), i === 1 && o.pignonEst ? o.pignonEst : wall, 3, [[0, 0], [len, 0], [len, eave - floor], [0, eave - floor]]);
   }
   // pignons (aux deux bouts du faîtage)
@@ -637,26 +653,6 @@ function clubhouse(B, group, data, ring, flags) {
   }
 }
 
-// Kiosque de l'aire (BD TOPO : petit bâtiment de 2,4 m) : bardage de bois à claire-voie, toit plat débordant.
-function kiosk(B, data, ring) {
-  let g0 = Infinity, cx = 0, cz = 0;
-  for (const [x, z] of ring) { g0 = Math.min(g0, data.heightAt(x, z)); cx += x / ring.length; cz += z / ring.length; }
-  const r = minRect(ring), y0 = g0 - .2, H = 2.7;
-  const wood = srgb(.5, .37, .24);
-  B.box(r.cx, y0, r.cz, r.L, H + .2, r.W, r.ang, wood, 4, false);
-  // lames verticales (ombres entre les lames)
-  const ca = Math.cos(r.ang), sa = Math.sin(r.ang);
-  for (const side of [-1, 1]) for (let k = -r.L / 2 + .15; k < r.L / 2; k += .15) {
-    B.box(r.cx + ca * k - sa * side * (r.W / 2 + .01), y0 + .1, r.cz + sa * k + ca * side * (r.W / 2 + .01), .025, H, .02, r.ang, srgb(.22, .15, .09), 0);
-  }
-  // guichet sur la face ouest (vers l'avenue)
-  const side = Math.sin(r.ang) > 0 ? 1 : -1;
-  B.box(r.cx - sa * side * (r.W / 2 + .03), y0 + 1.1, r.cz + ca * side * (r.W / 2 + .03), 1.4, .9, .03, r.ang, srgb(.08, .09, .1), 6);
-  // toit plat débordant, rive sombre
-  B.box(r.cx, y0 + H + .2, r.cz, r.L + .7, .22, r.W + .7, r.ang, srgb(.25, .25, .25), 7);
-  return {cx, cz, g0};
-}
-
 // Rectangle d'aire minimale d'un contour (axe le plus long = faîtage).
 function minRect(ring) {
   let best = null;
@@ -684,6 +680,7 @@ const AXIS = [[-762.5, -352], [-761.5, -338], [-757.5, -328.5], [-751.8, -320], 
 const HALF = 3.37;
 
 export function createStreet(data, {low, orthoColor} = {}) {
+  data.assises=[];data.piedsMobilier=[];
   const group = new T.Group();
   group.name = 'avenue';
   let seed = 4242;
@@ -1098,11 +1095,17 @@ export function createStreet(data, {low, orthoColor} = {}) {
     // (le pavillon du club est désormais dans la maquette de la base, basevoile.js)
     if (dansBase(cx, cz, 1.5)) { replaced.add(bi); replacedObjs.add(b); }
     else if (Math.hypot(cx + 727.9, cz + 259.4) < 2 && b.h < 3) {
-      const k = kiosk(B, data, ring); replaced.add(bi); replacedObjs.add(b);
+      localAire(B,data,minRect(ring),cylAxis); replaced.add(bi); replacedObjs.add(b);
       // Trois mâts distincts sur le parvis, à l'angle du guichet.
       for (const [x,z,pattern] of [[-731.8,-261.6,'bleu'],[-730.38,-258.27,'blanc'],[-729.14,-255.29,'rouge']]){
         const y=data.groundAt(x,z);
-        B.cyl(x,y,z,.052,.03,6.6,srgb(.84,.84,.83),0,10);
+        B.box(x,y-.07,z,.286,.125,.286,.23,srgb(.56,.54,.51),7);
+        B.box(x,y+.055,z,.218,.018,.218,.23,srgb(.41,.44,.47));
+        B.cyl(x,y+.07,z,.076,.065,.247,srgb(.691,.701,.68),0,12);
+        B.cyl(x,y+.317,z,.065,.051,.018,srgb(.59,.62,.62),0,12);
+        for(let i=0;i<4;i++)B.cyl(x+.092*Math.cos(i*1.57),y+.072,z+.092*Math.sin(i*1.57),.013,.013,.017,srgb(.53,.54,.53),0,6);
+        data.piedsMobilier.push([x,z,.149]);
+        B.cyl(x,y+.311,z,.052,.03,6.289,srgb(.84,.84,.83),0,10);
         B.cyl(x,y+6.6,z,.055,.05,.058,srgb(.69,.66,.55));
         flags.add(x,y+6.54,z,1.56,1.11,pattern);
       }

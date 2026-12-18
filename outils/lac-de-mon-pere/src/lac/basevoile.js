@@ -26,6 +26,7 @@ const CORPS = [
 ];
 // du repère de la maquette (X, Y) au jeu (x, z), et retour
 export const versJeu = (X, Y) => [OX + X * Math.cos(A) - Y * Math.sin(A), OZ - X * Math.sin(A) - Y * Math.cos(A)];
+export const assisesBase=CORPS.map(p=>p.map(([x,y])=>versJeu(x,y)));
 const versModele = (x, z) => { const dx = x - OX, dz = OZ - z; return [dx * Math.cos(A) + dz * Math.sin(A), -dx * Math.sin(A) + dz * Math.cos(A)]; };
 const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 // un point du jeu est-il sous un des bâtiments de la maquette (avec une marge en mètres) ?
@@ -113,11 +114,13 @@ export function createBaseVoile(data) {
   }, undefined, e => console.warn('base de voile', e));
   // socle sombre qui descend de 1,5 m sous le pied des façades : pas de jour entre le bâtiment et un sol plus bas
   {
-    const socle = new T.MeshStandardMaterial({color: 0x3d4549, roughness: .9}), geos = [];
+    const socle=parement(new T.MeshStandardMaterial({color:0x77756f,roughness:.91}),'socle'), geos = [];
     for (const p of CORPS) for (let i = 0; i < p.length; i++) {
       const [ax, ay] = p[i], [bx, by] = p[(i + 1) % p.length], L = Math.hypot(bx - ax, by - ay);
       // repère du glTF (x = X, y = haut, z = -Y), comme les enfants du groupe
-      const g = new T.PlaneGeometry(L, 1.608).translate(0, -.696, 0);
+      // L'arase déborde de 4 cm. Les faces ne peuvent plus se
+      // superposer au nu de la plinthe de la maquette.
+      const g = new T.BoxGeometry(L-.006,1.584,.082).translate(0,-.708,0);
       g.rotateY(-Math.atan2(-(by - ay), bx - ax)); g.translate((ax + bx) / 2, 0, -(ay + by) / 2);
       geos.push(g);
     }

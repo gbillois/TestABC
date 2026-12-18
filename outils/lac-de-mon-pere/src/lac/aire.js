@@ -172,7 +172,10 @@ export function motorhomeArea(B,group,data,tools) {
     }});
   for(const [x,z] of [[45.2,46.48],[48.2,47.23],[50.4,48.76],[52.15,50.81],[53.11,53.09],[53.78,55.79],[54.02,58.81]]){
     const p=point([x,z]);
-    B.dome(p.x,p.y-.03,p.z,.27,rgb(0x9b9587)); 
+    const y=data.groundAt(p.x,p.z);
+    B.cyl(p.x,y-.056,p.z,.232,.228,.255,rgb(0x858074),23,20);
+    B.dome(p.x,y+.199,p.z,.228,rgb(0x908b80));
+    data.piedsMobilier.push([p.x,p.z,.232]);
   }
   // Plants de tailles et de ports différents, vides aux passages piétons.
   const herb=[0x63743a,0x79783f,0x52612a,0x505c39,0x4c6235,0x718051,0x95a052];

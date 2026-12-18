@@ -39,6 +39,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     let ring = b.r;
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     if (ring.length < 3) continue;
+    data.assises.push(ring);
     if(proches.ajouter(id,b,ring))continue;
     let base = Infinity, cx = 0, cz = 0;
     for (const [x, z] of ring) { base = Math.min(base, data.heightAt(x, z)); cx += x; cz += z; }

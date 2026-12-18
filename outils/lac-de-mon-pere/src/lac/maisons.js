@@ -56,6 +56,12 @@ function materiau(){
           float pied=1.-smoothstep(.02,.64,uv.y-.18*t);
           diffuseColor.rgb*=(.9+.126*t+.057*sale+.126*(rndMur(floor(uv*96.))-.5)*f)
             *mix(1.,.683,pied);
+        } else if(id==11.) {
+          float trace=teinteMur(uv*vec2(4.67,2.51));
+          float mouche=teinteMur(uv*67.);
+          float bas=1.-smoothstep(.0,.24+.156*trace,uv.y);
+          diffuseColor.rgb*=(.921+.14*trace+.187*(mouche-.5)*(1.-smoothstep(.012,.057,px)))
+            *(1.-bas*(.36+.19*trace));
         } else if(id==2. || id==3.) {
           vec2 format=(id==2.?vec2(.209,.334):vec2(.319,.218));
           vec2 q=uv/format;
@@ -240,7 +246,10 @@ function murs(B,ring,Tt,spec) {
       B.quad(P(l,h1,d),P(l,h2,d),P(r,h2,d),P(r,h1,d),co,pat,r-l,h2-h1,h1-sol);
     };
     const plancher=sol+Math.min(.283,H*.11);
-    mur(0,L,solBas,plancher,pierre);
+    mur(0,L,solBas,plancher,pierre,11);
+    if(proche&&L>1.3){
+      B.boite(P,L*.5,plancher-.042,.014,L-.021,.041,.096,pierre);
+    }
     // L'élévation sous rampant est découpée aux mêmes changements de
     // pente que le toit. Conserver les fenêtres des combles aménagés.
     for(let k=1;k<bord.length;k++){

@@ -65,7 +65,9 @@ export function maisonBleue(B,cylAxis) {
     const rect=(a,b,bas,haut,co,motif=3,r=0)=>{
       if(b<=a || haut<=bas)return;
       const A=pt(a,bas,r),C=pt(b,haut,r),D=pt(a,haut,r),E=pt(b,bas,r);
-      const uv=[[a,bas],[b,bas],[b,haut],[a,haut]];
+      const ha=motif===24?B.data.groundAt(A.x,A.z):0;
+      const hb=motif===24?B.data.groundAt(C.x,C.z):0;
+      const uv=[[a,bas-ha],[b,bas-hb],[b,haut-hb],[a,haut-ha]];
       if((axe?1:-1)*sens>0)B.quad(A,E,C,D,co,motif,uv);
       else B.quad(D,C,E,A,co,motif,uv.reverse());
     };
@@ -76,7 +78,7 @@ export function maisonBleue(B,cylAxis) {
       if(b-a<.00001)continue;
       let y=pied;
       const mur=h=>{
-        rect(a,b,y,Math.min(h,2.104),socle);
+        rect(a,b,y,Math.min(h,2.104),socle,24);
         rect(a,b,Math.max(y,2.104),h,bleu);
       };
       for(const [t,h,w,H] of baies) if(Math.abs((a+b)*.5-t)<w/2){

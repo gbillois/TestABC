@@ -5,6 +5,8 @@ import {weatherUniforms} from './precip.js';
 import {GRAVIER_BASE} from './base.js';
 import {soilGLSL,soilMap,shoreDetail} from './soil.js';
 import {litGLSL,litRiviere} from './lit.js';
+import {carteAssises,ombrePiedGLSL} from './assises.js';
+import {aggregate,pavementGLSL} from './surfaces.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -194,7 +196,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   const shore = shoreTexture(L, data.lacEtBras);
   const group = new T.Group();
   group.name = 'terrain';
+  data.ombrePied=carteAssises(data,low);
   const shared = {
+    assises:{value:data.ombrePied},
+    gritMap:{value:aggregate()},
     ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
     soilMap: {value: soilMap(low)},
@@ -245,7 +250,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
+      shader.fragmentShader = pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -279,6 +284,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           // (pas de détail dans le reflet du lac : on n'y distingue ni galet ni brin, et il coûtait autant que l'image)
           float distVue=distance(cameraPosition,vLand);
+          float occlusion=0.;
+          if(distVue<302.)occlusion=ombrePied(vLand.xz)*(1.-smoothstep(148.,302.,distVue));
           float near=(1.-smoothstep(6.,120.,distVue))*(1.-inMirror);
           // La piste reste lisible là où l'orthophoto est masquée par les
           // arbres, même après la fin des textures de détail et dans le reflet.
@@ -406,6 +413,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             if(voie>.001){
               float rigole=1.-smoothstep(.031,.129+largeurRue,abs(champs.g+.204));
               vec3 enrobe=vec3(.153,.147,.14)*(.739+.39*grit+.18*earth.g+.14*(n1-.5))*(1.-.119*rigole);
+              enrobe*=mix(vec3(1.),aggregate(q),.81);
               diffuseColor.rgb=mix(diffuseColor.rgb,enrobe,voie*near);
               groundRelief=mix(groundRelief,.00171*grain.b*near,voie);
             }
@@ -436,13 +444,35 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             if(solOuest.a>.001){
               float galets=solOuest.b;
               if(galets>.001 && stones.z==0.)stones=clasts(q*22.,earth.rgb);
-              vec3 clair=mix(vec3(.298,.275,.232),vec3(.449,.413,.363),earth.g*.58+.42*blot);
-              clair*=.655+.33*grit+.18*earth.r+.21*grain.b+.055*n2;
+              // Placettes et cales. La trame d'usure de plusieurs mètres
+              // survit à la réduction de résolution. Granulats et fissures
+              // restent fins et se fondent progressivement à distance.
+              vec2 ruban=mat2(.806,-.592,.592,.806)*q;
+              float passe=.54*vn(ruban*vec2(.79,.148))+.26*vn(q*.264+2.42)+.20*earth.r;
+              float poussiere=smoothstep(.174,.911,passe+.141*(n1-.43)+.157*(earth.g-.5));
+              float pied=smoothstep(.042,.49,occlusion+.18*(grain.g-.5));
+              vec3 pierre=texture2D(gritMap,q*.274).rgb;
+              vec3 fin=texture2D(gritMap,ruban*.118+vec2(.811,.516)).rgb;
+              float fente=fin.g*(.19+.45*poussiere)+.246*pierre.g;
+              float grainSec=(pierre.r-.5)*.436+(fin.r-.5)*.419+.378*(fin.b-.083);
+              float sable=1.-smoothstep(.007,.061,fw);
+              float lave=smoothstep(.49,.81,earth.g*.63+.37*blot+.28*pied);
+              vec3 clair=mix(vec3(.205,.186,.155),vec3(.339,.307,.271),.14+.818*poussiere);
+              clair*=.614+.224*grit+.171*earth.r+.259*grain.b+.076*n2+.038*lave;
+              clair*=1.+grainSec+.191*(n1-.48)-.51*fente;
+              clair=mix(clair,clair*vec3(.57,.52,.408),pied*(.46+.815*earth.g));
+              if(sable>.001&&galets<.981){
+                vec3 eclat=clasts(q*41.,grain.rgb);
+                clair*=1.+sable*(.199+.29*lave)*((eclat.y-.5)+.37*(eclat.z-.71));
+              }
               vec3 graviers=mix(vec3(.134,.116,.094),vec3(.38,.346,.28),stones.y)*(.56+.8*stones.z);
-              vec3 cour=solOuest.r*clair+solOuest.g*vec3(.151,.14,.132)*(.56+.51*grit+.31*earth.g+.089*n1)
+              vec3 voieCour=vec3(.124,.115,.106)*(.574+.106*n1+.18*earth.g+.235*grit+.261*poussiere);
+              voieCour*=1.+grainSec*1.17-.657*fente-.23*pied;
+              vec3 cour=solOuest.r*clair+solOuest.g*voieCour
                 +galets*graviers*(1.-.39*wet);
               diffuseColor.rgb=diffuseColor.rgb*(1.-near*solOuest.a)+near*cour;
-              groundRelief=mix(groundRelief,near*(.0012*earth.b+.0014*grain.b+.007*galets*stones.z),solOuest.a);
+              groundRelief=mix(groundRelief,near*(.0023*earth.b+.0024*grain.b+.007*galets*stones.z+
+                .0014*grainSec-.0031*fente+.0032*lave),solOuest.a);
             }
             if(solPlage.a>.001){
               // Sable peigné par le vent, petites rides au bord de l'eau.
@@ -471,11 +501,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             if(bord<aa+.31){
               float dust=.58*earth.r+.42*n2;
               float edge=bord+.2*(n1-.5)+.105*(grain.b-.5)+.155*(dust-.5);
-              float trail=(1.-smoothstep(-aa,aa,edge))*near*(1.-under);
+              float trail=(1.-smoothstep(-aa,aa,edge))*near*(1.-under)*(1.-solOuest.a);
               float shoulder=smoothstep(-.47,.16,edge+.18*(dust-.5));
               vec3 gritColor=mix(vec3(.29,.253,.197),vec3(.445,.415,.36),dust);
               gritColor*=.64+.39*grain.b+.27*earth.b+.24*grain.a+.095*earth.g;
-              gritColor*=mix(.9,1.08,grit)*(1.-.225*shoulder);
+              gritColor*=mix(.9,1.08,grit)*(1.-.225*shoulder)*(.852+.241*vn(q*.463)+.056*blot);
               diffuseColor.rgb=mix(diffuseColor.rgb,gritColor,trail);
               groundRelief=mix(groundRelief,.0018*grain.b+.0014*grain.a+.002*earth.b,trail);
             }
@@ -506,7 +536,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               groundRelief=mix(groundRelief,.009*humus.b+.008*humus.a+.015*motte,near*force);
             }
           }
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);`)
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);
+          diffuseColor.rgb*=1.-occlusion*vec3(.853,.842,.817);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };

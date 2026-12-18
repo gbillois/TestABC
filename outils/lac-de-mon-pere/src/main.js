@@ -104,10 +104,11 @@ async function start() {
   // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
   const street = createStreet(data, {low, orthoColor});
   data.ouest = carteOuest(data.parvis);
+  const batiments=await createBuildings(data, nearColor, {skip: street.skip});
   // Les bordures sont nécessaires au maillage fin des pelouses.
   const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
   scene.add(terrain.group);
-  scene.add(await createBuildings(data, nearColor, {skip: street.skip}));
+  scene.add(batiments);
   scene.add(street.group);
   progress(.52, 'Les arbres, à leur hauteur mesurée par le LiDAR');
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient

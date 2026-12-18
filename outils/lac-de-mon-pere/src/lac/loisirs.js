@@ -54,7 +54,7 @@ export function createLoisirs(data, {low, water} = {}) {
   // ---------------------------------------------------------------- Ludolac : plage minérale et bassins encastrés
   const ludoSol = data.ludoSol;
   {
-    plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low);
+    plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low,data.ombrePied);
     anim.push(jeuxEau(group,ludoSol));
     const modele = createLudolacModele(ludoSol,data.contacts);
     group.add(modele);

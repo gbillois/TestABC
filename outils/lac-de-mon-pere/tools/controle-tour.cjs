@@ -21,6 +21,18 @@ async function modele() {
   const {axePasserelle} = await src('hydrologie');
   const {monde} = await src('maison-bleue');
   const {appentis} = await src('fond-jardin');
+  const {carteAssises} = await src('assises');
+  for(const low of [false,true]){
+    // Deux façades qui se rejoignent, un point dégagé et le retour
+    // d'un appentis de la maison. Vérifier la décroissance au sol.
+    const r=[[-735,-252],[-735,-255],[-733,-255],[-733,-252]];
+    const {image}=carteAssises({assises:[r],piedsMobilier:[]},low);
+    const e=low?3.5:7;
+    const pied=(x,z)=>image.data[Math.floor((x+866)*e)+image.width*Math.floor((z+412)*e)];
+    assert.ok(pied(-735,-253.5)>pied(-735.47,-253.5));
+    assert.ok(pied(-735.47,-253.5)>pied(-737,-253.5));
+    for(const {u,saillie} of appentis)assert.ok(pied(...monde(u,-4.305-saillie))>74);
+  }
 
   // Deux faces et seulement deux par arête, y compris au raccord des UV.
   for (const n of [3,7]) for (let i=0; i<6; i++) {

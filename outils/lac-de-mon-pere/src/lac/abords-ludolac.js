@@ -6,8 +6,9 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {capBassin, chaise, echelles, massifs, nage} from './circulation-ludolac.js';
 import {distanceContour} from './contour.js';
 import {plantShrubs} from './shrubs.js';
+import {ombrePiedGLSL} from './assises.js';
 
-function beton() {
+function beton(assises) {
   // Granulat lavé sur une trame de 4 m. La même graine produit les
   // grains de gravier et leur léger relief. Les mipmaps filtrent le tout.
   const n=512, rgba=new Uint8Array(4*n*n), hauteur=new Uint8Array(n*n);
@@ -33,15 +34,23 @@ function beton() {
     t.minFilter=T.LinearMipmapLinearFilter; t.generateMipmaps=true;
     t.anisotropy=8; t.needsUpdate=true;
   }
-  return new T.MeshStandardMaterial({map,bumpMap,bumpScale:.0018,roughness:.89});
+  const m=new T.MeshStandardMaterial({map,bumpMap,bumpScale:.0018,roughness:.89});
+  m.onBeforeCompile=s=>{
+    s.uniforms.assises={value:assises};
+    s.vertexShader='varying vec2 vDalle;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vDalle=position.xz;');
+    s.fragmentShader='varying vec2 vDalle;\n'+ombrePiedGLSL+s.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n diffuseColor.rgb*=1.-.77*ombrePied(vDalle);');
+  };
+  return m;
 }
 
-export function plagesBassins(parent,sol,dalle,contour,low) {
+export function plagesBassins(parent,sol,dalle,contour,low,assises) {
   const g=new T.Group();
   g.position.y=sol;
   g.name='abords-ludolac';
   parent.add(g);
-  const surface=new T.Mesh(dalle,beton());
+  const surface=new T.Mesh(dalle,beton(assises));
   surface.name='ludolac-plage'; surface.receiveShadow=true;
   g.add(surface);
 
