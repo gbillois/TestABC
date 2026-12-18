@@ -273,7 +273,7 @@ async function start() {
     data.mur=(x,z,y)=>maison(x,z)||objet(x,z,y);
   }
   contacts.decor(street.group,locaux,enceinte.group,plage,base.group,loisirs.group,props.group,durgeon.group);
-  for(const t of trees.trees)contacts.tronc(t.x,t.y,t.z,t.rayonTronc,t.h);
+  for(const t of trees.trees)contacts.arbre(t,trees.species[t.k].futs,data.heightAt);
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
   contacts.joueur=controls.state;

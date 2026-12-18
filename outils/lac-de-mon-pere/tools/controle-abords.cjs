@@ -1,0 +1,146 @@
+// Traversées à pied, en vue de dos et en vue subjective, sur la version compilée.
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-abords.cjs [--leger]
+const {strict:assert}=require('node:assert');
+const {chromium}=require('playwright');
+
+function marcher() {
+  const {scene,controls,joueur,data,trees,camera}=window.lac;
+  const s=controls.state, tests=[], erreur=[];
+  const old=data.contacts.preparer;
+  // Conserver le décor et les portes. Aucun promeneur ne doit masquer un trou.
+  data.contacts.preparer=j=>old(j,false);
+  const rad=Math.PI/180;
+  const depart=(x,z,a)=>{
+    controls.go({mode:'pied',x,z,heading:Math.atan2(Math.cos(a),-Math.sin(a))/rad,eye:1.65,pitch:0});
+    controls.update(0);
+  };
+  const supports=[];
+  scene.traverse(o=>{
+    if(/^râtelier-/.test(o.name)) supports.push(o);
+  });
+  const pas=[.06,.86];
+  for(const g of supports){
+    // Dimensions tirées des coques et des pieds du maillage affiché.
+    const inv=g.matrixWorld.clone().invert();
+    const p=camera.position.clone();
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    g.traverse(o=>{
+      if(!o.isMesh)return;
+      const pos=o.geometry.attributes.position;
+      for(let j=0;j<pos.count;j++){
+        p.fromBufferAttribute(pos,j).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);z0=Math.min(z0,p.z);z1=Math.max(z1,p.z);
+      }
+    });
+    let marge=10, rate=0, libre=0, traverses=0;
+    for(const axe of [0,1])for(const cote of [-1,1])for(const pos of [-.61,0,.61])for(const vitesse of pas){
+      const u=pos*(axe?x1:z1);
+      const bord=cote*(axe?z1:x1);
+      const a=axe?u:bord+cote*.73, b=axe?bord+cote*.73:u;
+      p.set(a,0,b).applyMatrix4(g.matrixWorld);
+      const cap=-g.rotation.y+(axe?Math.PI/2:0)+(cote>0?Math.PI:0);
+      joueur.tiers=vitesse===.86;
+      depart(p.x,p.z,cap);
+      if(!data.inBuilding(s.x,s.z))libre++;
+      let min=10;
+      for(let i=0;i<Math.ceil(3/vitesse);i++){
+        controls.avancer(Math.cos(cap)*vitesse,Math.sin(cap)*vitesse);
+        p.set(s.x,g.position.y,s.z).applyMatrix4(inv);
+        const d=Math.max(x0-p.x,p.x-x1,z0-p.z,p.z-z1);
+        min=Math.min(min,d);
+      }
+      if(min<0)traverses++;
+      if(min<.166)rate++;
+      marge=Math.min(min,marge);
+    }
+    tests.push({nom:g.name,x:+g.position.x.toFixed(2),z:+g.position.z.toFixed(2),marge:+marge.toFixed(3),rate,libre,traverses});
+  }
+  let arbres=0, essais=0, base=0;
+  for(const t of trees.trees) {
+    if(data.heightAt(t.x,t.z)<.06)continue;
+    const voisin=Math.hypot(t.x+686,t.z+320)<97;
+    if(voisin)base++;
+    arbres++;
+    const n=voisin?16:4;
+    for(let i=0;i<n;i++) {
+      const cap=2*Math.PI*i/n, dx=Math.cos(cap),dz=Math.sin(cap);
+      const r=t.rayonTronc+.282;
+      const x=t.x-dx*(r+.09),z=t.z-dz*(r+.09);
+      const y=Math.max(.2,data.heightAt(x,z),data.surfaceAt(x,z));
+      const pas=data.contacts.avancer(x,y,z,dx*.124,dz*.124,undefined,true);
+      const min=Math.hypot(x+pas.x-t.x,z+pas.z-t.z)-r;
+      if(min<-.001)erreur.push([t.x,t.z,t.h,t.k,+min.toFixed(4),y,t.y]);
+      essais++;
+      if(!voisin)continue;
+      depart(t.x-dx*(r+.55),t.z-dz*(r+.55),cap);
+      controls.avancer(dx*1.72,dz*1.72);
+      if(Math.hypot(s.x-t.x,s.z-t.z)<r-.001)erreur.push(['course',t.x,t.z]);
+    }
+  }
+  data.contacts.preparer=old;
+  return {tests,arbres,base,essais,rate:erreur.length,erreur:erreur.slice(0,6)};
+}
+
+function embarquement({positions,approches}) {
+  const {controls,simple,boat,instruments}=window.lac;
+  const bouton=document.getElementById('sAction'),dock=document.getElementById('dock');
+  const affiche=({x,z,heading})=>{
+    controls.go({mode:'pied',x,z,heading,pitch:-11});
+    controls.update(0);
+    instruments.refresh();
+    simple.update(0);
+    return !bouton.hidden||!dock.hidden;
+  };
+  for(const p of approches){
+    if(affiche(p)||instruments.embark())throw Error('Embarquement avant la coque '+JSON.stringify(p));
+  }
+  const verifies=[];
+  for(const p of positions){
+    if(affiche({...p,heading:p.heading+180}))throw Error('Invitation de dos '+p.id);
+    if(!affiche(p)||bouton.hidden||instruments.selected!==p.id)throw Error('Place non reconnue '+p.id);
+    // Changer de direction juste avant le clic. Le bouton affiché à
+    // l'image précédente ne doit plus autoriser le départ.
+    controls.state.heading+=180;
+    bouton.click();
+    if(boat.current)throw Error('Embarquement périmé '+p.id);
+    affiche(p);
+    if(verifies.length%2)bouton.click();
+    else window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));
+    if(boat.current?.id!==p.id)throw Error('Mauvais bateau '+p.id);
+    verifies.push(p.id);
+    const retour=boat.disembark();
+    if(!affiche(retour)||instruments.selected!==p.id)throw Error('Coque perdue au retour '+p.id);
+  }
+  return {verifies,approches:approches.length};
+}
+
+(async()=>{
+  const args=['--enable-gpu','--ignore-gpu-blocklist'];
+  if(process.platform==='darwin')args.push('--use-angle=metal');
+  const navigateur=await chromium.launch({args});
+  try {
+    const p=await navigateur.newPage({viewport:{width:1056,height:660}});
+    const url=new URL(process.env.LAC_URL || 'http://127.0.0.1:8765/lac-de-mon-pere/');
+    url.search=(process.argv.includes('--leger')?'low&qualite=0':'high&qualite=4')+'&view=entree-base&date=2025-06-21&h=12.5&sky=beau&campings=2';
+    const erreurs=[];
+    p.on('pageerror',e=>erreurs.push(e.message));
+    p.on('console',m=>{if(m.type()==='error')erreurs.push(m.text().slice(-800));});
+    await p.goto(url.href);
+    await p.waitForFunction(()=>window.lac?.ready&&lac.joueur.pret,null,{timeout:180000});
+    const bilan=await p.evaluate(marcher);
+    console.log(JSON.stringify(bilan,null,2));
+    const {pier,south,berth}=await import('../src/lac/dock.js');
+    const positions=await p.evaluate(()=>lac.boat.entries.filter(e=>!e.shore).map(e=>e.spec));
+    const approches=[];
+    for(let b=.24;b<=10;b+=.06)approches.push({...pier.at(berth,b),heading:pier.heading-90});
+    for(let a=0;a<26;a+=.08)approches.push({...pier.at(a,-.42),heading:pier.heading});
+    for(const a of [1.2,5.4,10,13.4,16.45,20.5,24.4])approches.push({...pier.at(a,-.55),heading:pier.heading-90});
+    for(let a=0;a<6.45;a+=.08)approches.push({...south.at(a,0),heading:south.heading+90});
+    console.log(await p.evaluate(embarquement,{approches,positions:positions.map(v=>v.south?
+      {...south.at(7.10,1.27),id:v.id,heading:south.heading+90}:
+      {...pier.at(v.slot,-.31),id:v.id,heading:pier.heading-90})}));
+    assert.deepEqual(erreurs,[],erreurs.join('\n'));
+    assert.ok(bilan.base>0&&bilan.arbres>6000&&bilan.rate===0,'Franchissement des arbres');
+    assert.ok(bilan.tests.length===7&&bilan.tests.every(r=>!r.rate),'Franchissement des râteliers');
+  } finally {await navigateur.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

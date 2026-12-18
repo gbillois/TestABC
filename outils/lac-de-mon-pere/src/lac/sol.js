@@ -17,6 +17,7 @@ export function surfaceMap(objects, data) {
     root.updateMatrixWorld(true);
     root.traverse(o => {
       if (!o.isMesh || !o.geometry?.attributes.position || o.isInstancedMesh) return;
+      if (o.parent?.userData.horsSol) return;
       const p = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : p.count;
       for (let k = 0; k + 2 < n; k += 3) {
         a.fromBufferAttribute(p, idx ? idx.getX(k) : k).applyMatrix4(o.matrixWorld);

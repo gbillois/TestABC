@@ -34,11 +34,11 @@ const descriptions={
 export function navigationUI({views,controls,boat,weather,canvas,camera}){
   const c=controls.state;
   const byId=id=>views.find(v=>v.id===id);
-  let nearest,selected,origin;
+  let nearest,selected;
   let boardable=[];
   const select=id=>{
     if(!boardable.some(v=>v.id===id))return;
-    selected=id;origin={x:c.x,z:c.z};
+    selected=id;
     const v=vessels.find(v=>v.id===id);
     show('dockName',v.name);
     show('dockHelp',descriptions[id]);
@@ -46,8 +46,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     $('board').setAttribute('aria-label','Embarquer · '+v.name);
   };
   function offer(location) {
-    const next=boat.entries.filter(({spec:v,parked})=>location.parked ? v.id===location.id :
-      !parked&&(location.shore?v.shore:!!v.south===location.south&&!v.shore)).map(e=>e.spec);
+    const next=vessels.filter(v=>v.id===location.id);
     if(next.length!==boardable.length||next.some((v,i)=>v!==boardable[i])){
       boardable=next;
       $('vessels').replaceChildren();
@@ -62,14 +61,17 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
       $('vessels').hidden=next.length===1;
       selected=null;
     }
-    const moved=origin&&Math.hypot(c.x-origin.x,c.z-origin.z)>.94;
-    if(!selected||moved&&selected!==location.id)select(location.id);
+    if(selected!==location.id)select(location.id);
     nearest=location.id;
   }
 
-  function embark(id=selected){
-    if(c.mode!=='pied'||!boat.boarding(c.x,c.z)||!boardable.some(v=>v.id===id))return;
-    rejoindre(id);
+  const proche=()=>c.mode==='pied'&&boat.boarding(c.x,c.z,c.heading);
+  function embark(id){
+    // Un sprint ou un demi-tour peut précéder le prochain rafraîchissement du HUD.
+    const lieu=proche();
+    if(!lieu||id&&id!==lieu.id)return false;
+    rejoindre(lieu.id);
+    return true;
   }
   function rejoindre(id){
     if(!vessels.some(v=>v.id===id))return;
@@ -102,14 +104,14 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   function refresh(){
     const spec=boat.current, b=boat.state;
     const sail=spec?.type==='voile';
-    const near=c.mode==='pied'&&boat.boarding(c.x,c.z);
+    const near=proche();
     $('dock').hidden=!near;
     $('back').hidden=!!spec||!!near||c.mode==='autour';   // (pas d'invite en balade : elle clignotait)
     $('hud').hidden=!spec;
     $('scull').hidden=!sail;
     $('fast').hidden=!['pied','vol'].includes(c.mode);
     if(near)offer(near);
-    else {selected=nearest=origin=null;}
+    else {selected=nearest=null;}
     if(!spec)return;
     const tw=Math.abs(b.twa), angle=sail?b.awa:weather.state.windFrom-b.heading;
     const calm=weather.state.windSpeed<.5;
@@ -193,5 +195,5 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   addEventListener('blur',()=>{fingers.clear();touch();});
   $('navigation').hidden=false;
   refresh();
-  return {refresh,embark,rejoindre,home,get selected(){return selected;}};
+  return {refresh,proche,embark,rejoindre,home,get selected(){return selected;}};
 }

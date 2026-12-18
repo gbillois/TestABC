@@ -751,7 +751,10 @@ export function buildSpecies(low, atlas) {
     if (low) leaves.count = Math.round(leaves.count * .6);
     const rayonBas = enveloppeBasse(wood, leaves);
     atlas?.ajouter(k, tree, leaves.top, rayonBas(Infinity));
-    return {sp, wood, leaves, top: leaves.top, rayonBas};
+    // Garder les axes des fûts et des grosses fourches avant les
+    // changements de détail. Les cépées ont plusieurs pieds distincts.
+    const futs=tree.axes.filter(a=>a.ord===0||(a.ord===1&&a.radii[0]>.085));
+    return {sp, wood, leaves, top: leaves.top, rayonBas, futs};
   });
 }
 

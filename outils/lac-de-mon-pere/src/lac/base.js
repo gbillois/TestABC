@@ -196,6 +196,10 @@ export function createBase(data, {low} = {}) {
       for (let k = 0; k < 6; k++) { const sup = paddle(1); sup.position.set(0, .45 + Math.floor(k / 2) * .55, (k % 2 - .5) * .62); sup.scale.setScalar(.9); rack.add(sup); }
       rack.position.set(x, h(x, z), z);
       rack.rotation.y = yaw;
+      rack.name='râtelier-paddles';
+      rack.updateMatrix();
+      data.contacts?.boite(rack.matrix,[0,1.10,0],[2.88,2.2,1.34],rack.name);
+      rack.userData.sansContact=true;
       group.add(rack);
     }
     // Deux oriflammes bleues le long de la rive.

@@ -197,10 +197,10 @@ export function createFleet(data,water) {
   }
   // DÉBARQUER (interface simple) : on descend là où l'on est, près d'un ponton (ou n'importe où sur la rive avec la
   // Louisette) ; le bateau y reste, et MONTER À BORD le reprend au même endroit.
-  function disembarkHere(){
+  function disembarkHere(reprise){
     if(!active)return;
     const s=active.boat.state;
-    active.parked={x:s.x,z:s.z,heading:s.heading};
+    active.parked={x:s.x,z:s.z,heading:s.heading,reprise};
     moor();
   }
   function enter(id,x,z,heading) {
@@ -329,27 +329,49 @@ export function createFleet(data,water) {
     const frame=camera.aspect>1.92?-.081*dist:0;
     camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
   }
-  function boarding(x,z){
-    // Pouvoir reprendre la coque depuis chacun des points que le jeu
-    // accepte au débarquement, y compris au-delà de 4 m du centre.
+  function boarding(x,z,heading){
+    // L'invite locale correspond à la coque devant les pieds. La
+    // commande Naviguer, elle, permet toujours de choisir toute la flotte.
+    const plateau=deckAt(x,z)!=null;
+    const devant=p=>{
+      if(heading==null)return true;
+      const dx=p.x-x,dz=p.z-z;
+      return Math.sin(heading*deg)*dx-Math.cos(heading*deg)*dz>.59*Math.hypot(dx,dz);
+    };
     let proche=null,seuil=PAS_DEBARQUEMENT+.05;
     for(const e of entries)if(e.parked){
-      const d=Math.hypot(x-e.parked.x,z-e.parked.z);
-      if(d<seuil){seuil=d;proche=e.spec;}
+      const p=e.parked,d=Math.hypot(x-p.x,z-p.z);
+      if(d>=seuil)continue;
+      // Sur les pontons, reprendre un bateau laissé ailleurs au point
+      // du débarquement, même si son centre est à plus de quatre mètres.
+      if(plateau||data.pontAt?.(x,z)!=null) {
+        if(p.reprise&&Math.hypot(x-p.reprise.x,z-p.reprise.z)>1.08)continue;
+        if(!devant(p))continue;
+      }
+      seuil=d;proche=e.spec;
     }
     if(proche)return {id:proche.id,south:!!proche.south,shore:!!proche.shore,parked:true};
-    // Sur la grève : le bateau posé le plus proche, à moins de 5 m.
-    // (3,5 m : au lancement, le personnage est à 4,3 m de la Louisette, le bouton MONTER À BORD n'apparaît qu'en s'approchant)
+    // Sur la grève les bateaux sont posés sur le sol, sans ponton.
     let shore=null,best=3.5;
     for(const e of entries)if(e.shore&&!e.parked){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
     if(shore)return {id:shore.spec.id,south:false,shore:true};
+    if(!plateau)return null;
     const [a,b]=pier.local(x,z);
-    if(pierDistance(x,z)<13.4 && b>=-1.42 && b<13.36&&a>-8&&a<31){
-      const near=entries.filter(e=>!e.parked&&!e.spec.south&&!e.spec.shore).reduce((p,e)=>!p||Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,null);
-      if(near)return {id:near.spec.id,south:false};
+    // Amarrés perpendiculairement, tableau arrière à b=-1,47 m.
+    // Côté large seulement, au droit du tableau. Les intervalles,
+    // le retour du ponton et toute la rampe restent libres.
+    if(b>=-.952 && b<=.18 && a>0 && a<26) {
+      for(const e of entries){
+        if(e.parked||e.spec.slot==null)continue;
+        const ecart=Math.abs(a-e.spec.slot);
+        if(ecart>Math.max(.54,e.spec.beam*.5+.09))continue;
+        if(devant(e.loc))return {id:e.spec.id,south:false};
+      }
     }
     const [u,v]=south.local(x,z);
-    if(u>=-5.22&&u<10.26&&Math.abs(v)<4.4&&entries.some(e=>e.spec.south&&!e.parked))return {id:'barque',south:true};
+    const rouge=entries.find(e=>e.spec.south&&!e.parked);
+    if(rouge&&v>=.83&&v<=1.81&&Math.abs(u-6.72)<=rouge.spec.beam*.5+.13&&devant(rouge.loc))
+      return {id:rouge.spec.id,south:true};
     return null;
   }
   function disembark(){
@@ -360,9 +382,9 @@ export function createFleet(data,water) {
       moor();
       return {x:sh.x-gx*2.2,z:sh.z-gz*2.2,heading:110,pitch:-9,mode:'pied',fov:66,shore:true};
     }
-    const where=place?.south?south.at(7.5,.57):pier.at(place?.slot??3.1,.12);
+    const where=place?.south?south.at(7.13,1.18):pier.at(place?.slot??3.1,-.19);
     moor();
-    return {...where,heading:place?.south?190:114,pitch:-9,mode:'pied',fov:66};
+    return {...where,heading:place?.south?south.heading+90:pier.heading-90,pitch:-9,mode:'pied',fov:66};
   }
   function home(){
     if(!active)return null;

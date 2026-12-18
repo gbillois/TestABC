@@ -128,6 +128,28 @@ export function creerContacts(){
     ranger(disques,{x,y,z,r,h},x-r,z-r,x+r,z+r);
     fixes++;
   }
+  // Même mise à l'échelle et même rotation que le bois rendu. Le
+  // disque protège le collet, les tronçons incluent les fûts inclinés.
+  // Ne pas condamner le passage sous une branche haute.
+  function arbre(t,axes,sol) {
+    const {x,y,z,h,rot,sx,sy,rayonTronc:r}=t;
+    const c=sx*Math.cos(rot),s=sx*Math.sin(rot);
+    const a=r+.36;
+    const pied=min(y-.3*sy,sol(x-a,z),sol(x+a,z),sol(x,z-a),sol(x,z+a));
+    tronc(x,pied,z,r,y+h-pied);
+    for (const {pts,radii} of axes) for(let j=1;j<pts.length;j++) {
+      let u=pts[j-1],v=pts[j];
+      if(u.y>v.y)[u,v]=[v,u];
+      if(u.y*sy>4.5)continue;
+      const rayon=max(radii[j-1],radii[j])*sx;
+      if(rayon<.036)continue;
+      const X=x+c*u.x-s*u.z,Z=z+s*u.x+c*u.z;
+      const U=x+c*v.x-s*v.z,V=z+s*v.x+c*v.z;
+      if(max(Math.hypot(X-x,Z-z),Math.hypot(U-x,V-z))+rayon<=r+.024)continue;
+      const d={x:X,y:y+u.y*sy,z:Z,h:(v.y-u.y)*sy,dx:U-X,dz:V-Z,r:rayon};
+      ranger(disques,d,min(X,U)-rayon,min(Z,V)-rayon,max(X,U)+rayon,max(Z,V)+rayon);
+    }
+  }
   function mobile(x,y,z,r,nom,dx=0,dz=0,h=1.76) {
     const m=mobiles[nbMobiles]??={};
     m.x=x;m.y=y;m.z=z;m.r=r;m.h=h;m.nom=nom;
@@ -187,7 +209,13 @@ export function creerContacts(){
     const cell=cellule(x,z);
     const troncs=disques.get(cell);
     if(troncs)for(const o of troncs){
-      if(o.y+o.h>=bas&&o.y<=haut)segment(o.x,o.z,0,0,o.r,'arbre');
+      if(o.y+o.h<bas||o.y>haut)continue;
+      if(o.dx==null)segment(o.x,o.z,0,0,o.r,'arbre');
+      else {
+        const debut=o.h>1e-6?max(0,(bas-o.y)/o.h):0;
+        const fin=o.h>1e-6?min(1,(haut-o.y)/o.h):1;
+        segment(o.x+debut*o.dx,o.z+debut*o.dz,(fin-debut)*o.dx,(fin-debut)*o.dz,o.r,'arbre');
+      }
     }
     if(!fixe)for(let i=0;i<nbMobiles;i++){
       const o=mobiles[i];
@@ -242,6 +270,6 @@ export function creerContacts(){
     pas.x=ux;pas.z=uz;pas.objet=objet;
     return pas;
   }
-  return {avancer,decor,boite,tronc,personne,preparer,suivre,ecartMobile,recul,
+  return {avancer,decor,boite,tronc,arbre,personne,preparer,suivre,ecartMobile,recul,
     etat:()=>({faces,troncs:fixes,cases:cases.size,mobiles:nbMobiles})};
 }

@@ -482,15 +482,19 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       // Le bateau peut avoir avancé ou changé depuis le dernier relevé.
       // Refaire la mesure au clic pour garantir le retour à bord.
       if(!boat.current)return;
-      const L = lieuDebarquer(), h = boat.state.heading ?? 0;
+      const L = lieuDebarquer();
       if(!L){lieu=null;lieuT=-Infinity;majAction();return;}
-      boat.disembarkHere();
+      const h=cap(boat.state.x-L.x,boat.state.z-L.z);
+      boat.disembarkHere(L);
       controls.go({mode: 'pied', x: L.x, z: L.z, heading: h, pitch: -5, fov: 60});
       instruments.refresh();
       dire('Vous avez débarqué. Le bateau reste ici : MONTER À BORD pour repartir.');
       return;
     }
-    if (action.bateau) { $('board')?.click(); dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.'); }
+    if (action.bateau) {
+      if(instruments.embark(action.bateau))dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.');
+      majAction();
+    }
     else { stop(); autour?.demarrer(action.type); dire((action.type === 'vtt' ? 'À vélo' : 'En Rosalie') + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
   };
   // Où poser le pied en descendant du bateau : un ponton (planches) à moins de 4,6 m ; avec la Louisette, aussi la rive.
@@ -514,8 +518,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       if (lieu) a = {debarquer: lieu, texte: 'Débarquer'};
     } else lieu = null;
     if (!a && c.mode === 'pied' && !boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
-      if ($('dock') && !$('dock').hidden) {
-        a = {bateau: true, texte: 'Monter à bord'};
+      const proche=instruments.proche();
+      if (proche) {
+        a = {bateau: proche.id, texte: 'Monter à bord'};
       } else {
         const p = garage?.proche(c.x, c.z, 3);
         if (p) a = {type: p.type, texte: 'Prendre ' + p.nom};

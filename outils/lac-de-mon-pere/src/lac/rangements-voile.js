@@ -63,6 +63,13 @@ function support(data,[x,z],angle,stock,id,grand=false) {
   const g=b.finish('râtelier-'+id);
   g.position.set(x,y,z);
   g.rotation.y=-angle;
+  // Les deux traverses latérales sont sous le seuil de marche et
+  // au-dessus des épaules. Sans cette emprise, un cadre vide se traverse.
+  g.updateMatrix();
+  const largeur=stock ? longueur+.18 : 2*r+.184;
+  data.contacts?.boite(g.matrix,[0,h/2,0],[largeur,h,1.623],g.name);
+  g.userData.sansContact=true;
+  g.userData.horsSol=true;
   g.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
   return g;
 }
