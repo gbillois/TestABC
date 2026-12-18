@@ -20,8 +20,8 @@ import {jeuxEau} from './jeux-eau.js';
 import {DALLE, BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
-import {createDinghy, createPedalo} from './props/bateaux.js';
-import {waterMask} from './props/outils.js';
+import {createDinghy} from './props/bateaux.js';
+import {pontonsPlage} from './pontons-plage.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const centre = pts => pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]);
@@ -96,52 +96,8 @@ export function createLoisirs(data, {low, water} = {}) {
     g.add(toile);
   }
 
-  // ---------------------------------------------------------------- pontons de bois (planches grises sur pieux)
-  {
-    const planche = new T.MeshStandardMaterial({color: 0x8a8378, roughness: .9}), pieu = new T.MeshStandardMaterial({color: 0x4a4038, roughness: .9});
-    for (const k of ['ponton1', 'ponton2']) {
-      const [[ax, az], [bx, bz]] = OSM[k];
-      // le bout à terre est celui qui est au sec
-      const [s0, e] = h(ax, az) > h(bx, bz) ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
-      // (raccordé à la rive : on recule le bout à terre jusqu'au sec, sinon le ponton flottait à un mètre du bord)
-      const ux = (s0[0] - e[0]) / Math.hypot(s0[0] - e[0], s0[1] - e[1]), uz = (s0[1] - e[1]) / Math.hypot(s0[0] - e[0], s0[1] - e[1]);
-      const s = s0.slice();
-      for (let k = 0; k < 40 && h(...s) < .25; k++) { s[0] += ux * .25; s[1] += uz * .25; }
-      s[0] += ux * .6; s[1] += uz * .6;
-      const L = Math.hypot(e[0] - s[0], e[1] - s[1]) + 1.5, ang = Math.atan2(e[1] - s[1], e[0] - s[0]);
-      const g = new T.Group();
-      for (let i = 0; i < L / .22; i++) { const p = new T.Mesh(new T.BoxGeometry(.18, .05, 1.4), planche); p.position.set(i * .22, .55, 0); p.material = planche; g.add(p); }
-      for (let i = 0; i <= L / 2.4; i++) for (const sz of [-.62, .62]) { const p = new T.Mesh(new T.CylinderGeometry(.08, .08, 2, 6), pieu); p.position.set(i * 2.4, -.45, sz); g.add(p); }
-      for (const sz of [-.66, .66]) { const l = new T.Mesh(new T.BoxGeometry(L, .12, .08), pieu); l.position.set(L / 2, .47, sz); g.add(l); }
-      g.position.set(s[0], 0, s[1]);
-      g.rotation.y = -ang;
-      g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-      g.name = 'ponton-bois';
-      group.add(g);
-      // on marche sur les planches (dessus à 0,575 m), pas dans l'eau
-      { const ca = Math.cos(ang), sa = Math.sin(ang), sx = s[0], sz = s[1];
-        (data.ponts = data.ponts || []).push((x, z) => { const dx = x - sx, dz = z - sz, u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
-          return u > -.2 && u < L - .1 && Math.abs(v) < .62 ? .575 : null; }); }
-    }
-    // des pédalos amarrés le long d'un ponton de la plage, nez vers le ponton (demande du propriétaire) ; sur le ponton nord
-    // (ponton1) : celui du coucher de soleil (ponton2) garde sa vue dégagée sur le lac (demande du propriétaire)
-    {
-      const [[ax, az], [bx, bz]] = OSM.ponton1, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
-      const couleurs = [0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
-      // (côté du ponton où il y a de l'eau)
-      const cote = h(ax + tx * 4 - tz * 2.1, az + tz * 4 + tx * 2.1) < h(ax + tx * 4 + tz * 2.1, az + tz * 4 - tx * 2.1) ? 1 : -1;
-      couleurs.slice(0, low ? 2 : 4).forEach((c, i) => {
-        const d = 3 + i * 2.1, x = ax + tx * d - tz * 2.1 * cote, z = az + tz * d + tx * 2.1 * cote;
-        if (h(x, z) > -.3) return;
-        const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
-        pd.position.set(x, -.16, z);   // (à flot : la coque enfoncée de 16 cm, comme les pédalos de la base)
-        pd.rotation.y = Math.atan2(-tz, tx) + Math.PI / 2 + (cote < 0 ? Math.PI : 0) + (i % 2 ? .05 : -.04);
-        waterMask(pd, 1.45, .8);
-        group.add(pd);
-      });
-    }
-  }
-
+  const pontons=pontonsPlage(data,low);
+  group.add(pontons.quais);
   group.add(petitPont(data));
 
   // ---------------------------------------------------------------- aire de jeux pour enfants (rive est, derrière la plage)
@@ -353,6 +309,7 @@ export function createLoisirs(data, {low, water} = {}) {
   const e = new T.Euler(0, 0, 0, 'YXZ'), et = new T.Euler(0, 0, 0, 'YXZ');
   let t = 0;
   function update(dt, camera, weather) {
+    pontons.animer(camera,water);
     t += dt;
     remous.commencer(t);
     // l'été, de 10 h à 19 h, par beau temps : du monde

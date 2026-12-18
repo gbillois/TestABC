@@ -7,7 +7,7 @@ import {sailDrive} from './sailing.js';
 import {inflatable,kayak,sailingDinghy} from './props/navigation.js';
 import {CANOT_VERT,CANOT_ROUGE,createPedalo,createDinghy} from './props/bateaux.js';
 import {deg,fwdOf,yawOf} from './props/outils.js';
-import {pier,south,deckAt,pierDistance} from './dock.js';
+import {pier,south,deckAt,pierDistance,plage,amarrePlage,passagersPlage} from './dock.js';
 import {model} from './models.js';
 import {LOUISETTE} from './props.js';
 
@@ -20,13 +20,12 @@ export const vessels=[
   {id:'zodiac',name:'Zodiac',type:'moteur',slot:18.46,length:4.93,beam:2.21,seat:1.277,y:0},
   {id:'pedales',name:'Pédalo',type:'pédales',slot:22.49,length:2.88,beam:1.58,seat:1.19,y:-.12},
   {id:'barque',name:'Canot rouge',type:'moteur',south:true,length:CANOT_ROUGE.L,beam:2*CANOT_ROUGE.B,seat:1.04,y:-.057},
-  // Pris directement sur la grève de l'aire (IMG_6501), sans passer par le ponton : la Louisette, petit canot vert à moteur
-  // électrique (1,9 m/s, comme un petit zodiac), et le pédalo blanc à dosseret rouge (lent, 1,45 m/s). Leur place sur la
-  // grève est celle des objets posés de props.js, qu'on cache pendant la sortie.
+  // La Louisette se prend sur la grève. L'identifiant historique du
+  // pédalo est conservé pour les anciens favoris et les miniatures.
   {id:'lou',name:'Louisette',type:'moteur',like:'barque',electric:true,limit:1.9,length:CANOT_VERT.L,beam:2*CANOT_VERT.B,seat:.9,y:-.05,
     shore:{prop:'Louisette',x:LOUISETTE.x,z:LOUISETTE.z,view:'louisette'}},
   {id:'pedalo-greve',name:'Pédalo',type:'pédales',like:'pedales',limit:1.45,length:2.88,beam:1.58,seat:1.19,y:-.12,
-    shore:{prop:'pedalo-greve',view:'louisette'}},
+    plage:true},
 ];
 const clamp=T.MathUtils.clamp;
 const damp=(x,y,r,dt)=>T.MathUtils.damp(x,y,r,dt);
@@ -153,22 +152,26 @@ export function createFleet(data,water) {
   // Grève : la place de l'objet posé et le point de mise à l'eau, dans l'axe du regard de la photo (cap 110), là où il y a
   // au moins 45 cm d'eau.
   const [gx,gz]=fwdOf(110);
-  const louCam=[-697.94-gx*2.97,-258.06-gz*2.97], [px,pz]=fwdOf(85.7);
-  const shoreAt=spec=>spec.shore.x!=null?spec.shore:{...spec.shore,x:louCam[0]+px*7.2,z:louCam[1]+pz*7.2};
   function launchPoint(sh){
     for(let d=1;d<30;d+=.25){const x=sh.x+gx*d,z=sh.z+gz*d;if(data.heightAt(x,z)<-.45)return {x:x+gx*1.2,z:z+gz*1.2};}
     return {x:sh.x+gx*8,z:sh.z+gz*8};
   }
   const entries=vessels.map(spec=>{
-    const sh=spec.shore?shoreAt(spec):null;
-    const loc=sh?launchPoint(sh):spec.south?south.at(6.72,4.83):pier.at(spec.slot,-1.47-spec.length*.5);
-    const heading=sh?110:spec.south?108:pier.heading-90;
+    const sh=spec.shore;
+    const loc=sh?launchPoint(sh):spec.plage?plage.at(amarrePlage.a,amarrePlage.b):spec.south?south.at(6.72,4.83):pier.at(spec.slot,-1.47-spec.length*.5);
+    const heading=sh?110:spec.plage?plage.heading+90:spec.south?108:pier.heading-90;
     const boat=craft(data,water,spec);
     boat.group.name=spec.name;
     Object.assign(boat.state,{id:spec.id,type:spec.type,length:spec.length,beam:spec.beam,electric:!!spec.electric,kind:spec.like||spec.id});
     boat.launch(loc.x,loc.z,heading);boat.update(0);
     const rope=model();
-    if(!spec.south&&!spec.shore){
+    if(spec.plage){
+      for(const signe of [-1,1]){
+        const a=plage.at(amarrePlage.a+signe*.92,.617);
+        const b=plage.at(amarrePlage.a+signe*.45,amarrePlage.b-1.347);
+        rope.line([[a.x,.621,a.z],[(a.x+b.x)*.5,.46,(a.z+b.z)*.5],[b.x,.504,b.z]],.012,0xaf996e,'rubber');
+      }
+    }else if(spec.slot!=null){
       for(const side of [-1,1]){
         const a=pier.at(spec.slot+side*(spec.beam*.44+.361),-.88);
         const b=pier.at(spec.slot+side*spec.beam*.271,-1.58);
@@ -232,7 +235,7 @@ export function createFleet(data,water) {
       if(near){
         const [along,across]=pier.local(u,v);
         for(const other of entries) {
-          if(other===active||other.parked||other.spec.south||other.spec.shore)continue;
+          if(other===active||other.parked||other.spec.slot==null)continue;
           if(Math.abs(along-other.spec.slot)<.42*(beam+other.spec.beam)
             && across< -1.38 && across> -1.5-other.spec.length)return false;
         }
@@ -266,7 +269,7 @@ export function createFleet(data,water) {
     // ou qu'un bateau est devant, la barre tourne vers le côté le plus libre et l'on ralentit. Pas près du ponton, de la
     // base de voile ni de la grève d'où l'on est parti (pour pouvoir accoster).
     {
-      const s0=active.boat.state, near=pierDistance(s0.x,s0.z)<45||Math.hypot(s0.x+679,s0.z+339)<75||(active.shore&&Math.hypot(s0.x-active.shore.x,s0.z-active.shore.z)<22);
+      const s0=active.boat.state, near=pierDistance(s0.x,s0.z)<45||distance(s0,plage)<32||Math.hypot(s0.x+679,s0.z+339)<75||(active.shore&&Math.hypot(s0.x-active.shore.x,s0.z-active.shore.z)<22);
       if(!near){
         const others=api.obstacles?.()||[];
         const libre=(ang,d)=>{
@@ -350,6 +353,12 @@ export function createFleet(data,water) {
     for(const e of entries)if(e.shore&&!e.parked){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
     if(shore)return {id:shore.spec.id,south:false,shore:true};
     if(!plateau)return null;
+    if(plage.dessus(x,z)!=null){
+      const [a]=plage.local(x,z);
+      const pd=entries.find(e=>e.spec.plage&&!e.parked);
+      if(pd&&Math.abs(a-amarrePlage.a)<.94)return {id:pd.spec.id,plage:true};
+      return null;
+    }
     const [a,b]=pier.local(x,z);
     // Amarrés perpendiculairement, tableau arrière à b=-1,47 m.
     // Le milieu de l'allée (b=0) et la demi-largeur côté eau sont
@@ -370,6 +379,7 @@ export function createFleet(data,water) {
   }
   function disembark(){
     const place=active?.spec;
+    if(place?.plage){moor();return passagersPlage();}
     if(active?.shore){
       // Retour sur la grève, à côté du bateau remis à sa place.
       const sh=active.shore;
@@ -382,7 +392,7 @@ export function createFleet(data,water) {
   }
   function home(){
     if(!active)return null;
-    const v=active.shore?active.loc:active.spec.south?south.at(7.37,1):pier.at(active.spec.slot,-1);
+    const v=active.spec.plage?passagersPlage():active.shore?active.loc:active.spec.south?south.at(7.37,1):pier.at(active.spec.slot,-1);
     const s=active.boat.state;
     const bearing=(Math.atan2(v.x-s.x,s.z-v.z)/deg+360)%360;
     return {bearing,distance:distance(v,s),bearingOffset:wrap(bearing-s.heading)};

@@ -173,17 +173,13 @@ export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor,ms
   // La Louisette (IMG_6501) : posée sur la grève, au sec juste au bord de l'eau, parallèle à la rive. Sur la photo,
   // l'avant rond est le bout le plus proche, en bas à gauche, et le tableau (planche, tôle larmée) le plus loin, en haut
   // à droite : l'avant vers le nord-nord-ouest (cap 309). Le photographe est 2,5 m derrière, regard au cap 110 : il voit
-  // le flanc bâbord et le nom. Le pédalo Blumarine tiré à terre à gauche, des roseaux à droite.
-  // (au lancement du jeu, la Louisette est juste à côté du personnage, au bord de l'eau — demande du propriétaire ; le pédalo
-  // et les roseaux de la photo restent à leur place)
+  // le flanc bâbord et le nom. Le pédalo a rejoint le ponton nord de la plage.
   {
     const x = -697.94, z = -258.06;
     const lou = beach(createDinghy({name: true}), 'Louisette', LOUISETTE.x, LOUISETTE.z, LOUISETTE.cap);
     const [cx, cz] = fwdOf(110);
     const cam = [x - cx * 2.97, z - cz * 2.97];
     avoid.push({seg: [cam, [x, z]], r: 1.5});
-    const [px, pz] = fwdOf(85.7);
-    beach(createPedalo({hull: 0xf2f1ec, hood: 0xc8202c, number: 1, flag: true}), 'pedalo-greve', cam[0] + px * 7.2, cam[1] + pz * 7.2, 111);   // (écarté de la Louisette)
     // Roseaux derrière, à droite du canot, au bord de l'eau.
     const [rx, rz] = fwdOf(136);
     clumps.push({x: cam[0] + rx * 5.6, z: cam[1] + rz * 5.6, r: 1.33, n: 680, h: [1.97, 2.67], lush: true});
@@ -359,11 +355,8 @@ export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor,ms
   group.userData.reeds = reeds.count;
   group.userData.triangles = () => triangles(group);
   group.userData.reedsAt = reeds.at;
-  const fanion=group.getObjectByName('pedalo-greve');
 
   function update(dt, time, env, state, camera, hauteur) {
-    if(fanion?.visible&&(!camera||camera.position.distanceToSquared(fanion.position)<180**2))
-      fanion.userData.vent(dt,water.state,fanion.rotation.y);
     const u = reeds.uniforms;
     reeds.select(camera);
     u.time.value = time;

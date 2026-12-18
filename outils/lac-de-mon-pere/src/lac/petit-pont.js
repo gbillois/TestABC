@@ -40,6 +40,40 @@ function meleze() {
   return mat;
 }
 
+export function charpente(graine){
+  const mat=meleze(), rnd=seeded(graine);
+  const pieces=new Map();
+  // Une instance par planche, par lisse et par latte d'une même section.
+  function bois(nom,dimensions,axe,x,y,z,couleur,pente=0,biseau=.005) {
+    let lot=pieces.get(nom);
+    if(!lot) {
+      lot={dimensions,axe,biseau,liste:[]};
+      pieces.set(nom,lot);
+    }
+    const a=lot.dimensions;
+    const m=new T.Matrix4().makeRotationZ(pente);
+    m.scale(new T.Vector3(dimensions[0]/a[0],dimensions[1]/a[1],dimensions[2]/a[2]));
+    m.setPosition(x,y,z);
+    lot.liste.push([m,new T.Color(couleur).multiplyScalar(.883+.211*rnd())]);
+  }
+  function monter(groupe){
+    for(const [nom,{dimensions,axe,biseau,liste}] of pieces){
+      const geom=new RoundedBoxGeometry(...dimensions,1,biseau);
+      const p=geom.getAttribute('position'), uv=[];
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+        uv.push([x,y,z][axe],axe===0?z+.59*y:axe===1?x+.74*z:x+.74*y);
+      }
+      geom.setAttribute('fil',new T.Float32BufferAttribute(uv,2));
+      const mesh=new T.InstancedMesh(geom,mat,liste.length);
+      mesh.name=nom;
+      liste.forEach(([m,col],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,col);});
+      groupe.add(mesh);
+    }
+  }
+  return {bois,monter};
+}
+
 export function petitPont(data) {
   const groupe=new T.Group();
   groupe.name='petit-pont';
@@ -72,23 +106,9 @@ export function petitPont(data) {
     return u>-.24&&u<L+.24&&v>=1.005&&v<1.32;
   };
 
-  const rnd=seeded(30271), mat=meleze(), metal=model();
+  const {bois,monter}=charpente(30271), metal=model();
   const lasure=0xc6a47b, planche=0xc2a483, poutre=0x665848, zinc=0x9b9e9c;
   const travees=8, pas=L/travees, parTravee=19;
-  const pieces=new Map();
-  // Une instance par planche, par lisse et par latte d'une même section.
-  function bois(nom,dimensions,axe,x,y,z,couleur,pente=0,biseau=.005) {
-    let lot=pieces.get(nom);
-    if(!lot) {
-      lot={dimensions,axe,biseau,liste:[]};
-      pieces.set(nom,lot);
-    }
-    const a=lot.dimensions;
-    const m=new T.Matrix4().makeRotationZ(pente);
-    m.scale(new T.Vector3(dimensions[0]/a[0],dimensions[1]/a[1],dimensions[2]/a[2]));
-    m.setPosition(x,y,z);
-    lot.liste.push([m,new T.Color(couleur).multiplyScalar(.883+.211*rnd())]);
-  }
   function section(nom,u,v,a,h,ep,l,couleur) {
     const dy=voie(v)-voie(u), angle=Math.atan2(dy,v-u);
     bois(nom,[Math.hypot(v-u,dy),ep,l],0,(u+v)/2,(voie(u)+voie(v))/2+h,a,couleur,angle);
@@ -131,19 +151,7 @@ export function petitPont(data) {
       bois('pilotis',[.238,y-.46-pied,.238],1,u,(y-.46+pied)/2,z,0x52473e);
     }
   }
-  for(const [nom,{dimensions,axe,biseau,liste}] of pieces){
-    const geom=new RoundedBoxGeometry(...dimensions,1,biseau);
-    const p=geom.getAttribute('position'), uv=[];
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-      uv.push([x,y,z][axe],axe===0?z+.59*y:axe===1?x+.74*z:x+.74*y);
-    }
-    geom.setAttribute('fil',new T.Float32BufferAttribute(uv,2));
-    const mesh=new T.InstancedMesh(geom,mat,liste.length);
-    mesh.name=nom;
-    liste.forEach(([m,col],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,col);});
-    groupe.add(mesh);
-  }
+  monter(groupe);
   groupe.add(metal.finish('assemblages'));
   groupe.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
   return groupe;

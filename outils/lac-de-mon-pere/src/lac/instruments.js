@@ -27,7 +27,7 @@ const descriptions={
   pedales:'Deux places · Roue à aubes',
   barque:'Rive sud · Moteur hors-bord',
   lou:'Sur la grève · Petit moteur électrique',
-  'pedalo-greve':'Sur la grève · Pédalo, deux places',
+  'pedalo-greve':'Ponton de la plage · Deux places',
 };
 
 export function navigationUI({views,controls,boat,weather,canvas,camera}){
@@ -80,9 +80,9 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   }
   function disembark(){
     if(!boat.current)return;
-    const south=boat.current.south, shore=boat.current.shore;
+    const {south,shore,plage}=boat.current;
     controls.go(boat.disembark());
-    $('view').value=shore?shore.view:south?'amarrage':'depart';
+    $('view').value=plage?'ponton-plage':shore?shore.view:south?'amarrage':'depart';
     refresh();
   }
   function home(){
@@ -116,7 +116,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     const calm=forceVent(sail?b.tws:weather.state.windSpeed)===0;
     const berth=boat.home();
     const close=berth.distance<10;
-    const helm=sail?'↑ Border · ↓ Choquer':spec.id==='kayak'?'↑ Pagayer · ↓ Dénager':spec.id==='pedales'?'↑ Pédaler · ↓ Reculer':'↑ Gaz · ↓ Frein et recul';
+    const helm=sail?'↑ Border · ↓ Choquer':spec.id==='kayak'?'↑ Pagayer · ↓ Dénager':spec.type==='pédales'?'↑ Pédaler · ↓ Reculer':'↑ Gaz · ↓ Frein et recul';
     show('hudSpeed',knots(b.u));
     show('hudCap',cap(b.heading));
     show('windLabel',sail?'Vent apparent':'Vent réel');

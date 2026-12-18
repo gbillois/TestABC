@@ -8,7 +8,7 @@ import {appui} from './berge.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set([
-  'bord', 'basevoile', 'barrage', 'plage', 'ludolac', 'coucher',
+  'bord', 'basevoile', 'barrage', 'plage', 'ludolac', 'coucher', 'ponton-plage',
   'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire'
 ]);
 

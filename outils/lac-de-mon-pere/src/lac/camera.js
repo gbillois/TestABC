@@ -1,6 +1,6 @@
 // Déplacements : à pied sur les rives, sur l'eau (assis dans un bateau) ou en vol libre.
 import * as T from 'three';
-import {deckAt,pier,berth,entrance} from './dock.js';
+import {deckAt,pier,berth,entrance,passagersPlage} from './dock.js';
 import {vessels} from './fleet.js';
 import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
 import {appui,auSec,bordProche} from './berge.js';
@@ -35,6 +35,7 @@ export function createViews(data) {
     // Photos du propriétaire : coucher de soleil depuis le ponton de bois de la plage (regard à l'ouest, vers la base de
     // voile et les toits de Vaivre) ; lever du soleil dans la brume, depuis la pointe de la base, vers les peupliers et la Motte.
     // (au bout à terre du ponton de bois, dans son axe : le soleil se couche droit devant, à l'équinoxe)
+    {id:'ponton-plage',label:'Le ponton des pédalos',...passagersPlage(),eye:1.55,ambiance:summer},
     {id:'coucher',label:'Coucher de soleil, ponton de la plage',mode:'pied',x:771.5,z:405.8,eye:1.45,heading:268,pitch:-4,fov:58,
       ambiance:{date:'2026-03-22',h:18.75,sky:'beau',wind:0,from:225}},
     // (sur le ponton flottant de la base, au-dessus de l'enrochement)

@@ -23,7 +23,7 @@ const ROUTE = [
 const ETAPES = {2:'Le portillon du jardin',4:'Le passage piéton',14:'Le carrefour de la base de voile',
   17:'Le club de voile',[ROUTE.length-4]:'La passerelle du ponton'};
 const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
-  pedales: 'Pédalo du ponton', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la grève'};
+  pedales: 'Pédalo de la base', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la plage'};
 // Les lieux du menu ALLER VERS : [nom du bouton, vue (camera.js), phrase dite]
 const LIEUX = [
   ['Maison bleue', 'papa', 'Devant la maison bleue.'],

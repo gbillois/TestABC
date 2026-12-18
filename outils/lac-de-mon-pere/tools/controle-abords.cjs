@@ -109,6 +109,17 @@ function embarquement({positions,approches}) {
     if(verifies.length%2)bouton.click();
     else window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));
     if(boat.current?.id!==p.id)throw Error('Mauvais bateau '+p.id);
+    if(boat.current.plage){
+      const {x,z}=boat.state;
+      const pedalo=boat.entries.find(e=>e.spec.plage);
+      if(!pedalo.boat.group.visible||pedalo.lines.visible)throw Error('Amarres non larguées');
+      if(boat.home().distance>2.6||boat.home().distance<2.4)throw Error('Mauvais ponton de retour');
+      for(let f=0;f<180;f++) {
+        boat.update(1/30,{forward:1,rudder:0},boat.state);
+        if(boat.blocking)throw Error('Pédalo bloqué au ponton');
+      }
+      if(Math.hypot(x-boat.state.x,z-boat.state.z)<8)throw Error('Sortie du port trop courte');
+    }
     verifies.push(p.id);
     const retour=boat.disembark();
     if(!affiche(retour)||instruments.selected!==p.id)throw Error('Coque perdue au retour '+p.id);
@@ -174,7 +185,7 @@ function contourDuLac(dalle){
     await p.waitForFunction(()=>window.lac?.ready&&lac.joueur.pret,null,{timeout:180000});
     const bilan=await p.evaluate(marcher);
     console.log(JSON.stringify(bilan,null,2));
-    const {pier,south,berth}=await import('../src/lac/dock.js');
+    const {pier,south,berth,plage,amarrePlage}=await import('../src/lac/dock.js');
     const {barrage}=await import('../src/lac/hydrologie.js');
     const dalle=[];
     for(let i=-159;i<=159;i++)for(let j=-7;j<=7;j++)
@@ -188,7 +199,10 @@ function contourDuLac(dalle){
     for(let a=0;a<26;a+=.08)approches.push({...pier.at(a,.69),heading:pier.heading});
     for(const a of [1.2,5.4,10,13.4,16.45,20.5,24.4])approches.push({...pier.at(a,-.55),heading:pier.heading-90});
     for(let a=0;a<6.45;a+=.08)approches.push({...south.at(a,0),heading:south.heading+90});
-    console.log(await p.evaluate(embarquement,{approches,positions:positions.map(v=>v.south?
+    for(let a=plage.bout+.12;a<plage.terre;a+=.08)if(Math.abs(a-amarrePlage.a)>1)
+      approches.push({...plage.at(a,0),heading:plage.heading});
+    console.log(await p.evaluate(embarquement,{approches,positions:positions.map(v=>v.plage?
+      {...plage.at(amarrePlage.a,0),cotes:[plage.at(amarrePlage.a+.46,.43),plage.at(amarrePlage.a-.58,-.34)],id:v.id,heading:plage.heading+90}:v.south?
       {...south.at(7.45,0),cotes:[south.at(7.10,1.27),south.at(7.6,.42)],id:v.id,heading:south.heading+90}:
       {...pier.at(v.slot,0),cotes:[pier.at(v.slot,-.74),pier.at(v.slot+.32,.26)],id:v.id,heading:pier.heading-90})}));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));

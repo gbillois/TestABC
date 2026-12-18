@@ -2,6 +2,7 @@
 // a suit le ponton vers l'est, b pointe vers la berge (+) ou le large (-).
 import {deg,fwdOf,yawOf} from './props/outils.js';
 import {model} from './models.js';
+import {OSM} from './loisirs-osm.js';
 
 function frame(x,z,heading){
   const [dx,dz]=fwdOf(heading);
@@ -11,6 +12,23 @@ function frame(x,z,heading){
 }
 export const pier=frame(-648,-358,124);
 export const south=frame(-557.4+8.9*Math.sin(10*deg),261.1-8.9*Math.cos(10*deg),10);
+// Plage. Les deux relevés vont du large à la rive, b positif côté
+// pédalos. Le tablier rejoint le terrain à sec à la cote de ses lames.
+function boisPlage([[x,z],[u,v]],raccord){
+  const repere=frame(x,z,Math.atan2(u-x,z-v)/deg);
+  const bout=-1.5, terre=Math.hypot(u-x,v-z)+raccord;
+  const niveau=.575;
+  function dessus(x,z,m=0){
+    if(Math.abs(x-repere.x)>19+m||Math.abs(z-repere.z)>19+m)return null;
+    const [a,b]=repere.local(x,z);
+    return a>=bout+.10-m&&a<=terre+m&&Math.abs(b)<=.62+m?niveau:null;
+  }
+  return {...repere,bout,terre,niveau,dessus};
+}
+export const plage=boisPlage(OSM.ponton1,.63);
+export const coucher=boisPlage(OSM.ponton2,1.08);
+export const amarrePlage={a:2.72,b:2.54};
+export const passagersPlage=()=>({...plage.at(amarrePlage.a,0),heading:plage.heading+90,pitch:-14,mode:'pied',fov:66});
 export const berth=3.12;
 export const entrance=8.59;
 const inside=(v,a,b)=>a<=v&&v<=b;
@@ -60,7 +78,7 @@ export function deckAt(x,z,margin=0){
     if(inside(a,6.44-margin,9.11+margin)&&inside(b,-4.21-margin,1.81+margin))return .354;
     if(inside(a,-.84-margin,6.51+margin)&&Math.abs(b)<=.61+margin)return .933-.613*Math.max(a,0)/6.5;
   }
-  return null;
+  return plage.dessus(x,z,margin)??coucher.dessus(x,z,margin);
 }
 
 export function pierDistance(x,z){
