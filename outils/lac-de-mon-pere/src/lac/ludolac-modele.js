@@ -73,8 +73,8 @@ export function geometrieDalle() {
 // Petites rides en coordonnées du bassin. Les coques du GLB sont fermées
 // et opaques, ce qui évite de voir le terrain et le dessous des nageurs.
 function eauBassin(mat, temps) {
-  mat.color.set(0x43bbce);
-  mat.roughness = .18;
+  mat.color.set(0x39b6d2);
+  mat.roughness = .16;
   mat.onBeforeCompile = shader => {
     shader.uniforms.temps = temps;
     shader.vertexShader = 'varying vec2 vBassin;\n' + shader.vertexShader.replace(
@@ -84,9 +84,29 @@ function eauBassin(mat, temps) {
       vec2 uvB = vBassin + .052*sin(vBassin.yx * 3.2 + temps);
       vec2 rides = sin(uvB * vec2(8.7, 11.) + temps * vec2(.93, -1.2))
                  + .67*sin(uvB.yx * 15. + uvB * 6. - temps * 1.5);
-      float detailB = 1. - smoothstep(.028,.21, max(length(dFdx(uvB)),length(dFdy(uvB))));
-      normal = normalize(normal + mat3(viewMatrix)*vec3(rides.x,0.,rides.y)*.055*detailB);
-      diffuseColor.rgb *= 1. + detailB*(.04*rides.x+.2*pow(max(0.,1.-abs(rides.y+.36*rides.x)),4.));`);
+      float pxB = max(length(dFdx(uvB)),length(dFdy(uvB)));
+      float detailB = 1. - smoothstep(.028,.21, pxB);
+      normal = normalize(normal + mat3(viewMatrix)*vec3(rides.x,0.,rides.y)*.078*detailB);
+      // Vue réfractée du carrelage et des cinq marques en T au fond du
+      // bassin sportif. Le plan du GLB est à 7 cm sous la margelle.
+      vec2 axeB = vec2(.99396,.10973), coteB = vec2(-axeB.y,axeB.x);
+      vec2 origineB = vBassin-vec2(23.546,-115.009);
+      vec2 bassin = vec2(dot(origineB,axeB),dot(origineB,coteB));
+      vec3 regardB = normalize(vViewPosition * mat3(viewMatrix));
+      float profondeurB = (1.+clamp(bassin.x/50.,0.,1.));
+      vec2 rayonB = refract(-regardB,vec3(0.,1.,0.),.751).xz;
+      vec2 fondB = bassin + profondeurB * (vec2(dot(rayonB,axeB),dot(rayonB,coteB)) +
+          rides*.036*detailB);
+      float lateralB = abs(mod(fondB.y,3.)-1.5);
+      float butB = abs(fondB.x-25.);
+      float marqueB = min(max(lateralB-.116,butB-23.),max(lateralB-.53,abs(butB-23.)-.11));
+      float aaB = .014+min(.3,pxB)*.55;
+      float nageB = 1.-step(7.53,abs(bassin.y-7.5));
+      float ligneB = nageB*(1.-smoothstep(-aaB,aaB,marqueB))*(1.-smoothstep(.21,.6,pxB));
+      float faienceB = max(abs(fract(fondB.x*4.)-.5),abs(fract(fondB.y*4.)-.5));
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.11,.33,.52),ligneB);
+      diffuseColor.rgb *= 1.-.094*smoothstep(.467,.49,faienceB)*(1.-smoothstep(.014,.075,pxB));
+      diffuseColor.rgb *= 1. + detailB*(.05*rides.x+.29*pow(max(0.,1.-abs(rides.y+.36*rides.x)),4.));`);
   };
 }
 
@@ -103,7 +123,8 @@ export function createLudolacModele(sol) {
     const parMat = new Map(), mats = new Map();
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
-      if (!o.isMesh || ecarte.test(o.name)) return;
+      if (!o.isMesh || ecarte.test(o.name) || /^N_(plots|lignes)_/.test(o.name) ||
+          o.name==='Jeux_eau2' || o.name==='R_jets_clair') return;
       const nom = o.material?.name || 'clair';
       if (!mats.has(nom)) {
         const m0 = o.material, eau = /^eau/.test(nom), verre = nom === 'vitre';

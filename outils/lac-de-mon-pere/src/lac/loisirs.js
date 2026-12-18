@@ -11,7 +11,9 @@ import {ligneBaignade, serviette} from './baignade.js';
 import {parasol as toileParasol} from './parasols.js';
 import {squareSud} from './voirie-rives.js';
 import {createCalcaire} from './calcaire.js';
-import {BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
+import {plagesBassins} from './abords-ludolac.js';
+import {jeuxEau} from './jeux-eau.js';
+import {DALLE, BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
 import {createDinghy, createPedalo} from './props/bateaux.js';
@@ -42,23 +44,15 @@ export function createLoisirs(data, {low, water} = {}) {
   const group = new T.Group();
   group.name = 'loisirs';
   const h = (x, z) => data.heightAt(x, z);
-  const rnd = seeded(907);
+  // Graine des places sur la plage, désormais indépendante du grain du béton.
+  const rnd = seeded(727177808);
   const anim = [];
 
   // ---------------------------------------------------------------- Ludolac : plage minérale et bassins encastrés
   const ludoSol = data.ludoSol;
   {
-    const dalleGeo = geometrieDalle();
-    // dalles de 1 m, joints fins : texture de béton désactivé beige
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g2 = cv.getContext('2d');
-    g2.fillStyle = '#d8c6a3'; g2.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 2600; i++) { const v = 180 + rnd() * 60; g2.fillStyle = `rgb(${v + 20},${v + 8},${v - 18})`; g2.fillRect(rnd() * 128, rnd() * 128, 1.5, 1.5); }
-    g2.strokeStyle = '#b8a582'; g2.lineWidth = 2; g2.strokeRect(0, 0, 128, 128);
-    const tex = new T.CanvasTexture(cv); tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
-    const dalle = new T.Mesh(dalleGeo, new T.MeshStandardMaterial({map: tex, roughness: .9}));
-    dalle.receiveShadow = true; dalle.name = 'ludolac-plage';
-    dalle.position.y = ludoSol;
-    group.add(dalle);
+    plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low);
+    anim.push(jeuxEau(group,ludoSol));
     const modele = createLudolacModele(ludoSol);
     group.add(modele);
     anim.push(t => { modele.userData.temps.value = t; });
@@ -392,7 +386,7 @@ export function createLoisirs(data, {low, water} = {}) {
       // les baigneurs bougent un peu (la tête dodeline, le corps tangue)
       if (p.g.visible && (p.kind === 'nage' || p.kind === 'bassin')) { p.g.position.y += Math.sin(t * 1.3 + p.ph) * .002; p.g.rotation.y += Math.sin(t * .3 + p.ph) * .002; }
     }
-    for (const f of anim) f(t);
+    for (const f of anim) f(t,ete);
     for (const p of pecheurs) {
       const {H, c} = p;
       const pres = !camera || camera.position.distanceTo(p.g.getWorldPosition(V())) < 160;

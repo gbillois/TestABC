@@ -14,7 +14,7 @@ async function modele() {
   const {aire} = await src('toits');
   const {quartiers} = await src('maisons');
   const {Group} = await import('three');
-  const {passerelles} = await src('circulation-ludolac');
+  const {passerelles,massifs,obstaclePiscine,nage} = await src('circulation-ludolac');
   const {accesClub, accesPonton} = await src('chemin');
   const {pier, berth} = await src('dock');
   const {portillon} = await src('impasse');
@@ -40,6 +40,20 @@ async function modele() {
     surface += Math.abs(aire(triangle));
   }
   const bassins = Object.values(BASSINS);
+  for (const p of massifs) p.forEach(([a,b],i)=>{
+    const [u,v]=p[(i+1)%p.length];
+    for(let j=0;j<=32;j++) {
+      const x=a+(u-a)*j/32,z=b+(v-b)*j/32;
+      assert.ok(surDalle(x,z,-.18),'Massif hors du dallage');
+      assert.ok(bassins.every(r=>distanceContour(x,z,r)>.34),'Massif sur une margelle');
+      assert.ok(obstaclePiscine(x,z),'Massif sans collision');
+    }
+  });
+  for(let i=0;i<5;i++){
+    const v=1.5+3*i;
+    assert.ok(obstaclePiscine(...nage(50.4,v)),'Plot sans collision');
+    assert.ok(!obstaclePiscine(...nage(51.5,v)),'Accès aux plots bloqué');
+  }
   const attendue = Math.abs(aire(DALLE))-bassins.reduce((s,b)=>s+Math.abs(aire(b)),0);
   assert.ok(Math.abs(surface-attendue)<.02, 'Les découpes du dallage ne coïncident pas avec les bassins');
   let etat=6;

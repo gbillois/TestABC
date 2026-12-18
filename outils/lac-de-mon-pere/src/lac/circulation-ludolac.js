@@ -57,7 +57,36 @@ export function niveauPasserelle(x,z,actuel=0) {
 // seulement, lorsque le dessous de la coque passe sous deux mètres.
 const glissiere = [[607.76,518.13],[606.89,518.34],[606.17,518.92],[605.75,519.72],
   [605.78,520.58],[606.18,521.39],[606.78,522.15],[608.66,524.08],[609.66,525.47],[610.8,528.1]];
+
+// Îlots taillés, relevés dans le dallage sur la BD ORTHO. Le reste du
+// pourtour, y compris les margelles et le passage des secours, reste nu.
+export const massifs = [
+  [[627.68,513.8],[629.21,514.49],[631.1,514.5],[633.97,513.7],[635.47,513.87],
+    [635.92,514.9],[635.16,516.37],[633.15,517.76],[631.44,518.33],[629.07,517.93],[627.54,516.69],[627.25,515.3]],
+  [[603.88,521.56],[604.52,519.1],[605.31,518.04],[609.36,517.71],[611.93,519.83],
+    [613.32,524.97],[613.39,527.18],[612.44,526.87],[611.75,526.32],[608.19,528.54],[608.81,530.21],[605.84,531.03],[604.97,526.21]],
+  [[602.56,536.66],[605.38,535.29],[610.16,533.37],[613.47,542.57],[611.47,542.94],
+    [607.96,542.19],[604.55,540.12],[603.04,538.48]],
+  [[614.62,530.81],[616.68,529.57],[618.17,531.49],[618.99,535.37],[617.37,536.7]],
+  [[622.68,538.88],[625.22,539.6],[628.19,540.15],[627.66,541.32],[624.13,541.86]],
+  [[595.47,539.82],[596.9,538.94],[598.14,539.61],[598.19,541],[596.95,542.39],[595.67,541.42]],
+];
+
+// Repère du bassin de nage, origine au coin nord-ouest, u dans la longueur.
+export const capBassin=6.3*Math.PI/180;
+const co=Math.cos(capBassin), si=Math.sin(capBassin);
+export const nage=(u,v)=>[599.546+u*co-v*si,487.991+u*si+v*co];
+export const echelles=[[6,0],[44,0],[9,15],[41,15]];
+export const chaise=[641.48,509.92];
+
 export function obstaclePiscine(x,z,m=.22) {
+  if(x>594-m && x<651+m && z>485-m && z<544+m) {
+    const u=(x-599.546)*co+(z-487.991)*si, v=(z-487.991)*co-(x-599.546)*si;
+    if(u>50-m && u<50.72+m && v>-.2-m && v<15.2+m) return true;
+    for (const [a,b] of echelles) if(Math.abs(u-a)<.34+m && Math.abs(v-b)<.63+m) return true;
+    if(Math.hypot(x-chaise[0],z-chaise[1])<.79+m) return true;
+    if(z>513-m && x<637+m && massifs.some(p=>distanceContour(x,z,p)<m)) return true;
+  }
   if (x<599 || x>613 || z<505 || z>530) return false;
   if (Math.hypot(x-603.3,z-508.9)<2.64+m || Math.hypot(x-607.52,z-521)<.24+m ||
       Math.hypot(x-607.52,z-514.16)<.24+m) return true;
