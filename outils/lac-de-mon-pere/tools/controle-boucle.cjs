@@ -28,13 +28,18 @@ const {chromium}=require('playwright');
         const refus=[];
         let monde=0,d=0,vmin=7,arrets=0,mini=Infinity,ecart=0, maxPas=0;
         const dt=.096;
+        let angleMax=0,gauche=0,droite=0;
         const ete={state:{...weather.state,hours:15,night:0,month:6,sky:'beau'}};
         for(let i=0;i<10500&&d<ch.L;i++){
-          const {x,z,s:avant,boucle}=s;
+          const {x,z,s:avant,boucle,cap}=s;
           c.update(dt);a.update(dt,k);p.update(dt,camera,ete,c.state);
           if(!s.auto)throw Error('Perdu le tour');
           maxPas=Math.max(maxPas,Math.hypot(s.x-x,s.z-z));
           if(!boucle)continue;
+          const delta=s.cap-cap;
+          angleMax=Math.max(angleMax,Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))/dt);
+          const roulis=s.A.rig.rotation.z;
+          gauche=Math.min(gauche,roulis);droite=Math.max(droite,roulis);
           if(i%20===0)monde=Math.max(monde,p.etat().personnes);
           const av=ch.wrap(dir*(s.s-avant)+1)-1;
           d+=av;
@@ -51,12 +56,13 @@ const {chromium}=require('playwright');
           }else arrets=0;
         }
         a.arreter();
-        return {dir,monde,d,L:ch.L,mini,vmin,maxPas,ecart,refus};
+        return {dir,monde,d,angleMax,gauche,droite,L:ch.L,mini,vmin,maxPas,ecart,refus};
       },dir);
       console.log(JSON.stringify(r));resultats.push(r);
     }
     for(const r of resultats){
       assert.ok(r.d>=r.L&&r.mini>=-.001&&r.maxPas<.88);
+      assert.ok(r.angleMax<1.341&&r.gauche<-.06&&r.droite>.06&&Math.max(-r.gauche,r.droite)<=.391);
       assert.equal(r.refus.length,0);assert.ok(r.monde>=5&&r.ecart===0);
     }
     assert.deepEqual(erreurs,[],erreurs.join('\n'));

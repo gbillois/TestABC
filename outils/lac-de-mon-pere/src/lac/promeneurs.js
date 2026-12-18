@@ -725,12 +725,26 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     }
     return true;
   }
+  // Le pivot du groupe est sur la ligne de contact des pneus, pas
+  // au pédalier. Le cadre et son cycliste s'inclinent ensemble. La
+  // composante latérale v*omega change de signe en marche arrière.
+  function pencher(A,v,dt,avant) {
+    if(!Number.isFinite(avant))A.roulis=0;
+    if(!(dt>0)||!Number.isFinite(avant))return A.roulis||0;
+    const d=A.yaw-avant;
+    const omega=Math.atan2(Math.sin(d),Math.cos(d))/dt;
+    const cible=clamp(-Math.atan(v*omega/9.81),-.39,.39);
+    const r=A.roulis||0;
+    A.roulis=r+(cible-r)*(-Math.expm1(-dt*(Math.abs(v)<.5?11:6.4)));
+    return A.roulis;
+  }
   function placer(e, A, dt) {
     const H = A.H; if (!H) return 0;
     pose(e,A,e.s,e.lat,e.file,dt*e.rotation);
     const {x,z,s:sm,yaw}=Pm;
     const vitesse=dt>0&&Number.isFinite(A.yaw)
       ?Math.hypot(x-A.rig.position.x,z-A.rig.position.z)/dt:e.v;
+    const avant=A.yaw;
     A.yaw=yaw;
     let y = sol(x, z, sm), tangage = 0;
     const velo = A.role === 'vtt' || A.role === 'ville';
@@ -743,7 +757,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       y = yr + (ya - yr) * (-zr / (za - zr));
     }
     A.rig.position.set(x, y, z);
-    A.rig.rotation.set(-tangage, A.yaw, 0, 'YXZ');
+    A.rig.rotation.set(-tangage,A.yaw,velo?pencher(A,e.v,dt,avant):0,'YXZ');
     const dCam = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
     const vis = dCam < R * 1.05 && dansChamp(x, y, z);
     A.rig.visible = vis;
@@ -821,13 +835,33 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return A;
   }
   const Pj = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0};
+  const amont={},aval={};
   function voie(P,A,s,dir) {
     chemin.en(s,P);
+    if(A.role==='vtt'){
+      // Moyenner sur une longueur de vélo de part et d'autre. Le léger
+      // arrondi est borné, y compris au niveau de la passerelle étroite.
+      chemin.en(s-1.42,amont);chemin.en(s+1.42,aval);
+      const dx=amont.x+aval.x-2*P.x,dz=amont.z+aval.z-2*P.z;
+      const k=.225/(1+Math.hypot(dx,dz)*1.6);
+      P.x+=dx*k;P.z+=dz*k;
+      // Anticiper la courbe au lieu de braquer une fois sur le sommet.
+      chemin.en(s-dir*2.7,amont);chemin.en(s+dir*4.4,aval);
+      const tx=aval.tx+amont.tx+P.tx*2,tz=aval.tz+amont.tz+P.tz*2;
+      const n=Math.hypot(tx,tz)||1;
+      P.tx=tx/n;P.tz=tz/n;P.nx=-P.tz;P.nz=P.tx;
+    }
     // Laisser assez de place à gauche pour se croiser. Recentrer
     // progressivement sur la passerelle, entre les deux garde-corps.
     const lat=dir*(A.rosalie?clamp(P.largeur/2-1.11,0,.24):Math.min(.6,P.largeur/2-.411));
     P.x+=P.nx*lat;P.z+=P.nz*lat;
     return lat;
+  }
+  // Même angle pour le balayage des roues et le rendu. Le filtre
+  // exponentiel garde sa constante de temps à 20, 30 et 60 images/s.
+  function rotationGuide(A,delta,dt){
+    const d=Math.atan2(Math.sin(delta),Math.cos(delta));
+    return A.role==='vtt'?clamp(d*(-Math.expm1(-6.8*dt)),-1.34*dt,1.34*dt):d*Math.min(1,dt*4);
   }
   const controle={};
   function franchir(A,s,dir,distance,dt,c){
@@ -849,7 +883,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const u=i/n;
       voie(controle,A,s+dir*u*distance,dir);
       const angle=Math.atan2(dir*controle.tx,dir*controle.tz)-yaw;
-      const cap=yaw+Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*4)*u;
+      const cap=yaw+rotationGuide(A,angle,dt)*u;
       const ax=Math.sin(cap),az=Math.cos(cap);
       const X=controle.x,Z=controle.z,Y=sol(X,Z);
       const libre=temp.ecartMobile(X+ar*ax,Y,Z+ar*az,r,(av-ar)*ax,(av-ar)*az);
@@ -880,9 +914,10 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     if(!libre)voie(Pj,A,s,dir);
     const {x,z}=libre||Pj;
     const yawT = Math.atan2(dir * Pj.tx, dir * Pj.tz);
+    const avant=A.yaw;
     if(libre)A.yaw=libre.cap;
     else if (Number.isNaN(A.yaw)) A.yaw = yawT;
-    else A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
+    else A.yaw+=rotationGuide(A,yawT-A.yaw,dt);
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
     const solRoue=A.role==='vtt'?appuiVelo:sol;
     let y = solRoue(x, z, s), tangage = 0;
@@ -896,7 +931,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       pedaler(A,dt,v,t);
     } else marcher(A,dt,v,x,y,z,fx,fz,true);
     A.rig.position.set(x, y, z);
-    A.rig.rotation.set(-tangage, A.yaw, 0, 'YXZ');
+    A.rig.rotation.set(-tangage,A.yaw,A.role==='vtt'?pencher(A,v,dt,avant):0,'YXZ');
     out.x = x; out.y = y; out.z = z; out.yaw = A.yaw;
     return out;
   }

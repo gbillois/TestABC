@@ -168,7 +168,7 @@ export function guidon(data,promeneurs,c) {
     if(but) {
       const d=distance(s,but), delta=angle(atan2(but.x-s.x,but.z-s.z)-s.cap);
       // Se remettre dans l'axe avant de repartir, même au demi-tour.
-      rotation=Math.sign(delta)*min(abs(delta),dt*2.15);
+      rotation=Math.sign(delta)*min(abs(delta)*(-Math.expm1(-dt*7)),dt*1.67);
       const alignement=max(0,cos(delta));
       let capSuivant;
       if(s.raccord.length>1){
