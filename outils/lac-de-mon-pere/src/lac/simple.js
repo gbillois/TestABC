@@ -408,7 +408,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const NOMS_DIR = ['du nord', 'du nord-est', "de l'est", 'du sud-est', 'du sud', 'du sud-ouest', "de l'ouest", 'du nord-ouest'];
   const NOMS_BF = ['calme', 'très légère brise', 'légère brise', 'petite brise', 'jolie brise', 'bonne brise', 'vent frais'];
   function ventIndicateur() {
-    const bord = !!boat.current;
+    // (le cadran du vent ne s'affiche qu'avec NAVIGATION, avec les infos de route : demande du propriétaire)
+    const bord = !!boat.current && navOuverte;
     vi.hidden = !bord;
     if (!bord || !weather) return;
     const from = weather.state.windFrom ?? 225, U = weather.state.windSpeed ?? 2.5;
