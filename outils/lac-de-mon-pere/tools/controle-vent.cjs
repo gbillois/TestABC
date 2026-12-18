@@ -36,6 +36,8 @@ const {chromium} = require('playwright');
       await image('menu'+width);
       const zone = await p.evaluate(() => {
         const m = document.querySelector('#ecranSimple .lignes');
+        const box=m.getBoundingClientRect();
+        if(Math.abs(box.x+box.width/2-innerWidth/2)>1)throw Error('Panneau de vent décentré');
         return [m.scrollHeight-m.clientHeight,[...m.querySelectorAll('button')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.innerText)];
       });
       console.log(width,zone);

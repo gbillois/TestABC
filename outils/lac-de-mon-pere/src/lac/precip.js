@@ -40,7 +40,8 @@ export const saisonGLSL = /* glsl */`
   vec3 saisonFeuille(vec3 c, float h, vec4 s) {
     float lum = dot(c, vec3(.3, .59, .11));
     vec3 spring = c * vec3(1.06, 1.22, .72) + vec3(.012, .02, 0.);
-    vec3 autumn = mix(c, vec3(lum * 2.22, lum * 1.03, lum * .32) * mix(vec3(1., .24, .38), vec3(1.07, 1., .61), fract(h * 7.3)), .53 + .43 * h);
+    vec3 brun = lum * mix(vec3(1.04,1.11,.41),vec3(1.57,.96,.4),fract(h*7.3));
+    vec3 autumn = mix(c,brun,smoothstep(.14,.79,h)*.82);
     // (un buisson sur quatre persistant ; les autres, caducs, brun gris sec — vérificateur : hiver trop vert)
     vec3 winter = h < .25 ? mix(vec3(lum), c, .4) * vec3(.8, .84, .78) : vec3(lum * 1.35, lum * 1.12, lum * .82);
     return c * s.y + spring * s.x + autumn * s.z + winter * s.w;

@@ -83,7 +83,7 @@ const fragmentShader = /* glsl */`
     col = mix(col, vec3(.85, .85, .8), daisy * (1. - dull));
     // Hiver et fin d'automne : herbe plus sombre, olive et nettement moins saturée.
     float lum = dot(col, vec3(.3, .59, .11));
-    col = mix(col, mix(vec3(lum), col, .45) * vec3(1., .97, .8) * .85, dull);
+    col = mix(col, mix(vec3(lum), col, .34) * vec3(1.11, .97, .71) * .87, dull);
     col = mix(col, vec3(.8, .83, .88), snowCover * .85);
     float ao = mix(.1, 1., smoothstep(0., .9, vT));
     float NL = max(0., dot(N, sunDir));
@@ -323,9 +323,9 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   function update(camera, time, env, water, state, screenH) {
     const u = uniforms;
     if (state) {
-      // Herbe terne de mi-octobre à mars (jour de l'année).
+      // Herbe terne de septembre à mars (jour de l'année).
       const doy = (Date.UTC(2001, state.month, state.day) - Date.UTC(2001, 0, 1)) / 864e5;
-      const cible = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
+      const cible = doy > 200 ? T.MathUtils.smoothstep(doy, 248, 308) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
       u.dull.value+=(cible-u.dull.value)*(state.partSaison??1);
     }
     u.time.value = time;

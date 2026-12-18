@@ -667,13 +667,9 @@ body:has(#simpleBarre.abord) #meteoBarre, html.tactile #meteoBarre { bottom: cal
   #ventIndicateur #navInfos { gap: .75vh; }
 }
 @media (max-width: 1080px), (max-height: 620px) {
-  #ecranSimple.vent { left: min(50%, 100% - 565px); }
   #ecranSimple.vent .bL .mot { font-size: clamp(13px, 1.72vw, 18px); }
   #ecranSimple.vent .bL .sous { font-size: clamp(11px, 1.45vw, 16px); }
   #ecranSimple.vent .bL { min-height: 38px; }
-}
-@media (max-width: 565px) {
-  #ecranSimple.vent { left: 0; }
 }
 
 /* Les voiliers sont photographiés jusqu'à la tête de mât. Recadrer l'eau

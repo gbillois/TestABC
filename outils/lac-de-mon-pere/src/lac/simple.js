@@ -376,7 +376,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     dire('Météo. Appuyer sur la saison, le temps ou l\'heure pour changer.');
   }
   const ecranVent = () => ({
-    titre: 'Vent', moitie: true, phrase: 'Vent. Force Beaufort, provenance et régime du vent.', lignes: [
+    titre: 'Vent', phrase: 'Vent. Force Beaufort, provenance et régime du vent.', lignes: [
       {titre: 'Force Beaufort', colonnes: 4, choix: BEAUFORT.map((_, force) => {
         const [nom, plage] = BRISES[force];
         const intervalle = force ? plage.replace('–', ' à ') + ' nœuds' : 'moins d’un nœud';

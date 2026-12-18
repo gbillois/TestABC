@@ -27,7 +27,7 @@ import {CIMES} from './cimes-ign.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
 import {cimes} from './ripisylve-ign.js';
-import {teintesAutomne} from './automne.js';
+import {teinteAutomne} from './automne.js';
 import {weatherUniforms} from './precip.js';
 import {atlasArbres, distantTrees, ventCimes} from './canopy.js';
 import {reliefEcorce} from './ecorce.js';
@@ -507,9 +507,10 @@ const leafVertex = common + /* glsl */`
   attribute vec3 center, crown;
   attribute vec4 axis, sdata;
   varying vec2 vUv;
-  varying vec3 vN, vT, vCrown, vTint, vWorld;
+  varying vec3 vN, vT, vCrown, vTint, vWorld, vFall;
   varying vec4 vData;
   varying float vSeed, vCell, vBack;
+  attribute vec3 iFall;
   uniform float leafAmount, cellLeaf;
   uniform vec2 coupures;
   void main() {
@@ -539,17 +540,18 @@ const leafVertex = common + /* glsl */`
     vCrown = normalize(turn(crown));
     vTint = iTint;
     vData = sdata;
+    vFall = iFall;
     vSeed = iSize.z;
     vWorld = world;
     #include <logdepthbuf_vertex>
     #include <fog_vertex>
   }
 `;
-const leafFragment = lightPars + teintesAutomne + /* glsl */`
+const leafFragment = lightPars + /* glsl */`
   uniform sampler2D albedo, relief;
   uniform float autumn, fleurs;
   varying vec2 vUv;
-  varying vec3 vN, vT, vCrown, vTint, vWorld;
+  varying vec3 vN, vT, vCrown, vTint, vWorld, vFall;
   varying vec4 vData;
   varying float vSeed, vCell;
   #include <common>
@@ -605,10 +607,8 @@ const leafFragment = lightPars + teintesAutomne + /* glsl */`
       float leafId = A.g;
       vec3 green = vTint * (.55 + .9 * A.r) * vData.z;
       green *= mix(vec3(1.), vec3(1.12, 1.08, .78), step(.82, fract(leafId * 3.7 + vData.y)));
-      float pick=fract(vSeed*13.7);
-      vec3 fall=teinteAutomne(pick);
-      fall*=mix(vec3(.8,.62,.68),vec3(1.23,1.31,1.06),leafId);
-      float turnA=clamp(autumn*(.83+.47*fract(vSeed*7.3))+(leafId-.5)*.24*autumn,0.,1.);
+      vec3 fall=vFall*mix(vec3(.81,.8,.77),vec3(1.17,1.14,1.08),leafId);
+      float turnA=clamp(autumn*(.72+.34*fract(vSeed*7.3)+(leafId-.5)*.24),0.,1.);
       col = mix(green, fall * (.55 + .9 * A.r), turnA);
       // Printemps : feuilles jeunes, vert tendre ; floraison des fruitiers (blanc rosé, merisier, aubépine).
       col = mix(col, col * vec3(1.08, 1.28, .68) + vec3(.01, .02, 0.), saison.x * (1. - turnA));
@@ -960,7 +960,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     col.lerp(new T.Color(.053, .098, .025), .48);
     col.multiplyScalar(Math.min(1, .147 / col.g));
     const rayonTronc=Math.max(.086,(.1+.016*s.H)*sx);
-    return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot: r() * TAU, sx, sy, seed: r(), col};
+    const rot=r()*TAU,seed=r(),automne=teinteAutomne(s.name,seed,x,z);
+    return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot, sx, sy, seed, col, automne};
   });
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs
@@ -982,7 +983,9 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       const iPos = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
       const iSize = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
       const iTint = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage);
+      const iFall = new T.InstancedBufferAttribute(new Uint8Array(n*3),3,true).setUsage(T.DynamicDrawUsage);
       const lg = new T.InstancedBufferGeometry();
+      lg.setAttribute('iFall',iFall);
       for (const name of ['position', 'center', 'normal', 'axis', 'uv', 'sdata', 'crown']) lg.setAttribute(name, s.leaves.geometry.getAttribute(name));
       lg.setIndex(s.leaves.geometry.getIndex());
       const keep = Math.max(1, Math.round(s.leaves.count * lod.keep));
@@ -1012,7 +1015,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
         treeShadow(wood, false);
         treeShadow(leaves, true);
       }
-      const lot={k,li,iPos,iSize,iTint,meshes:[leaves,wood],ecran:0,total:0};
+      const lot={k,li,iPos,iSize,iTint,iFall,meshes:[leaves,wood],ecran:0,total:0};
       if(li<=1)for(const m of lot.meshes){
         m.onBeforeShadow=()=>{m.geometry.instanceCount=lot.total;};
         m.onAfterShadow=()=>{m.geometry.instanceCount=lot.ecran;};
@@ -1030,6 +1033,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     const b=buckets[t.k*LODS.length+li],i=b.total++;
     b.iPos.setXYZW(i,t.x,t.y,t.z,t.rot);
     b.iSize.setXYZW(i,t.sx,t.sy,t.seed,0);
+    b.iFall.setXYZ(i,t.automne.r,t.automne.g,t.automne.b);
     b.iTint.setXYZ(i,t.col.r,t.col.g,t.col.b);
   }
   let previousLimit = 0, ouverture = 0;
@@ -1062,7 +1066,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     for(const b of buckets)b.ecran=b.total;
     for(const t of horsChamp)ranger(t,Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y));
     for(const b of buckets){
-      for(const a of [b.iPos,b.iSize,b.iTint]){
+      for(const a of [b.iPos,b.iSize,b.iTint,b.iFall]){
         a.clearUpdateRanges();
         if(b.total){a.addUpdateRange(0,b.total*a.itemSize);a.needsUpdate=true;}
       }

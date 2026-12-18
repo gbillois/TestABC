@@ -1,4 +1,3 @@
-import {teintesAutomne} from './automne.js';
 // Une seule texture pour les arbres distants. On projette les charpentières
 // et les rameaux qui viennent de pousser dans trees.js, avant de les libérer.
 // Six directions + leurs miroirs, et une vue de dessus par espèce pour le vol.
@@ -133,7 +132,10 @@ export function distantTrees(trees, uniforms, atlas, species) {
     geo.setAttribute(name, a); return a;
   };
   const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 4);
-  trees.forEach(({x, y, z, h, k, seed, col, sx, rot}, i) => {
+  const fall = new T.InstancedBufferAttribute(new Uint8Array(trees.length*3),3,true);
+  geo.setAttribute('iFall',fall);
+  trees.forEach(({x, y, z, h, k, seed, col, sx, rot, automne}, i) => {
+    fall.setXYZ(i,automne.r,automne.g,automne.b);
     origin.setXYZW(i, x, y, z, h);
     shade.setXYZW(i, col.r, col.g, col.b, seed);
     shape.setXYZW(i, sx*species[k].rayonBas(Infinity)*LARGEUR, k*CASES, rot, species[k].sp.fleurs ?? -1);
@@ -144,9 +146,11 @@ export function distantTrees(trees, uniforms, atlas, species) {
     side: T.DoubleSide, fog: true, alphaToCoverage: true,
     vertexShader: `
       ${ventCimes}
+      attribute vec3 iFall;
       attribute vec4 origin, shade;
       attribute vec4 shape;
       varying vec2 patchUV;
+      varying vec3 vFall;
       varying float fleurs;
       varying vec4 pigment, masques;
       varying vec3 right;
@@ -189,6 +193,7 @@ export function distantTrees(trees, uniforms, atlas, species) {
         }
         world += balancement(origin.xz,world.y-origin.y,shade.w);
         patchUV = vec2(.5 + position.x, haut ? .28 : .5 - position.y);
+        vFall = iFall;
         pigment = shade;
         fleurs = shape.w;
         fondu.z = fraction;
@@ -200,10 +205,10 @@ export function distantTrees(trees, uniforms, atlas, species) {
     fragmentShader: `
       uniform sampler2D crowns;
       uniform vec3 sunColor, skyLight, sunDir;
-      ${teintesAutomne}
       uniform float leafAmount, autumn, snowCover;
       uniform vec4 saison;
       varying vec2 patchUV;
+      varying vec3 vFall;
       varying float fleurs;
       varying vec4 pigment, masques;
       varying vec3 right, fondu;
@@ -229,9 +234,8 @@ export function distantTrees(trees, uniforms, atlas, species) {
         cover *= smoothstep(.0,.19,fondu.y) * smoothstep(.0,.78,fondu.x);
         if(cover < .08) discard;
         vec3 bark = vec3(.168,.154,.135) * (.8 + seed * .4);
-        vec3 fall=teinteAutomne(fract(seed*13.7));
-        float turnA = min(1.,autumn*(.83+.47*fract(seed*7.3)));
-        vec3 base = mix(pigment.rgb,fall,turnA);
+        float turnA = min(1.,autumn*(.72+.34*fract(seed*7.3)));
+        vec3 base = mix(pigment.rgb,vFall,turnA);
         base = mix(base, base * vec3(1.08,1.28,.68)+vec3(.01,.02,0.), saison.x*(1.-turnA));
         base = mix(base,vec3(.92,.84,.86),saison.x * step(fract(seed*5.17),fleurs) * .32);
         float mid = patchUV.x * 2. - 1.;

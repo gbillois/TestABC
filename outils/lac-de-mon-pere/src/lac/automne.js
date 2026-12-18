@@ -5,16 +5,34 @@ import {weatherUniforms} from './precip.js';
 import {TOUR,largeur} from './chemin.js';
 import {deckAt} from './dock.js';
 
-// Un même arbre conserve sa teinte dans les deux représentations et
-// dans le tapis au pied du tronc. Couleurs linéaires avant éclairage.
-export const teintesAutomne=/* glsl */`
-  vec3 teinteAutomne(float v) {
-    if(v<.29)return mix(vec3(.32,.021,.012),vec3(.62,.064,.016),v/.29);
-    if(v<.58)return mix(vec3(.44,.082,.013),vec3(.63,.196,.025),(v-.29)/.29);
-    if(v<.82)return mix(vec3(.43,.201,.032),vec3(.68,.409,.052),(v-.58)/.24);
-    return mix(vec3(.255,.143,.026),vec3(.46,.22,.038),(v-.82)/.18);
-  }
-`;
+// Teintes en lumière linéaire. Les formations des rives sont documentées
+// dans le cahier LPO de Vesoul-Vaivre (2008, p. 6). L'essence de chaque
+// sujet et son avancement individuel restent estimés. Même couleur dans
+// le feuillage détaillé, les cimes lointaines, leur reflet et la litière.
+const teintes = {
+  aulne:    [.051,.086,.036, .118,.132,.055], // feuilles encore vertes à la chute
+  saule:    [.119,.149,.076, .279,.241,.084],
+  peuplier: [.197,.191,.054, .444,.301,.058],
+  frene:    [.084,.122,.043, .325,.263,.083],
+  negundo:  [.135,.159,.048, .322,.263,.102],
+  tilleul:  [.141,.159,.047, .383,.252,.047],
+  cerisier: [.235,.117,.037, .373,.083,.036],
+  rond:     [.105,.134,.043, .359,.209,.048],
+  grand:    [.114,.123,.051, .262,.147,.053],
+};
+teintes['aulne-cepee']=teintes.aulne;
+teintes['saule-retombant']=teintes.saule;
+teintes.peuplier2=teintes.peuplier;
+
+// Une composante commune aux sujets d'un même bosquet et une autre par
+// arbre. Calcul à l'implantation pour ne pas tester l'essence par pixel.
+export function teinteAutomne(nom,seed,x,z) {
+  const p=teintes[nom]??teintes.grand;
+  const groupe=.5+.24*Math.sin(.046*x+.029*z)+.26*Math.cos(.067*z-.021*x);
+  const maturite=T.MathUtils.smoothstep(.71*seed+.29*groupe,.07,.94);
+  const gain=.84+.26*((seed*13.7)%1);
+  return new T.Color(...[0,1,2].map(i=>gain*(p[i]+(p[i+3]-p[i])*maturite)));
+}
 
 // Groupes de feuilles incurvées sous les vrais houppiers. Le tirage est
 // attaché au tronc. Une cellule quittée et retrouvée donne le même motif.
@@ -34,16 +52,19 @@ export function sousBois(data,arbres,atlas,low) {
   for(let i=0;i<TOUR.length;i+=2){
     const j=(i+2)%TOUR.length,x=TOUR[i],z=TOUR[i+1];
     const a=Math.floor(x/taille),b=Math.floor(z/taille);
-    let proche=Infinity;
+    let proche=Infinity,voisin;
     for(let u=a-1;u<=a+1;u++)for(let v=b-1;v<=b+1;v++){
       const arbres=cases.get(cle(u,v));
-      if(arbres)for(const t of arbres)if(!t.axe)proche=Math.min(proche,Math.hypot(x-t.x,z-t.z)-t.rayonRendu);
+      if(arbres)for(const t of arbres)if(!t.axe){
+        const distance=Math.hypot(x-t.x,z-t.z)-t.rayonRendu;
+        if(distance<proche){proche=distance;voisin=t;}
+      }
     }
     if(proche>12)continue;
     const k=cle(a,b);
     if(!cases.has(k))cases.set(k,[]);
     cases.get(k).unshift({x,z,axe:true,dx:TOUR[j]-x,dz:TOUR[j+1]-z,
-      demi:largeur[i/2]*.5,abri:Math.max(.09,Math.min(1,1.05-proche*.107)),seed:((i+83)*.15187)%1});
+      automne:voisin.automne,demi:largeur[i/2]*.5,abri:Math.max(.09,Math.min(1,1.05-proche*.107)),seed:((i+83)*.15187)%1});
   }
   const geo=new T.PlaneGeometry(1,1,2,2);
   geo.rotateX(-Math.PI/2);
@@ -65,7 +86,7 @@ export function sousBois(data,arbres,atlas,low) {
         float d=distance(cameraPosition,instanceMatrix[3].xyz);
         transformed*=smoothstep(.0,.21,quantite*1.21-tirage)*(1.-smoothstep(${limite-10}.,${limite}.,d));`);
   };
-  const temp=new T.Object3D(),couleur=new T.Color(),up=new T.Vector3(),normale=new T.Vector3();
+  const temp=new T.Object3D(),couleur=new T.Color(),brun=new T.Color(.29,.133,.038),up=new T.Vector3(),normale=new T.Vector3();
   up.set(0,1,0);
   function creer(k,arbres){
     const max=low?680:1210;
@@ -104,7 +125,8 @@ export function sousBois(data,arbres,atlas,low) {
           temp.scale.set(s,s*(.63+rnd()),s*(.86+.44*rnd()));
           temp.updateMatrix();lot.setMatrixAt(n,temp.matrix);
           const c=rnd()<.73?v:rnd();
-          couleur.setRGB(.456+.18*rnd(),(c<.31?.06:c<.63?.134:.33)*(.76+.48*rnd()),.026+.032*rnd()).multiplyScalar(.48+.62*rnd());
+          // En séchant, les feuilles tirent vers l'ocre et le brun.
+          couleur.copy(a.automne).lerp(brun,.34+.43*c).multiplyScalar(.59+.85*rnd());
           lot.setColorAt(n++,couleur);
         }
       }

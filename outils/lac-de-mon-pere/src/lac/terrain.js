@@ -347,6 +347,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           // violettes (vérificateur, Ludolac et vues du dessus) ; on les ramène à une ombre de sous-bois vert sombre.
           float violet=smoothstep(.0,.07,raw.b-max(raw.g,raw.r*.9))*(1.-smoothstep(.22,.42,lum0));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.07,.1,.05)*(.7+1.6*lum0),violet*.85);
+          // La végétation de l'ortho lointaine se dessèche aussi. Préserver les toits et l'enrobé.
+          float herbeOrtho=smoothstep(.004,.045,raw.g-max(raw.r*.93,raw.b));
+          diffuseColor.rgb=mix(diffuseColor.rgb,lum0*vec3(1.14,1.05,.64),herbeOrtho*.56*saison.z);
           // Sous l'eau, l'orthophoto montre la surface du lac : on la remplace par
           // un fond de vase et de sable, plus clair près des rives.
           // fond du lac seulement dans le lac (carte des rives : négatif dans l'eau) : derrière la digue nord, les prés et les
@@ -442,7 +445,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // Saisons : pelouse plus tendre au printemps, jaunie et terne en hiver (gel, herbe sèche), un peu à l'automne.
             {float lumL=dot(lawn,vec3(.3,.59,.11));
              vec3 winterL=mix(vec3(lumL),lawn,.2)*vec3(1.3,1.12,.7);
-             lawn=lawn*(saison.y+saison.x*.0)+lawn*vec3(1.04,1.12,.8)*saison.x+mix(lawn,winterL,.55)*saison.z+winterL*saison.w;}
+             vec3 foin=vec3(1.11,.99,.54)*lumL;
+             vec3 automne=mix(lawn,foin,.48+.41*n1)*.84;
+             lawn=lawn*saison.y+lawn*vec3(1.04,1.12,.8)*saison.x+automne*saison.z+winterL*saison.w;}
             float grassy=smoothstep(.02,.12,diffuseColor.g-diffuseColor.b*.9)*(1.-under);
             // Enrobé et béton (chemin du bord, allées, parkings) : gris clair peu saturé sur l'orthophoto. On les garde,
             // avec un grain fin de gravillons, au lieu de les couvrir de pelouse (vérificateur, vue du chemin).

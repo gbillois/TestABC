@@ -18,6 +18,14 @@ const {chromium}=require('playwright');
     const mesures=await p.evaluate(async()=>{
       const {weather,scene,controls,water}=lac;
       controls.go({mode:'pied',x:839.3,z:312,heading:58,pitch:-4});
+      const arbres=lac.trees.trees;
+      const palette={
+        total:arbres.length,
+        rouges:arbres.filter(t=>t.automne.r>2.65*t.automne.g).length,
+        verts:arbres.filter(t=>t.automne.g>t.automne.r).length,
+        aulnes:arbres.filter(t=>t.k===2||t.k===11).every(t=>t.automne.g>t.automne.r),
+        peupliers:arbres.filter(t=>t.k===4||t.k===5).every(t=>t.automne.r<1.6*t.automne.g),
+      };
       const tapis=scene.getObjectByName('Feuilles au sol');
       const gel=()=>water.mesh.material.uniforms.gel.value;
       const soleil=weather.env.sunDir;
@@ -48,10 +56,13 @@ const {chromium}=require('playwright');
       for(let i=0;i<200&&gel()>.005;i++)await image();
       const apresMidi=gel();
       await transition(6,10);
-      return {resultats,apresMidi};
+      return {resultats,apresMidi,palette};
     });
     const [automne,printemps,hiver,ete]=mesures.resultats;
     console.table(mesures.resultats);
+    const {total,verts,rouges,aulnes,peupliers}=mesures.palette;
+    console.log(mesures.palette);
+    assert.ok(aulnes&&peupliers&&verts>total*.15&&rouges<total*.05);
     assert.ok(mesures.resultats.every(s=>s.saut<.00001&&s.images>=5&&s.max<.29));
     assert.ok(automne.visible&&automne.feuilles>100&&automne.glace<.001);
     assert.equal(printemps.images,5);
