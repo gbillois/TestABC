@@ -99,7 +99,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     const sail=spec?.type==='voile';
     const near=c.mode==='pied'&&boat.boarding(c.x,c.z);
     $('dock').hidden=!near;
-    $('back').hidden=!!spec||!!near;
+    $('back').hidden=!!spec||!!near||c.mode==='autour';   // (pas d'invite en balade : elle clignotait)
     $('hud').hidden=!spec;
     $('scull').hidden=!sail;
     $('fast').hidden=!['pied','vol'].includes(c.mode);

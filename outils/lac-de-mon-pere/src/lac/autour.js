@@ -36,7 +36,6 @@ export function createAutour({controls, camera, promeneurs}) {
     if (!st.actif) return;
     if (c.mode !== 'autour') { st.actif = false; promeneurs.monture(null); return; }   // une autre vue a été choisie
     if (!st.A) { st.A = promeneurs.monture(st.type); if (!st.A) return; st.A.yaw = NaN; }
-    const inv = document.getElementById('back'); if (inv && !inv.hidden) inv.hidden = true;   // (pas d'invite « rejoindre le ponton » en balade)
     const k = code => keys?.has(code);
     const avant = (k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) + Math.max(0, controls.touch.forward);
     const frein = (k('KeyS') || k('ArrowDown') ? 1 : 0) + Math.max(0, -controls.touch.forward);
@@ -45,6 +44,11 @@ export function createAutour({controls, camera, promeneurs}) {
     if (avant > 0) st.v = Math.min(vmax, st.v + ACC[st.type] * dt);
     else if (frein > 0) st.v = Math.max(0, st.v - 3 * dt);
     else st.v = Math.max(0, st.v - .25 * dt);                                    // roue libre : on ralentit doucement
+    // on ne traverse pas les promeneurs : on ralentit derrière eux (ils s'écartent de leur côté, promeneurs.js)
+    const lat0 = st.type === 'rosalie' ? 0 : st.dir * .6, larg = st.type === 'rosalie' ? .8 : .4;
+    c.largeur = larg;
+    const p = promeneurs.devant(st.s, st.dir, lat0, larg);
+    if (p.d < 12) { const lim = Math.max(0, Math.min(p.d - 1.6, Math.max(0, p.v) + (p.d - 3) * .6)); if (st.v > lim) st.v = Math.max(lim, st.v - 4 * dt); }
     st.s += st.dir * st.v * dt;
     // la vue tourne avec les flèches (jusqu'à se retourner) ; lâchée, elle revient doucement dans l'axe
     if (tourne) st.yaw = T.MathUtils.clamp(st.yaw + tourne * dt * 1.6, -Math.PI, Math.PI);

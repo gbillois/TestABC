@@ -37,8 +37,13 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
   }
   // Un seul niveau pour les raccords bitume-bitume. Les faces verticales
   // masquent les bords du remblai sur la pente de la voie.
-  const access=[[-742.6,-289.7],[-732,-290.2],[-724,-291.5],[-717,-296.6],[-713,-303],[-707,-315],[-714,-330],[-719,-341],[-724,-352]];
+  const access=[[-742.6,-289.7],[-732,-290.2],[-724,-291.5],[-717,-296.6],[-713,-303],[-709.5,-315],[-711.6,-329],[-714.3,-340],[-716.3,-347]];
   ribbon(access,-4.4,4.2,.09,ground);
+  // Sortie du parking vers l'anse : le large enrobé se resserre dans
+  // l'axe du chemin, avec deux petits dégagements pour le stationnement.
+  ribbon([[-715.5,-344],[-716.3,-347],[-718.8,-351.4]],-1.85,1.85,.098,ground);
+  ribbon([[-712,-346],[-707,-344],[-710,-335]],-3.1,3.4,.107,ground);
+  ribbon([[-720,-342],[-718,-334]],-3.3,3.6,.096,ground);
   ribbon([[-766.8,-316.1],[-763,-311.8],[-761.4,-303.4]],-8.67,4.62,.077,ground);
   ribbon([[-762,-311],[-755.1,-311],[-752.8,-309.8]],-3.54,2.38,.112,ground);
   ribbon([[-742.6,-290],[-739,-290.1],[-733,-290.2]],-5.7,5.8,.101,ground);
@@ -53,13 +58,8 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
   ribbon([[-706,-334.6],[-697,-334.4],[-690.72,-330.1]],-3.23,2.86,.11,ground);
   ribbon([[-708,-313],[-697,-327],[-694,-333]],-5.3,6,.121,ground);
   ribbon([[-699,-323],[-686,-317]],-4.5,4.4,.155,ground);
-  ribbon([[-732,-285.77],[-726,-285.124],[-720,-284],[-716,-287]],-1.812,2.824,.131,ground);
-  ribbon([[-724.85,-285.9],[-723.1,-284.83],[-722.45,-283.7],[-722.67,-282.4],[-723.93,-280.6]],-1.34,.073,.163,ground);
-  ribbon([[-724.85,-285.9],[-723.1,-284.83],[-722.45,-283.7],[-722.67,-282.4],[-723.93,-280.6]],.057,.267,.217,alu,7);
-  ribbon([[-720,-287.3],[-725,-282],[-728,-269],[-730,-260]],-3,3,.118,ground);
-  ribbon([[-730,-284.02],[-724,-280.86],[-721,-277.67]],-2.67,1.63,.085,ground);
-  ribbon([[-723.93,-280.6],[-726.6,-274.2],[-729,-266]],.057,.267,.217,alu,7);
-  ribbon([[-732,-285.9],[-727.73,-285.92],[-724.85,-285.9]],.044,.247,.202,alu,7);
+  // La promenade qui longe le massif jusqu'au guichet est intégrée
+  // au parvis (aire.js). Pas de deuxième route par-dessus le béton.
   ribbon([[-725.62,-292.74],[-720,-294.2],[-714.56,-296.6]],-1.28,1.48,.126,ground);
   for(let i=0;i<5;i++){
     const a=-293.21+i*1.26;
@@ -352,7 +352,7 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
   }
   // Le talus accompagne le bord courbe de la voie d'accès.
   for(let i=0;i<37;i++){
-    const t=i/36, x=-739.43+t*13.8,z=-283.04-.62*Math.cos(t*2.7)+.75*(rnd()-.5),y=h(x,z);
+    const t=i/36, x=-738.3+t*10.1,z=-283.04-.62*Math.cos(t*2.7)+.75*(rnd()-.5),y=h(x,z);
     B.blob(x,y+.535,z,.65+.44*rnd(),.82+.45*rnd(),.82,C(0x52632b).multiplyScalar(.62+.67*rnd()),rnd);
     for(let side of [-1,1])B.tuft(x,y+.06,z+side*.8,.79+.52*rnd(),.45,C(0x778049),rnd,86);
   }

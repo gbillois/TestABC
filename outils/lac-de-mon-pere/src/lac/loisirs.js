@@ -7,6 +7,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
+import {createCalcaire} from './calcaire.js';
 import {BRAS} from './data.js';
 import {BASSINS, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -616,40 +617,7 @@ export function createLoisirs(data, {low} = {}) {
   }
 
   // ---------------------------------------------------------------- rochers calcaires du bord (photo du héron)
-  // Blocs de calcaire ocre clair, posés en petits amas au bord de l'eau sur la rive sud-ouest, avec des herbes et des
-  // coquelicots entre eux.
-  {
-    const geos = [0, 1, 2].map(k => {
-      const gg = new T.IcosahedronGeometry(1, 1), p = gg.attributes.position, r2 = seeded(70 + k);
-      for (let i = 0; i < p.count; i++) { const v = V().fromBufferAttribute(p, i).multiplyScalar(.75 + .4 * r2()); v.y *= .55; v.x *= 1.3; p.setXYZ(i, v.x, v.y, v.z); }
-      gg.computeVertexNormals(); return gg;
-    });
-    const calcaire = new T.MeshStandardMaterial({color: 0xcdb689, roughness: .95, flatShading: true});
-    const coquelicot = new T.MeshStandardMaterial({color: 0xd2231d, roughness: .6, side: T.DoubleSide});
-    const tige = new T.MeshStandardMaterial({color: 0x4f6b2a, roughness: .8});
-    const berge = (x, z) => {
-      for (let r = 0; r < 30; r += 1) for (let a = 0; a < 16; a++) {
-        const px = x + Math.cos(a / 16 * 6.28) * r, pz = z + Math.sin(a / 16 * 6.28) * r;
-        if (h(px, pz) > .1 && h(px, pz) < .6 && [0, 1, 2, 3].some(k => h(px + Math.cos(k * 1.57) * 2, pz + Math.sin(k * 1.57) * 2) < -.05)) return [px, pz];
-      }
-      return null;
-    };
-    for (const [x, z] of [[-470, 330], [-560, 250], [-230, 300], [-40, 310], [-760, -150]]) {
-      const b = berge(x, z); if (!b) continue;
-      for (let k = 0; k < 7; k++) {
-        const px = b[0] + (rnd() - .5) * 5, pz = b[1] + (rnd() - .5) * 5, s2 = .35 + .6 * rnd();
-        const m = new T.Mesh(geos[k % 3], calcaire);
-        m.scale.setScalar(s2); m.position.set(px, Math.max(h(px, pz), -.3) + s2 * .2, pz); m.rotation.set(rnd() * .4, rnd() * 6.28, rnd() * .3);
-        m.castShadow = m.receiveShadow = true; group.add(m);
-      }
-      for (let k = 0; k < (low ? 6 : 16); k++) {
-        const px = b[0] + (rnd() - .5) * 7, pz = b[1] + (rnd() - .5) * 7; if (h(px, pz) < .1) continue;
-        const ht = .35 + .3 * rnd();
-        const st = new T.Mesh(new T.CylinderGeometry(.006, .008, ht, 4), tige); st.position.set(px, h(px, pz) + ht / 2, pz); group.add(st);
-        const fl = new T.Mesh(new T.CircleGeometry(.045, 8), coquelicot); fl.position.set(px, h(px, pz) + ht, pz); fl.rotation.x = -Math.PI / 2 + .4; group.add(fl);
-      }
-    }
-  }
+  group.add(createCalcaire(data,low));
 
   const e = new T.Euler(0, 0, 0, 'YXZ'), et = new T.Euler(0, 0, 0, 'YXZ');
   let t = 0;

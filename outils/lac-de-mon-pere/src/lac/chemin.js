@@ -1,69 +1,104 @@
-// Le chemin du tour du lac (le propriétaire : « le chemin qui entoure le lac est manquant à plein d'endroits ») : la boucle
-// d'OpenStreetMap des promeneurs (promeneurs-osm.js, 4,9 km, © contributeurs OpenStreetMap, ODbL) dessinée en ruban de
-// gravillon clair de 3 m, posé sur le relief (5 sommets en travers, un rang tous les 5 m), bords un peu effilés ; sauté
-// sur le petit pont de bois (son tablier) et au-dessus de l'eau. surChemin(x, z) dit si un point est sur le chemin
-// (l'herbe, les plantes et les arbres l'évitent).
+// © contributeurs OpenStreetMap (ODbL), recalage sur BD ORTHO IGN (20 cm, Lambert 93).
+// Un seul axe pour le terrain, la végétation, les passants et le mode « Autour du lac ».
 import * as T from 'three';
-import {TOUR, PONT} from './promeneurs-osm.js';
+import {TOUR as OSM} from './promeneurs-osm.js';
 
-function texture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d'), img = g.createImageData(256, 256);
-  let s = 7; const r = () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
-  for (let i = 0; i < 256 * 256; i++) {
-    const v = 200 + (r() - .5) * 70, w = r() < .07 ? -60 : r() < .1 ? 25 : 0;
-    img.data.set([v + w + 8, v + w, v + w - 14, 255], i * 4);
-  }
-  g.putImageData(img, 0, 0);
-  const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-  return t;
+// [indice du relevé OSM, déport en mètres vers le lac]. Coupes perpendiculaires
+// au chemin, interpolées sous les houppiers. 981 = premier point de la boucle.
+const calage = [
+  [0,3.2],[3,3],[7,2.4],[9,1.3],[11,0],[13,-.9],[17,-.5],[23,-.1],[27,.8],[32,2.7],[36,3.2],[44,2.9],[47,2],[53,-.5],[56,-.5],[62,.8],[67,-.6],[70,-.8],[75,-.2],[82,-.6],[86,.1],
+  [98,-.1],[106,-1],[112,-1],[116,-.2],[127,-.7],[129,0],[133,0],[139,2.9],[144,1.2],[147,1.2],[151,.3],[163,0],[168,.7],[173,3],[179,.7],[193,.5],[196,0],[205,.8],[212,.1],[230,.7],[245,0],
+  [254,.1],[269,.4],[282,-.1],[288,1.1],[295,.2],[301,-.5],[310,.1],[318,0],[325,-.5],[328,0],[330,.1],[333,0],
+  // La zone en travaux reste sur le tracé d'origine.
+  [396,0],[404,.35],[409,.5],[418,.3],[425,.1],[436,0],[442,.2],[452,-.3],[472,-.4],[480,0],
+  [535,0],[545,.35],[556,.2],[573,.1],[610,.05],[625,.35],[635,0],[649,-.15],[678,.05],[700,-.1],[726,-.2],[759,-.2],[776,0],
+  [784,-.6],[792,-1.3],[796,-.65],[800,-1.35],[806,-1.7],[809,-1.8],[814,-.7],[817,-.4],[820,-1.1],[824,-.7],[826,0],[832,0],[837,0],[849,0],
+  [853,.2],[857,0],[863,.6],[868,-.7],[872,-.6],[880,.2],[895,.05],[909,.3],[921,0],[931,0],[937,.6],[943,-.6],[949,-.5],[953,-1.4],[960,-.4],[965,.1],[971,.7],[975,2],[978,2.4],[981,3.2]
+];
+const profils = [
+  [0,3.1],[60,3.1],[80,3.25],[140,3.1],[180,3.35],[205,3.15],[225,2.7],[238,3.1],[247,3.45],[286,3.2],[305,3.4],
+  [328,3.2],[332,2.4],[335,2.4],[337,3],[396,3],[445,3.1],[473,3],[530,2.95],[550,3.2],[600,3.2],[620,3],[663,2.85],
+  [717,2.9],[755,3.1],[780,2.9],[816,2.95],[825,3],[849,3],[853,3.75],[871,3.75],[880,3.25],[915,3.15],[941,3.3],[965,3],[981,3.1]
+];
+function lire(table, i) {
+  const j = table.findIndex(([k]) => k > i);
+  const [a, u] = table[j - 1], [b, v] = table[j];
+  return u + (v - u) * (i - a) / (b - a);
 }
+const N = OSM.length / 2;
+export const TOUR = OSM.slice(), largeur = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const a = 2 * ((i + N - 1) % N), b = 2 * ((i + 1) % N);
+  const dx = OSM[b] - OSM[a], dz = OSM[b + 1] - OSM[a + 1], r = lire(calage, i) / Math.hypot(dx, dz);
+  TOUR[2*i] -= dz * r;
+  TOUR[2*i + 1] += dx * r;
+  largeur[i] = lire(profils, i);
+}
+// Passerelle, centre de l'allée devant les camping-cars, courbe de la placette
+// autour du guichet puis traversée de la desserte de la base.
+TOUR.set([774.9,331.5, 775.37,336.4, 775.84,341.4, 776.31,346.4, 776.85,351.4], 2*331);
+TOUR.set([-715.5,-249.8, -716.2,-254.5, -718.9,-258.5, -722.4,-261.6, -726.3,-264.5, -728.3,-268.6,
+  -726.8,-273.3, -724.2,-277.5, -723.2,-282.3, -724.7,-287, -725,-291, -719.5,-294.3], 2*827);
 
-export function createChemin(data) {
-  const N = TOUR.length / 2, W = 3, cols = 5, pos = [], uv = [], idx = [], pont = new Set(PONT);
-  const h = (x, z) => data.heightAt(x, z);
-  let rang = 0, v = 0;
-  for (let i = 0; i <= N; i++) {
-    const k = i % N, x = TOUR[k * 2], z = TOUR[k * 2 + 1];
-    const kp = (k + N - 1) % N, kn = (k + 1) % N;
-    let tx = TOUR[kn * 2] - TOUR[kp * 2], tz = TOUR[kn * 2 + 1] - TOUR[kp * 2 + 1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-    const coupe = pont.has(k) || h(x, z) < -.25;   // (au ras de l'eau sur la digue nord : on garde le ruban)
-    if (coupe) { rang = 0; continue; }
-    for (let c = 0; c < cols; c++) {
-      const o = (c / (cols - 1) - .5) * W, px = x - tz * o, pz = z + tx * o;
-      // (le maillage du relief, plus grossier que heightAt, passait par-dessus le ruban par endroits : +9 cm au milieu)
-      pos.push(px, Math.max(h(px, pz), h(px + .8, pz), h(px - .8, pz), h(px, pz + .8), h(px, pz - .8), .02) + .09 - (c === 0 || c === cols - 1 ? .05 : 0), pz);
-      uv.push(o / 2, v / 2);
+// Accès visibles de part et d'autre du tour. Ne pas prendre une ombre
+// d'arbre ou une voiture claire sur l'orthophoto pour une coupure de la voie.
+const acces = [
+  [2.4, [[-709.2,-449],[-727,-464.6],[-734.7,-465.1]]],
+  [2.1, [[-772.8,8.6],[-771.3,8.7],[-755,7.2]]],
+  [2.4, [[-697.2,203.7],[-711.4,226.4],[-716,235.2],[-716.6,239.7],[-718.7,252.8]]],
+  [1.35,[[-520.3,273.5],[-539,326.8]]],
+  [1.55,[[-293.6,332.7],[-290.8,330.2],[-287.4,325.2]]],
+  [4.1, [[-130.1,279.8],[-131.8,292.1]]],
+  [1.4, [[-30.6,270.2],[-24.8,295.4],[-22,310.7]]],
+  [2.1, [[486,485],[480.5,488.8],[476.4,490.6],[472,498],[463.9,506],[462.3,508.2],[463.7,516.5],[459.7,524.6],[450.4,531.9],[449.3,541.6],[445.9,555.4]]],
+  [2.6, [[775,311.4],[782,317.8],[799.1,322.4],[819.1,321.2],[832.8,315.8],[857.5,301.2],[867.9,286.5],[878,262.1],[887.3,246.6],[902.3,237.7],[923.1,233.5],[944.4,235.8],[963.5,241.5],[978.5,261],[989,269],[999.7,270.6],[1014.9,263.2]]],
+  // Accès aux cales et promenade côté lac de la base.
+  [4.2, [[-715,-282],[-704,-274],[-699,-273],[-694,-278],[-688,-288],[-678,-302],[-664,-320],[-661,-327],[-654,-333]]],
+  [3.7, [[-670,-312],[-657,-302]]],
+  [3.3, [[-665,-322],[-659,-331],[-649,-335]]],
+  [3.2, [[-713,-345],[-705,-346],[-698,-356],[-685,-371]]],
+];
+const G = 10, key = (i,j) => i * 10000 + j;
+export function createChemin(g) {
+  const grid = new Map();
+  // Distance signée au bord, par pas de 2 cm. La texture est échantillonnée
+  // sur le terrain lui-même, sans ruban en surépaisseur ni faces cachées.
+  const w = g.x1-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h);
+  function segment(ax,az,bx,bz,wa,wb,draw=true) {
+    const dx = bx-ax, dz = bz-az, l2 = dx*dx+dz*dz;
+    if (!l2) return;
+    const d = (x,z) => {
+      const t = Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/l2));
+      return Math.hypot(x-ax-t*dx,z-az-t*dz) - .5*(wa+t*(wb-wa));
+    };
+    const m = .5*Math.max(wa,wb)+3;
+    const x0 = Math.floor(Math.min(ax,bx)-m), z0 = Math.floor(Math.min(az,bz)-m);
+    const x1 = Math.ceil(Math.max(ax,bx)+m), z1 = Math.ceil(Math.max(az,bz)+m);
+    for (let j=Math.floor(z0/G); j<=Math.floor(z1/G); j++) for (let i=Math.floor(x0/G); i<=Math.floor(x1/G); i++) {
+      const k = key(i,j);
+      if (!grid.has(k)) grid.set(k,[]);
+      grid.get(k).push(d);
     }
-    const base = pos.length / 3 - cols;
-    if (rang > 0) for (let c = 0; c < cols - 1; c++) { const a = base - cols + c, b = base + c; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-    rang++; v += l / 2;
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  const mat = new T.MeshStandardMaterial({map: texture(), color: 0xb9ac94, roughness: .95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4});
-  const mesh = new T.Mesh(geo, mat);
-  mesh.name = 'chemin-du-lac'; mesh.receiveShadow = true;
-  // Recherche rapide : grille de 10 m, segments du chemin qui la traversent
-  const G = 10, grille = new Map(), cle = (i, j) => i * 100000 + j;
-  for (let k = 0; k < N; k++) {
-    const k2 = (k + 1) % N, ax = TOUR[k * 2], az = TOUR[k * 2 + 1], bx = TOUR[k2 * 2], bz = TOUR[k2 * 2 + 1];
-    for (let i = Math.floor((Math.min(ax, bx) - 2) / G); i <= Math.floor((Math.max(ax, bx) + 2) / G); i++)
-      for (let j = Math.floor((Math.min(az, bz) - 2) / G); j <= Math.floor((Math.max(az, bz) + 2) / G); j++) {
-        const c = cle(i, j); if (!grille.has(c)) grille.set(c, []); grille.get(c).push(k);
-      }
-  }
-  const surChemin = (x, z, marge = 0) => {
-    const l = grille.get(cle(Math.floor(x / G), Math.floor(z / G)));
-    if (!l) return false;
-    for (const k of l) {
-      const k2 = (k + 1) % N, ax = TOUR[k * 2], az = TOUR[k * 2 + 1], dx = TOUR[k2 * 2] - ax, dz = TOUR[k2 * 2 + 1] - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < W / 2 + marge) return true;
+    if (!draw) return;
+    for (let z=Math.max(g.z0,z0); z<Math.min(g.z1,z1); z++) for (let x=Math.max(g.x0,x0); x<Math.min(g.x1,x1); x++) {
+      const k = (z-g.z0)*w+x-g.x0;
+      pixels[k] = Math.max(pixels[k], Math.min(255, Math.round(128-50*d(x+.5,z+.5))));
     }
+  }
+  for (let i=0; i<N; i++) {
+    const j = (i+1)%N;
+    // Le tablier, l'aire et la cour sont déjà modélisés. Exclure la plage en travaux.
+    const draw = i<331 || i>=335 && i<337 || i>=396 && i<827 || i>=848;
+    segment(TOUR[2*i],TOUR[2*i+1],TOUR[2*j],TOUR[2*j+1],largeur[i],largeur[j],draw);
+  }
+  for (const [width,line] of acces) for (let i=1;i<line.length;i++) segment(...line[i-1],...line[i],width,width);
+  const tex = new T.DataTexture(pixels,w,h,T.RedFormat);
+  tex.minFilter = tex.magFilter = T.LinearFilter;
+  tex.needsUpdate = true;
+  function surChemin(x,z,marge=0) {
+    const list = grid.get(key(Math.floor(x/G),Math.floor(z/G)));
+    if (list) for (const d of list) if (d(x,z)<marge) return true;
     return false;
-  };
-  return {mesh, surChemin};
+  }
+  return {tex,surChemin};
 }

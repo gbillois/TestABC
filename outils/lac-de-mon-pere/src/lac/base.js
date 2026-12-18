@@ -132,9 +132,9 @@ export function createBase(data, {low} = {}) {
       group.add(g);
     }
     // deux dériveurs blancs à pont bleu sur leur chariot, sous la rangée d'arbres
-    for (const [x, y] of [[-50, 44], [-52, 49]]) {
+    for (const [x, y] of [[-48, 44], [-47, 49]]) {
       const [px, pz] = osm(x, y);
-      if (h(px, pz) < .2) continue;
+      if (h(px, pz) < .2 || data.surChemin(px, pz, 1.65)) continue;
       const o = createOptimist({trolley: true, hull: 0xf3f3ef}); o.userData.obstacle = true;
       o.position.set(px, h(px, pz), pz);
       o.rotation.y = 1.9;
@@ -301,7 +301,7 @@ export function createBase(data, {low} = {}) {
     // oriflammes FFV bleues et rouges le long de la grève
     for (const [u, c] of [[-2, 0x23337f], [1, 0xc8262a], [4, 0x23337f], [7, 0xc8262a]]) {
       const [px, pz] = osm(20 + u, -8 - u * 1.2);
-      if (h(px, pz) < .2) continue;
+      if (h(px, pz) < .2 || data.surChemin(px, pz, 1.65)) continue;
       const of = new T.Group();
       const m0 = new T.Mesh(new T.CylinderGeometry(.025, .03, 3.4, 6), new T.MeshStandardMaterial({color: 0x9a9a9a})); m0.position.y = 1.7; of.add(m0);
       const sh = new T.Shape(); sh.moveTo(0, .3); sh.lineTo(0, 3.3); sh.quadraticCurveTo(.7, 3.1, .65, 1.3); sh.lineTo(.5, .3); sh.lineTo(0, .3);

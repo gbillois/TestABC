@@ -143,7 +143,7 @@ export function coverMask(objects) {
 }
 
 export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
-  const covered = coverMask(covers);
+  const covered = data.surRoute ?? coverMask(covers);
   const max = low ? 60000 : 380000;
   // (34 m et un fondu sur les 40 % du bout : les brins n'apparaissent plus d'un coup devant le promeneur)
   const R = low ? 22 : 34;
@@ -189,7 +189,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     const y = data.groundAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
     if (shoreAt(x, z) < (gravelAt(x, z) > .5 ? 1.1 : .4) + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets, berge de terre
-    if (covered(x, z) || data.surChemin?.(x, z) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
+    if (covered(x, z) || data.surChemin?.(x, z, .18) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
     if (Math.hypot(x - 785, z - 468) < 50) return null;   // plage de sable
     // Chemin, route, toit : pas vert sur l'orthophoto, au point et chez au moins trois voisins à 1,2 m. Un pixel isolé
     // (ombre, tache de terre) ne fait plus de carré sans brins dans la pelouse (vérificateur, vue du ponton).

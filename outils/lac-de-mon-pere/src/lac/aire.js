@@ -6,7 +6,7 @@ import * as T from 'three';
 import {van} from './vehicles.js';
 import {seeded} from './props/outils.js';
 const rgb=hex=>new T.Color(hex);
-const stone=rgb(0xaca89e), asphalt=rgb(0x797471), path=rgb(0xc9c3b9), white=rgb(0xefece0);
+const stone=rgb(0xaca89e), asphalt=rgb(0x797471), white=rgb(0xefece0);
 const X=-780,Z=-302;
 const mix=T.MathUtils.lerp;
 const stripLength=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -31,7 +31,8 @@ export function motorhomeArea(B,group,data,tools) {
       for(let j=i===1?0:1;j<=n;j++){
         const left=mid(a,c,j/n),right=mid(b,d,j/n),row=[];
         for(let l=0;l<=steps;l++){
-          row.push(point(mid(left,right,l/steps),lift));
+          const coord=mid(left,right,l/steps);
+          row.push(point(coord,typeof lift==='function' ? lift(...coord) : lift));
           if(prior && l)B.quad(prior[l-1],prior[l],row[l],row[l-1],color,pat);
         }
         prior=row;
@@ -126,24 +127,28 @@ export function motorhomeArea(B,group,data,tools) {
     vehicle.name='camping-car-'+(index+1);
     group.add(vehicle);
   }
-  // Grande placette claire et guichet au nord, distincts des places de nuit.
-  patch([
-    [[47.46,30.42],[53.83,30.05]],[[44.28,34],[55.2,33.56]],[[43.08,40.31],[65.1,40.07]],
-    [[41.8,46.23],[73.47,45.84]],[[46.87,48.04],[76.1,48.48]],[[50.24,50.87],[68.5,50.65]],
-    [[52.16,54.47],[65.49,55.39]],[[53.17,57.96],[58.67,57.73]],[[52.86,61.72],[53.31,61.48]],
-  ],rgb(0xb9b3a8),-.014,14);
-  patch([[[54.48,13.21],[61.14,16.56]],[[53.96,21.87],[57.82,23.89]],[[50.45,26.67],[54.62,28.93]],
-    [[46.51,30.88],[53.97,31.89]],[[44.43,34.2],[55.34,34.02]]],rgb(0xb9b3a8),-.006,14);
-  // La promenade du bord de l'eau ne passe pas sous les véhicules.
-  const walk=[
-    [[63.7,55.72],[66.96,55.31]],[[62.47,59.7],[65.44,60.16]],[[60.94,63.26],[63.95,64.42]],
-    [[58.77,67.73],[61.67,69.01]],[[55.13,75.21],[58.07,76.46]],[[51.85,82.04],[54.58,83.15]],
-    [[47.89,90.68],[50.75,91.46]],[[45.35,98.31],[48.17,99.2]],[[43.68,105.6],[46.49,106.24]],
-    [[42.32,113.21],[45.16,113.73]],[[41.03,122.55],[43.89,122.84]],[[39.67,133.76],[42.57,134.11]],
-    [[38.46,144.06],[41.24,144.33]],[[37.22,153.15],[40.06,153.47]],[[36.58,162.05],[39.23,162.46]],
+  // Un seul contour du passage piéton au bord du lac. Les deux rives de
+  // l'allée se raccordent tangentiellement à la placette (BD ORTHO).
+  // Les derniers rangs s'abaissent dans le stabilisé du terrain.
+  const parvis = [
+    [[53.2,14.4],[59.6,16.3]], [[54.1,17.1],[59.3,18.3]], [[54.2,19.5],[58.7,20.2]],
+    [[53.4,22],[57.5,22.9]], [[51.4,25],[55.6,25.9]], [[49.2,27.8],[54.1,28.6]],
+    [[46.7,30.5],[53.5,30.5]], [[45,33.1],[53.7,32.4]], [[44,35.6],[55.3,34.2]],
+    [[43.3,38.2],[58.2,36.3]], [[42.5,42.4],[64.2,40.5]], [[41.7,46.25],[71.7,45.55]],
+    [[45.17,47.26],[75.85,48.48]], [[47.67,48.65],[71,49.8]], [[49.83,50.43],[68.5,51.3]],
+    [[51.31,52.71],[67.42,52.4]], [[52.43,55.55],[66.9,53]], [[52.95,58.28],[66.25,55.6]],
+    [[52.82,61.1],[65.85,57.5]]
   ];
-  patch(walk,path,.008,14);
-  curb(walk.map(row=>row[1]),.018,.092);
+  // Pointe de pelouse entre les places et la promenade.
+  const gazon = [[52.82,61.1],[55.02,59.86],[57.77,58.45],[60.1,57.56],
+    [61.6,57.21],[62.38,57.28],[62.65,57.75],[62.36,59.02],[61.4,61.45]];
+  // Fermer l'éventail avec les mêmes sommets de part et d'autre du raccord.
+  const rive = [[65.85,57.5],[65.78,57.7],[65.73,57.9],[65.68,58.1],
+    [65.6,58.4],[65.43,59],[65.17,59.8],[64.88,60.9],[64.26,62.6]];
+  parvis.push(...gazon.slice(1).map((a,i)=>[a,rive[i+1]]));
+  patch(parvis,rgb(0xb1a899),(x,z)=>-.012-.06*T.MathUtils.smoothstep(x,61,65)*T.MathUtils.smoothstep(z,57,62),14);
+  curb(gazon,.018,.105);
+  curb(parvis.slice(13).map(r=>r[1]),.018,.105);
   // Borne de stationnement et signalisation face à l'arrivée des véhicules.
   function sign(x,z,dir,wide,tall,above,lines,opts) {
     const p=point([x,z],above);
@@ -155,7 +160,7 @@ export function motorhomeArea(B,group,data,tools) {
   }
   sign(42.85,87.64,-.6,1.12,.72,1.73,['P','CAMPING-CARS'],{
     bg:'#24518a',border:'#f5f2e7',fg:'#faf9f2',sizes:[.4,.172]});
-  sign(55.48,59.67,-1.12,.58,.82,1.82,['','5 places'],{
+  sign(55.48,58.93,-1.12,.58,.82,1.82,['','5 places'],{
     bg:'#f5f2e7',fg:'#47463e',sizes:[.1,.13],
     picto(c,w,h) {
       c.lineWidth=.061*w;c.strokeStyle='#aa392d';c.beginPath();c.arc(w*.5,h*.31,.31*w,0,Math.PI*2);c.stroke();

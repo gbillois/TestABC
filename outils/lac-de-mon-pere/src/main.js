@@ -77,7 +77,9 @@ async function start() {
   const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   progress(.3, 'Le relief et les rives');
-  const terrain = createTerrain(data, {low, loader, anisotropy});
+  const chemin = createChemin(data.levels.lake);
+  data.surChemin = chemin.surChemin;
+  const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
   scene.add(terrain.group);
   progress(.4, 'Couleurs de l\'orthophoto');
   const [lakeColor, nearColor] = await Promise.all([
@@ -106,12 +108,9 @@ async function start() {
   // base avec ses trois grands platanes, gardent leurs arbres — vérifié contre la vue aérienne)
   const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
-  // le chemin du tour du lac (chemin.js) : ni arbre, ni herbe, ni plante dessus
   // les bâtiments de la base de voile (maquette du propriétaire)
   scene.add(createBaseVoile(data).group);
-  const chemin = createChemin(data);
-  scene.add(chemin.mesh);
-  data.surChemin = chemin.surChemin;
+  data.surRoute = surRoute;
   const skipArbre = (x, z) => data.heightAt(x, z) < .1 || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
   // peupliers fuselés au bord de l'eau) : un peuplier tous les 7 m, 24 à 29 m de haut.

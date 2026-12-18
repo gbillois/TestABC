@@ -24,7 +24,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller, CHEVEUX, HAUTS, BAS} from './equipage.js';
-import {TOUR, PONT} from './promeneurs-osm.js';
+import {TOUR, largeur} from './chemin.js';
 
 const DOSSIER = './personnages/';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -47,11 +47,8 @@ function creerChemin(data) {
     const a = (i + N - 1) % N, b = (i + 1) % N, dx = X[b] - X[a], dz = Z[b] - Z[a], d = Math.hypot(dx, dz) || 1;
     TX[i] = dx / d; TZ[i] = dz / d;
   }
-  // sol : relief IGN, ou surfaces refaites (enrobé de la base de voile, sol.js) quand elles sont plus hautes
-  for (let i = 0; i < N; i++) Y[i] = Math.max(data.heightAt(X[i], Z[i]), data.surfaceAt?.(X[i], Z[i]) ?? -Infinity);
-  // la passerelle de bois (rive est) : tablier droit d'une rive à l'autre, en attendant de trouver le vrai tablier (sonder)
-  const p0 = (PONT[0] - 1 + N) % N, p1 = (PONT[PONT.length - 1] + 1) % N, sA = S[p0], sB = S[p1];
-  for (const i of PONT) Y[i] = Y[p0] + (Y[p1] - Y[p0]) * (S[i] - sA) / (sB - sA);
+  // Même surface que la marche libre, y compris au sommet du pont bombé.
+  for (let i=0; i<N; i++) Y[i] = solTour(data, X[i], Z[i]);
   const wrap = s => ((s % L) + L) % L;
   function indice(s) {
     let i = Math.min(N - 1, Math.floor(s / pas));
@@ -63,20 +60,20 @@ function creerChemin(data) {
   function en(s, out) {
     s = wrap(s);
     const i = indice(s), j = (i + 1) % N, u = (s - S[i]) / (S[i + 1] - S[i] || 1);
+    out.largeur = largeur[i] + (largeur[j] - largeur[i]) * u;
     out.x = X[i] + (X[j] - X[i]) * u; out.z = Z[i] + (Z[j] - Z[i]) * u;
     let tx = TX[i] + (TX[j] - TX[i]) * u, tz = TZ[i] + (TZ[j] - TZ[i]) * u;
     const d = Math.hypot(tx, tz) || 1; tx /= d; tz /= d;
     out.tx = tx; out.tz = tz; out.nx = -tz; out.nz = tx;
     return out;
   }
-  const surPont = s => { s = wrap(s); return s > sA && s < sB; };
-  function tablier(s) {
-    s = wrap(s);
-    const i = indice(s), j = (i + 1) % N, u = (s - S[i]) / (S[i + 1] - S[i] || 1);
-    return Y[i] + (Y[j] - Y[i]) * u;
-  }
-  return {N, X, Z, Y, S, L, en, wrap, surPont, tablier, pont: [p0, ...PONT, p1]};
+  return {N, X, Z, Y, S, L, en, wrap};
 }
+
+function solTour(data, x, z) {
+  return data.pontAt?.(x,z) ?? Math.max(data.groundAt(x,z), data.surfaceAt?.(x,z) ?? -Infinity);
+}
+
 
 // ------------------------------------------------------------------------------------------------ géométries en code
 // (couleurs par sommet : un seul matériau pour tous les vélos, un appel de dessin par pièce)
@@ -137,11 +134,29 @@ function geoPedalier(C, Q) {
   return fondre(gs);
 }
 // Casque de vélo : calotte allongée, aérations, petite visière (VTT).
+// Casque de vélo (le propriétaire : « on dirait un saladier ») : coque profilée, plus longue que large, qui descend sur
+// la nuque et s'effile en pointe vers l'arrière, cinq aérations sombres en long, un liseré noir à la base, petite visière.
 function geoCasque() {
   const gs = [];
-  const c = new T.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * .56); c.scale(.118, .118, .145); gs.push(peindre(c, '#ffffff'));
-  for (const x of [-.04, 0, .04]) gs.push(boite(V(x, .112, .01), .012, .012, .13, '#202020'));
-  const v = new T.BoxGeometry(.15, .008, .05); v.rotateX(-.25); v.translate(0, .02, .145); gs.push(peindre(v, '#202020'));
+  const c = new T.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * .62), p = c.attributes.position, v = V();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // profil : bombé devant, nuque plus basse, pointe arrière tirée et relevée
+    const arriere = Math.max(0, -v.z), haut = Math.max(0, v.y);
+    v.x *= .125 * (1 - .18 * arriere * arriere);
+    v.y = v.y * .125 + .02 * arriere * arriere - .018 * arriere * (1 - haut);
+    v.z = v.z * (v.z < 0 ? .175 : .145);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  c.computeVertexNormals(); gs.push(peindre(c, '#ffffff'));
+  // aérations : cinq fentes sombres longitudinales sur le dessus
+  for (const x of [-.07, -.035, 0, .035, .07]) {
+    const f = new T.BoxGeometry(.014, .01, .13 - Math.abs(x) * .5); f.translate(x, .118 - Math.abs(x) * .22, -.005); gs.push(peindre(f, '#1c1c1c'));
+  }
+  // liseré noir à la base de la coque
+  const l = new T.TorusGeometry(1, .07, 4, 28); l.rotateX(Math.PI / 2); l.scale(.124, .22, .16); l.translate(0, -.004, -.01); gs.push(peindre(l, '#1c1c1c'));
+  // visière courte, inclinée vers le bas
+  const vi = new T.BoxGeometry(.16, .007, .045); vi.rotateX(-.35); vi.translate(0, .032, .152); gs.push(peindre(vi, '#1c1c1c'));
   return fondre(gs);
 }
 // Chien de taille moyenne (labrador, berger) : corps, tête, oreilles, queue, collier ; les pattes à part (elles marchent).
@@ -484,44 +499,16 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   }
   const diff = (a, b) => { let d = a - b; const L = chemin.L; d -= Math.round(d / L) * L; return d; };
 
-  // ---- sonder le tablier de la passerelle (s'il y a un objet posé dessus : planches, BD TOPO, passerelle refaite)
-  const ray = new T.Raycaster(), bas = V(0, -1, 0), oRay = V();
-  function sonder() {
-    const pts = chemin.pont, mx = chemin.X[pts[Math.floor(pts.length / 2)]], mz = chemin.Z[pts[Math.floor(pts.length / 2)]];
-    const cands = [], c = V();
-    scene.updateMatrixWorld();
-    scene.traverse(o => {
-      if (!o.isMesh || o.isSkinnedMesh || !o.visible || o.layers.mask === 2 || !o.geometry?.attributes.position) return;
-      for (let p = o; p; p = p.parent) if (p === group) return;
-      const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
-      c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
-      const r = g.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
-      if (r < 45 && Math.hypot(c.x - mx, c.z - mz) < r + 15) cands.push(o);
-    });
-    if (!cands.length) return;
-    const i0 = pts[0], i1 = pts[pts.length - 1];
-    for (const i of pts) {
-      const ref = chemin.Y[i0] + (chemin.Y[i1] - chemin.Y[i0]) * (chemin.S[i] - chemin.S[i0]) / (chemin.S[i1] - chemin.S[i0]);
-      oRay.set(chemin.X[i], ref + 3, chemin.Z[i]); ray.set(oRay, bas); ray.far = 6;
-      for (const h of ray.intersectObjects(cands, false)) {
-        const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-        if (n && n.y < .8) continue;
-        if (h.point.y > ref - .45 && h.point.y < ref + 1.3) { chemin.Y[i] = Math.max(chemin.Y[i], h.point.y); break; }
-      }
-    }
-  }
-
   // ---- mise à jour
-  let t = 0, tCond = 1e9, tSonde = 0, nSonde = 0, cible = 0, premier = true, frame = 0;
+  let t = 0, tCond = 1e9, cible = 0, premier = true, frame = 0;
   const cam = V(), stats = {sorties: 0, personnes: 0, animes: 0, visibles: 0, cible: 0, affluence: 0};
-  const sol = (x, z, s) => chemin.surPont(s) ? chemin.tablier(s) : Math.max(data.heightAt(x, z), data.surfaceAt?.(x, z) ?? -Infinity);
+  const sol = (x, z) => solTour(data, x, z);
   function update(dt, camera, weather, joueur) {
     if (premier) { vitrine.visible = false; premier = false; }
     if (window.lac && !window.lac.promeneurs) window.lac.promeneurs = api;
     t += dt; frame++;
     // les héros se chargent un par un (deux par sortie)
     if (aCharger < MAX * 2 && frame % 3 === 0) { const e = sorties[aCharger >> 1], key = aCharger & 1 ? 'B' : 'A'; if (!e[key]) e[key] = nouvelActeur(key === 'A' ? 'aventurier' : 'arlen'); aCharger++; }
-    if ((tSonde += dt) > [3, 12, 40][nSonde] && nSonde < 3) { nSonde++; tSonde = 0; try { sonder(); } catch (er) { console.warn('passerelle', er); } }
     camera.updateMatrixWorld();
     cam.setFromMatrixPosition(camera.matrixWorld);
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv);
@@ -560,7 +547,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   function deplacer(e, dt, joueur) {
     chemin.en(e.s, Pe);
     let vT = e.vBase, latT = e.dir * e.voie;
-    const bord = 1.5 - e.demi * .5;
+    const bord = Pe.largeur / 2 - e.demi * .5;
     for (const o of sorties) {
       if (o === e || !o.actif) continue;
       const ds = diff(o.s, e.s) * e.dir;               // devant moi (en mètres le long du chemin)
@@ -579,11 +566,12 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       }
     }
     // le joueur à pied : on le contourne du côté où il y a de la place, on ralentit, on attend s'il bouche tout le chemin
-    if (joueur && joueur.mode === 'pied') {
+    // (aussi le joueur en balade, à vélo ou en Rosalie : on s'écarte plus largement)
+    if (joueur && (joueur.mode === 'pied' || joueur.mode === 'autour')) {
       const dx = joueur.x - Pe.x, dz = joueur.z - Pe.z;
       const devant = (dx * Pe.tx + dz * Pe.tz) * e.dir, travers = dx * Pe.nx + dz * Pe.nz;
       if (devant > -.8 && devant < (e.velo ? 16 : 6) && Math.abs(travers) < 3) {
-        const sep = e.demi + .5;
+        const sep = e.demi + .5 + (joueur.mode === 'autour' ? (joueur.largeur ?? .4) : 0);
         if (Math.abs(travers - latT) < sep) {
           const lim = 1.85 - e.demi, g = travers - sep, d = travers + sep;
           const ok = c => Math.abs(c) <= lim;
@@ -618,13 +606,17 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     const H = A.H; if (!H) return 0;
     const sm = e.s + e.dir * A.a;
     chemin.en(sm, Pm);
-    const lat = e.lat + e.dir * A.b;
+    const limite = Pm.largeur / 2 - .38;
+    const lat = clamp(e.lat + e.dir * A.b, -limite, limite);
     const x = Pm.x + Pm.nx * lat, z = Pm.z + Pm.nz * lat;
     // direction de marche : le long du chemin, plus l'écart en cours ; on tourne en douceur
-    const mx = e.dir * Pm.tx * Math.max(.3, e.v) + Pm.nx * e.latV, mz = e.dir * Pm.tz * Math.max(.3, e.v) + Pm.nz * e.latV;
+    // (le corps suit le chemin ; l'écart latéral en cours ne le tourne qu'un peu, lissé : avant, la correction de voie le
+    // faisait tanguer de ±6° à chaque pas — « plein de petits mouvements secs », le propriétaire)
+    const ecart = clamp(e.latV / Math.max(.6, e.v), -.25, .25);
+    const mx = e.dir * Pm.tx + Pm.nx * ecart, mz = e.dir * Pm.tz + Pm.nz * ecart;
     const yawT = Math.atan2(mx, mz);
     if (Number.isNaN(A.yaw)) A.yaw = yawT;
-    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 5);
+    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 2.2);
     let y = sol(x, z, sm), tangage = 0;
     const velo = A.role === 'vtt' || A.role === 'ville';
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
@@ -794,8 +786,21 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     for (let i = 0; i < chemin.N; i++) { const d = (chemin.X[i] - x) ** 2 + (chemin.Z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
     return {s: chemin.S[bi], d: Math.sqrt(bd), tx: chemin.en(chemin.S[bi], Pj).tx, tz: Pj.tz};
   }
+  // distance (m, le long du chemin) au promeneur le plus proche devant le joueur dans sa voie, et sa vitesse dans notre sens
+  function devant(s0, dir, lat0, largeur) {
+    let best = {d: 1e9, v: 0};
+    for (const e of sorties) {
+      if (!e.actif) continue;
+      for (const A of e.membres) {
+        const sm = e.s + e.dir * (A.a || 0), lat = e.lat + e.dir * (A.b || 0);
+        const d = chemin.wrap((sm - s0) * dir);
+        if (d > 0 && d < 30 && Math.abs(lat - lat0) < largeur + e.demi + .25 && d < best.d) best = {d, v: e.v * (e.dir === dir ? 1 : -1)};
+      }
+    }
+    return best;
+  }
   const api = {
-    group, chemin, update, monture, piloter, plusProche,
+    group, chemin, update, monture, piloter, plusProche, devant,
     etat: () => ({...stats, zone: nZone}),
     suivi(k = 0, genre) {
       let n = 0;

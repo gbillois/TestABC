@@ -106,7 +106,7 @@ export function shoreDetail(data,low,shoreAt) {
     for (let i=0;i<Math.round(n*(low ? .37 : 1));i++) {
       const t=2*Math.PI*r(), d=Math.sqrt(r()), x=cx+Math.cos(t)*d*rx, z=cz+Math.sin(t)*d*rz;
       const y=sample(x,z);
-      if (y<-.048 || !distribution(x,z,y,d)) continue;
+      if (data.surChemin?.(x,z,.08) || y<-.048 || !distribution(x,z,y,d)) continue;
       const u=r(), length=size*(.009+.044*u**3)*(.56+r()*.91);
       const w=length*(.45+r()*.54), h=w*(.5+.55*r());
       const grey=palette[Math.floor(r()*palette.length)];
@@ -129,7 +129,7 @@ export function shoreDetail(data,low,shoreAt) {
     for(let i=0;i<amount*(low ? .42 : 1);i++){
       const t=r()*2*Math.PI, d=Math.sqrt(r()), x=cx+rx*d*Math.cos(t),z=cz+rz*d*Math.sin(t);
       const y=sample(x,z);
-      if(y<.016) continue;
+      if(y<.016 || data.surChemin?.(x,z,.25)) continue;
       const twig=r()<.17, len=(twig ? .334 : .175)*(.141+r()**1.79), w=twig ? .0054 : .0027;
       const a=r()*Math.PI+1.6*Math.sin(x*3+z);
       const dx=Math.cos(a),dz=Math.sin(a);
