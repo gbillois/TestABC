@@ -1007,12 +1007,26 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
         treeShadow(wood, false);
         treeShadow(leaves, true);
       }
-      buckets.push({k, li, iPos, iSize, iTint, meshes: [leaves,wood]});
+      const lot={k,li,iPos,iSize,iTint,meshes:[leaves,wood],ecran:0,total:0};
+      if(li<=1)for(const m of lot.meshes){
+        m.onBeforeShadow=()=>{m.geometry.instanceCount=lot.total;};
+        m.onAfterShadow=()=>{m.geometry.instanceCount=lot.ecran;};
+      }
+      buckets.push(lot);
     });
   });
 
   const last = new T.Vector3(1e9, 0, 0);
   const champ = new Champ(), regard = new T.Quaternion();
+  const horsChamp=[];
+  function ranger(t,d){
+    let li=0;
+    while(li<LODS.length-1&&d>LODS[li].d)li++;
+    const b=buckets[t.k*LODS.length+li],i=b.total++;
+    b.iPos.setXYZW(i,t.x,t.y,t.z,t.rot);
+    b.iSize.setXYZW(i,t.sx,t.sy,t.seed,0);
+    b.iTint.setXYZ(i,t.col.r,t.col.g,t.col.b);
+  }
   let previousLimit = 0, ouverture = 0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
@@ -1030,28 +1044,28 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     champ.cadrer(camera,.11);
     previousLimit = limit;
     last.copy(camera.position);
-    const fill = buckets.map(() => 0);
-    for (const t of trees) {
-      const d = Math.hypot(t.x - cx, t.z - cz, t.y - camera.position.y);
-      if (d > limit + 4) continue;
-      if ((low || d>77) && !champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad))) continue;
-      let li = 0;
-      while (li < LODS.length - 1 && d > LODS[li].d) li++;
-      const bi = t.k * LODS.length + li, b = buckets[bi], i = fill[bi]++;
-      b.iPos.array.set([t.x, t.y, t.z, t.rot], i * 4);
-      b.iSize.array.set([t.sx, t.sy, t.seed, 0], i * 4);
-      b.iTint.array.set([t.col.r, t.col.g, t.col.b], i * 3);
+    for(const b of buckets)b.total=0;
+    horsChamp.length=0;
+    for(const t of trees){
+      const d=Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y);
+      if(d>limit+4)continue;
+      if(champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad)))ranger(t,d);
+      else if(!low&&d<=77)horsChamp.push(t);
     }
-    buckets.forEach((b, bi) => {
-      for (const a of [b.iPos, b.iSize, b.iTint]) {
+    // Les arbres derrière l'observateur peuvent projeter une ombre
+    // sur le chemin. Seul le rendu depuis le soleil lit la fin du lot.
+    for(const b of buckets)b.ecran=b.total;
+    for(const t of horsChamp)ranger(t,Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y));
+    for(const b of buckets){
+      for(const a of [b.iPos,b.iSize,b.iTint]){
         a.clearUpdateRanges();
-        if (fill[bi]) { a.addUpdateRange(0, fill[bi] * a.itemSize); a.needsUpdate = true; }
+        if(b.total){a.addUpdateRange(0,b.total*a.itemSize);a.needsUpdate=true;}
       }
-      for (const m of b.meshes) {
-        m.geometry.instanceCount = fill[bi];
-        m.visible = fill[bi] > 0;
+      for(const m of b.meshes){
+        m.geometry.instanceCount=b.ecran;
+        m.visible=b.total>0;
       }
-    });
+    }
   }
 
   // Calendrier des feuilles (Haute-Saône, feuillus de bord d'eau) : jour de l'année.

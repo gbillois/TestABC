@@ -1,3 +1,4 @@
+import {ombrageGLSL} from './ombrage.js';
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
 import * as T from 'three';
@@ -110,6 +111,34 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     index[q++]=a;index[q++]=b;index[q++]=c;
     index[q++]=d;index[q++]=e;index[q++]=f;
   }
+  // Le bord d'un trottoir demande un échantillon tous les 12,5 cm,
+  // mais souvent les trois quarts de la maille sont presque plans.
+  // Garder tous les sommets du contour, y compris au contact d'une
+  // maille plus détaillée. Aucun raccord ne dépend de la caméra.
+  function triangulerTalus(debut,cote,p){
+    if(cote===2){
+      for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+        const a=debut+j*p+i,b=a+p;
+        tri(a,b,a+1,a+1,b,b+1);
+      }
+      return;
+    }
+    const h=pos[3*debut+1];
+    const dx=(pos[3*(debut+cote)+1]-h)/cote;
+    const dz=(pos[3*(debut+cote*p)+1]-h)/cote;
+    const demi=cote/2;
+    for(let j=0;j<=cote;j++)for(let i=0;i<=cote;i++){
+      if(Math.abs(pos[3*(debut+j*p+i)+1]-(h+i*dx+j*dz))<=.001)continue;
+      triangulerTalus(debut,demi,p);triangulerTalus(debut+demi,demi,p);
+      triangulerTalus(debut+demi*p,demi,p);triangulerTalus(debut+demi*(1+p),demi,p);
+      return;
+    }
+    const centre=debut+demi*(1+p),fin=debut+cote*(1+p);
+    for(let i=0;i<cote;i++){
+      tri(centre,debut+i*p,debut+(i+1)*p,centre,fin-i*p,fin-(i+1)*p);
+      tri(centre,debut+i+1,debut+i,centre,fin-i-1,fin-i);
+    }
+  }
   // Découpage spatial pour que le GPU ne traite pas la moitié du lac
   // derrière la caméra. Les indices et les volumes sont propres à la tuile,
   // les sommets et normales restent partagés jusqu'au raccord.
@@ -140,6 +169,10 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
         } else pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
         pos[k*3+2]=z;
         uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
+      }
+      if(trottoir&&parts>=2&&(parts&(parts-1))===0){
+        triangulerTalus(start,parts,parts+1);
+        continue;
       }
       for(let dz=0;dz<parts;dz++)for(let dx=0;dx<parts;dx++){
         const r=start+dx+dz*(parts+1),t=r+parts+1;
@@ -237,7 +270,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   group.name = 'terrain';
   data.ombrePied=carteAssises(data,low);
   const shared = {
-    assises:{value:data.ombrePied}, veille,eclairement,
+    ...data.ombrage.uniforms, assises:{value:data.ombrePied}, veille,eclairement,
     gritMap:{value:aggregate()},
     ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
@@ -289,7 +322,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = horloge+cheminNuitGLSL+pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
+      shader.fragmentShader = (low?ombrageGLSL:"")+horloge+cheminNuitGLSL+pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -588,6 +621,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);
+          ${low?'if(inMirror<.5)diffuseColor.rgb*=ombrage(vLand.xz,grainLimite.x+grainLimite.y);':''}
           diffuseColor.rgb*=1.-occlusion*vec3(.853,.842,.817);
           totalEmissiveRadiance+=diffuseColor.rgb*reverberes(vLand);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -73,7 +73,10 @@ export function createDurgeon(data, {low,water}) {
   function update(camera){
     for(const o of details){
       const {center,radius}=o.boundingSphere;
-      o.visible=center.distanceToSquared(camera.position)<(radius+o.material.userData.portee+2)**2;
+      const d=(center.distanceTo(camera.position)-radius-2)/o.material.userData.portee;
+      o.visible=d<1;
+      const {paliers}=o.geometry.userData;
+      if(o.visible&&paliers)o.geometry.setDrawRange(0,paliers[d>.6?0:d>.33?1:2]);
     }
   }
   return {group,update};

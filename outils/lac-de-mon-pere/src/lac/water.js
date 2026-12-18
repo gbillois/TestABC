@@ -637,6 +637,10 @@ export function createWater(data, renderer, {low,sun}) {
   // La première utilisation d'une cible neuve doit toujours l'alimenter,
   // même si cette image tombait sur un tour de repos du miroir.
   mirror.forceUpdate = true;
+  // Sur certaines puces intégrées, la texture flottante est lisible
+  // mais le framebuffer correspondant est incomplet.
+  if(!renderer.extensions.has('EXT_color_buffer_float'))
+    mirror.getRenderTarget().texture.type=T.UnsignedByteType;
   mirror.getRenderTarget().addEventListener('dispose', () => { mirror.forceUpdate = true; });
   const m = mirror.material;
   Object.assign(m.uniforms,litRiviere(data.levels.lake));

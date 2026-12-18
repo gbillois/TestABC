@@ -1,3 +1,4 @@
+import {creerOmbrage} from './lac/ombrage.js';
 import {champDuLac,petitsObjets} from './lac/champ.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
@@ -120,6 +121,7 @@ async function start() {
   data.ouest = carteOuest(data.parvis);
   const batiments=await createBuildings(data, nearColor, {skip: street.skip});
   // Les bordures sont nécessaires au maillage fin des pelouses.
+  data.ombrage=creerOmbrage(low);
   const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
   scene.add(terrain.group);
   scene.add(batiments);
@@ -316,7 +318,7 @@ async function start() {
   precip.settle(precipNow());
   $('view').addEventListener('change', () => setTimeout(() => precip.settle(precipNow())));
   const reflections = polish(scene, low);
-  const optics = createOptics(renderer, camera, low || params.has('direct'));
+  const optics = createOptics(renderer,camera,{low,direct:params.has('direct'),stable:!params.has('sansLissage')});
   // Mesure des performances (window.lac.perf.report(renderer)) et qualité adaptative (?qualite=0..5 la fige).
   // Qualité : automatique par défaut (au moins 30 images/s, la résolution baisse d'abord), ou forcée dans le panneau
   // (mémorisée sur cet appareil) ou par ?qualite=0..5.
@@ -324,7 +326,7 @@ async function start() {
   const perf = createPerf({cible: 30, auto: choixQualite === 'auto', dynamique: !params.has('fixe'),
     depart: choixQualite === 'auto' ? (low || faible ? 0 : 2) : +choixQualite});
   perfRef = perf;
-  perf.carte = carte; perf.faible = faible; perf.leger = low;
+  perf.carte = carte; perf.faible = faible; perf.leger = low; perf.rendu = optics.mode;
   $('qualite').value = choixQualite;
   $('qualite').onchange = () => {
     choixQualite = $('qualite').value;
@@ -394,7 +396,7 @@ async function start() {
     resizeScreen();
     const sz = renderer.getDrawingBufferSize(new T.Vector2());
     water.resize(sz.x, sz.y, r.reflet);
-    refletLudolac(sz.x,sz.y,low?0:r.reflet);
+    refletLudolac(sz.x,sz.y,low||!renderer.extensions.has('EXT_color_buffer_float')?0:r.reflet);
     optics.resize(sz.x, sz.y);
     optics.setQualite({msaa: r.msaa, post: r.post});
     weather.setOmbres(r.ombres);
@@ -446,6 +448,7 @@ async function start() {
     perf.t('weather', () => weather.update(dt, time, camera));
     setSaison(weather.state.month,weather.state.day,weather.state.partSaison);
     weather.env.heures=weather.state.hours;
+    data.ombrage.update(trees.trees,camera,weather.env,weather.sun.castShadow);
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
     // Sillages des autres bateaux (école de voile, moniteur, voiliers, planches) : la vague en V derrière chaque coque qui

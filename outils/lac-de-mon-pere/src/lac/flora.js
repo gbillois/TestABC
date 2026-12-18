@@ -11,6 +11,7 @@
 //    Hors de la pelouse tondue de la base de loisirs.
 // Calendrier de floraison : périodes habituelles de ces espèces (À vérifier sur place).
 import * as T from 'three';
+import {herbesHautes} from './herbes-hautes.js';
 import {butomes} from './props/butomes.js';
 
 function rng(seed) {
@@ -69,6 +70,9 @@ function atlas() {
     const name = PLANTS[t].name;
     // Le premier type est désormais modélisé en trois dimensions.
     if (!t) continue;
+    // Les brins longs des laîches ne doivent pas déborder dans
+    // les cases voisines des salicaires et des tulipes.
+    both(g=>{g.save();g.beginPath();g.rect(ox+2,oy+2,CW-4,CH-4);g.clip();});
     if (name === 'salicaire' || name === 'reine-des-prés') {
       const n = 4 + Math.floor(r() * 3);
       for (let s = 0; s < n; s++) {
@@ -86,8 +90,8 @@ function atlas() {
             dot(cx + Math.cos(a) * d * 1.3, cy + Math.sin(a) * d * .6, 1.2 + r() * 1.1, r() < .6 ? '#efe6c2' : r() < .7 ? '#e2d6a6' : '#f6f0da'); } }
       }
     } else if (name === 'laîche') {
-      for (let k = 0; k < 34; k++) { const a = (r() - .5) * 1.6, l = 140 + r() * 100, dead = r() < .15;
-        blade(bx + (r() - .5) * 20, by, bx + Math.sin(a) * l * .7, by - Math.cos(a) * l, 2, dead ? '#8a7a4a' : (r() < .5 ? '#4f6a3a' : '#5d7a44'), a * 40); }
+      for (let k = 0; k < 34; k++) { const a = (r() - .5) * 2.45, l = 93 + r() * 137, dead = r() < .15;
+        blade(bx + (r() - .5) * 20, by, bx + Math.sin(a) * 59, by - Math.cos(a) * l, 1.65, dead ? '#8a7a4a' : (r() < .5 ? '#4f6a3a' : '#5d7a44'), -a * 14); }
       if (flower) for (let k = 0; k < 6; k++) { const x = bx + (r() - .5) * 40, top = oy + 20 + r() * 40;
         stroke([[bx, by], [x, top]], 1.5, '#5a6a3a'); for (let j = 0; j < 3; j++) blade(x, top + j * 14, x + (r() - .5) * 6, top + j * 14 - 12, 2.6, '#3a2a1a'); }
     } else if (name === 'tulipe sauvage') {
@@ -108,6 +112,7 @@ function atlas() {
         else if (name === 'lychnis') { for (let k = 0; k < 3; k++) star(tx + (r() - .5) * 12, ty + (r() - .5) * 10, 7, 5, '#e0709e', '#a03060'); }
       }
     }
+    both(g=>g.restore());
   }
   const c = cc.getContext('2d').getImageData(0, 0, Wd, Hd).data, a = ca.getContext('2d').getImageData(0, 0, Wd, Hd).data;
   const out = new Uint8Array(Wd * Hd * 4);
@@ -120,7 +125,7 @@ function atlas() {
 const vertexShader = /* glsl */`
   attribute vec4 iPos;    // x, y, z, rotation
   attribute vec4 iData;   // espèce, hauteur, largeur, graine
-  uniform float grow[${N}], bloom[${N}], time, wind, maxDist;
+  uniform float grow[${N}], bloom[${N}], time, wind, maxDist, detail;
   varying vec2 vUv;
   varying float vType, vFlower, vSeed, vDry;
   varying vec3 vWorld, vN;
@@ -136,10 +141,14 @@ const vertexShader = /* glsl */`
     // leur fondu avant la prochaine mise à jour des cases (10 m).
     g *= 1. - smoothstep(t >= 5 ? 34. : 300., t >= 5 ? 55. : maxDist, d);
     if (g <= .01 || d > maxDist) { gl_Position = vec4(2., 2., 2., 1.); return; }
+    float lo=detail*(1.-.145*iData.w);
+    float lointain=t>0&&t<4?smoothstep(.57*lo,.91*lo,d):1.;
+    if(lointain<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
     float c = cos(iPos.w), s = sin(iPos.w);
     vec3 p = vec3(position.x * iData.z, position.y * iData.y * g, position.z * iData.z);
+    p*=vec3(lointain,sqrt(lointain),lointain);
     p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z);
-    float sway = position.y * position.y * iData.y * (.04 + .06 * wind);
+    float sway = g*lointain*position.y * position.y * iData.y * (.04 + .06 * wind);
     p.x += sway * sin(time * 1.7 + iData.w * 6.3 + iPos.x * .3);
     p.z += sway * .6 * sin(time * 1.3 + iData.w * 4.1 + iPos.z * .3);
     vec3 world = iPos.xyz + p;
@@ -172,16 +181,17 @@ const fragmentShader = /* glsl */`
     vec4 A = texture2D(map, uv);
     vec2 g = fwidth(uv * vec2(${128 * N}., 512.));
     float lod = max(0., log2(max(g.x, g.y)));
-    if (A.a * (1. + .3 * lod) < .5) discard;
+    float couverture=smoothstep(.13,.82,A.a*(1.+.23*lod));
+    if(couverture<.06) discard;
     vec3 col = pow(A.rgb, vec3(2.2)) * (.85 + .3 * fract(vSeed * 13.1));
-    col = mix(col, vec3(.32, .26, .14) * (.6 + .5 * fract(vSeed * 5.3)), vDry);
+    col = mix(col, vec3(.198, .146, .056) * (.54 + .52 * fract(vSeed * 5.3)), vDry*.8);
     vec3 V = normalize(cameraPosition - vWorld);
     vec3 N = normalize(mix(vN * sign(dot(vN, V) + 1e-4), vec3(0., 1., 0.), .55));
     float diff = max(0., dot(N, sunDir)) * .7 + .3;
     float trans = pow(max(0., dot(-V, sunDir)), 3.) * .35;
     float ao = .55 + .45 * smoothstep(0., .6, vUv.y);
     vec3 light = sunColor * (diff + trans) * .55 * ao + skyLight * (.6 + .4 * ao);
-    gl_FragColor = vec4(col * light, 1.);
+    gl_FragColor = vec4(col * light, couverture);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -304,11 +314,11 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
   const tex = atlas();
   const uniforms = {
     ...T.UniformsUtils.clone(T.UniformsLib.fog),
-    map: {value: tex}, grow: {value: new Array(N).fill(1)}, bloom: {value: new Array(N).fill(0)},
+    map: {value: tex}, detail:{value:low?23:35}, grow: {value: new Array(N).fill(1)}, bloom: {value: new Array(N).fill(0)},
     time: {value: 0}, wind: {value: .5}, maxDist: {value: 400}, dry: {value: 0},
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
   };
-  const mat = new T.ShaderMaterial({uniforms, vertexShader, fragmentShader, fog: true, side: T.DoubleSide});
+  const mat = new T.ShaderMaterial({uniforms, vertexShader, fragmentShader, fog: true, side: T.DoubleSide, alphaToCoverage:true});
 
   function mesh(count) {
     const g = crossGeometry();
@@ -326,6 +336,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
   }
   const fixed = mesh(inst.length);
   fixed.fill(inst);
+  const lisiere=herbesHautes(group,inst,uniforms,low);
   const stations=butomes(data,roseaux,sansPlantes,rng(19377),low,uniforms);
   group.add(stations);
 
@@ -368,7 +379,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
   const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
   const clock = new T.Clock();
   function update(env, state, camera) {
-    if (camera) meadowAround(camera);
+    if (camera) {meadowAround(camera);lisiere(camera);}
     const doy = doyOf(state.month ?? 5, state.day ?? 20);
     PLANTS.forEach((P, i) => {
       // pousse au printemps, sèche et couchée à la fin de la saison

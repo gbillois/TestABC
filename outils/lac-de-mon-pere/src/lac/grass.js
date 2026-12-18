@@ -1,3 +1,4 @@
+import {ombrageGLSL} from './ombrage.js';
 // Herbe en 3D autour du promeneur : des dizaines de milliers de brins posés sur le relief IGN,
 // plus denses à courte distance. Ils ondulent au vent du lac. Comme sur la photo n° 1
 // (vérificateur, passe 5) : pelouse tondue, brins de 6 à 15 cm, souvent couchés, un sur cinq sec,
@@ -93,6 +94,9 @@ const fragmentShader = /* glsl */`
                    + .1 * sin(vWorld.x * .4 + vWorld.z * .3);
     float direct = getShadowMask();
     vec3 light = direct * sunColor * (.13 + NL * .75 + back) * mix(.66, 1.36, smoothstep(.15, .85, sunPatch)) + skyLight * .84;
+    #ifdef COUVERT
+    light*=ombrage(vWorld.xz,sunPatch-.5);
+    #endif
     gl_FragColor = vec4(col * light * ao, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -155,6 +159,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   mesh.name = 'herbe';
   const density = {value: 1};
   const uniforms = {
+      ...data.ombrage?.uniforms,
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
       density, screenH: {value: 900},
@@ -225,7 +230,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     geo.setAttribute('shape', shape);
     geo.instanceCount = 0;
     const mat = new T.ShaderMaterial({
-      lights: true, uniforms: {...uniforms, radius: {value: rayon}}, vertexShader, fragmentShader, side: T.DoubleSide,
+      lights: true, uniforms: {...uniforms, radius: {value: rayon}}, vertexShader, fragmentShader: low&&data.ombrage?"#define COUVERT\n"+ombrageGLSL+fragmentShader:fragmentShader, side: T.DoubleSide,
     });
     const terrain = new T.Mesh(geo, mat);
     terrain.name = 'brins-' + rayon + 'm';

@@ -8,10 +8,19 @@ import {saisonGLSL,weatherUniforms} from './precip.js';
 
 const tour=2*Math.PI;
 function bouquet(bois,low){
-  const pos=[],nrm=[],col=[],idx=[];
+  const pos=[],nrm=[],col=[],idx=[],rangs=[],paliers=[];
+  const nombre=bois?(low?13:24):(low?19:36);
+  let niveau=0;
+  function rameau(i){
+    if(i===Math.ceil(nombre*.31)||i===Math.ceil(nombre*.61)){
+      paliers.push(idx.length);
+      niveau++;
+    }
+  }
   const r=seeded(bois?9273:291);
   function point(x,y,z,nx,ny,nz,k,sec){
     const l=1/Math.hypot(nx,ny,nz);
+    rangs.push(niveau);
     pos.push(x,y,z);nrm.push(nx*l,ny*l,nz*l);
     if(sec)col.push(k*1.35,k*.651,k*.31);
     else col.push(k*(.88+.261*r()),k,k*(.61+.426*r()));
@@ -32,7 +41,8 @@ function bouquet(bois,low){
   if(bois){
     // Pousses du cornouiller. Petites paires de feuilles le long d'un
     // rameau qui retombe jusqu'à la limite de l'eau.
-    for(let i=0;i<(low?13:24);i++){
+    for(let i=0;i<nombre;i++){
+      rameau(i);
       const a=i*2.39996,c=Math.cos(a),s=Math.sin(a);
       const longueur=.12+.653*r(),h=.72+.33*r()-.31*longueur,flexion=.33*longueur;
       brin(0,-.116,0,a,h,longueur,flexion,.014,.351,true,5,true);
@@ -45,7 +55,8 @@ function bouquet(bois,low){
     }
   }else{
     // Carex arqués, tiges à épillets et longues feuilles de roseau.
-    for(let i=0;i<(low?19:36);i++){
+    for(let i=0;i<nombre;i++){
+      rameau(i);
       const a=i*2.39996+.49*r(),d=.348*r(),l=.09+r()*(.894-d);
       const h=.71+.414*r(),x=Math.cos(a)*d,z=Math.sin(a)*d;
       brin(x,-.145,z,a,h,l,l*h*(.41+.686*r()),.017+.019*r(),.65+.74*r(),r()<.153,low?3:5);
@@ -72,7 +83,9 @@ function bouquet(bois,low){
   const geo=new T.BufferGeometry();
   for(const [nom,arr] of Object.entries({position:pos,normal:nrm,color:col}))
     geo.setAttribute(nom,new T.Float32BufferAttribute(arr,3));
+  geo.setAttribute('rangRive',new T.Float32BufferAttribute(rangs,1));
   geo.setIndex(idx);
+  geo.userData.paliers=[...paliers,idx.length];
   return geo;
 }
 
@@ -82,9 +95,10 @@ function feuillage(water){
   m.onBeforeCompile=s=>{
     s.uniforms.saisonRive=weatherUniforms.saison;
     s.uniforms.tempsRive=u.time;s.uniforms.ventRive=u.windDir;s.uniforms.forceRive=u.windForce;
-    s.vertexShader='uniform float tempsRive,forceRive; uniform vec2 ventRive; uniform float portee;\n'+s.vertexShader
+    s.vertexShader='uniform float tempsRive,forceRive; uniform vec2 ventRive; uniform float portee; attribute float rangRive;\n'+s.vertexShader
       .replace('#include <project_vertex>',`float d=distance(instanceMatrix[3].xyz,cameraPosition);
-        float poids=1.-smoothstep(.59*portee,portee,d);
+        float limite=rangRive<.5?1.:rangRive<1.5?.6:.33;
+        float poids=1.-smoothstep(limite*.67,limite,d/portee);
         vec4 mvPosition=instanceMatrix*vec4(transformed*poids,1.);
         vec2 origine=instanceMatrix[3].xz;
         float brise=sin(dot(origine,vec2(.89,-.42))+2.37*tempsRive)+.62*cos(origine.x*.195+origine.y*.21+tempsRive*3.09+position.x*2.);
@@ -122,7 +136,7 @@ export function ripisylve(data,group,water,low){
     const t=r(),angle=r()*tour;
     const color=new T.Color().setHSL(bois?.235+.064*t:.177+.087*t,.42+.222*r(),
       (bois?.072:.093)+.063*r(),'srgb-linear');
-    const key=Math.floor(x/58)+':'+Math.floor(z/58)+':'+bois;
+    const key=Math.floor(x/29)+':'+Math.floor(z/29)+':'+bois;
     if(!cellules.has(key))cellules.set(key,{bois,liste:[]});
     cellules.get(key).liste.push({x,y:sol-.012,z,haut,rad,angle,color});
   }
@@ -180,7 +194,12 @@ export function ripisylve(data,group,water,low){
     }
   }
   for(const {bois,liste} of cellules.values()){
-    const mesh=new T.InstancedMesh(types[+bois],materiaux[+bois],liste.length);
+    // Seule la longueur de la liste d'indices varie par cellule.
+    // Les deux maillages et leurs attributs restent partagés.
+    const source=types[+bois],geo=new T.BufferGeometry();
+    for(const [nom,at] of Object.entries(source.attributes))geo.setAttribute(nom,at);
+    geo.setIndex(source.index);geo.userData.paliers=source.userData.paliers;
+    const mesh=new T.InstancedMesh(geo,materiaux[+bois],liste.length);
     mesh.name=bois?'fourres-riverains':'carex-et-roseaux';
     mesh.userData.sansContact=true;mesh.receiveShadow=true;mesh.castShadow=bois;
     if(!bois)mesh.layers.set(1);

@@ -1,5 +1,5 @@
 // Mesures séparées. La lecture des pixels synchronise le GPU, jamais pendant la mesure de débit.
-// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti]
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu]
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
@@ -71,7 +71,31 @@ async function mesurer(n) {
     essais.push({...res, luminance:+(lumiere/pixels).toFixed(1), variation:+(variation/pixels).toFixed(2),
       sautsPourMille:+(abrupt*1000/pixels).toFixed(2), contraste:+(piqué/pixels).toFixed(2)});
   }
-  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais};
+  // Observer le poids de la dernière image au cours d'une translation
+  // ordinaire, puis d'une coupe. Une image prise à un autre endroit
+  // ne doit laisser aucune trace, y compris au retour à pied.
+  const poids=[],positions=[];
+  if(perf.rendu==='stabilisé'){
+    const render=renderer.render;
+    renderer.render=function(scene,c){
+      const u=scene.material?.uniforms;
+      if(u?.memoire&&scene.material.fragmentShader.includes('uniform float memoire;')){
+        poids.push(u.memoire.value);
+        positions.push(camera.position.x);
+      }
+      return render.call(this,scene,c);
+    };
+    const suivi=controls.update;
+    let x=0;
+    controls.update=()=>{suivi();camera.position.x+=x;};
+    for(const delta of [0,.07,.15,26,26.12,26.28,0,.06,.12]){
+      x=delta;
+      await image();
+    }
+    renderer.render=render;
+    controls.update=suivi;
+  }
+  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais,poids,positions};
 }
 
 (async () => {
@@ -85,6 +109,13 @@ async function mesurer(n) {
   const navigateur = await chromium.launch({args});
   try {
     const page = await navigateur.newPage({viewport:{width:1920,height:1080}});
+    if(option('ancien-gpu'))await page.addInitScript(()=>{
+      const proto=WebGL2RenderingContext.prototype,extension=proto.getExtension;
+      proto.getExtension=function(nom){
+        if(['EXT_clip_control','EXT_color_buffer_float','EXT_color_buffer_half_float'].includes(nom))return null;
+        return extension.call(this,nom);
+      };
+    });
     const erreurs = [];
     page.on('pageerror',e=>erreurs.push(e.message));
     page.on('console',m=>{ if(m.type()==='error') erreurs.push(m.text().slice(-800)); });
@@ -99,6 +130,17 @@ async function mesurer(n) {
     const bilan = await page.evaluate(mesurer,option('court') ? 45 : 135);
     console.log(JSON.stringify({attente,ralenti,...bilan},null,2));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
+    if(option('ancien-gpu'))assert.equal(bilan.rendu,'direct');
+    if(bilan.rendu==='stabilisé'){
+      assert.ok(bilan.poids.length>=8);
+      let coupes=0;
+      for(let i=1;i<bilan.poids.length;i++){
+        const coupe=Math.abs(bilan.positions[i]-bilan.positions[i-1])>5;
+        assert.equal(bilan.poids[i],coupe?0:1);
+        if(coupe)coupes++;
+      }
+      assert.equal(coupes,2);
+    }
     for (const r of bilan.essais) {
       assert.ok(r.luminance>30 && r.luminance<245,'Image vide ou brûlée');
       assert.ok(r.contraste>1 && r.variation<25,'Perte de détail ou clignotement massif');
