@@ -1,6 +1,7 @@
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
 import * as T from 'three';
+import {veille,eclairement,horloge,cheminNuitGLSL} from './eclairage.js';
 import {weatherUniforms} from './precip.js';
 import {GRAVIER_BASE} from './base.js';
 import {soilGLSL,soilMap,shoreDetail} from './soil.js';
@@ -198,7 +199,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   group.name = 'terrain';
   data.ombrePied=carteAssises(data,low);
   const shared = {
-    assises:{value:data.ombrePied},
+    assises:{value:data.ombrePied}, veille,eclairement,
     gritMap:{value:aggregate()},
     ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
@@ -250,7 +251,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
+      shader.fragmentShader = horloge+cheminNuitGLSL+pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -537,7 +538,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);
-          diffuseColor.rgb*=1.-occlusion*vec3(.853,.842,.817);`)
+          diffuseColor.rgb*=1.-occlusion*vec3(.853,.842,.817);
+          totalEmissiveRadiance+=diffuseColor.rgb*reverberes(vLand);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };

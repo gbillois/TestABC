@@ -11,6 +11,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {parement} from './parements.js';
+import {baiePublique} from './eclairage.js';
 
 const A = 52.4 * Math.PI / 180, OX = 933322.5 - 934024, OZ = 6730683 - 6730963.97;
 // contours au sol des corps (repère de la maquette)
@@ -81,6 +82,7 @@ export function createBaseVoile(data) {
     const ajouter=(nom,geo)=>{
       for (const k of Object.keys(geo.attributes)) if (!['position','normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
+      if(nom==='vitre'||nom==='verre')baiePublique(geo);
       if (!parMat.has(nom)) parMat.set(nom, []);
       parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
     };

@@ -246,7 +246,9 @@ const fragmentShader=/* glsl */`
     outc=mix(outc,vec3(lum),desat*smoothstep(.0,.5,d.y)*.9)*(1.+desat*.35*smoothstep(.05,.6,d.y));
     // Nuit (lac de Vesoul) : ciel sombre, halo orangé des villes à l'horizon, disque et halo de la Lune.
     if(night>0.){
-      vec3 nsky=mix(vec3(.034,.031,.023),vec3(.002,.003,.006),smoothstep(-.025,.28,d.y));
+      float ville = .38+.62*pow(max(0.,dot(d,normalize(vec3(.9,0.,.39)))),5.);
+      vec3 lueur = vec3(.015,.021,.036)+vec3(.021,.014,.002)*ville;
+      vec3 nsky=mix(lueur,vec3(.0026,.0048,.012),smoothstep(-.016,.36,d.y));
       float mm=dot(normalize(d),moonDir);
       float ang=acos(clamp(mm,-1.,1.));
       // Disque surexposé et diffusion de la lumière dans l'air au-dessus de la ville.

@@ -8,6 +8,7 @@ export const BASSINS = {"N": [[597.9, 502.9], [647.6, 508.39], [649.24, 493.48],
 
 import * as T from 'three';
 import {parement} from './parements.js';
+import {baiePublique} from './eclairage.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {obstaclePiscine} from './circulation-ludolac.js';
@@ -176,6 +177,7 @@ export function createLudolacModele(sol,contacts) {
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
+      if(nom==='vitre'||nom==='verre')baiePublique(geo);
       if (!parMat.has(nom)) parMat.set(nom, []);
       const faces=geo.index ? geo.toNonIndexed() : geo;
       parMat.get(nom).push(/^Pont_[EL]_chene$/.test(o.name)?jonction(faces,o.name==='Pont_E_chene'):faces);

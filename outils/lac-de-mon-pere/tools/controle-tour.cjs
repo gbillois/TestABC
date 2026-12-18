@@ -22,6 +22,17 @@ async function modele() {
   const {monde} = await src('maison-bleue');
   const {appentis} = await src('fond-jardin');
   const {carteAssises} = await src('assises');
+  const {photometrie,reglerVeille,veille}=await src('eclairage');
+  const halos=photometrie([{x:-742,z:-210,hauteur:5},{x:838,z:514,hauteur:5}]).image;
+  for(const [x,y] of [[144,124],[154,272]]){
+    const intensite=d=>halos.data[y*halos.width+x+d];
+    assert.ok(intensite(0)>intensite(4) && intensite(4)>intensite(10) && !intensite(15));
+  }
+  reglerVeille(1,21);
+  const soir=veille.value.y;
+  reglerVeille(1,3);
+  assert.ok(veille.value.y>0 && veille.value.y<soir);
+  reglerVeille(0,12);
   // La silhouette doit garder un pied, une cime et des trouées. Les
   // peupliers ne doivent plus finir en plateau dans les vues lointaines.
   const {atlasArbres} = await src('canopy');
@@ -308,8 +319,39 @@ async function navigateur(options) {
     await p.waitForFunction(()=>window.lac?.ready && window.lac.promeneurs,null,{timeout:180000});
     console.log(await p.evaluate(promenade,options));
     console.log(await p.evaluate(vegetation));
+    console.log(await p.evaluate(eclairage));
     assert.deepEqual(erreurs,[],'Erreur du navigateur ou de compilation des shaders '+erreurs.join('\n'));
   } finally {await b.close();}
+}
+
+// Les lentilles réelles, les halos et les sources d'appoint doivent se
+// rejoindre sur les deux rives, y compris au retour en plein jour.
+async function eclairage(){
+  const {data,scene,weather,controls}=window.lac;
+  const nuit=scene.getObjectByName('nuit');
+  const lampes=data.reverberes;
+  const pts=nuit.children.find(o=>o.isPoints).geometry.attributes;
+  const cadres=async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);};
+  if(nuit.visible || lampes.length<26)throw new Error('Éclairage diurne ou inventaire incomplet');
+  for(const {x,y,z} of lampes){
+    let trouve=false;
+    for(let i=0;i<pts.lamp.count;i++)if(pts.lamp.getX(i)===4 &&
+      Math.hypot(x-pts.position.getX(i),y-pts.position.getY(i),z-pts.position.getZ(i))<.001)trouve=true;
+    if(!trouve)throw new Error('Lampadaire sans halo '+x+' / '+z);
+  }
+  weather.set({hours:23.6});
+  for(const [x,z] of [[-770,-244],[800,512]]) {
+    controls.go({mode:'pied',x,z,heading:259,pitch:1,eye:1.67});
+    await cadres();
+    const actives=nuit.children.filter(o=>o.isPointLight&&o.intensity>.01);
+    if(!nuit.visible || actives.length<1 || actives.length>2)throw new Error('Éclairage nocturne à '+x+' / '+z);
+    for(const l of actives)if(!lampes.some(p=>Math.hypot(l.position.x-p.x,l.position.z-p.z)<.001))
+      throw new Error('Source sans luminaire');
+  }
+  weather.set({hours:12.5});
+  await cadres();
+  if(nuit.visible)throw new Error('Lampes allumées en plein jour');
+  return {luminaires:lampes.length};
 }
 
 // Inspection des tampons réels, une fois passée la boucle d'animation.

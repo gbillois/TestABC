@@ -2,6 +2,7 @@
 // Dessiner les deux faces dans la carte d'ombre imprimait la grille des
 // texels sur les murs au soleil, surtout en marchant à incidence rasante.
 import * as T from 'three';
+import {eclairerBaies} from './eclairage.js';
 
 const finition = {
   peau: 'bardage', socle: 'ciment', enduit: 'ciment', ivoire: 'ciment',
@@ -57,7 +58,10 @@ const surface = /* glsl */`
 
 export function parement(mat, nom) {
   if (!mat.transparent && !/^eau/.test(nom)) mat.shadowSide=T.BackSide;
-  if (nom==='vitre'||nom==='verre') mat.userData.gloss=.79;
+  if(nom==='vitre'||nom==='verre'){
+    mat.userData.gloss=.79;
+    return eclairerBaies(mat);
+  }
   const type=finition[nom];
   if (!type) return mat;
   mat.customProgramCacheKey=()=> 'parement-'+type;

@@ -2,6 +2,7 @@
 // toitures-ign.js et toits.js. Les ouvertures hors vues de référence sont
 // une reconstitution par travées, avec les niveaux de la BD TOPO.
 import * as T from 'three';
+import {veille,interieurGLSL} from './eclairage.js';
 import {TOITURES} from './toitures-ign.js';
 import {aire,longueur,interp,repere,toiture,debord} from './toits.js';
 
@@ -25,12 +26,13 @@ function materiau(){
   const m=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.868});
   m.shadowSide=T.BackSide;
   m.onBeforeCompile=shader=>{
+    shader.uniforms.veille=veille;
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
       attribute vec4 pan;
       varying vec4 vPan;
       varying vec3 vPoint;`).replace('#include <begin_vertex>',`#include <begin_vertex>
       vPoint=position; vPan=pan;`);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+    shader.fragmentShader=interieurGLSL+shader.fragmentShader.replace('#include <common>',`#include <common>
       varying vec4 vPan;
       varying vec3 vPoint;
       float rndMur(vec2 p){
@@ -96,6 +98,9 @@ function materiau(){
           float s=max(max(cadre.x,cadre.y),max(meneau,linteau*step(.759,aspect)));
           vec3 fenetre=mix(verre,vec3(.729,.724,.677),s);
           diffuseColor.rgb=mix(fenetre,verre+.057,smoothstep(.154,.66,px));
+          float filtre=smoothstep(.15,.64,px);
+          float vitre=mix(1.-s,.716,filtre);
+          totalEmissiveRadiance+=pieceEclairee(uv,aspect)*vitre*(1.-.52*store)*ombre;
           lisse=.19+.422*s;
         } else if(id==6.||id==8.||id==10.){
           float t=id==6.?12.:id==8.?19.:10.;

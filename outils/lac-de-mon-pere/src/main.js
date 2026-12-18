@@ -435,7 +435,7 @@ async function start() {
     perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera));
     perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));
     perf.t('flora', () => flora.update(weather.env, weather.state, camera));
-    perf.t('night', () => night.update(weather.state.night || 0));
+    perf.t('night', () => night.update(weather.state.night || 0, weather.state.hours, camera, renderer));
     perf.t('street', () => street.update(weather.env, weather.state, time, dt));
     // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache et
     // quelques éclats (IMG_5277). Avec l'exposition de nuit, un scintillement plus fort saturait en trait blanc continu.

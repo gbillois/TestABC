@@ -110,7 +110,7 @@ export function createWeather(scene, renderer, low) {
     u.moonDir.value.set(md.x, md.y, md.z);
     u.moonColor.value.copy(moonCol);
     if (env.mist) h.setRGB(.431, .519, .627);
-    h.lerp(new T.Color(.042, .043, .033), dark);
+    h.lerp(new T.Color(.027, .034, .047), dark);
     scene.fog.color.copy(h).multiplyScalar(.95);
     scene.fog.density = 3.912 / (p.visibility * 1000);
     // Lumière directe : transmission calculée par la table du ciel (valeur de la dernière image).
@@ -154,7 +154,7 @@ export function createWeather(scene, renderer, low) {
     if (sun.castShadow !== (shadows && ombresPermises)) sun.castShadow = shadows && ombresPermises;
     env.skyLight.setRGB(.32, .42, .6).lerp(new T.Color(.42, .42, .44), p.storm).lerp(new T.Color(.49, .53, .58), st)
       .multiplyScalar((.25 + .75 * night) * (1 + .3 * p.storm + .5 * st));
-    env.skyLight.multiplyScalar(1 - .97 * dark).add(new T.Color(.006, .0045, .003).multiplyScalar(dark));
+    env.skyLight.multiplyScalar(1 - .97 * dark).add(new T.Color(.009, .014, .022).multiplyScalar(dark*(1+.34*moonUp*moon.phase)));
     hemi.color.copy(env.skyLight).multiplyScalar(1.6);
     hemi.groundColor.setRGB(.25, .24, .17).multiplyScalar((.2 + .8 * night) * (1 - .86 * dark));
     hemi.intensity = 1.55 + .52 * st;

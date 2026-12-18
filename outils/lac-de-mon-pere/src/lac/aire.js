@@ -177,6 +177,22 @@ export function motorhomeArea(B,group,data,tools) {
     B.dome(p.x,y+.199,p.z,.228,rgb(0x908b80));
     data.piedsMobilier.push([p.x,p.z,.232]);
   }
+  // Luminaires évasés des îlots végétalisés, vus depuis le passage
+  // piéton. Les fûts et les sources ont le même repère que le massif.
+  for(const [u,v] of [[42.61,57.44],[33.32,88.36]]){
+    const {x,y,z}=point([u,v]), mat=rgb(0x394244);
+    B.cyl(x,y-.05,z,.087,.063,4.87,mat,0,12);
+    B.cyl(x,y-.07,z,.123,.114,.44,mat,0,12);
+    B.cyl(x,y+4.77,z,.105,.174,.116,mat,0,12);
+    B.cyl(x,y+4.88,z,.146,.271,.221,rgb(0xb8b8b2),25,16);
+    B.cyl(x,y+5.09,z,.348,.348,.059,mat,0,16);
+    B.cyl(x,y+5.149,z,.348,0,.063,mat,0,16);
+    for(let i=0;i<4;i++){
+      const c=Math.cos(i*Math.PI/2),s=Math.sin(i*Math.PI/2);
+      cylAxis(B,new T.Vector3(x+c*.126,y+4.816,z+s*.126),new T.Vector3(x+c*.309,y+5.123,z+s*.309),.019,mat);
+    }
+    (data.reverberes??=[]).push({x,y:y+4.99,z,hauteur:4.99});
+  }
   // Plants de tailles et de ports différents, vides aux passages piétons.
   const herb=[0x63743a,0x79783f,0x52612a,0x505c39,0x4c6235,0x718051,0x95a052];
   const beds=[

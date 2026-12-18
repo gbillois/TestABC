@@ -2,6 +2,7 @@
 // v descend vers la petite rue. Le garage sous appentis EST dans
 // l'emprise de 14,00 × 8,40 m, le corps de logis n'en occupe que 10,60 m.
 import * as T from 'three';
+import {vitrage} from './eclairage.js';
 
 export const angle = Math.atan2(.22146671,.97516793);
 const c=Math.cos(angle), s=Math.sin(angle);
@@ -127,7 +128,7 @@ export function maisonBleue(B,cylAxis) {
       for(let j=0;j<n;j++){
         const a=l+ep+j*span,b=a+span;
         B.quad(pt(a,lo,-.112),pt(b,lo,-.112),pt(b,haut-ep,-.112),pt(a,haut-ep,-.112),
-          vitre,16,[[0,0],[1,0],[1,1],[0,1]]);
+          vitre,vitrage(16,t,y,origine),[[j/n,0],[(j+1)/n,0],[(j+1)/n,1],[j/n,1]]);
         for(const f of [a+.011,b-.011])panneau(f,lo,-.079,.022,haut-ep-lo,.048,teinte);
       }
       if(!seuil&&!bas){
@@ -167,7 +168,8 @@ export function maisonBleue(B,cylAxis) {
     bloc(u,v,y-.09,.105,.116,.197,metal);
     tube([u,v,y],[u+.157,v,y],.023,metal);
     const [x,z]=monde(u+.153,v);
-    B.cyl(x,y-.07,z,.067,.088,.217,col(0xf8e8bd),0,8);
+    B.cyl(x,y-.07,z,.067,.088,.217,col(0xf8e8bd),25,8);
+    (B.data.reverberes??=[]).push({x,y:y+.025,z,hauteur:2.07});
     for(const sign of [-1,1])tube([u+.163,v+.071*sign,y-.076],[u+.163,v+.092*sign,y+.149],.011,metal);
     B.cyl(x,y+.146,z,.136,.029,.091,metal);
     B.cyl(x,y-.145,z,.026,.097,.076,metal);

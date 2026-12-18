@@ -48,7 +48,7 @@ export function localAire(B,data,rect,cylAxis){
   for(const s of [-1,1])bloc(-a-.012,axe+s*largeur*.5,.135,.102,.069,2.36,peint);
   bloc(-a-.015,axe,2.416,.116,largeur,.079,peint);
   bloc(-a-.006,axe,2.154,.093,largeur,.067,peint);
-  bloc(-a+.003,axe,2.206,.026,.909,.212,c(0x273234),16);
+  bloc(-a+.003,axe,2.206,.026,.909,.212,c(0x273234),16.152);
   bloc(-a-.004,axe,.151,.02,.886,1.989,c(0x767873),7);
   for(let i=0;i<13;i++)bloc(-a-.016,axe+(i-6)*.066,.169,.014,.061,1.94,c(0x7d7f79));
   for(const y of [.345,1.235,1.983]){

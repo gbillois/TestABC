@@ -2,11 +2,12 @@
 // lumières de Vesoul et de Vaivre qui se reflètent dans l'eau).
 //  - position de la Lune : algorithme simplifié de Paul Schlyter (précision ~0,5° avec les
 //    principales perturbations), phase d'après l'élongation au Soleil ;
-//  - éclairage public : quelques points lumineux par bâtiment de la BD TOPO (orangés ou blancs) ;
+//  - luminaires de l’avenue et du front de lac, baies éclairées et points lointains de la ville ;
 //  - chapelle de la Motte : rubans de diodes blanc bleuté le long des arêtiers de la flèche, des rampants des pignons et
 //    des aiguilles des pinacles, lumière chaude sous la voûte (IMG_5277 : arcs jaunes, flèche bleutée ; photos de nuit de
 //    Wikimedia Commons). Les murs éclairés et l'intérieur ocre sont dans chapelle.js (émission de nuit des matières).
 import * as T from 'three';
+import {eclairement,photometrie,reglerVeille} from './eclairage.js';
 import {VESOUL, convergence, parisOffset} from './sun.js';
 import {CHAPELLE, chapelleRepere, estChapelle} from './chapelle.js';
 
@@ -69,6 +70,8 @@ const lightsVertex = /* glsl */`
   #include <logdepthbuf_pars_vertex>
   void main() {
     vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.);
+    // Un léger décalage évite que la vasque masque son propre halo.
+    if (lamp.x>3.5) mv.z+=.29;
     gl_Position = projectionMatrix * mv;
     // Taille apparente : un halo de quelques pixels qui ne disparaît pas au loin.
     float s = lamp.y * 1280. * projectionMatrix[1][1] / -mv.z, sc = clamp(s, 4.7, 17.);
@@ -78,7 +81,12 @@ const lightsVertex = /* glsl */`
     // Chapelle : des centaines de petites diodes ; au loin, grossies au minimum de 4,7 px, elles gardent leur énergie
     // (rapport des aires) au lieu de se fondre en un pâté aveuglant. La lueur chaude de la voûte (3) s'efface de près,
     // où les murs ocre éclairés de chapelle.js prennent le relais.
-    if (lamp.x > 1.5) vNight *= min(1., pow(s / sc, 1.25)) * (lamp.x > 2.5 ? 1. - smoothstep(3., 10., s) : 1.);
+    if (lamp.x > 3.5) {
+      gl_PointSize = clamp(s,6.,122.)*pixelRatio;
+      vNight *= 1.-smoothstep(.0,.57,(cameraPosition.y-position.y)/max(1.,-mv.z));
+    } else if (lamp.x < 1.5) {
+      vNight *= smoothstep(285.,595.,length(mv.xyz));
+    } else vNight *= min(1., pow(s / sc, 1.25)) * (lamp.x > 2.5 ? 1. - smoothstep(3., 10., s) : 1.);
     #include <logdepthbuf_vertex>
   }
 `;
@@ -91,9 +99,16 @@ const lightsFragment = /* glsl */`
     vec2 c = gl_PointCoord - .5;
     float r = length(c) * 2.;
     float a = exp(-r*r*14.) + .16*exp(-r*r*2.7);
+    if(vKind>3.5) {
+      vec3 teinte = vec3(1.,.735,.415);
+      float halo = .22*exp(-r*r*6.)+.41*exp(-r*r*39.)+.99*exp(-r*r*215.);
+      gl_FragColor = vec4(teinte*halo, vNight);
+      return;
+    }
     if (a < .02) discard;
     vec3 col = vKind > 2.5 ? vec3(1., .7, .28) : vKind > 1.5 ? vec3(.66, .78, 1.) : vKind > .5 ? vec3(1., .93, .82) : vec3(1., .5, .091);
-    gl_FragColor = vec4(col * a * 8. * vNight, a * vNight);
+    float gain=vKind<1.5?3.46:8.;
+    gl_FragColor = vec4(col * a * gain, a * vNight);
   }
 `;
 export async function createNight(data, {low}) {
@@ -109,17 +124,26 @@ export async function createNight(data, {low}) {
     if (!r.length) continue;
     const cx = r.reduce((t, p) => t + p[0], 0) / r.length, cz = r.reduce((t, p) => t + p[1], 0) / r.length;
     if (estChapelle(b)) continue;   // éclairée à part, ci-dessous
-    // Fenêtres et lampadaires : neuf maisons sur dix en montrent au moins un (IMG_5277 : un chapelet
-    // de lumières au pied de la Motte et le long de la rive) ; plus pour les grands bâtiments.
+    // Relais des fenêtres sous le pixel. Ancrer les lueurs sur les façades
+    // et jamais en l’air au-dessus des toits des petites maisons.
     const area = Math.abs(r.reduce((t, p, k) => { const q = r[(k + 1) % r.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
     const n = (rnd() < .9 ? 1 + (rnd() < .55 ? 1 : 0) : 0) + Math.min(6, Math.floor(area / 250));
     for (let k = 0; k < n; k++) {
-      const p = r[Math.floor(rnd() * r.length)];
-      const x = cx + (p[0] - cx) * (.8 + .5 * rnd()), z = cz + (p[1] - cz) * (.8 + .5 * rnd());
-      pos.push(x, data.heightAt(x, z) + 3.5 + 6.5 * rnd(), z);
+      const i=Math.floor(rnd()*r.length);
+      const p=r[i], q=r[(i+1)%r.length], t=.19+.62*rnd();
+      const x=T.MathUtils.lerp(p[0],q[0],t), z=T.MathUtils.lerp(p[1],q[1],t);
+      const recul=.31/Math.max(.4,Math.hypot(x-cx,z-cz));
+      const h=Math.min(Math.max(1.34,(b.h||3)-.61),1.81+2.7*Math.floor(rnd()*Math.max(1,b.h/3||1)));
+      pos.push(x+(x-cx)*recul, data.heightAt(cx,cz)+h, z+(z-cz)*recul);
       // Éclairage public au sodium (orangé) pour la plupart, quelques blancs (LED, fenêtres).
       lamp.push(rnd() < .82 ? 0 : 1, 1 + 1.1 * rnd(), rnd(), 0);
     }
+  }
+  const lampes = data.reverberes || [];
+  eclairement.value = photometrie(lampes);
+  for(const {x,y,z,hauteur} of lampes){
+    pos.push(x,y,z);
+    lamp.push(4,hauteur>6?.81:hauteur>3?.61:.224,1.,0);
   }
   // Chapelle de la Motte : points le long des lignes du modèle (repère local de chapelle.js).
   {
@@ -163,9 +187,33 @@ export async function createNight(data, {low}) {
   lights.frustumCulled = false;
   group.add(lights);
 
-  function update(night) {
+  // Deux sources supplémentaires au maximum, comme sur l’ancienne aire.
+  // Les faisceaux au sol existent toujours. Les sources proches font vivre
+  // les volumes, y compris les promeneurs et la carrosserie des véhicules.
+  const proches=Array.from({length:low?1:2},()=>{
+    const l=new T.PointLight(0xffdfb2,0,24,2);
+    group.add(l);
+    return l;
+  });
+  const distances=lampes.map(l=>({l,d:0}));
+  function update(night,heure,camera,renderer) {
+    reglerVeille(night,heure);
     uniforms.night.value = night;
-    group.visible = night > .01;
+    uniforms.pixelRatio.value = renderer.getPixelRatio();
+    group.visible = night > .001;
+    if(!group.visible)return;
+    for(const a of distances)a.d=Math.hypot(camera.position.x-a.l.x,camera.position.z-a.l.z);
+    distances.sort((a,b)=>a.d-b.d);
+    const seuil=distances[proches.length]?.d??42;
+    for(let i=0;i<proches.length;i++){
+      const point=proches[i], cible=distances[i];
+      if(!cible){point.intensity=0;continue;}
+      const {x,y,z,hauteur}=cible.l;
+      const gain=(1-T.MathUtils.smoothstep(cible.d,14,30))*T.MathUtils.smoothstep(seuil-cible.d,0,5);
+      point.position.set(x,y-.18,z);
+      point.distance=hauteur*3.1;
+      point.intensity=night*gain*hauteur*hauteur*(hauteur<3?.129:.42);
+    }
   }
   return {group, update};
 }

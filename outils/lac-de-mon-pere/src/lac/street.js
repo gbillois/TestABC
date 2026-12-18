@@ -16,6 +16,7 @@
 // centrée vers (-786, -248)) : enduit bleu ciel (confirmé par le propriétaire le 16 décembre 2026 ;
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
+import {veille,eclairement,interieurGLSL,cheminNuitGLSL,vitrage} from './eclairage.js';
 import {passengerCar, van} from './vehicles.js';
 import {localAire,bardageGLSL} from './kiosque.js';
 import {maisonBleue,monde} from './maison-bleue.js';
@@ -210,6 +211,8 @@ function placeSign(m, x, y, z, nx, nz) {
 function patterned(material) {
   material.onBeforeCompile = shader => {
     shader.uniforms.gritMap = {value: aggregate()};
+    shader.uniforms.veille=veille;
+    shader.uniforms.eclairement=eclairement;
     shader.uniforms.saison = weatherUniforms.saison;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float pat;\nattribute vec2 puv;\nvarying float vPat;\nvarying vec2 vPuv;\nvarying vec3 vWp;')
@@ -217,6 +220,8 @@ function patterned(material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${pavementGLSL}
+${interieurGLSL}
+${cheminNuitGLSL}
 varying float vPat;
 varying vec2 vPuv;
 varying vec3 vWp;
@@ -289,6 +294,7 @@ uniform vec4 saison;
     float rideau=1.-smoothstep(.113,.414,min(vPuv.x,1.-vPuv.x)+vPuv.y*.048);
     vec3 piece=vec3(.018,.021,.022)+vec3(.205,.198,.176)*rideau*(.67+.33*sin(vPuv.x*93.));
     diffuseColor.rgb=mix(piece,vue,fresnel);
+    totalEmissiveRadiance+=pieceEclairee(vPuv,(vPat-16.024)/.416)*(1.-fresnel*.64)*(1.-.33*rideau);
     roughAdd=-.722;
   } else if (pt == 17. || pt == 19.) {
     // Dallage calcaire et petits pavés du jardin, joints légèrement
@@ -333,6 +339,7 @@ uniform vec4 saison;
   } else if (pt == 6.) {
     // vitre : reflet du ciel en haut, sombre en bas
     diffuseColor.rgb = mix(vec3(.02, .025, .03), vec3(.16, .2, .26), smoothstep(.0, 1.2, vPuv.y));
+    if(vPat>6.01)totalEmissiveRadiance+=pieceEclairee(vPuv,(vPat-6.024)/.416);
     roughAdd = -.8;
 ${bardageGLSL}
   } else if (pt == 24.) {
@@ -375,7 +382,10 @@ ${bardageGLSL}
     diffuseColor.rgb *= 1. - .25 * step(.995, fract(vPuv.x / 3.));
     float drip = sn(vec2(vPuv.x * 3.1, 0.)) * smoothstep(1.2, 4., vPuv.y);
     diffuseColor.rgb *= 1. - .14 * drip * (.5 + .5 * sn(vPuv * vec2(9., .6)));
-  }`)
+  } else if (pt == 25.) {
+    totalEmissiveRadiance+=vec3(1.72,1.31,.88)*veille.x;
+  }
+  totalEmissiveRadiance+=diffuseColor.rgb*reverberes(vWp)*(1.-smoothstep(2.,6.,vWp.y));`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor + roughAdd, .08, 1.);');
   };
   return material;
@@ -452,8 +462,8 @@ function house(B, data, o, rnd) {
     // face : 0 = long pan w<0, 1 = long pan w>0, 2 = pignon u<0, 3 = pignon u>0
     const n = [[0, -1], [0, 1], [-1, 0], [1, 0]][face];
     const P = (a, y, d) => face < 2 ? at(a, y, n[1] * (W / 2 + d)) : at(n[0] * (L / 2 + d), y, a);
-    const glass = srgb(.1, .12, .14);
-    B.quad(P(u - w / 2, y0, .02), P(u + w / 2, y0, .02), P(u + w / 2, y0 + h, .02), P(u - w / 2, y0 + h, .02), glass, 6, [[0, 0], [w, 0], [w, h], [0, h]]);
+    const glass = srgb(.1, .12, .14), milieu=P(u,y0,0);
+    B.quad(P(u - w / 2, y0, .02), P(u + w / 2, y0, .02), P(u + w / 2, y0 + h, .02), P(u - w / 2, y0 + h, .02), glass, vitrage(6,milieu.x,y0,milieu.z), [[0, 0], [1, 0], [1, 1], [0, 1]]);
     const f = .07;
     B.quad(P(u - w / 2 - f, y0 - f, .05), P(u + w / 2 + f, y0 - f, .05), P(u + w / 2 + f, y0, .05), P(u - w / 2 - f, y0, .05), white);
     B.quad(P(u - w / 2 - f, y0 + h, .05), P(u + w / 2 + f, y0 + h, .05), P(u + w / 2 + f, y0 + h + f, .05), P(u - w / 2 - f, y0 + h + f, .05), white);
@@ -897,7 +907,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   planter(-756.87,-236.62,.175);
   planter(-753.32,-252.87,.191);
   planter(-741.3, -284, 0);
-  const lamps = [];
+  const lamps = data.reverberes ??= [];
   const pole = srgb(.24, .28, .27);
   const lamp = (x, z, dir) => {
     const y=surTrottoir(x,z), H=8.525;
@@ -910,7 +920,11 @@ export function createStreet(data, {low, orthoColor} = {}) {
     const tete=q(1.823,-.33);
     B.box(tete.x,tete.y,tete.z,.661,.148,.286,Math.atan2(dir[1],dir[0]),pole);
     B.cyl(tete.x,tete.y+.124,tete.z,.189,.078,.073,pole,0,12);
-    lamps.push(tete.add(V3(0,-.022,0)));
+    const v=V3(dir[0]*.258,0,dir[1]*.258), w=V3(-dir[1]*.105,0,dir[0]*.105);
+    const dessous=tete.clone().add(V3(0,-.016,0));
+    const coin=(a,b)=>dessous.clone().addScaledVector(v,a).addScaledVector(w,b);
+    B.quad(coin(-1,-1),coin(1,-1),coin(1,1),coin(-1,1),srgb(.52,.51,.47),25);
+    lamps.push({x:tete.x,y:tete.y-.087,z:tete.z,hauteur:H-.417});
   };
   for (const z of [-248.25, -276.8, -205]) {
     const i = sAtZ(z), [x, zz] = off(i, -(HALF + .6));
@@ -1285,28 +1299,9 @@ export function createStreet(data, {low, orthoColor} = {}) {
   mesh.name = 'avenue-maisons';
   group.add(mesh);
 
-  // têtes des lampadaires : s'allument la nuit
-  const glowMat = new T.MeshBasicMaterial({color: new T.Color(1, .78, .45), toneMapped: false});
-  const heads = new T.InstancedMesh(new T.BoxGeometry(.5, .04, .2), glowMat, lamps.length);
-  lamps.forEach((p, k) => heads.setMatrixAt(k, new T.Matrix4().makeTranslation(p.x, p.y, p.z)));
-  group.add(heads);
-
-  // L'aire et ses deux luminaires éclairent latéralement la carrosserie et le sol.
-  const pools = [[-739,-244], [-744,-225]].map(([x,z]) => {
-    const light = new T.PointLight(0xffe49b, 0, 29, 2);
-    light.position.set(x, ground(x,z) + 7.9, z);
-    group.add(light);
-    return light;
-  });
   function update(env, state = {}, time=0, dt=0) {
     flags.update(time,dt,state);
     ventJardin(time,state.wind);
-    const n = state.night || 0;
-    for (const l of pools) {
-      l.visible = n > .01;
-      l.intensity = 66 * n;
-    }
-    glowMat.color.setRGB(.25 + 3.5 * n, .24 + 2.6 * n, .22 + 1.4 * n);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
   return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: (B.pos.length+maison.pos.length) / 9, portes, solPortillon,

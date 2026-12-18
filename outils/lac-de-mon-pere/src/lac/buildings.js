@@ -1,5 +1,6 @@
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
+import {veille,interieurGLSL} from './eclairage.js';
 import {estChapelle} from './chapelle.js';
 import {dansLudolac} from './ludolac-modele.js';
 import {dansPlage} from './plage-modele.js';
@@ -118,9 +119,10 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   // Façades dessinées dans le nuanceur : soubassement, fenêtres à encadrement blanc et volets roulants,
   // une porte au rez-de-chaussée des maisons.
   mat.onBeforeCompile = sh => {
+    sh.uniforms.veille = veille;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 facade;\nvarying vec4 vFacade;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = facade;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    sh.fragmentShader = interieurGLSL + sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec4 vFacade;
       float hb(float n) { return fract(sin(n * 91.7) * 43758.5); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -180,12 +182,14 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
         w = mix(w, vec3(.78, .76, .72), sill);
         c = mix(c, w, present);
         // porte au rez-de-chaussée (une travée sur trois) : encadrement, panneau, seuil
+        float jour = present * max(0.,inW-max(sash,mull)-roll);
         if (house) {
           float isDoor = step(.66, hb(cell * 2.3 + sd * 31.)) * step(floorI, 0.);
           float dx = abs(fu - bay * .5);
           float doorF = isDoor * (1. - S(.55, dx)) * (1. - S(2.25, v)) * S(.25, v);
           float doorIn = isDoor * (1. - S(.47, dx)) * (1. - S(2.17, v)) * S(.3, v);
           vec3 doorC = hb(sd * 17.) < .5 ? vec3(.2, .13, .08) : vec3(.32, .36, .38);
+          jour *= 1.-doorF;
           c = mix(c, frameC, doorF);
           c = mix(c, doorC * (.85 + .15 * S(.9, v) * (1. - S(1.95, v))), doorIn);
           c = mix(c, c * .35, doorIn * (1. - S(.4, v)) * .5);
@@ -195,6 +199,11 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
         c = mix(c, vec3(.5, .5, .49), pipe * step(.0, v) * (1. - S(H - .1, v)));
         c = mix(wallC * mix(1., .78, plinth) * (1. - .12 * step(.9, v) * step(v, H)), c, detail);
         diffuseColor.rgb = c;
+        // La même baie que le jour. Un volet baissé ou une porte ne produit
+        // aucune lumière. Éteindre progressivement avant la taille d'un pixel.
+        float cle = fract(sd*17.413+cell*.357+floorI*.731);
+        totalEmissiveRadiance += pieceEclairee(vec2((fu-x0)/ww,fv/wh),cle)
+          * (jour * (1.-.86*pipe) * (house ? 1. : .31) * (1.-smoothstep(.42,1.36,px)));
         #undef S
         #undef BOX
       }`);

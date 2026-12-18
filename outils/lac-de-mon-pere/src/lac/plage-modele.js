@@ -13,6 +13,7 @@ import {BATIMENTS_PLAGE} from './sols-plage-data.js';
 import {mondePlage} from './sols-plage.js';
 import {mobilierPlage} from './mobilier-plage.js';
 import {parement} from './parements.js';
+import {baiePublique} from './eclairage.js';
 
 const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 export const dansPlage = (x, z, m = 0) => x > 760 && x < 1100 && z > 380 && z < 620 && Object.values(BATIMENTS_PLAGE).some(p => [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].some(([a, b]) => dansPoly(x + a, z + b, p)));
@@ -42,6 +43,7 @@ export function createPlageModele(data) {
       poserMobilier(o.name,geo,data);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
+      if(nom==='vitre'||nom==='verre')baiePublique(geo);
       if (!parMat.has(nom)) parMat.set(nom, []);
       parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
     });

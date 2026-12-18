@@ -37,6 +37,8 @@ export function mobilierPlage(data) {
       v+=a*((x-p.x)*.3024-(z-p.z)*.9532);
     }
     const y=sol(u,v), z0=-v;
+    const [ex,ez]=mondePlage(u,v-.47*sens);
+    (data.reverberes??=[]).push({x:ex,y:y+1.8+4.628,z:ez,hauteur:4.628});
     m.cylinder([u,y-.16,z0],[u,y+.062,z0],.166,0x88857e,'tissu');
     m.cylinder([u,y+.045,z0],[u,y+.41,z0],.091,graphite,'trim');
     m.add(new T.CylinderGeometry(.047,.079,4.52,12),graphite,'trim',[u,y+2.6,z0]);
