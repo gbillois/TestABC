@@ -85,9 +85,9 @@ async function start() {
   scene.add(terrain.group);
   progress(.4, 'Couleurs de l\'orthophoto');
   const [lakeColor, nearColor] = await Promise.all([
-    orthoSampler(data.url('lake_ortho_small.jpg'), data.levels.lake),
+    orthoSampler(data.url('lake_ortho_small.jpg'), data.meta.levels.lake),
     orthoSampler(data.url('near_ortho_small.jpg'), data.levels.near)]);
-  const L = data.levels.lake;
+  const L = data.meta.levels.lake;
   const orthoColor = (x, z, out) => (x > L.x0 && x < L.x1 && z > L.z0 && z < L.z1 ? lakeColor : nearColor)(x, z, out);
   progress(.45, 'Les maisons de Vaivre-et-Montoille');
   // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
@@ -240,7 +240,7 @@ async function start() {
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
   const autour = createAutour({controls, camera, promeneurs});
-  const simple=simpleUI({controls,boat,instruments,autour});
+  const simple=simpleUI({controls,boat,instruments,autour,weather});
   // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
   const joueur = createJoueur({scene, camera, controls, data});
   const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };

@@ -1,7 +1,7 @@
 // Chargement des données préparées par tools/bake.py (sources IGN, Licence Ouverte Etalab 2.0).
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
-import {OSM} from './loisirs-osm.js';
+import {avecBras, creuserRives} from './hydrologie.js';
 import {DALLE, surDalle, dansBassin, distanceContour} from './ludolac-modele.js';
 import {distBase, NIVEAU_BASE} from './basevoile.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
@@ -53,37 +53,19 @@ export function shoreProfile(g){
   }
 }
 
-// Le bras d'eau — le Durgeon — qui passe sous le petit pont de bois du chemin de la rive est, longe le camping entre deux
-// rangs d'arbres et remonte au nord-est jusqu'au barrage déversoir (orthophoto IGN, BD TOPO, vues aériennes du propriétaire) : [x, z, largeur] le long de son axe. Le fond
-// descend à 70 cm sous le lac au milieu, les berges remontent en pente douce sur 2,5 m.
-export const BRAS = [[768, 341.5, 13], [776, 341, 11], [792, 339, 10], [811, 332, 10], [830, 324, 10], [845, 313, 10],
-  [858, 298, 9], [869, 281, 9], [879, 264, 9], [890, 247, 9], [905, 232, 8],
-  // (c'est le Durgeon : il remonte, d'après la BD TOPO, jusqu'au pied du barrage déversoir — le propriétaire)
-  [921, 222, 8], [935, 214, 8], [943, 203, 8], [952, 190, 8], [960, 181, 8], [977, 179, 8], [995, 184, 8], [1012, 190, 9]];
-export function distBras(x, z) {
-  let best = 1e9, w = 0;
-  for (let i = 0; i < BRAS.length - 1; i++) {
-    const [ax, az, aw] = BRAS[i], [bx, bz, bw] = BRAS[i + 1], dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best) { best = d; w = aw + (bw - aw) * t; }
+// Les abords de l'impasse et le méandre de l'est dépassent la dalle
+// détaillée. Prolonger seulement son maillage avec le MNT voisin, au même
+// pas de 2 m. Conserver les emprises d'origine pour lire les orthophotos.
+function prolonger(g, voisin) {
+  const x0=-906, x1=1160, w=(x1-x0)/g.cell, debut=(g.x0-x0)/g.cell;
+  const y=new Float32Array(w*g.h);
+  for(let j=0;j<g.h;j++) {
+    const z=g.z0+(j+.5)*g.cell;
+    y.set(g.y.subarray(j*g.w,(j+1)*g.w), j*w+debut);
+    for(const [a,b] of [[0,debut],[debut+g.w,w]]) for(let i=a;i<b;i++)
+      y[j*w+i]=sampleGrid(voisin,x0+(i+.5)*g.cell,z);
   }
-  return [best, w];
-}
-function creuserBras(g) {
-  for (let j = 0; j < g.h; j++) {
-    const z = g.z0 + (j + .5) * g.cell;
-    if (z < 165 || z > 356) continue;
-    for (let i = 0; i < g.w; i++) {
-      const x = g.x0 + (i + .5) * g.cell;
-      if (x < 762 || x > 1020) continue;
-      const [d, w] = distBras(x, z), m = w / 2;
-      if (d > m + 2.5) continue;
-      const fond = -.7 * Math.max(0, 1 - (d / m) ** 2), t = Math.min(1, Math.max(0, (d - m + .5) / 3));
-      const k = i + j * g.w;
-      g.y[k] = Math.min(g.y[k], fond * (1 - t) + g.y[k] * t - (1 - t) * .15);
-    }
-  }
+  return {...g,x0,x1,w,y,ortho:g};
 }
 
 // Les coques de la maquette ne descendent qu'à -14 cm. Le terrain est
@@ -118,13 +100,22 @@ function aplanirLudolac(grilles, h0) {
 export async function loadData(progress) {
   const meta = await (await fetch(url('lake.json'))).json();
   progress?.(.1, 'Relief IGN du lac');
-  const [lake, near, far] = await Promise.all(['lake', 'near', 'far'].map(k =>
+  const [centre, near, far] = await Promise.all(['lake', 'near', 'far'].map(k =>
     grid(`${k}_dem.bin`, meta.levels[k], meta)));
   progress?.(.2, 'Bâtiments de la BD TOPO');
   const buildings = await (await fetch(url('buildings.json'))).json();
+  const lake = prolonger(centre,near);
   shoreProfile(lake);
-  // Le bras d'eau de la rive est (absent du relief IGN, qui prend sa surface pour le sol) : creusé dans les grilles.
-  for (const g of [lake, near]) creuserBras(g);
+  // Resserrement sur la digue est. Sur trois mailles, le filtre du trait
+  // de rive rongeait l'accotement. Continuité du chemin à +22 cm, sans
+  // déplacer le pied du talus ni niveler les roseaux en contrebas.
+  for (let z=36; z<=46; z+=2) for (const x of [451,453]) {
+    const k=(x-lake.x0)/lake.cell-.5+((z-lake.z0)/lake.cell-.5)*lake.w;
+    const min = x===453 ? .22 : z<=40 ? .14 : z===42 ? .07 : -.075;
+    lake.y[k] = Math.max(min, lake.y[k]);
+  }
+  creuserRives(lake);
+  const lacEtBras = avecBras(meta.lake);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
   const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
   // La base de voile (maquette du propriétaire) est posée sur une plate-forme plane au pied de ses façades : le relief y est
@@ -141,5 +132,5 @@ export async function loadData(progress) {
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);
-  return {meta, levels, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin};
+  return {meta, levels, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin};
 }

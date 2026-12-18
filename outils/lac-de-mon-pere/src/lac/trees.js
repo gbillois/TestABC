@@ -22,7 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
-import {BRAS} from './data.js';
+import {BRAS} from './hydrologie.js';
 import {weatherUniforms} from './precip.js';
 import {distantTrees} from './canopy.js';
 
@@ -769,12 +769,15 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // Les deux rangs d'arbres qui bordent le bras d'eau de la rive est (vues aériennes du propriétaire) : aulnes, frênes,
     // érables, un tous les 7 m de chaque côté, à 2,5 m de l'eau.
     {
-      const gb = rng(531);
+      const gb = rng(531), ajouts = [];
       for (let i = 0; i < BRAS.length - 1; i++) {
         const [ax, az, aw] = BRAS[i], [bx, bz] = BRAS[i + 1], L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
         for (let d = 3; d < L; d += 7) for (const s of [-1, 1]) {
           const o = s * (aw / 2 + 2.5 + gb() * 2), x = ax + tx * d - tz * o, z = az + tz * d + tx * o, hh = 9 + gb() * 7;
-          if (x < 779) continue;
+          if (x < 779 || data.groundAt(x,z)<.14 || data.surChemin(x,z,1.1) ||
+              ajouts.some(([u,v])=>Math.hypot(u-x,v-z)<4.5) ||
+              list.some(([u,v])=>Math.abs(u-x)<3.8 && Math.hypot(u-x,v-z)<3.8)) continue;
+          ajouts.push([x,z]);
           list.push([x, z, hh, hh * (.3 + gb() * .1), 0, [2, 6, 0, 2][Math.floor(gb() * 4)]]);
         }
       }
@@ -788,7 +791,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   if (!given) for (let i=list.length-1;i>=0;i--) {
     const [x,z,h,rad] = list[i];
     const marge = Math.min(2.5, .8 + (rad || 2)*.12);
-    if (data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
+    if (data.groundAt(x,z)<.08 || data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = data.heightAt(x, z);

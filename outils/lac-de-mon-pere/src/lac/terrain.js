@@ -51,14 +51,15 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
   }
   const cap=w*h+extra+subdivide*(refine+1)**2;
   const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
-  const W = g.x1 - g.x0, H = g.z1 - g.z0;
+  const origine=g.ortho ?? g;
+  const W = origine.x1 - origine.x0, H = origine.z1 - origine.z0;
   let k = 0;
   const put = (i, j, drop) => {
     const x = g.x0 + (i + .5) * g.cell, z = g.z0 + (j + .5) * g.cell;
     // sous un niveau plus fin : enfoncé (voir le shader, plus de discard)
     const under = inner && x > inner.x0 + inner.cell && x < inner.x1 - inner.cell && z > inner.z0 + inner.cell && z < inner.z1 - inner.cell ? .6 : 0;
     pos[k * 3] = x; pos[k * 3 + 1] = g.y[i + j * g.w] - drop - under; pos[k * 3 + 2] = z;
-    uv[k * 2] = (x - g.x0) / W; uv[k * 2 + 1] = 1 - (z - g.z0) / H;
+    uv[k * 2] = (x - origine.x0) / W; uv[k * 2 + 1] = 1 - (z - g.z0) / H;
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
@@ -91,7 +92,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0) {
         pos[k*3]=x;
         pos[k*3+1]=y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
         pos[k*3+2]=z;
-        uv[k*2]=(x-g.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
+        uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
       }
       for(let dz=0;dz<refine;dz++)for(let dx=0;dx<refine;dx++){
         const r=start+dx+dz*(refine+1),t=r+refine+1;
@@ -181,7 +182,7 @@ function shoreTexture(g, lake) {
 
 export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   const L = data.levels.lake;
-  const shore = shoreTexture(L, data.meta.lake);
+  const shore = shoreTexture(L, data.lacEtBras);
   const group = new T.Group();
   group.name = 'terrain';
   const shared = {
@@ -189,11 +190,14 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     soilMap: {value: soilMap(low)},
     shoreMap: {value: shore.tex},
     cheminMap: {value: chemin.tex},
+    cheminRect: {value: chemin.rect},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
     // 1 pendant la passe du reflet du lac (main.js) : on y saute le détail de près.
     inMirror: {value: 0},
   };
   const paires = [];
+  const voisin = data.levels.near;
+  const orthoVoisine = loader.load(data.url(low ? 'near_ortho_small.jpg' : 'near_ortho.jpg'));
   order.forEach((name, n) => {
     const g = data.levels[name];
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
@@ -203,7 +207,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     // 110 m (mêmes sommets sur les bords des cases : pas de fente). Le reflet du lac en profite aussi.
     // (grille deux fois plus lâche, 4 m, au-delà de 110 m ; tuiles de même emprise que les fines : 43 cases de 4 m)
     const simples = name === 'lake' ? buildGrid(g, 2, 4, inner, low, false, 43) : null;
-    const map = loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
+    const map = name === 'near' ? orthoVoisine : loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = anisotropy;
     // Face unique (le double face dessinait aussi le dessous du sol : un tiers du temps de rendu de la vue).
@@ -213,6 +217,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       : new T.Vector4(1, 1, -1, -1);
     mat.onBeforeCompile = shader => {
       shader.uniforms.hole = {value: hole};
+      shader.uniforms.orthoVoisine = {value:orthoVoisine};
+      shader.uniforms.orthoRect = {value:new T.Vector4(voisin.x0,voisin.z0,voisin.x1-voisin.x0,voisin.z1-voisin.z0)};
+      shader.uniforms.bornes = {value:new T.Vector2(L.ortho.x0,L.ortho.x1)};
       shader.uniforms.gravelBand = {value: name === 'lake' ? 1 : 0};
       shader.uniforms.greves = {value: GREVES.map(g => new T.Vector4(g.x, g.z, g.r, g.p))};
       shader.uniforms.nopave = {value: NOPAVE.map(([a, b, c, d]) => new T.Vector4(a, b, c, d))};
@@ -223,12 +230,18 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D cheminMap;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
         // tombent sous un niveau plus fin sont enfoncés de 60 cm (buildGrid) : le niveau fin l'emporte à la profondeur.)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor=mix(roughnessFactor,.2,wetFilm);')
         .replace('#include <map_fragment>', `#include <map_fragment>
+          float marge=min(vLand.x-bornes.x,bornes.y-vLand.x);
+          if(gravelBand>.5 && marge<4.){
+            vec2 uvEst=(vLand.xz-orthoRect.xy)/orthoRect.zw;
+            vec3 autre=texture2D(orthoVoisine,vec2(uvEst.x,1.-uvEst.y)).rgb;
+            diffuseColor.rgb=mix(autre,diffuseColor.rgb,smoothstep(0.,4.,marge));
+          }
           // L'orthophoto est prise d'avion à travers la brume : couleurs ternes. On les ravive.
           float groundRelief=0.;
           float lum0=dot(diffuseColor.rgb,vec3(.3,.59,.11));
@@ -249,7 +262,14 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
           // Détail de près : grève de galets ronds au bord de l'eau, pelouse ailleurs.
           // (pas de détail dans le reflet du lac : on n'y distingue ni galet ni brin, et il coûtait autant que l'image)
-          float near=smoothstep(120.,6.,distance(cameraPosition,vLand))*(1.-inMirror);
+          float distVue=distance(cameraPosition,vLand);
+          float near=(1.-smoothstep(6.,120.,distVue))*(1.-inMirror);
+          // La piste reste lisible là où l'orthophoto est masquée par les
+          // arbres, même après la fin des textures de détail et dans le reflet.
+          float bord=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).r)*.02;
+          float aa=clamp(.65*fwidth(bord),.09,.62);
+          float fondPiste=(1.-smoothstep(-aa,aa,bord))*(1.-smoothstep(160.,380.,distVue))*(1.-under);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.333,.303,.256),fondPiste);
           // Grève mouillée au ras de l'eau (Sierra Water, landscape.js : film d'eau sombre et brillant) : le reflet du ciel
           // continue sur la berge au lieu de s'arrêter net sur la ligne d'eau.
           float wetGrain=vn(vLand.xz*3.7);
@@ -293,7 +313,6 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
             // La bande BD ORTHO disparaît sous les arbres et déborde sur les
             // accotements. À proximité du tracé mesuré, seul celui-ci fait foi.
-            float bord=(128.-255.*texture2D(cheminMap,(q-shoreRect.xy)/shoreRect.zw).r)*.02;
             paved*=smoothstep(.15,.83,bord);
             // Plage de sable de la rive est (OpenStreetMap) : sable clair, pas de l'enrobé (vue de la plage).
             float plageS=smoothstep(58.,46.,distance(vLand.xz,vec2(785.,468.)))*(1.-under);
@@ -361,7 +380,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             if(bord<.32){
               float dust=.58*earth.r+.42*n2;
               float edge=bord+.065*(n1-.5)+.055*(grain.b-.5);
-              float trail=(1.-smoothstep(-.095,.095,edge))*near*(1.-under);
+              float trail=(1.-smoothstep(-aa,aa,edge))*near*(1.-under);
               float shoulder=smoothstep(-.32,.08,edge+.09*(dust-.5));
               vec3 gritColor=mix(vec3(.29,.253,.197),vec3(.445,.415,.36),dust);
               gritColor*=.64+.39*grain.b+.27*earth.b+.24*grain.a+.095*earth.g;

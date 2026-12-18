@@ -17,6 +17,7 @@
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {passengerCar, van} from './vehicles.js';
+import {impasse, jardin, mursImpasse} from './impasse.js';
 import {motorhomeArea} from './aire.js';
 import {flagRig} from './flags.js';
 import {clubAccess} from './club.js';
@@ -657,9 +658,9 @@ function minRect(ring) {
 // ---------------------------------------------------------------------------------------------
 // Tracé de l'avenue, du nord au sud (lu sur l'orthophoto). d > 0 : côté est (le lac).
 const AXIS = [[-762.5, -352], [-761.5, -338], [-757.5, -328.5], [-751.8, -320], [-747.3, -310], [-745.8, -302], [-743.32,-295], [-742.39, -289], [-742.75,-280],
-  [-744.07,-275.54],[-746.06,-266],[-748.25,-256],[-750.8,-242.49],[-753.92,-227],[-755.59,-215],
+  [-744.07,-275.54],[-746.06,-266],[-748.25,-256],[-750.8,-242.49],[-753.42,-227],[-755.59,-215],
   [-757.44,-200],[-759.75,-181],[-762.21,-155]];
-const HALF = 3.47;
+const HALF = 3.37;
 
 export function createStreet(data, {low, orthoColor} = {}) {
   const group = new T.Group();
@@ -719,41 +720,82 @@ export function createStreet(data, {low, orthoColor} = {}) {
     for (let d = d0 + .25; d + .5 <= d1; d += 1) band(i0, i1, d, d + .5, k => roadY[k] + .078, paint, 10);
   };
   zebra(-242.45, -HALF, HALF);
-  zebra(-216.47, -HALF, HALF);
-  // arrêt de car : zigzag jaune côté est, le long de la bordure
-  {
+
+  // Deux demi-zigzags au droit des arrêts, chacun de son côté de l’axe.
+  for (const sens of [-1,1]) {
     const i0 = sAtZ(-238.94), i1 = sAtZ(-223.4), step = 8;
     for (let i = i0; i < i1; i++) {
       const k = (i - i0) % step, up = Math.floor((i - i0) / step) % 2;
       const f0 = k / step, f1 = (k + 1) / step;
-      const d0 = up ? 1.6 + 1.9 * f0 : 3.5 - 1.9 * f0, d1 = up ? 1.6 + 1.9 * f1 : 3.5 - 1.9 * f1;
+      const zig = f => sens * (.22 + (HALF - .58) * (up ? 1-f : f));
+      const d0 = zig(f0), d1 = zig(f1);
       band(i, i + 1, k2 => (k2 === i ? d0 : d1) - .08, k2 => (k2 === i ? d0 : d1) + .08, k2 => roadY[k2] + .078, yellow, 10);
     }
-    band(i0, i1, HALF - .45, HALF - .33, k => roadY[k] + .078, yellow, 10);
+    band(i0, i1, sens*(HALF - .42), sens*(HALF - .3), k => roadY[k] + .078, yellow, 10);
   }
   // bordures de granit des deux côtés (dessus et face), avec caniveau
   const j0=sAtZ(-295.6),j1=sAtZ(-284.8);
   const roadRanges=[[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-247.95),sAtZ(-202.6)],[sAtZ(-191.54),last]];
+  const entreeNord = sAtZ(-221.5), entreeSud = sAtZ(-210.5);
+  const ouest = [[0, entreeNord], [entreeSud, last]];
+  const trottoir = i => roadY[i]+.06+.14*T.MathUtils.smoothstep(Math.min(Math.abs(i-entreeNord),Math.abs(i-entreeSud)),0,5);
   for (const side of [-1, 1]) {
+    const ranges = side>0 ? roadRanges : ouest;
+    const haut = side>0 ? i => roadY[i]+.2 : trottoir;
     const dIn = side * HALF, dOut = side * (HALF + .16);
-    for(const [a,b] of side>0 ? roadRanges : [[0,last]]) band(a,b,dIn,dOut,i=>roadY[i]+.2,granite,7);
+    for(const [a,b] of ranges) band(a,b,dIn,dOut,haut,granite,7);
     for (let i = 0; i < last; i++) {
-      if(side>0 && !roadRanges.some(([a,b])=>i>=a&&i<b)) continue;
+      if(!ranges.some(([a,b])=>i>=a&&i<b)) continue;
       const a = off(i, dIn), b = off(i + 1, dIn);
-      B.quad(V3(a[0], roadY[i] + .06, a[1]), V3(b[0], roadY[i + 1] + .06, b[1]), V3(b[0], roadY[i + 1] + .2, b[1]), V3(a[0], roadY[i] + .2, a[1]), granite, 7);
+      B.quad(V3(a[0], roadY[i] + .06, a[1]), V3(b[0], roadY[i + 1] + .06, b[1]), V3(b[0], haut(i + 1), b[1]), V3(a[0], haut(i), a[1]), granite, 7);
     }
     // caniveau : bande de pavés plus claire au pied de la bordure
-    band(0, last, side * (HALF - .3), side * HALF, (i) => roadY[i] + .065, srgb(.5, .49, .46), 7);
+    for (const [a,b] of ranges) band(a, b, side * (HALF - .3), side * HALF, (i) => roadY[i] + .065, srgb(.5, .49, .46), 7);
   }
   // Pas d'arête bleue ou de raccord à nu entre les rubans et le terrain.
   const sidewalkColor = srgb(.45,.431,.41);
   band(sAtZ(-312.2),sAtZ(-298.8),-HALF-3.1,-HALF-.155,i=>roadY[i]+.191,sidewalkColor,1);
   // --- côté ouest : le grand trottoir d'enrobé sombre devant les jardins (de z -279 à -200)
-  // limite des jardins : palissade à x -765 devant la maison à étage, x -757 devant la maison basse (décroché à z -251)
-  const fenceX = z => z > -251 ? -764.8 + (z + 251) * .012 : -757.2 + (z + 251) * .02;
   const iN = sAtZ(-279), iS = sAtZ(-200);
-  const westEdge = i => (fenceX(S[i].z) - S[i].x) / Math.max(.5, S[i].nx);
-  band(iN, iS, i => westEdge(i), -(HALF + .16), (i) => roadY[i] + .2, darkAsphalt, 1);
+  const nord = off(entreeNord,-HALF), sud = off(entreeSud,-HALF);
+  const sol = (x,z) => Math.max(data.groundAt(x,z), ground(x,z)) + (.065 + .095*(1-T.MathUtils.smoothstep(x,-840,-834)));
+  const niveau = t => {
+    const i = entreeNord + (entreeSud-entreeNord)*t, k = Math.floor(i);
+    return T.MathUtils.lerp(roadY[k],roadY[k+1],i-k) + .06;
+  };
+  impasse(B,{nord,sud,niveau,sol});
+  // Les bords extérieurs suivent le pan coupé. La dernière rangée de
+  // chaque trottoir est commune à la rive de l'impasse, sans ressaut.
+  const contour = [[-757.3,-281],[-757.4,-258.2],[-761,-258],[-761,-251.3], ...jardin];
+  const bord = (i, cote) => {
+    if (i===entreeNord) return jardin.at(-1);
+    if (i===entreeSud) return [sud[0] + (-773.46-sud[0])*.43, sud[1] + (-216.35-sud[1])*.43];
+    if (cote === 1) return off(i,-HALF-2 - 4.2*(1-T.MathUtils.smoothstep(i,entreeSud,iS)));
+    // Intersection de la normale à la route avec la limite des jardins.
+    const {x,z,nx,nz}=S[i];
+    for (let k=1; k<contour.length; k++) {
+      const [x0,z0]=contour[k-1], [x1,z1]=contour[k];
+      const dx=x1-x0, dz=z1-z0, t=((z-z0)*nx-(x-x0)*nz)/(dz*nx-dx*nz);
+      if (t>=0 && t<=1) return [x0+t*dx,z0+t*dz];
+    }
+    return i>entreeNord-5 ? jardin.at(-1) : off(i,-HALF-2);
+  };
+  for (const [a,b,cote] of [[iN,entreeNord,-1],[entreeSud,iS,1]]) {
+    const at = (i,t) => {
+      const [x0,z0] = off(i,-HALF-.16), [x1,z1] = bord(i,cote);
+      const x = x0+t*(x1-x0), z = z0+t*(z1-z0);
+      const u = Math.min(Math.abs(i-entreeNord),Math.abs(i-entreeSud));
+      const distance = Math.hypot(x-x0,z-z0)+.16;
+      const h = Math.max(sol(x,z)+.04,trottoir(i));
+      const surface = T.MathUtils.lerp(trottoir(i),h,Math.min(1,distance/2));
+      const seuil = T.MathUtils.lerp(roadY[i]+.06, sol(x,z)+.035*Math.min(1,distance/6), Math.min(1,distance/1.8));
+      return V3(x,T.MathUtils.lerp(seuil,surface,Math.min(1,u/4)),z);
+    };
+    for(let i=a;i<b;i++)for(let j=0;j<20;j++){
+      const pts=[at(i,j/20),at(i,(j+1)/20),at(i+1,(j+1)/20),at(i+1,j/20)];
+      B.quad(...pts,darkAsphalt,1,pts.map(v=>[v.x,v.z]));
+    }
+  }
   // trottoir ordinaire ailleurs (1,8 m)
   band(0, iN, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
   band(iS, last, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
@@ -824,7 +866,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     B.box(hx, y + H + .12, hz, .65, .16, .3, Math.atan2(dir[1], dir[0]), pole, 0);
     lamps.push(V3(hx, y + H + .08, hz));
   };
-  for (const z of [-251.25, -276.8, -220, -205]) {
+  for (const z of [-251.25, -276.8, -224, -205]) {
     const i = sAtZ(z), [x, zz] = off(i, -(HALF + .6));
     lamp(x, zz, [S[i].nx, S[i].nz]);
   }
@@ -855,7 +897,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   }
 
   {
-    const i=sAtZ(-235.41), [x,z]=off(i,-HALF-.465), y=roadY[i]+.185;
+    const i=sAtZ(-226.5), [x,z]=off(i,-HALF-.465), y=roadY[i]+.185;
     B.box(x,y,z,.194,2.573,.206,-.12,yellow);
     B.box(x,y+2.275,z,.229,.32,.384,-.12,granite,7);
     B.box(x,y+.823,z,.214,.55,.324,-.12,srgb(.86,.875,.87),3);
@@ -1062,15 +1104,15 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // devant la maison à étage (de z -251 à -226), puis le long de la rue transversale
   // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
   // (coin sud-est en large pan coupé : orthophoto et vue du coin de la petite rue)
-  fence([[-764.7, -251], [-764.45, -228.6], [-768.2, -224.8], [-778, -224.5]], [[-764.66, -248.9, 1.1, Math.PI / 2, true]]);
+  fence(jardin, [[-762.43, -248.9, 1.1, Math.PI / 2, true]]);
   {
     // Allée en dalles jusqu'au portillon, main courante et petit escalier.
     const landing = roadY[sAtZ(-248.9)] + .25, bottom=ground(-771.36,-248.9)+.084;
-    const atStep=k=>V3(-764.94-k*.41,landing+(bottom-landing)*k/15,-248.9);
+    const atStep=k=>V3(-762.71-k*.575,landing+(bottom-landing)*k/15,-248.9);
     const steel=srgb(.29,.309,.285);
     for(let i=0;i<16;i++) {
       const p=atStep(i);
-      B.box(p.x,p.y-.241,p.z,.409,.241,1.18,0,srgb(.637,.62,.56).multiplyScalar(.8+.24*rnd()),7);
+      B.box(p.x,p.y-.241,p.z,.574,.241,1.18,0,srgb(.637,.62,.56).multiplyScalar(.8+.24*rnd()),7);
     }
     for(const direction of [-1,1]) {
       const end=(i,y)=>atStep(i).add(V3(0,y,direction*.603));
@@ -1136,7 +1178,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
       }
     }
     // la petite rue : mur blanc et palissade du coin de l'avenue au pilier du portail, puis le portail coulissant de 4 m
-    fence([[-778, -224.5], [-792.85, -229.05]]);
+    fence([jardin.at(-1), [-792.85, -229.05]]);
     {
       // (il glisse vers l'ouest, derrière le mur du côté du voisin : vue de la petite rue, portail ouvert)
       const hinge = [-797.5, -229.95], end = [-793.3, -229.15], y = ground(-795.4, -229.6) + .02;
@@ -1170,64 +1212,27 @@ export function createStreet(data, {low, orthoColor} = {}) {
       B.box(bx + .15, ys + .12, bz, .08, .05, .34, 0, orange);                       // arceau de devant
       B.box(bx + .1, ys + .02, bz, .14, .12, .07, 0, orange);
     }
-    // La petite rue (impasse, le long du jardin au sud) : enrobé de 5,5 m de mur à mur, de l'avenue au carrefour de
-    // l'ouest, d'après l'orthophoto (il n'y avait que de la pelouse : vérificateur, vues de la rue)
-    {
-      const axe = [[-758, -219.2, 8.5], [-770, -221.6, 6.4], [-785, -224.3, 5.6], [-800, -226.6, 5.6], [-820, -228.6, 5.6], [-840, -230.1, 5.6], [-867, -231.6, 6.5], [-880, -232.2, 6]];
-      const enrobe = srgb(.25, .25, .25);
-      for (let i = 0; i < axe.length - 1; i++) {
-        const [ax, az, aw] = axe[i], [bx, bz, bw] = axe[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 2);
-        const tx = (bx - ax) / L, tz = (bz - az) / L;
-        for (let k = 0; k < n; k++) {
-          const P = t => { const x = ax + (bx - ax) * t, z = az + (bz - az) * t, w = (aw + (bw - aw) * t) / 2; return [x, z, w]; };
-          const [x0, z0, w0] = P(k / n), [x1, z1, w1] = P((k + 1) / n);
-          const pt = (x, z, o, w) => V3(x - tz * o * w, Math.max(ground(x - tz * o * w, z + tx * o * w), .2) + .035, z + tx * o * w);
-          for (const [o0, o1] of [[-1, 0], [0, 1]]) B.quad(pt(x0, z0, o0, w0), pt(x0, z0, o1, w0), pt(x1, z1, o1, w1), pt(x1, z1, o0, w1), enrobe, 1);
-        }
-      }
-    }
-    // Les clôtures des voisins le long de la petite rue (vue vers l'ouest, photo 02) : au sud, de hauts murs blancs enduits
-    // (1,4 m) à piliers ; au nord, au-delà du portail de la maison bleue, des murets blancs à palissade ; des entrées libres
-    {
-      const blanc = srgb(.9, .9, .87), chap = srgb(.84, .84, .81);
-      const murSud = [[-772, -220.9], [-800, -223.6], [-840, -227.1], [-864, -228.6]];
-      const entrees = [[-782, 3.2], [-806, 3.4], [-826, 3.2], [-848, 3.6]];
-      for (let i = 0; i < murSud.length - 1; i++) {
-        const [ax, az] = murSud[i], [bx, bz] = murSud[i + 1], L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bz - az, bx - ax);
-        for (let d = 0; d < L; d += 1) {
-          const x = ax + (bx - ax) * (d + .5) / L, z = az + (bz - az) * (d + .5) / L;
-          if (entrees.some(([ex, w]) => Math.abs(x - ex) < w / 2)) continue;
-          const y = ground(x, z);
-          B.box(x, y - .2, z, 1.01, 1.6, .22, rot, blanc, 3);
-          B.box(x, y + 1.4, z, 1.03, .06, .28, rot, chap, 7);
-        }
-      }
-      for (const [ex, w] of entrees) { const t = (ex - murSud[0][0]) / (murSud.at(-1)[0] - murSud[0][0]), z = murSud[0][1] + (murSud.at(-1)[1] - murSud[0][1]) * t;
-        for (const e of [-1, 1]) { const x = ex + e * (w / 2 + .2), y = ground(x, z); B.box(x, y - .2, z, .42, 1.95, .42, 0, blanc, 3); B.box(x, y + 1.75, z, .5, .08, .5, 0, chap, 7); } }
-      fence([[-804.5, -232.4], [-830, -234.2]]);
-      fence([[-833.5, -234.4], [-862, -235.6]]);
-    }
+    mursImpasse(B, ground, fence);
     // Mobilier de la rue (vues de mai 2025) : le poteau d'arrêt de bus jaune sur le grand trottoir devant le jardin, le
     // panneau bleu « voie sans issue » au coin de la petite rue (plaque de rue laissée sans nom), les bornes rondes de
     // béton du trottoir devant le voisin, le poteau électrique de bois et sa lanterne dans la petite rue.
     {
-      const jaune = srgb(.92, .86, .2), gx = -759.6, gz = -238.5, g = ground(gx, gz);
-      B.box(gx, g - .02, gz, .5, .04, .5, 0, srgb(.85, .85, .82), 7);
-      cylAxis(B, V3(gx, g, gz), V3(gx, g + 2.6, gz), .045, jaune, 0, 8);
-      B.box(gx, g + 1.15, gz, .08, .9, .5, 0, jaune);  B.box(gx + .045, g + 1.2, gz, .01, .78, .42, 0, srgb(.9, .9, .88));
-      B.box(gx, g + 2.05, gz, .1, .55, .6, 0, jaune);  B.box(gx + .055, g + 2.08, gz, .01, .45, .5, 0, srgb(.92, .92, .9));
-      const sx = -769.6, sz = -223.7, sg = ground(sx, sz);
+      const sx = -770.87, sz = -223.02, sg = ground(sx, sz);
       cylAxis(B, V3(sx, sg, sz), V3(sx, sg + 2.6, sz), .03, srgb(.6, .62, .63), 0, 6);
-      B.box(sx, sg + 2.0, sz, .6, .6, .03, 0, srgb(.1, .3, .7));
-      B.box(sx, sg + 2.1, sz + .02, .1, .34, .01, 0, srgb(.95, .95, .95));
-      B.box(sx, sg + 2.42, sz + .02, .3, .09, .01, 0, srgb(.85, .1, .1));
-      B.box(sx, sg + 1.62, sz, .44, .14, .03, 0, srgb(.1, .3, .7));
+      const panneau = (avance,hauteur,l,h,prof,c) => {
+        const angle = -1.14;
+        B.box(sx-Math.sin(angle)*avance, sg+hauteur, sz+Math.cos(angle)*avance,l,h,prof,angle,c);
+      };
+      panneau(0,2,.6,.6,.03,srgb(.1,.3,.7));
+      panneau(.02,2.1,.1,.34,.01,srgb(.95,.95,.95));
+      panneau(.02,2.42,.3,.09,.01,srgb(.85,.1,.1));
+      panneau(0,1.62,.44,.14,.03,srgb(.1,.3,.7));
       for (const [x, z] of [[-754.2, -259.5], [-754, -263.8], [-753.4, -277.2], [-753.1, -281.6]]) {
         const y = ground(x, z);
         B.cyl(x, y, z, .26, .26, .12, srgb(.6, .6, .58), 7, 12);
         B.cyl(x, y + .12, z, .26, .06, .2, srgb(.6, .6, .58), 7, 12);
       }
-      const px = -800.5, pz = -228.4, pg = ground(px, pz);
+      const px = -800.5, pz = -230.05, pg = ground(px, pz);
       cylAxis(B, V3(px, pg, pz), V3(px, pg + 8.5, pz), .13, srgb(.42, .34, .25), 4, 8);
       cylAxis(B, V3(px, pg + 7.2, pz), V3(px + 1.3, pg + 7.4, pz + .3), .03, srgb(.5, .5, .5), 0, 6);
       B.box(px + 1.35, pg + 7.2, pz + .3, .35, .12, .2, 0, srgb(.55, .56, .57));
@@ -1257,7 +1262,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
   }
   // décroché, puis devant la maison basse aux panneaux (portillon et portail)
-  fence([[-764.7, -251], [-761,-251.3],[-761,-258]], []);
+  fence([jardin[0], [-761,-251.3],[-761,-258]], []);
   B.box(-761,ground(-761,-258)-.14,-258,.43,1.62,.43,0,srgb(.96,.96,.93),3);
   B.box(-761,ground(-761,-258)+1.48,-258,.53,.075,.53,0,srgb(.9,.89,.86),7);
   // muret simple à piliers chapeautés de brique devant la maison du nord
@@ -1275,7 +1280,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
   }
   // boîtes aux lettres sur les piliers des portails, côté rue
-  for (const [x, z, rot] of [[-764.45,-249.65,Math.PI/2]]) {
+  for (const [x, z, rot] of [[-762.21,-249.65,Math.PI/2]]) {
     const y = ground(x, z) + .95;
     B.box(x, y, z, .38, .34, .16, rot, srgb(.28, .3, .31), 0);
     B.box(x, y + .34, z, .4, .04, .2, rot, srgb(.22, .24, .25), 0);
@@ -1302,12 +1307,14 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-753.2,-328.45],[-753.7,-333.2]],1.59,1.33,srgb(.515,.56,.243));
   hedge([[-765.45,-319.34],[-760.67,-320.4]],1.41,1.05,srgb(.451,.56,.165));
   hedge([[-778.5, -253.2], [-766, -252.6]], 2.75, .9, darkGreen);                 // haie haute entre les deux jardins
-  hedge([[-765.5, -250.6], [-765.6, -249.85]], 1.38, .7, green);
+  hedge([[-763.25, -250.6], [-763.24, -249.85]], 1.38, .7, green);
   hedge([[-767.8,-251.9],[-766.8,-253.35]],1.54,.8,green);
   // (haie le long de la façade sud retirée : l'orthophoto y montre la terrasse, voir les chemins de la maison bleue)
   hedge([[-770,-254],[-766,-255]],1.72,1.25,green);
   // (haie le long de la petite rue retirée : c'est le mur blanc et la palissade, vues de la rue de mai 2025)
-  hedge([[-765.4, -233], [-765.6, -228]], 1.2, .8, green);
+  hedge([[-766.98, -233], [-768.13, -228.85]], 1.2, .8, green);
+  hedge([[-767.8,-206.5],[-770.86,-213.45],[-774.8,-215.23]],1.54,.82,darkGreen);
+  hedge([[-801.4,-224.2],[-793.5,-222.1]],1.35,.72,green);
   hedge([[-763,-254],[-763,-257.45]],1.61,1.36,green);
   hedge([[-768, -258.5], [-768, -253.8]], 1.2, .7, green);
   // haie taillée continue derrière le muret du voisin du nord, côté avenue (vue de l'avenue, vérificateur)

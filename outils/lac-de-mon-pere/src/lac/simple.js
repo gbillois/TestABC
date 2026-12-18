@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 // Trajet à pied relevé sur l'orthophoto (vue du dessus du jeu) : le jardin de la maison bleue, le portillon, le passage
 // piéton de l'avenue, le trottoir côté lac, le carrefour de la base, la promenade le long du club, la passerelle, le ponton.
 const ROUTE = [
-  [-768, -247.9], [-767.5, -248.9], [-765.2, -248.9], [-760.5, -248.2], [-757.5, -244], [-746, -244], [-744.3, -252],
+  [-768, -247.9], [-767.5, -248.9], [-762.5, -248.9], [-760.5, -248.65], [-755.4, -243.13], [-746.6, -241.43], [-744.3, -252],
   [-744, -270], [-743, -284], [-737, -291], [-725, -292], [-712, -280], [-700, -272], [-690, -282], [-680, -295],
   [-670, -312], [-662, -328], [-655, -341], [-651.2, -347.6], [-646.4, -355.2], [-647, -357.9],
 ];
@@ -37,7 +37,7 @@ const LIEUX = [
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
-export function simpleUI({controls, boat, instruments, autour}) {
+export function simpleUI({controls, boat, instruments, autour, weather}) {
   const c = controls.state;
   let walk = null;
 
@@ -132,7 +132,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     instruments.embark(id);
     if (!boat.current) { dire('Impossible de monter à bord ici.'); return; }
     if (boat.current.type === 'voile') boat.state.auto = true;
-    dire('À bord : ' + NOMS[id] + (v?.shore ? '. Flèches gauche et droite pour diriger, AVANCER pour avancer. PONTON pour revenir sur la grève.' : '. Flèches gauche et droite pour barrer. PONTON pour rentrer.'));
+    dire('À bord : ' + NOMS[id] + (v?.shore ? '. Flèches gauche et droite pour diriger, AVANCER pour avancer. RENTRER pour revenir sur la grève.' : '. GAUCHE et DROITE pour barrer. RENTRER pour revenir au ponton. Le vent est indiqué en haut à droite.'));
   }
 
   // Boutons maintenus (barre et avance) : chaque bouton ne relâche que sa commande.
@@ -275,8 +275,34 @@ export function simpleUI({controls, boat, instruments, autour}) {
   };
   addEventListener('keydown', e => { if (e.code === 'Escape') { fermer(); stop(); } });
 
+  // Indicateur du vent en bateau (grand, pour un malvoyant) : un cadran en haut à droite, le bateau au centre, l'étrave en
+  // haut ; une grosse flèche jaune vient du côté d'où souffle le vent ; dessous, la direction et la force en mots.
+  const vi = document.createElement('div');
+  vi.id = 'ventIndicateur'; vi.hidden = true;
+  vi.innerHTML = `<svg viewBox="-60 -60 120 120" aria-hidden="true">
+      <circle r="54" fill="#0b1d3aE6" stroke="#ffd84a" stroke-width="4"/>
+      <g fill="#cfd8e6" font: ><text y="-40" text-anchor="middle" font-size="12" font-weight="800" fill="#ffd84a">AVANT</text></g>
+      <path d="M0-22 C9-12 9 12 6 22 H-6 C-9 12 -9-12 0-22Z" fill="#f4f4ee"/>
+      <g id="viFleche"><path d="M0-56 L13-30 L5-30 L5-6 L-5-6 L-5-30 L-13-30Z" fill="#ffd84a" stroke="#0b1d3a" stroke-width="2" transform="rotate(180 0 -31)"/></g>
+    </svg><div class="txt"><b id="viDir"></b><span id="viForce"></span></div>`;
+  document.body.append(vi);
+  const NOMS_DIR = ['du nord', 'du nord-est', "de l'est", 'du sud-est', 'du sud', 'du sud-ouest', "de l'ouest", 'du nord-ouest'];
+  const NOMS_BF = ['calme', 'très légère brise', 'légère brise', 'petite brise', 'jolie brise', 'bonne brise', 'vent frais'];
+  function ventIndicateur() {
+    const bord = !!boat.current;
+    vi.hidden = !bord;
+    if (!bord || !weather) return;
+    const from = weather.state.windFrom ?? 225, U = weather.state.windSpeed ?? 2.5;
+    // angle du vent par rapport à l'étrave (0 = de face)
+    const rel = from - (boat.state.heading ?? 0);
+    $('viFleche').setAttribute('transform', `rotate(${rel.toFixed(1)})`);
+    $('viDir').textContent = 'Vent ' + NOMS_DIR[Math.round(((from % 360) + 360) % 360 / 45) % 8];
+    const bf = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9].findIndex(v => U < v);
+    $('viForce').textContent = 'Force ' + (bf < 0 ? 6 : bf) + ' · ' + NOMS_BF[bf < 0 ? 6 : bf] + ' · ' + Math.round(U * 1.944) + ' nœuds';
+  }
   // Marche guidée : 1,3 m/s, le regard tourne doucement vers le point suivant ; une flèche du clavier l'interrompt.
   function update(dt) {
+    ventIndicateur();
     const tourne = !!autour?.actif, bord = !!boat.current || tourne;
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);

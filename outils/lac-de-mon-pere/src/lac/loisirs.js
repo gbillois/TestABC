@@ -9,7 +9,6 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
 import {ligneBaignade, serviette} from './baignade.js';
 import {createCalcaire} from './calcaire.js';
-import {BRAS} from './data.js';
 import {BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
@@ -188,23 +187,7 @@ export function createLoisirs(data, {low, water} = {}) {
     g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     g.name = 'petit-pont';
     group.add(g);
-    // le bras d'eau (creusé dans le relief par data.js, BRAS) : un ruban d'eau verte et calme au niveau du lac, de la rive
-    // jusqu'au nord-est, un peu plus large que le lit pour mourir dans les berges
-    const pts = [], idx = [];
-    for (let i = 0; i < BRAS.length; i++) {
-      const [x, z, w] = BRAS[i], [px, pz] = BRAS[Math.max(0, i - 1)], [nx, nz] = BRAS[Math.min(BRAS.length - 1, i + 1)];
-      let tx = nx - px, tz = nz - pz; const l = Math.hypot(tx, tz); tx /= l; tz /= l;
-      const hw = w / 2 + 1.2;
-      // (3 cm sous le niveau du lac : là où le ruban passe sous le lac, à l'embouchure, c'est l'eau du lac qu'on voit)
-      pts.push(x - tz * hw, -.03, z + tx * hw, x + tz * hw, -.03, z - tx * hw);
-      if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-    // (eau verte, à l'ombre des arbres : peu de reflet du ciel, comme sur les vues aériennes)
-    const eau = new T.Mesh(geo, new T.MeshStandardMaterial({color: 0x1f2c18, roughness: .1, metalness: 0, envMapIntensity: .55, side: T.DoubleSide}));
-    eau.receiveShadow = true; eau.name = 'bras-d-eau';
-    group.add(eau);
+    // L'eau réfléchissante du lac se prolonge sous le tablier (water.js).
   }
 
   // ---------------------------------------------------------------- aire de jeux pour enfants (rive est, derrière la plage)

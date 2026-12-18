@@ -390,3 +390,11 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 #simpleMeteo .ligne:nth-of-type(4) { grid-template-columns: 170px repeat(4, minmax(0, 1fr)); }
 #simpleMeteo .ligne:nth-of-type(4) .titre { grid-row: span 2; }
 @media (max-height: 820px) { #simpleMeteo .ligne .gros { min-height: 54px; } #simpleMeteo { gap: 7px; } }
+
+/* ---------- Indicateur du vent en bateau : grand cadran en haut à droite ---------- */
+#ventIndicateur { position: fixed; z-index: 4; top: 16px; right: 16px; width: clamp(170px, 15vw, 240px); text-align: center; pointer-events: none; }
+#ventIndicateur[hidden] { display: none; }
+#ventIndicateur svg { width: 100%; height: auto; filter: drop-shadow(0 6px 16px #0009); }
+#ventIndicateur .txt { margin-top: 6px; background: #0b1d3ae6; border: 3px solid #ffd84a; border-radius: 16px; padding: 8px 10px; color: #fff;
+  display: flex; flex-direction: column; gap: 2px; font: 700 clamp(16px, 1.3vw, 22px)/1.2 system-ui, sans-serif; }
+#ventIndicateur .txt b { font-size: clamp(19px, 1.6vw, 28px); color: #ffd84a; }

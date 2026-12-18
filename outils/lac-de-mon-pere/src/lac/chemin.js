@@ -17,7 +17,7 @@ const calage = [
 ];
 const profils = [
   [0,3.1],[60,3.1],[80,3.25],[140,3.1],[180,3.35],[205,3.15],[225,2.7],[238,3.1],[247,3.45],[286,3.2],[305,3.4],
-  [328,3.2],[332,2.4],[335,2.4],[337,3],[396,3],[445,3.1],[473,3],[530,2.95],[550,3.2],[600,3.2],[620,3],[663,2.85],
+  [328,3.2],[332,2.4],[336,2.4],[337,3],[396,3],[445,3.1],[473,3],[530,2.95],[550,3.2],[600,3.2],[620,3],[663,2.85],
   [717,2.9],[755,3.1],[780,2.9],[816,2.95],[825,3],[849,3],[853,3.75],[871,3.75],[880,3.25],[915,3.15],[941,3.3],[965,3],[981,3.1]
 ];
 function lire(table, i) {
@@ -36,7 +36,7 @@ for (let i = 0; i < N; i++) {
 }
 // Passerelle, centre de l'allée devant les camping-cars, courbe de la placette
 // autour du guichet puis traversée de la desserte de la base.
-TOUR.set([774.9,331.5, 775.37,336.4, 775.84,341.4, 776.31,346.4, 776.85,351.4], 2*331);
+TOUR.set([774.9,331.5, 775.37,336.4, 775.84,341.4, 776.31,346.4, 776.85,351.4], 2*332);
 TOUR.set([-715.5,-249.8, -716.2,-254.5, -718.9,-258.5, -722.4,-261.6, -726.3,-264.5, -728.3,-268.6,
   -726.8,-273.3, -724.2,-277.5, -723.2,-282.3, -724.7,-287, -725,-291, -719.5,-294.3], 2*827);
 
@@ -63,7 +63,10 @@ export function createChemin(g) {
   const grid = new Map();
   // Distance signée au bord, par pas de 2 cm. La texture est échantillonnée
   // sur le terrain lui-même, sans ruban en surépaisseur ni faces cachées.
-  const w = g.x1-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h);
+  // Inclure le sentier de la dérivation, à l'est de la grille du lac.
+  // Une bordure vide évite de répéter le dernier texel sur tout le relief.
+  const x1Carte = Math.max(g.x1, 1030);
+  const w = x1Carte-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h);
   function segment(ax,az,bx,bz,wa,wb,draw=true) {
     const dx = bx-ax, dz = bz-az, l2 = dx*dx+dz*dz;
     if (!l2) return;
@@ -80,7 +83,7 @@ export function createChemin(g) {
       grid.get(k).push(d);
     }
     if (!draw) return;
-    for (let z=Math.max(g.z0,z0); z<Math.min(g.z1,z1); z++) for (let x=Math.max(g.x0,x0); x<Math.min(g.x1,x1); x++) {
+    for (let z=Math.max(g.z0,z0); z<Math.min(g.z1,z1); z++) for (let x=Math.max(g.x0,x0); x<Math.min(x1Carte,x1); x++) {
       const k = (z-g.z0)*w+x-g.x0;
       pixels[k] = Math.max(pixels[k], Math.min(255, Math.round(128-50*d(x+.5,z+.5))));
     }
@@ -88,7 +91,7 @@ export function createChemin(g) {
   for (let i=0; i<N; i++) {
     const j = (i+1)%N;
     // Le tablier, l'aire et la cour sont déjà modélisés. Exclure la plage en travaux.
-    const draw = i<331 || i>=335 && i<337 || i>=396 && i<827 || i>=848;
+    const draw = i<332 || i>=336 && i<337 || i>=396 && i<827 || i>=848;
     segment(TOUR[2*i],TOUR[2*i+1],TOUR[2*j],TOUR[2*j+1],largeur[i],largeur[j],draw);
   }
   for (const [width,line] of acces) for (let i=1;i<line.length;i++) segment(...line[i-1],...line[i],width,width);
@@ -100,5 +103,5 @@ export function createChemin(g) {
     if (list) for (const d of list) if (d(x,z)<marge) return true;
     return false;
   }
-  return {tex,surChemin};
+  return {tex,rect: new T.Vector4(g.x0,g.z0,w,h),surChemin};
 }

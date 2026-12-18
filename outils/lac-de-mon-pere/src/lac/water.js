@@ -481,7 +481,7 @@ const fragmentShader = /* glsl */`
 `;
 
 export function createWater(data, renderer, {low,sun}) {
-  const {lake} = data.meta;
+  const lake = data.lacEtBras;
   const toV2 = ([x, z]) => new T.Vector2(x, -z);
   const shape = new T.Shape(expand(lake.outline.map(toV2), 1.5));
   for (const island of lake.islands) shape.holes.push(new T.Path(expand(island.map(toV2), -1)));

@@ -4,6 +4,7 @@
 //  - le barrage : passerelle de béton (1,4 m) sur piles, garde-corps galvanisés à treillis, deux clapets basculants
 //    verts manœuvrés par des vérins, une lame d'eau blanche qui tombe à l'aval.
 import * as T from 'three';
+import {biefs} from './hydrologie.js';
 
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const seeded = s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296;
@@ -25,7 +26,21 @@ export function createDurgeon(data, {low} = {}) {
   };
 
   // ---------------------------------------------------------------- l'eau de la rivière
-  const eau = new T.MeshStandardMaterial({color: 0x24301f, roughness: .06, metalness: .2, envMapIntensity: 1});
+  const eau = new T.MeshStandardMaterial({color: 0x284137, roughness: .24, metalness: .06, envMapIntensity: .65});
+  // Les contours officiels entourent aussi le lit sous les arbres, où le
+  // LiDAR ne voit pas toujours l'eau. Un seul plan par bief, sans tronçon
+  // tronqué dès qu'un pixel de relief remonte.
+  for (const {points,niveau} of biefs) {
+    const shape = new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)));
+    const geo = new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
+    const pos = geo.attributes.position;
+    for(let i=0;i<pos.count;i++) pos.setY(i,niveau(pos.getX(i)));
+    geo.computeVertexNormals();
+    const m = new T.Mesh(geo,eau);
+    m.name='durgeon-bief';
+    m.receiveShadow=true;
+    group.add(m);
+  }
   eau.userData.gloss = .9;
   const lilies = [];
   for (const r of data.meta.rivers) {
@@ -42,7 +57,13 @@ export function createDurgeon(data, {low} = {}) {
       run = [];
     };
     for (const [x, z] of pts) {
-      if (h(x, z) < .3 && !inLake(x, z)) run.push([x, z]); else flush();
+      if (x > -726 && x < 1130 && z > -642 && z < 382) {
+        flush();
+        if (h(x,z)<-.42 && Math.sin(x*.05 + z*.07)>.6 && rnd()<.18) {
+          const y=biefs[0].niveau(x);
+          lilies.push([x,y+.016,z,rnd()*6.28,.16+.14*rnd(),rnd()<.08]);
+        }
+      } else if (h(x, z) < .3 && !inLake(x, z)) run.push([x, z]); else flush();
     }
     flush();
   }
@@ -88,7 +109,7 @@ export function createDurgeon(data, {low} = {}) {
   if (dam) {
     const [[ax, az], [bx, bz]] = dam.line;
     const L = Math.hypot(bx - ax, bz - az) + 6, ang = Math.atan2(bz - az, bx - ax);
-    const cx = (ax + bx) / 2, cz = (az + bz) / 2, sol = Math.max(h(ax, az), h(bx, bz));
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2, sol = Math.max(h(ax, az), h(bx, bz), .94);
     const beton = new T.MeshStandardMaterial({color: 0x9c9a92, roughness: .85});
     const galva = new T.MeshStandardMaterial({color: 0xb5babd, roughness: .45, metalness: .7});
     const vert = new T.MeshStandardMaterial({color: 0x2f8a6e, roughness: .5, metalness: .2});
