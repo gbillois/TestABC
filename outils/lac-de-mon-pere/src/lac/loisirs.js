@@ -8,6 +8,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
 import {BRAS} from './data.js';
+import {BASSINS, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
 import {createDinghy, createPedalo} from './props/bateaux.js';
@@ -55,7 +56,7 @@ export function createLoisirs(data, {low} = {}) {
   let ludoEau = 0, ludoSol = 0;
   {
     const ouvert = poly => poly.length > 3 && poly[0][0] === poly.at(-1)[0] && poly[0][1] === poly.at(-1)[1] ? poly.slice(0, -1) : poly;
-    const ks = ['bassin1', 'bassin2', 'bassin3', 'bassin4'], polys = ks.map(k => ouvert(OSM[k]));
+    const ks = Object.keys(BASSINS), polys = ks.map(k => ouvert(BASSINS[k]));
     // enveloppe convexe des bassins, élargie de 7 m
     const pts = polys.flat().map(([x, z]) => [x, z]);
     pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -77,7 +78,7 @@ export function createLoisirs(data, {low} = {}) {
     const presDe = (x, z, poly, m) => { if (inPoly(x, z, poly)) return true; for (let i = 0; i < poly.length; i++) { const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % poly.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < m) return true; } return false; };
     for (let x = Math.min(...xs); x < Math.max(...xs); x += pas) for (let z = Math.min(...zs); z < Math.max(...zs); z += pas) {
       const cx = x + pas / 2, cz = z + pas / 2;
-      if (!inPoly(cx, cz, env) || polys.some(pl => presDe(cx, cz, pl, .12))) continue;
+      if (!inPoly(cx, cz, env) || Object.values(BASSINS).some(pl => presDe(cx, cz, pl, .12))) continue;
       cases.push(x, z);
     }
     const dpos = new Float32Array(cases.length / 2 * 12), duv = new Float32Array(cases.length / 2 * 8), didx = [];
@@ -107,7 +108,9 @@ export function createLoisirs(data, {low} = {}) {
     const eau = new T.MeshStandardMaterial({color: 0x12aecb, roughness: .04, metalness: .05, transparent: true, opacity: .74, envMapIntensity: .7});
     const bleu = new T.MeshStandardMaterial({color: 0x1b3e78, roughness: .5});
     const inox = new T.MeshStandardMaterial({color: 0xd6dadd, roughness: .25, metalness: .9});
-    polys.forEach((poly, n) => {
+    // (bassins, lignes et margelles : désormais ceux de la maquette du Ludolac, ludolac-modele.js)
+    group.add(createLudolacModele(ludoSol));
+    if (false) polys.forEach((poly, n) => {
       const [cx, cz] = centre(poly);
       const profond = n === 0 ? 1.8 : n === 3 ? 1.2 : .9;      // bassin de 50 m, arrivée des toboggans, ludique, pataugeoire
       const f = flat(poly, ludoSol - profond, fondMat); group.add(f);
@@ -160,7 +163,8 @@ export function createLoisirs(data, {low} = {}) {
   }
 
   // ---------------------------------------------------------------- Ludolac : bâtiment rond à coupole
-  {
+  // (remplacé par le pavillon de la maquette du propriétaire)
+  if (false) {
     const poly = OSM.ludolac, [cx, cz] = centre(poly);
     const R = Math.max(...poly.map(([x, z]) => Math.hypot(x - cx, z - cz))) * .92, y = h(cx, cz);
     const zinc = new T.MeshStandardMaterial({color: 0x8d9398, roughness: .45, metalness: .55});
@@ -216,7 +220,8 @@ export function createLoisirs(data, {low} = {}) {
   }
 
   // ---------------------------------------------------------------- tour des toboggans et toboggans verts en hélice
-  {
+  // (remplacés par la tour et les deux boucles de la maquette du propriétaire)
+  if (false) {
     const arr = centre(OSM.bassin4), [px, pz] = [arr[0] - 9, arr[1] - 5];
     const y0 = Math.max(h(px, pz), ludoSol);
     const beton = new T.MeshStandardMaterial({color: 0xb7b3aa, roughness: .8});
@@ -472,7 +477,7 @@ export function createLoisirs(data, {low} = {}) {
   // Visibles de juin à août, de 10 h à 19 h, par beau temps ; dessinés seulement à moins de 300 m.
   const gens = [];
   {
-    const sable = OSM.plage, bassins = ['bassin1', 'bassin2', 'bassin3'].map(k => OSM[k]);
+    const sable = OSM.plage, bassins = Object.values(BASSINS);
     const maillots = ['#d8342c', '#1f3fbf', '#111111', '#f2c418', '#2e9e5b', '#f28ab0', '#4a2a7a'];
     const peaux = ['#e9c4a8', '#c99877', '#8d5a3c'];
     const places = [];
@@ -491,7 +496,7 @@ export function createLoisirs(data, {low} = {}) {
     tire(lx, lz, 45, (x, z) => !bassins.some(b => inPoly(x, z, b)) && !inPoly(x, z, OSM.ludolac) && h(x, z) > .5 && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 12, ['allonge', 'assis', 'debout']);
     places.forEach((pl, i) => {
       const g = new T.Group(); g.visible = false; group.add(g);
-      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? ludoEau - 1.2 : Math.hypot(pl.x - centre(OSM.bassin2)[0], pl.z - centre(OSM.bassin2)[1]) < 42 ? Math.max(h(pl.x, pl.z), ludoSol) : h(pl.x, pl.z);
+      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? ludoSol - .2 - 1.05 : Math.hypot(pl.x - centre(OSM.bassin2)[0], pl.z - centre(OSM.bassin2)[1]) < 42 ? Math.max(h(pl.x, pl.z), ludoSol) : h(pl.x, pl.z);
       g.position.set(pl.x, y0, pl.z); g.rotation.y = rnd() * 6.28;
       if (pl.kind === 'allonge' || pl.kind === 'assis') {
         const serv = new T.Mesh(new T.PlaneGeometry(.9, 1.9), new T.MeshStandardMaterial({color: maillots[(i + 3) % maillots.length], roughness: .9}));

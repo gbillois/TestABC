@@ -224,6 +224,13 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   pavillon de street.js, emprises BD TOPO). Enseigne « Base de Voile / Jean-Marie Savet » sur le mur A01.
 - Mode « Autour du lac » (autour.js, monture de promeneurs.js) ; écran d'accueil sur la vue de la fenêtre (accueil.jpg).
 
+- Ludolac : maquette du propriétaire (dossier « Ludolac » : guide, JSON, PDF, GLB, nuage LiDAR IGN 2022, rangés hors dépôt
+  dans photos-reference/ludolac/ludolac-modele/), GLB copié dans lac-de-mon-pere/modeles/ludolac.glb (SHA-256
+  854625ecc238dcae182f5384eecc7e1fea98ebb4f2961f2595537df5dda1d39c, données seules). ludolac-modele.js : x = 576 + X,
+  z = 603 - Y, posé sur la plage minérale ; sol et arbres de la maquette écartés ; fusion par matériau. Les contours des
+  bassins (BASSINS) servent à la plage minérale, à l'aplanissement du relief et aux baigneurs ; dôme, bassins et tour faits
+  à la main désactivés. Abords de la base de voile : appels de dessin de club.js filtrés hors des murs de la maquette.
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;

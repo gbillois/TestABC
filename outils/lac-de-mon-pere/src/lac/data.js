@@ -2,6 +2,7 @@
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
 import {OSM} from './loisirs-osm.js';
+import {BASSINS} from './ludolac-modele.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
 
 async function grid(name, info, meta) {
@@ -87,7 +88,8 @@ function creuserBras(g) {
 // Enveloppe convexe des bassins du Ludolac élargie de 7 m (la même que loisirs.js), le niveau moyen du sol dedans, et le
 // relief ramené à ce niveau (avec un raccord progressif sur 6 m autour).
 export function envLudolac() {
-  const pts = ['bassin1', 'bassin2', 'bassin3', 'bassin4'].flatMap(k => OSM[k]).map(([x, z]) => [x, z]);
+  // (bassins de la maquette du propriétaire, ludolac-modele.js)
+  const pts = Object.values(BASSINS).flat().map(([x, z]) => [x, z]);
   pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lo = [], hi = [];
@@ -100,7 +102,7 @@ export function envLudolac() {
 }
 function dansPoly(x, z, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 function aplanirLudolac(grilles, h0) {
-  const {env} = envLudolac(), bassins = ['bassin1', 'bassin2', 'bassin3', 'bassin4'].map(k => OSM[k]);
+  const {env} = envLudolac(), bassins = Object.values(BASSINS);
   const dans = (x, z) => { let c = false; for (let i = 0, j = env.length - 1; i < env.length; j = i++) { const [xi, zi] = env[i], [xj, zj] = env[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
   const dist = (x, z) => { let d = 1e9; for (let i = 0; i < env.length; i++) { const [ax, az] = env[i], [bx, bz] = env[(i + 1) % env.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return dans(x, z) ? 0 : d; };
   let s = 0, n = 0;
