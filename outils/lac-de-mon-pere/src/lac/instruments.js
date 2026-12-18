@@ -1,12 +1,11 @@
 // Commandes du ponton et instruments. Les données de cap, de vent et de voile
 // sont celles du modèle de navigation et non un deuxième calcul dans l'interface.
 import * as T from 'three';
+import {allureVoile, degres as cap, forceVent, noeuds as knots} from './vent-voile.js';
 import {vessels} from './fleet.js';
 
 const $=id=>document.getElementById(id);
 const clamp=v=>T.MathUtils.clamp(v,-1,1);
-const cap=a=>String((Math.round(a)+360)%360).padStart(3,'0')+'°';
-const knots=u=>(1.943844*u).toFixed(1).replace('.',',');
 const show=(id,t)=>{const el=$(id);if(el.textContent!==t)el.textContent=t;};
 const icons={
   caravelle:'M3 22h33l-6 5H9ZM20 21V2L7 18h10M23 7l10 11H23Z',
@@ -114,20 +113,20 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     else {selected=nearest=null;}
     if(!spec)return;
     const tw=Math.abs(b.twa), angle=sail?b.awa:weather.state.windFrom-b.heading;
-    const calm=weather.state.windSpeed<.5;
+    const calm=forceVent(sail?b.tws:weather.state.windSpeed)===0;
     const berth=boat.home();
     const close=berth.distance<10;
     const helm=sail?'↑ Border · ↓ Choquer':spec.id==='kayak'?'↑ Pagayer · ↓ Dénager':spec.id==='pedales'?'↑ Pédaler · ↓ Reculer':'↑ Gaz · ↓ Frein et recul';
     show('hudSpeed',knots(b.u));
     show('hudCap',cap(b.heading));
-    show('windLabel',sail?'Vent app.':'Vent');
+    show('windLabel',sail?'Vent apparent':'Vent réel');
     show('hudWind',knots(sail?b.aws:weather.state.windSpeed)+' nd');
     $('windNeedle').style.transform='rotate('+angle+'deg)';
     $('boom').style.transform='rotate('+(-b.side*b.boomAngle||0)+'deg)';
     $('noGo').style.display=$('boom').style.display=sail?'':'none';
     $('auto').hidden=!sail;
     $('auto').setAttribute('aria-pressed',String(b.auto));
-    const allure=tw<35?'Face au vent':tw<60?'Au près':tw<80?'Bon plein':tw<105?'Au travers':tw<160?'Au largue':'Vent arrière';
+    const allure=allureVoile(b.twa);
     show('hudAllure',sail?calm?'Vent calme':allure+' · '+Math.round(Math.abs(b.heel)*57.3)+'° de gîte':spec.name);
     const propulsion=spec.type==='moteur'?(b.throttle<-.01?'Marche arrière':b.throttle<.03?'Ralenti':(b.planing>.96?'Déjaugé · ':'Gaz ')+Math.round(b.throttle*100)+' %'):
       Math.round(Math.abs(b.throttle)*(spec.id==='kayak'?90:52))+(spec.id==='kayak'?' coups/min':' tr/min');

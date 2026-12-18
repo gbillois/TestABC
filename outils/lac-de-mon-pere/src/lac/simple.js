@@ -1,6 +1,8 @@
 // Interface simple, pour un joueur malvoyant : quatre gros boutons (MAISON, FENÊTRE, PONTON, BATEAUX), une voix qui
 // annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
+import {BRISES, degres, forceVent, gisement, noeuds, secteur} from './vent-voile.js';
+import {COMPASS, BEAUFORT} from './weather.js';
 import {vessels,PAS_DEBARQUEMENT} from './fleet.js';
 import {pier, berth, deckAt} from './dock.js';
 import {auSec} from './berge.js';
@@ -268,6 +270,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     const d = typeof def === 'function' ? def() : def;
     ec.innerHTML = '';
     ec.classList.toggle('moitie', !!d.moitie);
+    ec.classList.toggle('vent', def === ecranVent);
     const h = document.createElement('h2'); h.textContent = d.titre; ec.append(h);
     if (d.lignes) {
       const zone = document.createElement('div'); zone.className = 'lignes';
@@ -278,7 +281,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
         for (const c of L.choix) {
           const b = document.createElement('button'); b.className = 'bL' + (c.actif ? ' actif' : '');
           b.innerHTML = `<span class="mot">${c.label}</span>${c.sous ? `<span class="sous">${c.sous}</span>` : ''}`;
-          b.dataset.dire = L.titre + ' : ' + c.label + (c.sous ? ', ' + c.sous : '') + (c.actif ? ', choisi' : '');
+          b.dataset.dire = (c.phrase || L.titre + ' : ' + c.label + (c.sous ? ', ' + c.sous : '')) + (c.actif ? ', choisi' : '');
+          b.setAttribute('aria-label', b.dataset.dire);
+          b.setAttribute('aria-pressed', String(!!c.actif));
           b.onclick = () => { c.action(); dire(c.phrase || L.titre + ' : ' + c.label + '.'); setTimeout(() => ouvrirEcran(def), 60); };
           bs.append(b);
         }
@@ -325,9 +330,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const SAISONS = [['Printemps', '2026-04-25', [3, 4, 5]], ['Été', '2026-07-15', [6, 7, 8]], ['Automne', '2026-10-18', [9, 10, 11]], ['Hiver', '2026-01-20', [12, 1, 2]]];
   const TEMPS = [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']];
   const HEURES = [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']];
-  const FORCES = [['Pas de vent', '0', 'force 0'], ['Un peu', '2', 'force 2'], ['Moyen', '3', 'force 3'], ['Bon vent', '4', 'force 4'], ['Fort', '6', 'force 6']];
-  const DIRS = [['Nord', 0], ['Nord-est', 45, 'la bise'], ['Est', 90], ['Sud-est', 135], ['Sud', 180], ['Sud-ouest', 225, 'le plus fréquent'], ['Ouest', 270], ['Nord-ouest', 315]];
-  const TYPES = [['Régulier', 'etabli'], ['Par moments plus fort', 'risees'], ['En rafales', 'rafaleux'], ['Qui tourne', 'oscillant']];
+  const DIRS = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ouest', 'Ouest', 'Nord-ouest'];
+  const TYPES = [['Établi', 'etabli'], ['À risées', 'risees'], ['Rafaleux', 'rafaleux'], ['Oscillant', 'oscillant']];
   const proche = (liste, v, f) => liste.reduce((a, x) => Math.abs(f(x) - v) < Math.abs(f(a) - v) ? x : a);
   const ecranMeteo = () => {
     const mois = +valeurDe('date').slice(5, 7), h = proche(HEURES, +valeurDe('hour'), x => +x[1]);
@@ -370,13 +374,24 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     majMeteo(); mb.hidden = false; $('sMeteo').setAttribute('aria-pressed', 'true');
     dire('Météo. Appuyer sur la saison, le temps ou l\'heure pour changer.');
   }
-  const ecranVent = () => {
-    const f = proche(FORCES, +valeurDe('wind'), x => +x[1]);
-    return {titre: 'Vent', moitie: true, phrase: 'Vent. Sa force, d\'où il vient, et s\'il est régulier.', lignes: [
-      {titre: 'Force', choix: FORCES.map(x => ({label: x[0], sous: x[2], actif: x === f, action: () => regle('wind', x[1])}))},
-      {titre: 'Vient du', colonnes: 4, choix: DIRS.map(x => ({label: x[0], sous: x[2] || '', actif: +valeurDe('windFrom') === x[1], action: () => regle('windFrom', x[1]), phrase: 'Vent du ' + x[0].toLowerCase() + '.'}))},
-      {titre: 'Régularité', colonnes: 2, choix: TYPES.map(x => ({label: x[0], actif: valeurDe('windType') === x[1], action: () => regle('windType', x[1])}))}]};
-  };
+  const ecranVent = () => ({
+    titre: 'Vent', moitie: true, phrase: 'Vent. Force Beaufort, provenance et régime du vent.', lignes: [
+      {titre: 'Force Beaufort', colonnes: 4, choix: BEAUFORT.map((_, force) => {
+        const [nom, plage] = BRISES[force];
+        const intervalle = force ? plage.replace('–', ' à ') + ' nœuds' : 'moins d’un nœud';
+        return {label: nom, sous: 'F' + force + ' · ' + plage + ' nd', actif: +valeurDe('wind') === force,
+          action: () => regle('wind', force), phrase: 'Force ' + force + ', ' + nom.toLowerCase() + ', ' + intervalle};
+      })},
+      {titre: 'Provenance', colonnes: 4, choix: COMPASS.map(([, deg], i) => ({
+        label: DIRS[i], sous: degres(deg), actif: +valeurDe('windFrom') === deg,
+        action: () => regle('windFrom', deg), phrase: 'Vent ' + NOMS_DIR[i] + ', ' + deg + ' degrés'
+      }))},
+      {titre: 'Régime', colonnes: 4, choix: TYPES.map(([label, type]) => ({
+        label, actif: valeurDe('windType') === type, action: () => regle('windType', type),
+        phrase: 'Vent ' + label.toLowerCase() + (type === 'oscillant' ? ', bascules de quinze degrés' : '')
+      }))}
+    ]
+  });
   // ---- RÉGLAGES : son, voix, qualité, sur une seule page
   const QUALITES = [['Automatique', 'auto'], ['Légère', '1'], ['Moyenne', '2'], ['Belle', '4'], ['Superbe', '5']];
   const sonOn = () => !$('bSon')?.classList.contains('coupe'), voixOn = () => $('simple').dataset.voix !== 'non';
@@ -429,19 +444,22 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   vi.id = 'ventIndicateur'; vi.hidden = true;
   vi.innerHTML = `<svg viewBox="-60 -60 120 120" aria-hidden="true">
       <circle r="54" fill="#0b1d3aE6" stroke="#ffd84a" stroke-width="4"/>
-      <g fill="#cfd8e6" font: ><text y="-40" text-anchor="middle" font-size="12" font-weight="800" fill="#ffd84a">AVANT</text></g>
+      <g fill="#cfd8e6"><text y="-40" text-anchor="middle" font-size="12" font-weight="800" fill="#ffd84a">AVANT</text></g>
       <path d="M0-22 C9-12 9 12 6 22 H-6 C-9 12 -9-12 0-22Z" fill="#f4f4ee"/>
       <g id="viFleche"><path d="M0-56 L13-30 L5-30 L5-6 L-5-6 L-5-30 L-13-30Z" fill="#ffd84a" stroke="#0b1d3a" stroke-width="2" transform="rotate(180 0 -31)"/></g>
-    </svg><div class="txt"><b id="viDir"></b><span id="viForce"></span></div>
+    </svg><div class="txt"><small>Vent réel</small><b id="viDir"></b><span id="viForce"></span></div>
     <div id="navInfos" class="txt" hidden>
       <div><small>Vitesse</small><b id="niVitesse"></b></div>
       <div><small id="niCapDeg"></small><b id="niCap"></b></div>
-      <div id="niVentLigne"><small id="niVentNom"></small><b id="niVent"></b></div>
+      <div id="niVentLigne"><small id="niVentNom"></small><b id="niVent"></b><span id="niAngle"></span></div>
       <div><b id="niAllure" class="mot"></b><span id="niDetail"></span></div>
     </div>`;
   document.body.append(vi);
   const NOMS_DIR = ['du nord', 'du nord-est', "de l'est", 'du sud-est', 'du sud', 'du sud-ouest', "de l'ouest", 'du nord-ouest'];
-  const NOMS_BF = ['calme', 'très légère brise', 'légère brise', 'petite brise', 'jolie brise', 'bonne brise', 'vent frais'];
+  const afficher = (id, texte) => {
+    const el = $(id);
+    if (el.textContent !== texte) el.textContent = texte;
+  };
   function ventIndicateur() {
     // En montant dans un voilier, NAVIGATION s'ouvre d'office (le vent et la route comptent) ; fermée pour les autres
     // bateaux. On peut toujours l'ouvrir ou la fermer au bouton.
@@ -454,26 +472,30 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     const bord = !!boat.current && navOuverte;
     vi.hidden = !bord;
     if (!bord || !weather) return;
-    const from = weather.state.windFrom ?? 225, U = weather.state.windSpeed ?? 2.5;
-    // angle du vent par rapport à l'étrave (0 = de face)
-    const rel = from - (boat.state.heading ?? 0);
-    $('viFleche').setAttribute('transform', `rotate(${rel.toFixed(1)})`);
-    $('viDir').textContent = 'Vent ' + NOMS_DIR[Math.round(((from % 360) + 360) % 360 / 45) % 8];
-    const bf = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9].findIndex(v => U < v);
-    $('viForce').textContent = 'Force ' + (bf < 0 ? 6 : bf) + ' · ' + NOMS_BF[bf < 0 ? 6 : bf] + ' · ' + Math.round(U * 1.944) + ' nœuds';
-    // Infos de route (seulement ce qui n'est pas déjà à l'écran : la direction et la force du vent sont juste au-dessus) ;
-    // on reprend les valeurs du tableau de bord, qui reste caché.
-    $('navInfos').hidden = !navOuverte;
-    if (!navOuverte) return;
-    const voile = boat.current.type === 'voile', h = ((boat.state.heading ?? 0) % 360 + 360) % 360;
-    $('niVitesse').textContent = $('hudSpeed').textContent + ' nœuds';
-    $('niCapDeg').textContent = 'Cap ' + $('hudCap').textContent;
-    $('niCap').textContent = 'Vers ' + NOMS_VERS[Math.round(h / 45) % 8];
+    const b = boat.state, voile = boat.current.type === 'voile';
+    const from = weather.state.windFrom ?? 225;
+    const u = (voile ? b.tws : null) ?? weather.state.windSpeed ?? 0;
+    const bf = forceVent(u), rel = from - b.heading;
+    // Le cadran est orienté comme le bateau. La provenance du vent réel,
+    // exprimée dans le nord vrai, ne change pas quand le barreur vire.
+    const fleche = $('viFleche');
+    fleche.style.display = bf ? '' : 'none';
+    const rotation = 'rotate(' + rel.toFixed(1) + ')';
+    if (fleche.getAttribute('transform') !== rotation) fleche.setAttribute('transform', rotation);
+    afficher('viDir', bf ? COMPASS[secteur(from)][0] + ' ' + degres(from) : 'Calme');
+    afficher('viForce', 'F' + bf + ' · ' + noeuds(u) + ' nd' + (bf ? '\n' + BRISES[bf][0] : ''));
+    $('navInfos').hidden = false;
+    afficher('niVitesse', $('hudSpeed').textContent + ' nd');
+    afficher('niCapDeg', 'Cap ' + $('hudCap').textContent);
+    afficher('niCap', 'Vers ' + NOMS_VERS[secteur(b.heading)]);
     $('niVentLigne').hidden = !voile;
-    $('niVentNom').textContent = 'Vent sur le bateau';
-    $('niVent').textContent = $('hudWind').textContent.replace(' nd', ' nœuds');
-    $('niAllure').textContent = $('hudAllure').textContent;
-    $('niDetail').textContent = $('hudSheet').textContent.replace(/ · [↑↓] \S+$/, '');
+    if (voile) {
+      afficher('niVentNom', 'Vent apparent');
+      afficher('niVent', noeuds(b.aws) + ' nd');
+      afficher('niAngle', b.aws < .3 ? 'Calme' : gisement(b.awa));
+    }
+    afficher('niAllure', $('hudAllure').textContent);
+    afficher('niDetail', $('hudSheet').textContent.replace(/ · [↑↓] \S+$/, ''));
   }
   const NOMS_VERS = ['le nord', 'le nord-est', "l'est", 'le sud-est', 'le sud', 'le sud-ouest', "l'ouest", 'le nord-ouest'];
   // Grand bouton d'action, en bas au milieu, quand on s'approche à pied : MONTER À BORD (un bateau du ponton ou de la grève),

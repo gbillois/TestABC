@@ -44,6 +44,7 @@ import {createStreet} from './lac/street.js';
 import {stationnement} from './lac/stationnement.js';
 import {createSpray} from './lac/spray.js';
 import {createWater,projectionMiroir} from './lac/water.js';
+import {BRISES, noeuds, degres} from './lac/vent-voile.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
 import {daylight} from './lac/sun.js';
@@ -581,7 +582,7 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
   };
   expose(first);
   for (const [k, s] of Object.entries(SKIES)) $('sky').add(new Option(s.label, k));
-  for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name, deg));
+  for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name + ' · ' + degres(deg), deg));
   // par défaut, le vent habituel du lac : sud-ouest, force 2 à risées (Windfinder : ~6 nœuds, rafales ~16, secteur SO)
   $('windFrom').value = 225;
   $('windFrom').value = '225';
@@ -621,7 +622,7 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     weather.state.windSpeed = U;
     weather.state.windFrom = +$('windFrom').value;
     water.state.gustiness = {etabli: .2, risees: .7, rafaleux: .95, oscillant: .45}[$('windType').value] ?? (bft >= 2 ? .65 : .3);
-    $('windText').textContent = `force ${bft} (${Math.round(U * 3.6)} km/h), vagues ~${Math.round(water.state.sea.Hs * 100)} cm`;
+    $('windText').textContent = `${BRISES[bft][0]} · force ${bft} · ${noeuds(U)} nd · vagues ≈ ${Math.round(water.state.sea.Hs * 100)} cm`;
     const z = +$('secchi').value;
     water.setSecchi(z);
     $('secchiText').textContent = `${z.toFixed(2).replace('.', ',')} m`;
