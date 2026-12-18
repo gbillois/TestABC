@@ -90,7 +90,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
       }
     }
     aller('depart');
-    dire('Au ponton de la base de voile. Appuyez sur BATEAUX pour monter à bord.');
+    dire('Au ponton de la base de voile. Appuyez sur NAVIGUER pour monter à bord.');
   }
   function stop() { walk = null; }
 
@@ -101,7 +101,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     if (!d.hidden) { fermer(); return; }
     fermer();
     d.hidden = false;
-    dire('Choisissez un bateau.');
+    dire('Naviguer : choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
   function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; }
@@ -111,7 +111,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     if (!d.hidden) { fermer(); return; }
     fermer();
     d.hidden = false;
-    dire('Comment voulez-vous faire le tour du lac ?');
+    dire('Se balader autour du lac : à pied, en vélo ou en Rosalie ?');
     d.querySelector('button')?.focus();
   }
   function allerVers() {
@@ -120,7 +120,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     if (!d.hidden) { fermer(); return; }
     fermer();
     d.hidden = false;
-    dire('Où voulez-vous aller ?');
+    dire('Les lieux : où voulez-vous aller ?');
     d.querySelector('button')?.focus();
   }
   function monter(id) {
@@ -248,7 +248,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
       if (walk.i >= ROUTE.length - 1) {
         walk = null;
         c.heading = pier.heading - 20;
-        dire('Vous êtes au ponton. Appuyez sur BATEAUX pour choisir un bateau.');
+        dire('Vous êtes au ponton. Appuyez sur NAVIGUER pour choisir un bateau.');
         instruments.refresh();
       }
       return;

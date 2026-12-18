@@ -82,11 +82,12 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
     }
     g.restore();
     g.textAlign='center';g.textBaseline='middle';
-    g.fillStyle='#b9d1c9';g.font='29px system-ui';
+    // (gros noms lisibles pour un malvoyant : blanc cerné de sombre, et les lieux du menu LIEUX)
+    g.font='bold 40px system-ui';g.lineJoin='round';
     for(const [a,t] of [
-      [[-588,-504],'Base de voile'],[[-462,336],'Ponton sud'],
-      [[518,334],'Plage'],[[122,-454],'Île aux hérons'],[[246,192],'Jet d’eau']
-    ])g.fillText(t,...screen(a));
+      [[-588,-504],'Base de voile'],[[-610,-215],'Maison bleue'],[[-560,300],'Ponton sud'],
+      [[640,330],'Plage'],[[122,-454],'Île aux hérons'],[[246,192],'Jet d’eau'],[[-250,395],'Jeux']
+    ]){const [x,y]=screen(a);g.lineWidth=7;g.strokeStyle='#08201f';g.strokeText(t,x,y);g.fillStyle='#fffbe8';g.fillText(t,x,y);}
     g.strokeStyle='#f8efd3';g.fillStyle='#f8efd3';g.lineWidth=3;
     for(const a of [base,southBase,[325,139],[751,454]]){
       const [x,y]=screen(a);
@@ -127,8 +128,8 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
       $('mapDistance').textContent=meter(distance(pos,goal))+' · '+cap(bearing(pos,goal));
     }else $('mapDistance').textContent='';
     const [x,y]=screen(pos);
-    g.save();g.translate(x,y);g.scale(1.34,1.34);g.rotate(deg*(boat.current?boat.state.heading:c.heading));
-    g.fillStyle='#a1edda';g.strokeStyle='#092427';g.lineWidth=3.5;
+    g.save();g.translate(x,y);g.scale(2.4,2.4);g.rotate(deg*(boat.current?boat.state.heading:c.heading));
+    g.fillStyle='#ffd84a';g.strokeStyle='#092427';g.lineWidth=3.5;
     g.beginPath();g.moveTo(0,-22);g.lineTo(13,15);g.lineTo(0,9);g.lineTo(-13,15);g.closePath();g.fill();g.stroke();
     g.restore();
     $('mapWind').textContent='Vent du '+cap(weather.state.windFrom)+' · '+Math.round(weather.state.windSpeed*1.944)+' nd';
@@ -143,7 +144,8 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
       preview?preview.description+(best?' Record '+duration(best)+'.':''):'';
   }
   function choose(route,waypoint=null){
-    preview=route;pin=waypoint;zoomed=!!route&&distance(at(c),route.points[0])<110;draw();
+    // (s'ouvre sur tout le lac, avec les noms des lieux ; « Agrandir le parcours » zoome)
+    preview=route;pin=waypoint;zoomed=false;draw();
   }
   for(const r of courses){
     const button=document.createElement('button');
