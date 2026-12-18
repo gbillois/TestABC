@@ -181,7 +181,7 @@ export function createBase(data, {low} = {}) {
     }
   }
   // ---- la grève de la face sud-est, d'après les photos du club (été) : entre le grand bâtiment et l'eau, une bande de
-  // gravier où sont alignés les pédalos colorés et un tapis bleu pour les paddles ; sur la pelouse, deux tentes blanches,
+  // gravier où sont alignés les pédalos colorés et un tapis bleu pour les paddles ; sur la pelouse,
   // des oriflammes bleues, un rack de paddles turquoise, des kayaks jaunes.
   const flags = [];
   {
@@ -228,20 +228,7 @@ export function createBase(data, {low} = {}) {
       rack.rotation.y = yaw;
       group.add(rack);
     }
-    // deux tentes blanches (tonnelles de 3 x 3 m) et deux oriflammes bleues
-    for (const [u, d] of [[4, 11], [26, 9]]) {
-      const [x, z] = at(u, d);
-      const tente = new T.Group(), toile = new T.MeshStandardMaterial({color: 0xf6f6f2, roughness: .7, side: T.DoubleSide});
-      const toit = new T.Mesh(new T.ConeGeometry(2.15, 1.1, 4, 1, true), toile);
-      toit.rotation.y = Math.PI / 4; toit.position.y = 2.75;
-      const jupe = new T.Mesh(new T.CylinderGeometry(2.12, 2.12, .25, 4, 1, true), toile);
-      jupe.rotation.y = Math.PI / 4; jupe.position.y = 2.1;
-      tente.add(toit, jupe);
-      for (const sx of [-1.5, 1.5]) for (const sz of [-1.5, 1.5]) { const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.2, 6), mat(0xdedede)); p.position.set(sx, 1.1, sz); tente.add(p); }
-      tente.position.set(x, h(x, z), z);
-      tente.rotation.y = yaw;
-      group.add(tente);
-    }
+    // Deux oriflammes bleues le long de la rive.
     for (const [u, d] of [[9, 6], [30, 5]]) {
       const [x, z] = at(u, d);
       const of = new T.Group();
