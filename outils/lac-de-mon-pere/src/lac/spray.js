@@ -62,20 +62,25 @@ export function createSpray(low){
       const fx=Math.sin(b.heading*deg),fz=-Math.cos(b.heading*deg);
       const paddle=b.id==='kayak',power=b.type==='moteur',cat=b.id==='dart';
       const u=Math.abs(b.u), blade=b.bladeWet||0;
+      const canot=b.kind==='barque';
       const speed=T.MathUtils.smoothstep(u,1.05,4.7);
       const intensity=power?(.33*Math.abs(b.throttle)+speed*(.39+.031*u)):
         paddle?.135*blade:.32*speed;
-      carry+=(low?891:3672)*intensity*dt;
+      // Le petit hors-bord électrique déplace l'eau sans déjauger.
+      carry+=(low?891:3672)*intensity*(b.electric?.16:1)*dt;
       const emit=Math.floor(carry);
       carry-=emit;
       for(let i=0;i<emit&&live<n;i++){
         const side=random()<.5?1:-1, stern=power&&random()<.38;
         const t=dt*random(), spread=random();
         const fore=paddle?b.bladeX:stern?-b.length*.51:b.length*(.394-.227*(b.planing||0))-.782*spread;
-        const axis=paddle?b.bladeZ:stern?(.219*side*random()):side*(cat?1.179:b.beam*(.302+.139*spread));
+        // Canots très larges à bouchains ronds. Le jet doit naître à
+        // l'extérieur du liston jusque dans le virage, et non au fond.
+        const bord=canot?.521-.058*Math.max(0,fore/b.length/.4)**5:.302+.139*spread;
+        const axis=paddle?b.bladeZ:stern?(.219*side*random()):side*(cat?1.179:b.beam*bord);
         const forward=stern?-random()*.7:b.u*(.33+.36*random());
         const lateral=(paddle?b.bladeSide:side)*(.25+.76*random()+u*random()*(stern?.058:.171));
-        const vy=(.32+.67*random()**1.9)*(stern?2.45:paddle?1.19:1.021+u*.181);
+        const vy=(.32+.67*random()**1.9)*(b.electric?.82:stern?2.45:paddle?1.19:1.021+u*.181);
         const vx=fx*forward-fz*lateral,vz=fz*forward+fx*lateral;
         const k=live*3;
         pos[k]=b.x+fx*(fore-b.u*t)-fz*axis+vx*t;
@@ -83,7 +88,7 @@ export function createSpray(low){
         pos[k+2]=b.z+fz*(fore-b.u*t)+fx*axis+vz*t;
         vel[k]=vx;vel[k+1]=vy-9.81*t;vel[k+2]=vz;
         mass[live]=.984+2.56*random();
-        radius[live++]=(.009+.065*random()**2)*(paddle?.56:1)*(low?1.641:1);
+        radius[live++]=(.009+.065*random()**2)*(b.electric?.42:paddle?.56:1)*(low?1.641:1);
       }
     }
     drops.visible=live>0;

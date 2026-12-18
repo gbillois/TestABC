@@ -5,7 +5,7 @@ import {createCrew} from './equipage.js';
 import {createBoat} from './boat.js';
 import {sailDrive} from './sailing.js';
 import {inflatable,kayak,sailingDinghy} from './props/navigation.js';
-import {createPedalo,createDinghy} from './props/bateaux.js';
+import {CANOT_VERT,CANOT_ROUGE,createPedalo,createDinghy} from './props/bateaux.js';
 import {deg,fwdOf,yawOf} from './props/outils.js';
 import {pier,south,deckAt,pierDistance} from './dock.js';
 import {model} from './models.js';
@@ -18,11 +18,11 @@ export const vessels=[
   {id:'kayak',name:'Kayak',type:'pagaie',slot:14.86,length:4.08,beam:.66,seat:.886,y:-.052},
   {id:'zodiac',name:'Zodiac',type:'moteur',slot:18.46,length:4.93,beam:2.21,seat:1.277,y:0},
   {id:'pedales',name:'Pédalo',type:'pédales',slot:22.49,length:2.88,beam:1.58,seat:1.19,y:-.12},
-  {id:'barque',name:'Canot rouge',type:'moteur',south:true,length:3.23,beam:1.45,seat:1.04,y:-.057},
+  {id:'barque',name:'Canot rouge',type:'moteur',south:true,length:CANOT_ROUGE.L,beam:2*CANOT_ROUGE.B,seat:1.04,y:-.057},
   // Pris directement sur la grève de l'aire (IMG_6501), sans passer par le ponton : la Louisette, petit canot vert à moteur
   // électrique (1,9 m/s, comme un petit zodiac), et le pédalo blanc à dosseret rouge (lent, 1,45 m/s). Leur place sur la
   // grève est celle des objets posés de props.js, qu'on cache pendant la sortie.
-  {id:'lou',name:'Louisette',type:'moteur',like:'barque',electric:true,limit:1.9,length:2.35,beam:1.32,seat:.9,y:-.05,
+  {id:'lou',name:'Louisette',type:'moteur',like:'barque',electric:true,limit:1.9,length:CANOT_VERT.L,beam:2*CANOT_VERT.B,seat:.9,y:-.05,
     shore:{prop:'Louisette',x:LOUISETTE.x,z:LOUISETTE.z,view:'louisette'}},
   {id:'pedalo-greve',name:'Pédalo',type:'pédales',like:'pedales',limit:1.45,length:2.88,beam:1.58,seat:1.19,y:-.12,
     shore:{prop:'pedalo-greve',view:'louisette'}},
@@ -36,7 +36,7 @@ function smallCraft(id){
   if(id==='kayak')return kayak();
   if(id==='zodiac')return inflatable();
   if(id==='pedales')return {group:createPedalo({hull:0xf2eee6,hood:0x9f2737,number:12,pilot:true})};
-  if(id==='barque')return {group:createDinghy({L:3.1,B:.72,color:0xc4161e,inner:0xa81a20,motor:true,plank:true,hump:false})};
+  if(id==='barque')return {group:createDinghy({...CANOT_ROUGE,color:0xc4161e,inner:0xa81a20,motor:true,plank:true,hump:false})};
   if(id==='lou')return {group:createDinghy({name:true,motor:true})};
   if(id==='pedalo-greve')return {group:createPedalo({hull:0xf2f1ec,hood:0xc8202c,number:1,flag:true,pilot:true})};
   return sailingDinghy(id);
@@ -105,16 +105,16 @@ export function craft(data,water,spec,teinte=null) {
   const drive=spec.type==='voile'?sailDrive(data,water,spec.id):powerDrive(water,spec);
   const group=new T.Group();
   group.add(mesh.group);
-  // Masque d'eau : une ellipse invisible à la flottaison, à l'intérieur de la coque, qui n'écrit que la profondeur et
-  // passe juste avant le lac (transparent, ordre -1) : l'eau n'est plus dessinée par-dessus le fond du bateau (on voyait
-  // les vagues à travers le plancher de la Louisette). Pas pour les voiliers, dont le pont est au-dessus de l'eau.
-  // (aussi l'Optimist, dont le fond est sous la flottaison : on voyait l'eau à la place du fond)
+  // Après le dessin du plancher et de l'équipage, avant l'eau et les
+  // embruns. Les canots ouverts fournissent leur propre contour 3D.
   if(spec.type!=='voile'||spec.id==='optimist'){
-    // taille de la coque seule (la boîte englobante comprend voile, livarde ou moteur)
-    const mask=new T.Mesh(new T.CircleGeometry(.5,40),new T.MeshBasicMaterial({colorWrite:false,transparent:true,depthWrite:true}));
-    mask.rotation.x=-Math.PI/2;
-    mask.scale.set(spec.length*.84,spec.beam*.8,1);
-    mask.position.set(spec.id==='optimist'?-.05:0,-spec.y+.025,0);
+    const contour=mesh.group.userData.masqueEau;
+    const mask=new T.Mesh(contour??new T.CircleGeometry(.5,40),new T.MeshBasicMaterial({colorWrite:false,transparent:true,depthWrite:true}));
+    if(!contour){
+      mask.rotation.x=-Math.PI/2;
+      mask.scale.set(spec.length*.84,spec.beam*.8,1);
+      mask.position.set(spec.id==='optimist'?-.05:0,-spec.y+.025,0);
+    }
     mask.renderOrder=-1;
     mask.name='masque-eau';
     mesh.group.add(mask);
@@ -179,16 +179,26 @@ export function createFleet(data,water) {
     return {spec,boat,loc,heading,lines,shore:sh};
   });
   const base=entries[0];
-  const crew=createCrew();
+  const crew=createCrew({joueur:true});
   group.add(crew.root);crew.hide();
   const local=(x,z)=>Math.hypot(x-pier.x,z-pier.z)<52;
   function moor(){
     if(!active)return;
-    const {boat,loc,heading,lines}=active;
-    boat.launch(loc.x,loc.z,heading);boat.update(0);
+    const {boat,loc,heading,lines}=active, p=active.parked;
+    // (débarqué ailleurs qu'à sa place : le bateau reste amarré là où on l'a laissé, au ponton ou sur la rive)
+    if(p)boat.launch(p.x,p.z,p.heading);else boat.launch(loc.x,loc.z,heading);
+    boat.update(0);
     crew.hide();
-    if(active.shore){boat.group.visible=false;api.onShore?.(active.shore.prop,true);}
-    lines.visible=true;active=null;blocking=false;
+    if(active.shore&&!p){boat.group.visible=false;api.onShore?.(active.shore.prop,true);}
+    lines.visible=!p;active=null;blocking=false;
+  }
+  // DÉBARQUER (interface simple) : on descend là où l'on est, près d'un ponton (ou n'importe où sur la rive avec la
+  // Louisette) ; le bateau y reste, et MONTER À BORD le reprend au même endroit.
+  function disembarkHere(){
+    if(!active)return;
+    const s=active.boat.state;
+    active.parked={x:s.x,z:s.z,heading:s.heading};
+    moor();
   }
   function enter(id,x,z,heading) {
     moor();
@@ -196,10 +206,12 @@ export function createFleet(data,water) {
     const next=entries.find(e=>e.spec.id===id)||base;
     elapsed=0; active=next;next.lines.visible=false;next.boat.group.visible=true;
     if(next.shore)api.onShore?.(next.shore.prop,false);
-    const here=x==null?next.loc:{x,z};
-    followYaw=heading??next.heading;
+    const p=next.parked;
+    const here=p??(x==null?next.loc:{x,z});
+    followYaw=p?p.heading:heading??next.heading;
     previousLook=0;previousPitch=-6;orbitTime=0;
-    next.boat.launch(here.x,here.z,followYaw,x==null?1.48:0);
+    next.boat.launch(here.x,here.z,followYaw,x==null&&!p?1.48:0);
+    next.parked=null;
     crew.mount(next.boat.deck,next.boat.state);
   }
   // Contrôle la proue, le milieu et le tableau, sur la largeur de la coque.
@@ -314,6 +326,8 @@ export function createFleet(data,water) {
     camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
   }
   function boarding(x,z){
+    // un bateau laissé au ponton ou sur la rive : on y remonte à moins de 4 m
+    for(const e of entries)if(e.parked&&Math.hypot(x-e.parked.x,z-e.parked.z)<4)return {id:e.spec.id,south:!!e.spec.south,shore:!!e.shore,parked:true};
     // Sur la grève : le bateau posé le plus proche, à moins de 5 m.
     // (3,5 m : au lancement, le personnage est à 4,3 m de la Louisette, le bouton MONTER À BORD n'apparaît qu'en s'approchant)
     let shore=null,best=3.5;
@@ -347,7 +361,7 @@ export function createFleet(data,water) {
     const bearing=(Math.atan2(v.x-s.x,s.z-v.z)/deg+360)%360;
     return {bearing,distance:distance(v,s),bearingOffset:wrap(bearing-s.heading)};
   }
-  const api={group,entries,update,eye,enter,moor,disembark,boarding,home,
+  const api={group,entries,update,eye,enter,moor,disembark,disembarkHere,boarding,home,
     get state(){return (active||base).boat.state;},
     set showCrew(value){showCrew=!!value;},get showCrew(){return showCrew;},
     get voyage(){return voyage;},

@@ -126,7 +126,10 @@ function dinghyShape(L,B) {
   return {point,length};
 }
 
-export function createDinghy({L=2.46, B=.858, color=0x304846, inner=0x2d4944, name=false,
+export const CANOT_VERT = {L:2.46,B:.858};
+export const CANOT_ROUGE = {L:3.1,B:.72};
+
+export function createDinghy({L=CANOT_VERT.L, B=CANOT_VERT.B, color=0x304846, inner=0x2d4944, name=false,
                              motor=false, plank=true, hump=true}={}) {
   const {point, length} = dinghyShape(L,B);
   const m = model();
@@ -247,6 +250,21 @@ export function createDinghy({L=2.46, B=.858, color=0x304846, inner=0x2d4944, na
   const sternHeight=.511;
   // Moteur hors-bord sur le tableau.
   if (motor) {
+    // Fermer la baignoire dans le retour du plat-bord. Reprendre le
+    // profil de la coque, y compris la tonture, avec 1 cm de prise
+    // dans la paroi. Ce couvercle écrit seulement dans la profondeur.
+    const [hauteur,retrait]=rail[20];
+    const contour=[0,hauteur,0], triangles=[];
+    for(let i=0;i<160;i++) {
+      const p=point(i/80-1,hauteur,retrait-.01);
+      contour.push(p.x,p.y,p.z);
+      triangles.push(0,1+(i+1)%160,i+1);
+    }
+    const couvercle=new T.BufferGeometry();
+    couvercle.setAttribute('position',new T.Float32BufferAttribute(contour,3));
+    couvercle.setIndex(triangles);
+    boat.userData.masqueEau=couvercle;
+    boat.userData.assise = new T.Vector3(-L*.287,.4345,hump?-.354:-.27);
     const m = new T.Group();
     const cowl = new T.Mesh(new RoundedBoxGeometry(.42, .36, .3, 4, .08), new T.MeshStandardMaterial({color: 0xe4e4e0, roughness: .35}));
     cowl.position.set(-.12, .32, 0);
@@ -264,7 +282,8 @@ export function createDinghy({L=2.46, B=.858, color=0x304846, inner=0x2d4944, na
     boat.add(m);
     // Le moteur pivote sur sa chaise pour barrer ; la poignée (bout de la barre) dans le repère du moteur.
     boat.userData.motor = m;
-    boat.userData.tillerTip = new T.Vector3(.46, .25, 0);
+    // Point de prise mesuré sur la barre, à une demi-paume du bout.
+    boat.userData.tillerTip = new T.Vector3(0,-.196,0).applyEuler(tiller.rotation).add(tiller.position);
   }
   boat.userData.size = {halfL: L / 2, halfW: B + .06};
   return boat;
