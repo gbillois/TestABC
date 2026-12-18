@@ -403,7 +403,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   document.body.append(barre);
   maintenu($('sFrein'), 'forward', -1);
   $('sVue').onclick = e => { e.currentTarget.blur(); if (autour?.actif) dire(autour.basculerVue() === 'yeux' ? 'Vue dans les yeux.' : 'Vue de derrière.'); else if (boat.current) $('changeView')?.click(); };
-  let navOuverte = false;
+  let navOuverte = false, bateauNav = null;
   bNav.onclick = e => {
     e.currentTarget.blur();
     navOuverte = !navOuverte;
@@ -443,6 +443,13 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const NOMS_DIR = ['du nord', 'du nord-est', "de l'est", 'du sud-est', 'du sud', 'du sud-ouest', "de l'ouest", 'du nord-ouest'];
   const NOMS_BF = ['calme', 'très légère brise', 'légère brise', 'petite brise', 'jolie brise', 'bonne brise', 'vent frais'];
   function ventIndicateur() {
+    // En montant dans un voilier, NAVIGATION s'ouvre d'office (le vent et la route comptent) ; fermée pour les autres
+    // bateaux. On peut toujours l'ouvrir ou la fermer au bouton.
+    const id = boat.current?.id ?? null;
+    if (id !== bateauNav) {
+      bateauNav = id;
+      if (id) { navOuverte = boat.current.type === 'voile'; bNav.setAttribute('aria-pressed', String(navOuverte)); }
+    }
     // (le cadran du vent ne s'affiche qu'avec NAVIGATION, avec les infos de route : demande du propriétaire)
     const bord = !!boat.current && navOuverte;
     vi.hidden = !bord;
