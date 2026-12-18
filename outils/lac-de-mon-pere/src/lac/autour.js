@@ -36,6 +36,7 @@ export function createAutour({controls, camera, promeneurs}) {
     if (!st.actif) return;
     if (c.mode !== 'autour') { st.actif = false; promeneurs.monture(null); return; }   // une autre vue a été choisie
     if (!st.A) { st.A = promeneurs.monture(st.type); if (!st.A) return; st.A.yaw = NaN; }
+    const inv = document.getElementById('back'); if (inv && !inv.hidden) inv.hidden = true;   // (pas d'invite « rejoindre le ponton » en balade)
     const k = code => keys?.has(code);
     const avant = (k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) + Math.max(0, controls.touch.forward);
     const frein = (k('KeyS') || k('ArrowDown') ? 1 : 0) + Math.max(0, -controls.touch.forward);

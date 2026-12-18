@@ -728,7 +728,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const r = new T.Mesh(new T.CylinderGeometry(.26, .26, .08, 16).rotateZ(Math.PI / 2), noir); r.position.set(x, .26, z); g.add(r); r.userData.roue = true;
     }
     const bx = (mat, sx, sy, sz, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); g.add(m); };
-    bx(vert, 2 * lx + .1, .06, zA - zR, 0, .3, (zA + zR) / 2);                     // châssis
+    // châssis ouvert au milieu (les pieds et le pédalier passent dans le vide) : deux plateaux de côté, deux traverses
+    for (const sx of [-1, 1]) bx(vert, lx - .38, .06, zA - zR, sx * (.38 + (lx - .38) / 2), .3, (zA + zR) / 2);
+    for (const z of [zA - .12, zR + .12]) bx(vert, 2 * lx, .06, .24, 0, .3, z);
     for (const x of [-lx, lx]) bx(vert, .05, .05, zA - zR + .2, x, .45, (zA + zR) / 2);
     bx(creme, 1.1, .08, .45, 0, f.selle.y - .04, f.selle.z - .02);                 // banquette
     bx(creme, 1.1, .5, .06, 0, f.selle.y + .25, f.selle.z - .26);                  // dossier
@@ -766,7 +768,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // place la monture à l'abscisse s du chemin (sens dir), à la vitesse v ; renvoie {x, y, z, yaw}
   function piloter(A, s, dir, v, dt, out) {
     chemin.en(s, Pj);
-    const lat = dir * (A.role === 'ville' ? .45 : .6), x = Pj.x + Pj.nx * lat, z = Pj.z + Pj.nz * lat;
+    // (la Rosalie, large de 1,4 m, roule au milieu du chemin ; le vélo et le marcheur tiennent leur droite)
+    const lat = A.rosalie ? 0 : dir * (A.role === 'ville' ? .45 : .6), x = Pj.x + Pj.nx * lat, z = Pj.z + Pj.nz * lat;
     const yawT = Math.atan2(dir * Pj.tx, dir * Pj.tz);
     if (Number.isNaN(A.yaw)) A.yaw = yawT;
     A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
