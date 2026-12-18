@@ -3,16 +3,23 @@
 // Chaque coupe va de la limite nord à la limite sud. La rue, les deux
 // bandes latérales et les clôtures utilisent les mêmes points.
 import * as T from 'three';
+import {monde} from './maison-bleue.js';
 
 // Les deux chapeaux blancs du portillon se lisent séparément sur
 // l'orthophoto. Le premier tronçon reste dans l'axe des deux piliers.
 export const portillon = [-762.846,-246.97];
-export const jardin = [[-761.94,-251],[-763.121,-245.75],[-766.72,-227.45],[-771.9,-223.8]];
+export const jardin = [[-761.94,-251],[-763.121,-245.75],[-766.72,-227.45],monde(19,20.78)];
+export const angleSud=monde(19,27.15);
+export const coinEst=monde(-1.72,21.19), coinOuest=monde(-8.92,21.38);
+export const fondMuret=[-803.5,-229.96];
+// Les accotements devant l'allée ne mesurent qu'environ 1,10 m.
+// Les chapeaux du portail sont en retrait dans la propriété. Ils ne
+// donnent pas l'alignement du muret blanc qui longe la rue.
 const profils = [
-  [jardin.at(-1), [-773.46,-216.35]],
-  [[-792.85,-229.05],[-794.24,-221.05]],
-  [[-797.95,-230.05],[-799.09,-221.96]],
-  [[-803.5,-231.1],[-804.32,-222.31]],
+  [jardin.at(-1), angleSud],
+  [coinEst,monde(-1.72,27.46)],
+  [coinOuest,monde(-8.92,27.64)],
+  [fondMuret,monde(-13.23,28.7)],
   [[-825,-231.43],[-825.55,-224.31]],
   [[-840,-232.46],[-840.53,-225.4]],
   [[-853.5,-233.42],[-854,-229.4]],
@@ -115,7 +122,7 @@ export function mursImpasse(B, ground, fence) {
   const alignement = (x0,x1,k) => [cote(x0,k), ...profils.map(p=>p[k]).filter(([x])=>x<x0&&x>x1), cote(x1,k)];
   for (const [a,b] of [[-803.5,-809.65],[-814,-822],[-825.8,-831.8],[-836.5,-845],[-849,-864]]) fence(alignement(a,b,0));
   const chaperon = color(0xd0cec5);
-  const angle = [[-765.9,-204.95],[-769.6,-214.31],[-773.46,-216.35],[-778.8,-217.26]];
+  const angle = [[-765.9,-204.95],[-769.6,-214.31],angleSud,cote(-778.8,1)];
 
   for (const [a,b] of [[null,null],[-782.45,-800.7],[-804.3,-817.8],[-821.2,-831.4],[-835.2,-844.8],[-849,-854.3]]) {
     const pts=a == null ? angle : alignement(a,b,1);

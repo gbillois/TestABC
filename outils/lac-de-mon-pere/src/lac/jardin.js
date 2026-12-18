@@ -2,7 +2,7 @@
 // les appuis du marcheur et les collisions utilisent les mêmes cotes.
 import * as T from 'three';
 import {angle, monde, local, point, marche, numero, fin} from './maison-bleue.js';
-import {portillon, jardin} from './impasse.js';
+import {portillon, jardin, coinEst, coinOuest, fondMuret} from './impasse.js';
 
 const couleur=h=>new T.Color(h);
 const blanc=couleur(0xecebe4), inox=couleur(0xa6a7a0), metal=couleur(0x515047);
@@ -10,8 +10,10 @@ const chene=couleur(0x60412e), pierre=couleur(0xbeb39a), terre=couleur(0x5d4934)
 const [uP,vP]=local(...portillon);
 const haut=1.054, giron=.364, n=11;
 const longueur=haut+giron*n;
-const dansCour=(u,v)=>v>=4.15 && v<=20.21 &&
-  u>=-9.03+1.63*T.MathUtils.smoothstep(v,16.3,20.2) && u<=-2.94;
+const vPortail=19.32, gauche=-7.26, droite=-2.886;
+const entree=(u,v)=>u>=-9.03+1.77*T.MathUtils.smoothstep(v,16.24,19.28) && u<=droite;
+const dansCour=(u,v)=>v>=4.15 && (v<vPortail ? entree(u,v) :
+  v<21.38 && u>=-8.92 && u<=-1.72);
 const terrasse=(u,v)=> (u> -3.58 && u<8.57 && v>4.13 && v<6.36 && u+v<13.36)
   || (u>6.97 && u<8.57 && v> -4.18 && v<=4.13);
 
@@ -78,7 +80,30 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
   }
   dalle(-4.18,4.14,()=>6.98,()=>8.57,couleur(0xbeb092),17);
   dalle(4.14,6.36,()=>-3.586,v=>Math.min(8.57,13.36-v),couleur(0xbeb092),17);
-  dalle(4.156,20.21,v=>-9.03+1.63*T.MathUtils.smoothstep(v,16.3,20.2),v=>v<6.36?-3.586:-2.94,couleur(0xb4a995),18,.021,.229);
+  dalle(4.156,vPortail,v=>-9.03+1.77*T.MathUtils.smoothstep(v,16.24,19.28),v=>v<6.36?-3.586:droite,couleur(0xb4a995),18,.021,.229);
+  // Deux retours arrondis depuis chaque pilier jusqu'à l'alignement
+  // de la rue. Même section pour la maçonnerie et le béton à son pied.
+  const retour=(u,fin)=>{
+    const [a,b]=local(...fin);
+    const cote=Math.sign(a-u), rayon=Math.abs(u-a);
+    const ligne=[[u,vPortail],[u,b-rayon]];
+    for(let i=1;i<=9;i++){
+      const t=i*Math.PI/18;
+      ligne.push([a-cote*rayon*Math.cos(t),b-rayon*(1-Math.sin(t))]);
+    }
+    return ligne;
+  };
+  const gaucheCour=retour(gauche,coinOuest),droiteCour=retour(droite,coinEst);
+  function seuil(i,j) {
+    const a=gaucheCour[i],b=droiteCour[i],t=j/26;
+    const u=T.MathUtils.lerp(a[0],b[0],t), v=T.MathUtils.lerp(a[1],b[1],t);
+    return point(u,v,g(u,v)+.021);
+  }
+  const ciment=couleur(0xb8ae9a);
+  for(let i=1;i<gaucheCour.length;i++)for(let j=0;j<26;j++) {
+    const ps=[seuil(i-1,j),seuil(i-1,j+1),seuil(i,j+1),seuil(i,j)];
+    B.quad(...ps,ciment,7,ps.map(p=>[p.x,p.z]));
+  }
   // Dalles de raccord à l'escalier du perron et accès à la porte basse.
   function chemin(a,b,axe,largeur) {
     const N=Math.ceil((b-a)/.33);
@@ -121,16 +146,27 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
   // deux lisses du côté jardin et lattes de chêne à sommet en pointe.
   const pied=(p)=>sol(...p);
   const V=(a,y)=>new T.Vector3(a[0],y,a[1]);
-  function mur(a,b,y0,y1) {
+  function mur(a,b,y0,y1,angles) {
     const dx=b[0]-a[0],dz=b[1]-a[1], L=Math.hypot(dx,dz), rot=Math.atan2(dz,dx);
-    const q=(t,v=0)=>[a[0]+dx*t-dz*v/L,a[1]+dz*t+dx*v/L];
+    const q=(t,v=0)=>{
+      const direction=angles ? T.MathUtils.lerp(angles[0],angles[1],t) : rot;
+      return [a[0]+dx*t-Math.sin(direction)*v,a[1]+dz*t+Math.cos(direction)*v];
+    };
     const y=t=>T.MathUtils.lerp(y0,y1,t);
     function bande(h0,h1,d,co,pat,off=0){
       const pt=(t,s,h)=>V(q(t,s*d*.5+off),y(t)+h);
       for(const e of [-1,1]){
         const j=e<0?0:1,k=1-j;
-        B.quad(pt(j,e,h0),pt(k,e,h0),pt(k,e,h1),pt(j,e,h1),co,pat);
-        B.quad(pt(j,e,h0),pt(j,e,h1),pt(j,-e,h1),pt(j,-e,h0),co,pat);
+        const face=[pt(j,e,h0),pt(k,e,h0),pt(k,e,h1),pt(j,e,h1)];
+        if(angles){
+          const n=i=>new T.Vector3(e*Math.sin(angles[i]),0,-e*Math.cos(angles[i]));
+          const uv=face.map(p=>[p.x+p.z,p.y]);
+          B.tri(face[0],face[1],face[2],co,pat,uv[0],uv[1],uv[2],[n(j),n(k),n(k)]);
+          B.tri(face[0],face[2],face[3],co,pat,uv[0],uv[2],uv[3],[n(j),n(k),n(j)]);
+        }else{
+          B.quad(...face,co,pat);
+          B.quad(pt(j,e,h0),pt(j,e,h1),pt(j,-e,h1),pt(j,-e,h0),co,pat);
+        }
       }
       B.quad(pt(0,-1,h1),pt(1,-1,h1),pt(1,1,h1),pt(0,1,h1),co,pat);
     }
@@ -159,8 +195,8 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
     barrer(q,q,.32);
   };
   const bout=(v)=>monde(uP,vP+v);
-  const rive=[bout(.858),jardin[1],jardin[2],jardin[3],[-792.85,-229.05]];
-  const hauteurs=[niveauP+.529,niveauP+.532,pied(rive[2])+.522,pied(rive[3])+.522,2.52];
+  const rive=[bout(.858),jardin[1],jardin[2],jardin[3],coinEst];
+  const hauteurs=[niveauP+.529,niveauP+.532,pied(rive[2])+.522,pied(rive[3])+.522,2.48];
   mur(jardin[0],bout(-.858),pied(jardin[0])+.53,niveauP+.529);
   for(let j=1;j<rive.length;j++)mur(rive[j-1],rive[j],hauteurs[j-1],hauteurs[j]);
   for(const side of [-1,1])pilier(bout(.731*side),niveauP,angle,1.265);
@@ -175,13 +211,24 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
   bloc(uP+.25,vP+.73,niveauP+.97,.017,.041,.035,metal);
   bloc(3.43,20.329,1.908,.425,.196,.396,couleur(0xc9c6bc),3);
 
-  const A=[-797.5,-229.95],D=[-793.3,-229.15],h=1.956;
-  const az=Math.atan2(.8,4.2);
-  pilier([-793.075,-229.11],h,az,1.541);
-  pilier([-797.726,-229.994],h,az,1.541);
-  portes.push({hinge:A,end:D,y:h-.011,style:'coulissant',hauteur:1.287,
-    dedans:[-795.4,-235],nom:'portail-allee'});
-  mur([-797.882,-230.041],[-803.5,-231.1],h+.566,2.732);
+  const h=1.897;
+  for(const [ligne,fin] of [[gaucheCour,2.616],[droiteCour,2.48]]){
+    const centre=monde(...ligne[0]);
+    pilier(centre,h,angle,1.475);
+    for(let i=1;i<ligne.length;i++){
+      const altitude=j=>T.MathUtils.lerp(2.42,fin,j/(ligne.length-1));
+      const direction=j=>angle+Math.PI/2+(ligne===gaucheCour ? 1 : -1)*Math.max(0,j-1)*Math.PI/18;
+      mur(monde(...ligne[i-1]),monde(...ligne[i]),altitude(i-1),altitude(i),[direction(i-1),direction(i)]);
+    }
+  }
+  portes.push({hinge:monde(gauche+.154,vPortail),end:monde(droite-.154,vPortail),
+    y:h+.009,style:'coulissant',hauteur:1.287,dedans:monde(-5,17),nom:'portail-allee'});
+  mur(coinOuest,fondMuret,2.616,2.772);
+  // Gorge du rail, bande de roulement inox et butée, sur la partie
+  // utile et sous le refoulement. Les roues du vantail suivent ce rail.
+  bloc(-7.133,vPortail-.3,h-.012,8.396,.118,.023,metal);
+  bloc(-7.133,vPortail-.3,h+.011,8.396,.025,.018,inox);
+  bloc(-11.324,vPortail-.3,h,.051,.157,.129,metal);
   // Pierre calcaire à joints décalés. Les deux soutènements suivent la
   // pente, les lits ont des longueurs indépendantes et une arase plane.
   function soutenement(u,debut,fin,rel,hauteur,n) {

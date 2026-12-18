@@ -20,7 +20,7 @@ import {passengerCar, van} from './vehicles.js';
 import {maisonBleue} from './maison-bleue.js';
 import {abords} from './jardin.js';
 import {fruitiers} from './cerisier.js';
-import {impasse, jardin, mursImpasse} from './impasse.js';
+import {impasse, jardin, angleSud, mursImpasse} from './impasse.js';
 import {motorhomeArea} from './aire.js';
 import {accotements} from './accotements.js';
 import {flagRig} from './flags.js';
@@ -771,7 +771,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   const contour = [[-757.3,-281],[-757.4,-258.2],[-761,-258],[-761,-251.3], ...jardin];
   const bord = (i, cote) => {
     if (i===entreeNord) return jardin.at(-1);
-    if (i===entreeSud) return [sud[0] + (-773.46-sud[0])*.43, sud[1] + (-216.35-sud[1])*.43];
+    if (i===entreeSud) return [sud[0] + (angleSud[0]-sud[0])*.43, sud[1] + (angleSud[1]-sud[1])*.43];
     if (cote === 1) return off(i,-HALF-2 - 4.2*(1-T.MathUtils.smoothstep(i,entreeSud,iS)));
     // Intersection de la normale à la route avec la limite des jardins.
     const {x,z,nx,nz}=S[i];

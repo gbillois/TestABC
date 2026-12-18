@@ -23,7 +23,7 @@ export const numero=u=>T.MathUtils.clamp(1+Math.floor((u-depart)/pas),0,marches)
 export function profilMaison(x,z,y) {
   if(x < -803 || x> -772 || z< -260 || z> -226) return y;
   const [u,v]=local(x,z);
-  if(u < -11 || u>12 || v< -7 || v>20.24) return y;
+  if(u < -13 || u>12 || v< -7 || v>21.38) return y;
   const melange=(a,b,d)=>T.MathUtils.lerp(a,b,1-T.MathUtils.smoothstep(d,0,1));
   // Terrasse et dalle du rez-de-jardin. Faible pente d'écoulement.
   y=melange(y,.937-.016*(u-6.8)-.006*v,
@@ -32,7 +32,12 @@ export function profilMaison(x,z,y) {
   // Le dénivelé de la descente est repris par les deux murs de pierre.
   const h=solGarage+.0352*Math.max(0,v-4.18);
   const a=T.MathUtils.smoothstep(v,16.3,20.2);
-  return melange(y,h,Math.max((-9+a*1.54-u)/1.16,(u+3.33)/.92,(v-18.38)/1.72,(-v-2)/2.3));
+  y=melange(y,h,Math.max((-9+a*1.54-u)/1.16,(u+3.33)/.92,(v-18.38)/1.72,(-v-2)/2.3));
+  // Le rail du coulissant se prolonge à plat derrière la clôture
+  // jusqu'au bout de la course, côté haie. L'allée rejoint la rue
+  // par un tablier légèrement en éventail.
+  return melange(y,1.876,Math.max((-11.64-u)/1.32,(u+2.67)/.91,
+    (18.7-v)/1.95,(v-19.51)/1.66));
 }
 
 const col=h=>new T.Color(h), bleu=col(0x739bb9), blanc=col(0xf6f5ee), socle=col(0xe4e4dc);
