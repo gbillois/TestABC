@@ -1,4 +1,8 @@
-# Reprise du travail (état au 17 décembre 2026, cinquième séance)
+# Reprise du travail
+
+Pour la promenade, les abords de la maison, les bâtiments et les bassins, suivre désormais [le contrôle du tour](CONTROLE-TOUR.md). Le tracé se lit dans le jeu compilé. Les anciens fichiers temporaires du 17 décembre ne sont plus nécessaires.
+
+## Archives du 17 décembre 2026, cinquième séance
 
 Branche : `claude/elegant-ride-mmfcx4` (tout est poussé). `main` n'est pas encore mis à jour avec ce travail.
 

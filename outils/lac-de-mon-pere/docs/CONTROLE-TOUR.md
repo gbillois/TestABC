@@ -1,0 +1,55 @@
+# Contrôler le tour du lac
+
+Les sources éditables sont dans `outils/lac-de-mon-pere`. Le jeu livré dans `lac-de-mon-pere` doit être reconstruit avec son propre script. Depuis la racine du dépôt, dans deux terminaux distincts, lancer d'abord
+
+```sh
+bash outils/lac-de-mon-pere/fabriquer.sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+Puis lancer les vérifications dans le second terminal
+
+```sh
+cd outils/lac-de-mon-pere
+node tools/controle-tour.cjs --geometrie
+# Les étapes suivantes nécessitent Playwright avec Chromium disponible dans le chemin de modules de Node.
+# LAC_URL peut désigner une autre instance locale du jeu compilé.
+node tools/controle-tour.cjs
+node tools/controle-tour.cjs --leger
+export LAC_OUT=/tmp/lactour
+node tools/tour-aerien.cjs --pied
+python3 tools/comparer-tour.py
+```
+
+Les deux derniers scripts partagent le même dossier de sortie. Le premier exporte les 981 stations du jeu chargé, 40 vues aériennes et, avec `--pied`, 99 vues au sol. Le second utilise les dépendances Python de `tools/bake.py`, conserve les tuiles dans `tools/.cache` et produit les planches de comparaison et `calage.csv`. Il ne réécrit aucune donnée du jeu. Le nord est en haut sur les vues aériennes. Le cadrage du rendu couvre **178 m** au niveau du lac. Les toits et les arbres, en perspective, peuvent paraître décalés vers les bords.
+
+## Contrôle géométrique du 18 décembre 2026
+
+Le repère métrique est celui de `tools/bake.py`, en Lambert 93. Le lac est à 215,70 m NGF. La trace d'origine a été établie dans [OpenStreetMap](https://www.openstreetmap.org/copyright) puis échantillonnée dans `promeneurs-osm.js`. Les déports et les largeurs de `chemin.js` viennent des vues de la [BD ORTHO de l'IGN](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities) demandées à 20 cm par pixel. Les coupes utilisent la médiane de 13 profils transversaux sur 3,2 m de longueur. La mesure retient une bande claire de 2 à 4,9 m. La passerelle, la plage et le parvis de la base sont traités visuellement car plusieurs revêtements s'y confondent.
+
+Sur **711 coupes retenues**, les écarts absolus entre la bande claire et les axes comparés sont les suivants.
+
+| Grandeur | Moyenne | Médiane | 90e centile |
+| --- | ---: | ---: | ---: |
+| Axe initial issu d'OSM | 0,50 m | 0,30 m | 1,15 m |
+| Axe recalé du jeu | 0,13 m | 0,10 m | 0,30 m |
+| Largeur du jeu par rapport à la bande détectée | 0,20 m | 0,11 m | 0,47 m |
+
+Ces chiffres mesurent le calage sur les images qui ont servi aux corrections. Une ombre, un tronc, un banc, un terre-plein clair et le choix du seuil de luminance influencent la mesure. Ils ne constituent pas une précision topographique. Les liaisons sous couvert sont interpolées. Les résultats peuvent changer avec le millésime des tuiles de l'IGN.
+
+## Ce que vérifie le test
+
+- Les arêtes des blocs calcaires, les normales des maisons, les marges et la surface nette du dallage découpé autour des quatre bassins.
+- Le passage sur la boucle entière avec les commandes de marche, par petits pas. En parallèle, la hauteur, le masque du chemin et les obstacles à l'axe et à 80 cm de chaque côté, soit 58 860 points.
+- L'impasse, le trajet du jardin au ponton, le barrage, les passerelles, la terrasse du snack et les approches du bord des quatre bassins. Les bassins arrêtent la marche. Il n'y a pas de commande de nage pour le joueur.
+- Les troncs, la représentation des arbres au loin et de près, la position des fleurs et de l'herbe par rapport aux revêtements et la stabilité d'un échantillon de brins quand la caméra change de case. Les chiffres de végétation additionnent plusieurs observations des mêmes zones.
+
+Ces contrôles complètent les vues en jeu. Ils ne détectent pas tous les contacts entre accessoires, les reflets ou une ombre instable.
+
+## Autres données de référence
+
+- [BD TOPO de l'IGN](https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetCapabilities) pour l'hydrographie, les routes et le bâti. Les petits bras sans polygone complet ont une largeur estimée.
+- [LiDAR HD de l'IGN](https://geoservices.ign.fr/lidarhd) pour les hauteurs de couronnes et le relief des toitures. Voir `tools/cimes.py` et `tools/toitures.py`. Un sommet de houppier n'indique pas la position exacte du tronc. Pentes, ouvertures et couleurs non visibles sur les photos restent des interprétations.
+- [Base de voile](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/la-base-de-voile.html), [Ludolac](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/le-ludolac.html), [tour du lac](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/le-lac.html) et maquettes fournies avec les références. Les photographies privées restent hors du dépôt.
+
+© IGN, Licence Ouverte 2.0. © contributeurs OpenStreetMap, ODbL.
