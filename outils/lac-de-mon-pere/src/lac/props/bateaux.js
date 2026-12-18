@@ -10,7 +10,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {model} from '../models.js';
-import {loft, tube, bar, seeded} from './outils.js';
+import {loft, tube, bar, seeded, textTexture} from './outils.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const mix = T.MathUtils.lerp;
@@ -78,16 +78,6 @@ export function nameTexture() {
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
-}
-
-function textTexture(draw, w = 256, h = 128) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
   return t;
 }
 
@@ -289,156 +279,7 @@ export function createDinghy({L=CANOT_VERT.L, B=CANOT_VERT.B, color=0x304846, in
   return boat;
 }
 
-// ---------------------------------------------------------------- pédalo
-// Deux flotteurs à bouchains souples et pont moulé. La coque remonte sous
-// l'étrave, avec un liston, deux baignoires, la transmission et le capot arrière.
-export function createPedalo({hull=0xf2f1ec, hood=0xc8202c, number=null, flag=false, detail=true, pilot=false}={}) {
-  const m=model();
-  const H=1.41, B=.789, cream=0xf0f0eb, steel=0x9ca7a9, rubber=0x272d31;
-  const lower = new T.Color(hull).multiplyScalar(.82);
-  const dark = new T.Color(hull).multiplyScalar(.43);
-  const pow = (v,p) => Math.sign(v)*Math.pow(Math.abs(v),p);
-  const across = u => Math.sqrt(Math.max(0,1-Math.abs(2*u-1)**8));
-  for (const s of [-1,1]) {
-    const section = (u,v) => {
-      const t=2*u-1, a=v*2*Math.PI;
-      const end=across(u), lift=.218*Math.max(0,t)**3+.06*Math.max(0,-t)**4;
-      const cy=.262+.62*lift;
-      return V(t*H,cy+(.242-lift*.38)*end*pow(Math.sin(a),.634),
-        s*(.488-.057*t*t+.302*end*pow(Math.cos(a),.612)));
-    };
-    m.grid(section,detail ? 56 : 33,detail ? 32 : 20,[0,-1,0],lower,'body');
-  }
-  m.box([-.013,.411,0],[2.655,.208,1.502],hull,'body',.098);
-  m.box([-.012,.512,0],[2.734,.079,1.598],hull,'body',.039);
-  // Liston continu dans le joint des deux demi-coques.
-  for(const s of [-1,1]){
-    const points=[[-1.33,.516,s*.616],[-1.272,.511,s*.742],[-1.17,.503,s*.794],
-      [.724,.503,s*.793],[1.191,.507,s*.791],[1.346,.536,s*.679],[1.397,.544,s*.584]];
-    m.line(points,.0168,rubber,'rubber',6);
-    m.line(points.map(([x,y,z])=>[x,y+.018,z]),.0095,steel,'chrome',5);
-    // Flanc creux et banquette avant avec prises moulées.
-    m.box([.118,.608,s*.729],[2.361,.201,.151],hull,'body',.063);
-    m.box([.989,.664,s*.692],[.511,.211,.144],hull,'body',.068);
-    m.box([-.598,.697,s*.705],[.597,.35,.167],hull,'body',.08,[0,0,-.268]);
-    m.box([-.181,.543,s*.335],[.56,.116,.557],hull,'body',.049);
-    m.box([-.437,.727,s*.338],[.124,.446,.559],hull,'body',.061,[0,0,.207]);
-    m.box([.443,.561,s*.345],[.799,.023,.54],dark,'trim',.011);
-    m.box([.453,.581,s*.345],[.704,.018,.446],lower,'rubber');
-    m.line([[-.894,.826,s*.716],[-.81,.928,s*.723],[-.472,.925,s*.727],
-      [-.349,.777,s*.723]],.015,steel,'chrome',7);
-    if(detail) {
-      for(let j=0;j<9;j++) m.box([.207+j*.061,.593,s*.345],[.018,.012,.379],hull,'trim');
-      for(const x of [-.333,.307,.929]) m.cylinder([x,.581,s*.796],[x,.581,s*.805],.009,steel,'chrome');
-      if(pilot&&s===-1)continue;
-      const crank = s*.071;
-      for(const z of [.203,.472]) {
-        const d=(z<.4 ? -1 : 1);
-        m.cylinder([.475,.762,s*z],[.475+d*crank,.762-.068*d,s*z],.014,steel,'chrome');
-        m.box([.475+d*crank,.762-.068*d,s*z],[.092,.047,.124],rubber,'rubber',.014,[0,0,.17*d]);
-      }
-    }
-  }
-  m.box([-.998,.611,0],[.73,.178,1.478],hull,'body',.088);
-  m.box([.289,.626,0],[1.708,.247,.165],hull,'body',.078);
-  m.cylinder([.475,.762,-.608],[.475,.762,.608],.019,steel,'chrome');
-  // Coiffe arrondie du pédalier et poignée jaune.
-  m.box([.511,.726,0],[.504,.295,.144],hull,'body',.071);
-  m.line([[.862,.61,.039],[.873,.806,.019],[.839,.891,.012],[.671,.92,.008]],
-    .025,0xe39c21,'body',9);
-  m.cylinder([.626,.93,.003],[.771,.908,.011],.036,0xe4a227,'trim',14);
-  // Pontage avant, puits d'amarrage et gorge du cordage.
-  m.box([1.116,.629,0],[.556,.191,1.473],hull,'body',.095);
-  m.box([1.313,.724,0],[.166,.077,1.269],hull,'body',.038);
-  m.line([[1.217,.735,-.654],[1.339,.761,-.598],[1.352,.764,-.348],
-    [1.352,.767,.347],[1.339,.761,.598],[1.217,.735,.654]],.023,hull,'body',8);
-  if (detail) {
-    for(const z of [-.333,.333]) {
-      // Gorge évasée, rainure noire et bague métallique noyée dans le pontage.
-      m.grid((u,v)=>{
-        const a=u*Math.PI*2,r=.044+.132*v;
-        return V(1.122+r*Math.sin(a)*.95,.725+.042*Math.sin(Math.PI*v),z+r*Math.cos(a));
-      },32,9,[0,1,0],hull,'body');
-      m.cylinder([1.122,.721,z],[1.122,.729,z],.05,rubber,'trim',20);
-      m.add(new T.TorusGeometry(.041,.007,7,21),steel,'chrome',[1.122,.737,z],[Math.PI/2,0,0]);
-      m.cylinder([1.122,.731,z-.024],[1.122,.746,z+.026],.012,steel,'chrome');
-    }
-    m.line([[.46,.658,-.709],[.707,.714,-.66],[.877,.764,-.593],[1.074,.744,-.594],
-      [1.306,.791,-.54],[1.402,.718,-.564],[1.433,.317,-.59]],.013,0xb7af97,'trim',7);
-    m.box([1.291,.771,-.557],[.116,.022,.054],steel,'chrome',.01);
-    m.cylinder([1.29,.784,-.612],[1.289,.785,-.466],.012,steel,'chrome');
-  }
-  const hx=-.911,hy=.652,R=.367,W=1.361;
-  const capPoint=(t,v,d=0)=>V(hx+(R+d)*Math.sin(t),hy+(R+d)*Math.cos(t),v);
-  function patch(lo,hi,n0,n1,d,tint) {
-    m.grid((u,v)=>capPoint(mix(lo,hi,u),mix(n0,n1,v),d),25,2,[0,1,0],tint,'body');
-  }
-  patch(-1.571,1.571,-W/2,W/2,0,hood);
-  for(const s of [-1,1]) {
-    m.grid((u,v)=>{
-      const p=capPoint(Math.PI*(u-.5),s*W/2);
-      return V(hx+v*(p.x-hx),hy+(p.y-hy)*v,p.z);
-    },24,3,[0,0,s],hood,'body');
-    patch(-1.571,1.571,s*(W/2-.078),s*(W/2-.058),.0015,new T.Color(hood).multiplyScalar(.74));
-    m.box([hx,.624,s*.665],[.903,.062,.083],hood,'body',.03);
-  }
-  m.cylinder([hx+.291,hy+.29,-.665],[hx+.291,hy+.29,.665],.016,steel,'chrome');
-  const g=m.finish('pédalo');
-  if (number!=null) {
-    const tex=textTexture((c,w,h)=>{
-      c.fillStyle='#eeeae5'; c.fillRect(0,0,w,h);
-      c.fillStyle='#151a23'; c.textAlign='center'; c.textBaseline='middle';
-      c.font='900 157px Arial'; c.fillText(String(number),w/2,h*.536);
-    },192,192);
-    const label=loft((u,v)=>capPoint(.98-v*1.11,(u-.5)*.367,.004),4,16,[.5,.5,V(0,1,0)],true);
-    g.add(new T.Mesh(label,new T.MeshStandardMaterial({map:tex,side:T.DoubleSide,roughness:.43})));
-  }
-  if(flag){
-    const pole = new T.Group();
-    pole.add(new T.Mesh(bar(V(0,0,0),V(0,1.416,0),.011),
-      new T.MeshStandardMaterial({color:steel,roughness:.28,metalness:.61})));
-    const q=loft((u,v)=>V(-u*(.189-.126*v),.651+.762*v,
-      (-.273+.206*v)*u+(.029+.033*u)*Math.sin(7*u+v*2)*u),18,14,null,true);
-    const fabric=textTexture((c,w,h)=>{
-      c.fillStyle='#f6f1e7';c.fillRect(0,0,w,h);
-      c.fillStyle='#b4222c';c.beginPath();c.moveTo(w,.34*h);c.lineTo(0,.63*h);c.lineTo(w,.72*h);c.fill();
-    },128,256);
-    pole.add(new T.Mesh(q,new T.MeshStandardMaterial({map:fabric,side:T.DoubleSide,roughness:.92})));
-    pole.position.set(1.165,.679,.651);pole.rotation.x=-.217;pole.rotation.z=.014;
-    g.add(pole);
-    const lettering=textTexture((c,w,h)=>{
-      c.font='bold italic 56px Arial';c.fillStyle='#253851';c.textAlign='center';
-      c.fillText('BLUMARINE',w/2,h*.8,w*.96);
-    },384,78);
-    const badge=new T.Mesh(new T.PlaneGeometry(.384,.086),
-      new T.MeshStandardMaterial({map:lettering,alphaTest:.3,roughness:.56}));
-    badge.position.set(.991,.656,.811);
-    g.add(badge);
-  }
-  if(pilot){
-    const cranks=[];
-    for(const z of [-.204,-.472]){
-      const arm=model();
-      arm.cylinder([0,0,0],[.097,0,0],.014,steel,'chrome');
-      const crank=arm.finish('Manivelle');
-      crank.position.set(.475,.762,z);
-      const pedal=new T.Mesh(new RoundedBoxGeometry(.092,.044,.124,2,.014),new T.MeshStandardMaterial({color:rubber}));
-      pedal.position.x=.097;crank.add(pedal);g.add(crank);
-      cranks.push([crank,pedal]);
-    }
-    const appuis=g.userData.pedales=cranks.map(()=>({point:V(),angle:0}));
-    g.userData.spin=phase=>cranks.forEach(([crank,pedal],i)=>{
-      crank.rotation.z=phase+(1-i)*Math.PI;
-      const appui=appuis[i];
-      appui.point.copy(pedal.position).applyEuler(crank.rotation).add(crank.position);
-      appui.angle=.5+.321*Math.sin(crank.rotation.z);
-      pedal.rotation.z=appui.angle-crank.rotation.z;
-    });
-  }
-  g.userData.size={halfL:H,halfW:B};
-  return g;
-}
-
+export {createPedalo} from './pedalo.js';
 
 // ---------------------------------------------------------------- Optimist
 // Prame de 2,31 x 1,13 m : fond plat à bouchains vifs, tableaux plats à l'avant (étroit) et à l'arrière.

@@ -406,8 +406,11 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   group.userData.reeds = reeds.count;
   group.userData.triangles = () => triangles(group);
   group.userData.reedsAt = reeds.at;
+  const fanion=group.getObjectByName('pedalo-greve');
 
   function update(dt, time, env, state, camera) {
+    if(fanion?.visible&&(!camera||camera.position.distanceToSquared(fanion.position)<180**2))
+      fanion.userData.vent(dt,water.state,fanion.rotation.y);
     const u = reeds.uniforms;
     reeds.select();
     u.time.value = time;

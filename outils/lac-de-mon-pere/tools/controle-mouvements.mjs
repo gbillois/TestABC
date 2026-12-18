@@ -7,6 +7,21 @@ import {vestiaire,choisirTenue} from '../src/lac/vestiaire.js';
 import {NB_FILS} from '../src/lac/voyageurs/patron.js';
 import {modeles} from '../src/lac/voyageurs/tenues.js';
 import {deriveNuages} from '../src/lac/clouds.js';
+import {createTrail} from '../src/lac/trail.js';
+
+// Au démarrage, avant même que la coque prenne de la vitesse, les aubes
+// brassent l'eau. Isoler cet effet du sillage commun aux bateaux.
+for(const low of [false,true]){
+  for(const id of ['pedales','pedalo-greve']){
+    const eau=createTrail(low),s={id,type:'pédales',x:0,z:0,u:0,length:2.88,beam:1.58,
+      heading:0,heel:0,phase:0,cadence:0,throttle:0};
+    const ecume=()=>eau.map.image.data.reduce((total,x,i)=>total+(i%4===2?x:0),0);
+    eau.update(1/30,s);assert.equal(ecume(),0);
+    s.cadence=5.47;s.throttle=1;
+    for(let i=0;i<8;i++){s.phase+=s.cadence/30;eau.update(1/30,s);}
+    assert.ok(ecume()>0,'Remous de la roue du '+id);
+  }
+}
 
 const vent=new T.Vector2(14,-2);
 for(const hz of [24,30,60,120]) {

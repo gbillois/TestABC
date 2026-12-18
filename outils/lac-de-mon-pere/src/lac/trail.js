@@ -66,25 +66,25 @@ export function createTrail(low=false) {
     }
   }
 
-  function disturb(s,u,x,z){
+  function disturb(s,u,x,z,reste){
     const d=s.heading*deg,fx=Math.sin(d),fz=-Math.cos(d);
     const seed=(a,b,r,y,p,f)=>press(x+(fx*a-fz*b)*scale,z+(fz*a+fx*b)*scale,r,y,p,f);
     const L=s.length, B=s.beam;
-    const paddle=s.id==='kayak', cat=s.id==='dart', prop=s.type==='moteur';
+    const paddle=s.id==='kayak', cat=s.id==='dart', prop=s.type==='moteur', pedalo=s.type==='pédales';
     const drive=clamp(Math.abs(u)*.385,0,1);
     const heavy=drive*(paddle?.43:cat?.69:1)+.71*clamp((Math.abs(u)-2.85)/9.6,0,1);
     const aft=u<0?-1:1, trim=s.planing||0;
     const bow=L*aft*(.385-.276*trim), stern=-L*aft*.452;
     const turbulence=(.625+.235*Math.sin(time*17)+.14*Math.sin(time*39));
-    const radius=paddle?.224:cat?.296:.326+B*.074;
+    const radius=paddle?.224:cat?.296:pedalo?.258:.326+B*.074;
     if(heavy>.001){
-      // Deux étraves et deux tableaux séparés pour le catamaran.
-      for(let j=0;j<(cat?2:1);j++){
-        const a=cat?(j?1:-1)*1.063:0;
+      // Distinguer les deux flotteurs du catamaran et du pédalo.
+      for(let j=0;j<(cat||pedalo?2:1);j++){
+        const a=(j?1:-1)*(cat?1.063:pedalo?.459:0);
         seed(bow,a,radius*1.41,.054*heavy,.00265*heavy,.44*heavy);
         seed(bow-.69*aft,a,radius*1.625,-.034*heavy,-.0027*heavy,.16*heavy);
         for(const side of [-1,1]){
-          const lateral=cat?.137:Math.min(B*.41,.83);
+          const lateral=cat?.137:pedalo?.185:Math.min(B*.41,.83);
           const f=heavy*(1+clamp(s.heel*side*1.97,-.6,.6));
           seed(bow-.38*aft,a+side*lateral,radius,.036*f,.002*f,(.5+.45*trim)*f);
           seed(stern,a+side*(lateral+.088),radius*.93,-.023*f,-.0017*f,.534*f);
@@ -99,15 +99,22 @@ export function createTrail(low=false) {
       seed(s.bladeX,s.bladeZ,.306,-.016*f,-.0093*f,.653*f);
       seed(s.bladeX-.23,side*1.13,.37,.025*f,.0042*f,.336*f);
     }
-    if(prop||s.id==='pedales'){
+    if(pedalo){
+      // Six aubes par tour. Reconstituer la phase à chacun des sous-pas
+      // de la grille, même quand deux frappes tombent sur la même image.
+      const phase=(s.phase-reste*s.cadence)*6;
+      const f=Math.abs(s.throttle), coup=(.5+.5*Math.cos(phase))**3;
+      const sens=Math.sign(s.throttle), bras=.114*Math.sin(phase*.5);
+      seed(-1.22,bras,.326,-.029*coup*f,-.006*f*coup,.51*f*coup);
+      seed(-1.22-.31*sens,-bras,.401,.026*coup*f,.0043*f*Math.sin(phase),.32*f*(.34+coup));
+    }
+    if(prop){
       const f=Math.abs(s.throttle);
-      const wake=prop?.89: .472;
-      const off=prop?.527:-.08;
       for(let j=0;j<4;j++){
         const b=Math.sin(18*time+j)*.104+j*(.094*s.rudder+.038*Math.cos(time*16));
         const force=f*(1-j*.128);
-        seed(-L*.447-off-j*.225*aft,b,.436+.091*j,force*.058*Math.sin(j+time*22),
-          .012*force*Math.sin(time*39+j*.68),wake*force*(1.07+.45*turbulence));
+        seed(-L*.447-.527-j*.225*aft,b,.436+.091*j,force*.058*Math.sin(j+time*22),
+          .012*force*Math.sin(time*39+j*.68),.89*force*(1.07+.45*turbulence));
       }
     }
   }
@@ -165,7 +172,7 @@ export function createTrail(low=false) {
     for(let i=1;i<=steps;i++){
       time+=step;lag-=step;
       advance(s?.u||0);
-      if(s)disturb(s,s.u,lerp(lastX,s.x,i/steps)*scale-left,lerp(lastZ,s.z,i/steps)*scale-top);
+      if(s)disturb(s,s.u,lerp(lastX,s.x,i/steps)*scale-left,lerp(lastZ,s.z,i/steps)*scale-top,lag);
     }
     if(s){lastX=s.x;lastZ=s.z;}
     previousBoat=s?.id;

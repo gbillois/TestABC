@@ -95,6 +95,61 @@ async function mesurer() {
       bilan.images++;
     }
   }
+  // Mesurer la semelle déformée dans le repère du patin mobile. Le point
+  // visé par la cinématique inverse pourrait être exact sans que le pied
+  // dessiné touche le caoutchouc. Tester les deux phases et les deux bords.
+  const ped=bilan.pedalo={appuis:0,pireEcart:0,sousPied:Infinity,main:0,genou:Infinity,course:0,avantBras:Infinity};
+  function distanceSegment(p,a,b){
+    const ab=b.clone().sub(a);
+    const f=p.clone().sub(a).dot(ab)/ab.lengthSq();
+    return p.distanceTo(a.clone().addScaledVector(ab,Math.min(1,Math.max(0,f))));
+  }
+  for(const id of ['pedales','pedalo-greve']){
+    boat.enter(id,-459,-102,108);
+    const {boat:{deck:g,update,state:s}}=boat.entries.find(e=>e.spec.id===id);
+    const acteur=g.getObjectByName('Tenue');
+    const os=k=>g.worldToLocal(acteur.skeleton.getBoneByName(k).getWorldPosition(repere)).clone();
+    const pos=acteur.geometry.getAttribute('position');
+    const semelle=[[],[]];
+    for(let i=0;i<pos.count;i++)if(pos.getY(i)<.012)semelle[pos.getX(i)>0?1:0].push(i);
+    const versPont=g.matrixWorld.clone(),versPatin=g.matrixWorld.clone(),v=repere.clone();
+    let bas=Infinity,haut=-Infinity;
+    for(const barre of [-1,0,1])for(let i=0;i<64;i++){
+      s.heel=.094*Math.sin(i*.27);
+      s.phase=Math.PI*i/32;
+      s.rudder=barre;
+      s.stroke=1;
+      update(0,{rudder:s.rudder});
+      boat.eye(camera,{heading:0,pitch:-52},true,0);
+      g.updateWorldMatrix(true,false);
+      g.updateMatrixWorld(true); // actualise aussi la matrice inverse de liaison des maillages animés
+      versPont.copy(g.matrixWorld).invert().multiply(acteur.matrixWorld);
+      const main=os('RightHandMiddle1');
+      ped.main=Math.max(ped.main,main.distanceTo(g.userData.prise));
+      const hanche=os('RightUpLeg'),cuisse=os('RightLeg'),cheville=os('RightFoot');
+      const coude=os('RightForeArm'),poignet=os('RightHand');
+      ped.genou=Math.min(ped.genou,main.distanceTo(cuisse));
+      for(let j=0;j<=16;j++){
+        const q=repere.copy(coude).lerp(poignet,j/16);
+        ped.avantBras=Math.min(ped.avantBras,distanceSegment(q,hanche,cuisse),distanceSegment(q,cuisse,cheville));
+      }
+      const genou=os('LeftLeg').y;
+      bas=Math.min(bas,genou);haut=Math.max(haut,genou);
+      for(const [j,{piece}] of g.userData.pedales.entries()){
+        const inverse=versPatin.copy(piece.matrixWorld).invert().multiply(acteur.matrixWorld);
+        let contact=Infinity;
+        for(const k of semelle[j]){
+          acteur.getVertexPosition(k,v);
+          ped.sousPied=Math.min(ped.sousPied,repere.copy(v).applyMatrix4(versPont).y);
+          v.applyMatrix4(inverse);
+          if(Math.abs(v.x)<.051&&Math.abs(v.z)<.063)contact=Math.min(contact,v.y);
+        }
+        ped.pireEcart=Math.max(ped.pireEcart,Math.abs(contact-.022));
+        ped.appuis++;
+      }
+    }
+    ped.course=Math.max(ped.course,haut-bas);
+  }
   return bilan;
 }
 async function verifier(){
@@ -119,6 +174,10 @@ async function verifier(){
     assert.ok(bilan.ecart<.034,'Main décalée de la barre franche');
     assert.ok(bilan.dehors>120&&bilan.pixels>6000,'Les deux témoins doivent se voir');
     assert.equal(bilan.fuites,0,'Eau visible dans la coque');
+    const p=bilan.pedalo;
+    assert.ok(p.appuis===768&&p.pireEcart<.004,'Décalage des semelles du pédalo');
+    assert.ok(p.main<.034&&p.genou>.126&&p.avantBras>.128,'Prise de la barre du pédalo');
+    assert.ok(p.sousPied>.351&&p.course>.12,'Course du pédalier');
   } finally {await navigateur.close();}
 }
 verifier().catch(e=>{ console.error(e);process.exitCode=1; });

@@ -118,3 +118,13 @@ export function waterMask(obj, halfL, halfW) {
   obj.add(mask);
   return mask;
 }
+
+export function textTexture(draw, w = 256, h = 128) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}

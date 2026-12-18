@@ -48,7 +48,7 @@ function powerDrive(water,spec) {
   const limit=spec.limit??(spec.id==='zodiac'?12.4:motor?5.39:paddle?3.46:2.19);
   const s={};
   function reset(x,z,heading,u=0){
-    Object.assign(s,{x,z,u,v:0,heading,heel:0,pitch:0,y:0,phase:0,stroke:0,rudder:0,
+    Object.assign(s,{x,z,u,v:0,heading,heel:0,pitch:0,y:0,phase:0,cadence:0,stroke:0,rudder:0,
       throttle:0,r:0,bladeWet:0,bladeSide:1,planing:0,reverse:false,auto:false});
   }
   function update(dt,input) {
@@ -59,7 +59,8 @@ function powerDrive(water,spec) {
     s.throttle=damp(s.throttle,drive,load?7:motor?2.36:4.7,dt);
     // Temps mort entre deux coups de pagaie, puis poussée quand la pale est immergée.
     s.stroke=damp(s.stroke,Math.abs(drive),drive?8:3.41,dt);
-    s.phase=(s.phase+dt*s.throttle*(paddle?4.71:5.47))%(Math.PI*2);
+    s.cadence=s.throttle*(paddle?4.71:5.47);
+    s.phase=(s.phase+dt*s.cadence)%(Math.PI*2);
     const acceleration=motor?limit*.472:paddle?2.91:1.85;
     const power=paddle?.12+1.76*Math.sin(s.phase)**2:1;
     const drag=acceleration/(limit*limit);
@@ -128,7 +129,8 @@ export function craft(data,water,spec,teinte=null) {
     mesh.group.position.y=spec.y;
     mesh.group.rotation.set(s.heel,0,s.pitch,'XZY');
     mesh.pose?.(s,dt);
-    mesh.group.userData.spin?.(s.phase);
+    mesh.group.userData.spin?.(s.phase,s.rudder);
+    mesh.group.userData.vent?.(dt,water.state,group.rotation.y,s.u);
   }
   function eye(camera,look){
     const sail=spec.type==='voile';
@@ -316,7 +318,7 @@ export function createFleet(data,water) {
     followYaw+=wrap(s.heading-followYaw)*(1-Math.exp(-dt*5.7));
     const a=deg*(followYaw+look.heading);
     const sail=spec.type==='voile', fast=Math.abs(s.u);
-    const boom=(sail?spec.id==='optimist'?7.66:12.3:spec.id==='kayak'?6.89:8.42)+fast*.119;
+    const boom=(sail?spec.id==='optimist'?7.66:12.3:spec.id==='kayak'?6.89:spec.type==='pédales'?5.96:8.42)+fast*.119;
     const dist=boom*Math.max(1,Math.min(1.46,1.06/camera.aspect));
     const pitch=clamp(look.pitch,-47,53)*deg;
     const targetHeight=sail?spec.id==='optimist'?1.06:2.12:.671;

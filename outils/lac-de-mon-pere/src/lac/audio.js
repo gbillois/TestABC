@@ -230,7 +230,7 @@ export function createAudio(data, opts = {}) {
       fade(v.pan.pan, clamp(pan, -.96, .96), Math.min(.075, response))
       fade(v.filter.frequency, clamp(cutoff, 120, ac.sampleRate * .48), response)
       const t = ac.currentTime
-      rate *= 1 + .027 * noise(.67 * t, 31 * v.phase) + .014 * noise(1.79 * t, 91 * v.phase)
+      if(v!==beds.pedalier)rate *= 1 + .027 * noise(.67 * t, 31 * v.phase) + .014 * noise(1.79 * t, 91 * v.phase)
       fade(v.source.playbackRate, rate, v.silent ? .009 : response)
     }
     v.silent = silent
@@ -383,10 +383,11 @@ export function createAudio(data, opts = {}) {
       mix(beds.electrique,(.004+th*.03)*near,stern.pan,2200+2600*th,.55+.75*th,.1)
       mix(beds.propeller,(.002+th*.018)*near,stern.pan,500+800*th,.8+.3*th,.1)
     } else mix(beds.electrique,0,0)
-    // Pédalo : la roue à aubes au rythme du pédalier (un tour par seconde à vitesse de croisière).
+    // La boucle de six coups dure une seconde à un tour par seconde.
     if(pedal){
       const cad=Math.abs(b.throttle), at=locate(b.x,b.y+.2,b.z)
-      mix(beds.pedalier,(.01+.05*cad)*(cad>.03?1:0)/Math.hypot(1,at.distance/8),at.pan,4800,.45+.75*cad,.15)
+      beds.pedalier.startOffset=Math.abs(b.phase)/(2*Math.PI)
+      mix(beds.pedalier,(.01+.05*cad)*(cad>.03?1:0)/Math.hypot(1,at.distance/8),at.pan,4800,Math.abs(b.cadence)/(2*Math.PI),.052)
     } else mix(beds.pedalier,0,0)
     if(!hand)wetSide=0
     if(!motor&&!hand)return

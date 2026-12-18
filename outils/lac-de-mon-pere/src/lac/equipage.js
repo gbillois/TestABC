@@ -120,9 +120,9 @@ const POULIE = {caravelle: [-2.18, .46, 0], optimist: [-.58, .26, 0], dart: [-1.
 // Place du siège dans le repère du pont (x vers l'avant, y vers le haut, z vers tribord), celle de crew.js.
 function siege(id, sail, w) {
   const cat = id === 'dart', opt = id === 'optimist', pedal = id === 'pedales', motor = id === 'zodiac', kayak = id === 'kayak';
-  const x = kayak ? -.202 : motor ? -.901 : pedal ? -.226 : cat ? -1.039 : opt ? -.49 : -1.27;
+  const x = kayak ? -.202 : motor ? -.901 : pedal ? -.266 : cat ? -1.039 : opt ? -.49 : -1.27;
   // (Optimist : l'enfant assis sur le plat-bord, plus haut et plus dehors que le fond du cockpit ; vérificateur : « à genoux »)
-  const y = kayak ? .228 : motor ? .527 : pedal ? .601 : cat ? .74 : opt ? .53 : .493;
+  const y = kayak ? .228 : motor ? .527 : pedal ? .63 : cat ? .74 : opt ? .53 : .493;
   const z = sail ? w * (cat ? 1.12 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : 0;
   return V(x, y, z);
 }
@@ -178,6 +178,11 @@ export function createCrew({joueur = false, nom = 'aventurier', taille = 1, tenu
     const respiration=.012*Math.sin(elapsed*1.78);
     eDos.set((sail ? -hike : kayak ? .14 + .08 * Math.sin(s.phase || 0) : canot ? -.044 : zodiac?.41:pedal?.11:.02)+respiration,
       canot ? -.43-.11*s.rudder : kayak?.25*s.stroke*Math.cos(s.phase):0, clamp(-(s.heel||0)*.44,-.093,.093), 'YXZ');
+    if(pedal){
+      eDos.x+=.017*s.stroke*Math.cos(2*s.phase);
+      eDos.y=-.068+.047*s.stroke*Math.cos(s.phase);
+      eDos.z+=.028*s.stroke*Math.sin(s.phase);
+    }
     // La tête regarde vers l'avant du bateau (ou vers la voile), avec un peu de vie.
     const fwd = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), -theta);
     const yaw = clamp(Math.atan2(fwd.x, fwd.z) * .75, -1.1, 1.1);
@@ -232,11 +237,12 @@ export function createCrew({joueur = false, nom = 'aventurier', taille = 1, tenu
         p.z-=.117*Math.cos(angle)+h*Math.sin(angle);
         return p;
       };
-      mainD = V(.088, .765, -.046); mainG = V(-.028, .729, -.722);
+      mainD=greement.prise.clone();mainG=V(-.082,.681,-.66);
       Object.assign(appuis,{piedG:cheville(1),piedD:cheville(0),
         chevilleG:-greement.pedales[1].angle,chevilleD:-greement.pedales[0].angle,
         genouG:V(.1,1,.3),genouD:V(-.1,1,.3),
-        paumeG:V(0,-1,0),doigtsG:V(0,-.11,1),paumeD:V(0,-1,0),doigtsD:V(0,-.07,1),serre:.33});
+        paumeG:V(0,-1,0),doigtsG:V(.08,-.41,1),serreG:.23,
+        paumeD:V(.05,-1,-.12),doigtsD:V(-1,-.35,.446-.21*s.rudder),serreD:.88});
     } else {
       mainG = V(seat.x + .4, seat.y + .15, seat.z - .2); mainD = V(seat.x + .4, seat.y + .15, seat.z + .2);
     }
@@ -249,7 +255,7 @@ export function createCrew({joueur = false, nom = 'aventurier', taille = 1, tenu
       rope.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
     toModel(mainG); toModel(mainD);
-    poleG = V(.7, -1, -.4); poleD = canot?V(-.86,-.2,-1):V(-.7, -1, -.4);
+    poleG = V(.7, -1, -.4); poleD = canot?V(-.86,-.2,-1):pedal?V(-1.18,-.56,-.52):V(-.7, -1, -.4);
     H.asseoir({
       // (catamaran : assis sur la coque au vent, genoux pliés, pieds sur le trampoline — vérificateur : jambes tendues au milieu)
       bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak ? 'kayak' : 'banc',
