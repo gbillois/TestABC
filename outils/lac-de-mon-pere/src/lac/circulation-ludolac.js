@@ -1,3 +1,5 @@
+import {distanceContour} from './contour.js';
+
 // Axes de la maquette Ludolac, x et z dans le jeu, y au-dessus du
 // dallage. Les extrémités au niveau zéro sont les pieds des escaliers.
 // Un étage est accessible par sa rampe ou ses marches uniquement.
@@ -11,10 +13,29 @@ export const passerelles = [
   {largeur:2.45, axe:[[607,567.5,3.49],[612.95,564.7,3.49]]},
 ];
 
+// Sur la terrasse à 3,49 m, on peut rejoindre l'autre volée en passant
+// devant le comptoir. La demi-coupole occupe le sud-ouest du disque.
+// Limites et centres des tables mesurés sur A_terrasse et A_mobilier.
+const jonction=[[574.49,552.52],[578.13,549.15],[587,557.8],[591,558.28],[585.02,563.2]];
+const tables=[[604.23,570.76],[605.26,566.81],[601.29,567.77],[602.32,563.82],[598.35,564.77],[599.37,560.82]];
+function terrasseLibre(x,z) {
+  if(x<574||x>610||z<549||z>584)return false;
+  const u=x-594.6, v=z-572.8;
+  if (u*.71325-v*.70091<.5) return false;
+  const r2=u*u+v*v;
+  if (r2<5.13**2 || (r2>14.61**2 && distanceContour(x,z,jonction)>-.29))return false;
+  return !tables.some(([a,b])=>(x-a)**2+(z-b)**2<1.46**2);
+}
+
+// Les deux escaliers qui rejoignent la pelouse ont des appuis hors
+// de la grande dalle. Niveler la première marche de la maquette.
+export const appuis = [passerelles[1].axe[0],passerelles[2].axe[0]];
+
 // 0 au sol, valeur positive sur une passerelle, -1 contre un garde-corps
 // ou une marche inaccessible. Le déplacement à pied est découpé par 15 cm.
 export function niveauPasserelle(x,z,actuel=0) {
-  if (x<565 || x>635 || z<514 || z>580) return 0;
+  if (actuel>3.29 && terrasseLibre(x,z))return 3.49;
+  if (x<565 || x>635 || z<514 || z>584) return actuel>.2?-1:0;
   let d=Infinity, h=0, demi=0;
   for (const {largeur,axe} of passerelles) for (let i=1;i<axe.length;i++) {
     const [a,b,y]=axe[i-1], [c,f,H]=axe[i], dx=c-a, dz=f-b;

@@ -228,8 +228,11 @@ export function createControls(camera, dom, data, water, boat) {
     const canWalk=(x,z)=>{
       if (deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
       const niveau=niveauPasserelle(x,z,passerelle);
-      return niveau>=0 && (niveau>0 || !data.dansBassin(x,z,.21)) &&
-        !isWater(x,z) && data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
+      // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée
+      // sous les pieds ne doit pas barrer l'accès au snack.
+      if (niveau!==0) return niveau>0;
+      return !data.dansBassin(x,z,.21) && !isWater(x,z) &&
+        data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
     };
     const steps=s.mode==='pied'?Math.max(1,Math.ceil(Math.hypot(vx,vz)/.15)):1;
     for(let i=0;i<steps;i++){

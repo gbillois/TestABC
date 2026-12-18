@@ -5,6 +5,7 @@ import {avecBras, creuserRives, niveauRiviere} from './hydrologie.js';
 import {DALLE, surDalle, dansBassin} from './ludolac-modele.js';
 import {distanceContour} from './contour.js';
 import {squareSud} from './voirie-rives.js';
+import {appuis} from './circulation-ludolac.js';
 import {distBase, NIVEAU_BASE} from './basevoile.js';
 import {berth, entrance, pier} from './dock.js';
 import {baiePlage, calerPlage} from './sols-plage.js';
@@ -91,11 +92,16 @@ function aplanirLudolac(grilles, h0) {
       const x = g.x0 + (i + .5) * g.cell;
       if (x < x0 || x > x1) continue;
       const d = distanceContour(x, z, DALLE);
-      if (d >= 9) continue;
+      const pied=Math.min(...appuis.map(([a,b])=>Math.hypot(a-x,b-z)));
+      if (d >= 9 && pied>=5.9) continue;
       const t = Math.max(0, (d - 3) / 6), a = t * t * (3 - 2 * t);
       const k = i + j * g.w;
       const sol = niveau - (dansBassin(x, z, g.cell * 1.45) ? .16 : .04);
       g.y[k] = sol * (1 - a) + g.y[k] * a;
+      if (pied<5.9 && d>0) {
+        const q=Math.max(0,(pied-3.1)/2.8);
+        g.y[k]=niveau-.006+(g.y[k]-niveau+.006)*q*q*(3-2*q);
+      }
     }
   }
   return niveau;
