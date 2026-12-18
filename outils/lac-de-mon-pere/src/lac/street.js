@@ -17,6 +17,9 @@
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {passengerCar, van} from './vehicles.js';
+import {maisonBleue} from './maison-bleue.js';
+import {abords} from './jardin.js';
+import {fruitiers} from './cerisier.js';
 import {impasse, jardin, mursImpasse} from './impasse.js';
 import {motorhomeArea} from './aire.js';
 import {accotements} from './accotements.js';
@@ -224,7 +227,9 @@ uniform vec4 saison;
     float wave = .5 + .5 * cos(fract(x) * 6.2832);
     float edge = smoothstep(.0, .14, fract(u.y));
     float id = sh1(vec2(floor(x), row));
-    diffuseColor.rgb *= (.72 + .28 * wave) * mix(.45, 1., edge) * (.86 + .26 * id);
+    vec2 fp=fwidth(u);
+    float motif=(.72 + .28 * wave) * mix(.45, 1., edge) * (.86 + .26 * id);
+    diffuseColor.rgb *= mix(motif,.819,smoothstep(.35,1.1,max(fp.x,fp.y)));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .05), .35 * smoothstep(.55, .8, sfbm(vPuv * 1.5)));
   } else if (pt == 13.) {
     vec2 p = vPuv / vec2(.418,.291);
@@ -242,6 +247,52 @@ uniform vec4 saison;
     vec2 fiber = vPuv;
     float grain = sn(fiber*vec2(4.,118.)) + .65*sn(fiber*vec2(19.,278.));
     diffuseColor.rgb *= .6 + .42 * grain + .15 * sn(vWp.xz*1.6);
+  } else if (pt == 15.) {
+    // Chaux vieillie sur les clôtures. Les traces restent au même
+    // endroit sur la maçonnerie, indépendamment du calepinage.
+    vec2 st = vec2(vWp.x+vWp.z,vWp.y);
+    float patine=sfbm(st*vec2(.78,2.1));
+    float tache=smoothstep(.52,.81,patine*.66+.5*sfbm(st*12.));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.39,.406,.33),tache*.66)
+      *(.828+.31*patine+.139*(sn(st*74.)-.5));
+  } else if (pt == 16.) {
+    vec3 n=normalize(cross(dFdx(vWp),dFdy(vWp)));
+    vec3 dir=normalize(vWp-cameraPosition);
+    vec3 r=reflect(dir,n);
+    vec2 st=vec2(r.x-r.z,r.y);
+    float horizon=smoothstep(-.03,.024,r.y-.06-.146*sfbm(vec2(st.x*14.,st.y*2.)));
+    vec3 vue=mix(vec3(.074,.091,.065),vec3(.346,.473,.585),horizon);
+    float fresnel=.356+.59*pow(1.-abs(dot(n,dir)),3.);
+    float rideau=1.-smoothstep(.113,.414,min(vPuv.x,1.-vPuv.x)+vPuv.y*.048);
+    vec3 piece=vec3(.018,.021,.022)+vec3(.205,.198,.176)*rideau*(.67+.33*sin(vPuv.x*93.));
+    diffuseColor.rgb=mix(piece,vue,fresnel);
+    roughAdd=-.722;
+  } else if (pt == 17. || pt == 19.) {
+    // Dallage calcaire et petits pavés du jardin, joints légèrement
+    // irréguliers. Filtrer la ligne au-delà d'un demi-pixel.
+    vec2 q=vPuv/(pt==17.?vec2(.562,.417):vec2(.205,.106));
+    vec2 f=fwidth(q);
+    q+=.011*(sn(q*8.)-.5);
+    q.x+=.5*mod(floor(q.y),2.);
+    vec2 d=min(fract(q),1.-fract(q));
+    float joint=1.-smoothstep(.004,.023+min(.12,.25*max(f.x,f.y)),min(d.x,d.y));
+    joint*=1.-smoothstep(.15,.83,max(f.x,f.y));
+    float t=sh1(floor(q));
+    diffuseColor.rgb*=mix(1.,.345,joint)*(.71+.31*t+.29*sfbm(vPuv*4.))*mix(vec3(1.),aggregate(vPuv),.51);
+  } else if (pt == 18.) {
+    float traces=abs(abs(vPuv.x+5.413)-.891);
+    float terre=sfbm(vPuv*.94)+.36*sfbm(vPuv*5.);
+    float marques=1.-smoothstep(.046,.45,traces+.27*(terre-.616));
+    diffuseColor.rgb*=mix(vec3(1.),aggregate(vPuv),.683)*(.54+.56*terre-.114*marques);
+  } else if (pt == 20.) {
+    // Écorce sombre, lenticelles horizontales et îlots de lichen.
+    vec2 p=vec2(vWp.x+.72*vWp.z,vWp.y);
+    vec2 q=vec2(vWp.z-.66*vWp.x,vWp.y);
+    float b=sn(p*vec2(34.,7.))*.61+sn(q*vec2(78.,17.))*.39;
+    float l=sfbm(p*14.30)*.57+sfbm(q*28.)*.55;
+    float f=sn(q*vec2(11.,155.));
+    diffuseColor.rgb*=.39+.74*b+.34*smoothstep(.64,.83,f);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.371,.38,.301)*(.451+.81*f),smoothstep(.537,.729,l));
   } else if (pt == 5.) {
     // panneau solaire : cellules sombres bleutées, fins cadres alu
     vec2 c = fract(vPuv / vec2(.166, .166));
@@ -351,15 +402,6 @@ function house(B, data, o, rnd) {
   }
   // faîtage
   B.box(...[at(0, ridge + th - .02, 0)].map(p => [p.x, p.y, p.z])[0], L + 2 * ovg, .14, .26, ang, o.roof.clone().multiplyScalar(.8), 0);
-  // fenêtre de toit (velux) sur le pan sud
-  if (o.sud?.velux) {
-    const [uv, w0, w1, lv] = o.sud.velux, sw = Math.cos(ang) > 0 ? 1 : -1, uu = uv * sw;
-    const Y = w => ridge + th + .04 - Math.tan(o.pitch) * w;
-    const q = (a, b) => at(uu + a, Y(b), sw * b);
-    B.quad(q(-lv / 2 - .06, w1 + .06), q(lv / 2 + .06, w1 + .06), q(lv / 2 + .06, w0 - .06), q(-lv / 2 - .06, w0 - .06), srgb(.3, .3, .3), 0);
-    const up = V3(0, .02, 0), r = (a, b) => q(a, b).add(up);
-    B.quad(r(-lv / 2, w1), r(lv / 2, w1), r(lv / 2, w0), r(-lv / 2, w0), srgb(.12, .15, .2), 6);
-  }
   // ouvertures : fenêtres à cadre blanc, appui, volet roulant (souvent baissé), porte
   const windowAt = (face, u, y0, w, h, shut) => {
     // face : 0 = long pan w<0, 1 = long pan w>0, 2 = pignon u<0, 3 = pignon u>0
@@ -368,13 +410,6 @@ function house(B, data, o, rnd) {
     const glass = srgb(.1, .12, .14);
     B.quad(P(u - w / 2, y0, .02), P(u + w / 2, y0, .02), P(u + w / 2, y0 + h, .02), P(u - w / 2, y0 + h, .02), glass, 6, [[0, 0], [w, 0], [w, h], [0, h]]);
     const f = .07;
-    if (o.encadrement) {
-      // encadrement de pierre claire en saillie autour du cadre blanc (photos de la façade sud)
-      const e = f + .14, pierre = srgb(.86, .83, .75);
-      for (const [a0, b0, a1, b1] of [[u - w / 2 - e, y0 - e, u + w / 2 + e, y0 - f], [u - w / 2 - e, y0 + h + f, u + w / 2 + e, y0 + h + e],
-        [u - w / 2 - e, y0 - f, u - w / 2 - f, y0 + h + f], [u + w / 2 + f, y0 - f, u + w / 2 + e, y0 + h + f]])
-        B.quad(P(a0, b0, .045), P(a1, b0, .045), P(a1, b1, .045), P(a0, b1, .045), pierre, 7);
-    }
     B.quad(P(u - w / 2 - f, y0 - f, .05), P(u + w / 2 + f, y0 - f, .05), P(u + w / 2 + f, y0, .05), P(u - w / 2 - f, y0, .05), white);
     B.quad(P(u - w / 2 - f, y0 + h, .05), P(u + w / 2 + f, y0 + h, .05), P(u + w / 2 + f, y0 + h + f, .05), P(u - w / 2 - f, y0 + h + f, .05), white);
     B.quad(P(u - w / 2 - f, y0, .05), P(u - w / 2, y0, .05), P(u - w / 2, y0 + h, .05), P(u - w / 2 - f, y0 + h, .05), white);
@@ -394,22 +429,6 @@ function house(B, data, o, rnd) {
   const fw = 1.05, fh = 1.25;
   const storeys = o.storeys;
   for (const face of [0, 1, 2, 3]) {
-    if (face === 3 && o.blue) {
-      // Volets roulants ouverts (demande du propriétaire) : seule la lame du haut reste visible.
-      // (vue de l'avenue, mai 2025 : au niveau du trottoir, une petite fenêtre côté sud et la porte du sous-sol, avec son
-      // applique, un peu au nord du milieu ; à l'étage deux fenêtres ; au comble une)
-      windowAt(face, W * .2, floor + 1.15, .72, .62, 0);
-      for (const sign of [-1,1]) windowAt(face,sign*W*.215,floor+3.46,.98,1.52,.06);
-      {
-        const dp = (a, y) => at(L / 2 + .03, y, a), gd = data.heightAt(dp(-.5, 0).x, dp(-.5, 0).z);
-        B.quad(dp(-.05, gd), dp(-.95, gd), dp(-.95, gd + 2.05), dp(-.05, gd + 2.05), srgb(.34, .36, .37), 4, [[0, 0], [.9, 0], [.9, 2.05], [0, 2.05]]);
-        B.quad(dp(-.12, gd + .95), dp(-.88, gd + .95), dp(-.88, gd + 1.95), dp(-.12, gd + 1.95), srgb(.12, .15, .18), 6, [[0, 0], [.76, 0], [.76, 1], [0, 1]]);
-        const ap = at(L / 2 + .09, gd + 2.35, -.5);
-        B.box(ap.x, ap.y, ap.z, .12, .2, .12, ang, srgb(.2, .2, .2), 0);
-      }
-      windowAt(face,0,eave+.09,.94,1.48,.08);
-      continue;
-    }
     if(face === 3 && o.solar) {
       for(const sign of [-1,1]) {
         const offset=sign*1.94;
@@ -419,12 +438,6 @@ function house(B, data, o, rnd) {
           B.box(a.x,a.y,a.z,.085,1.39,.56,ang,white,12);
         }
       }
-      continue;
-    }
-    if (o.sud && face === (Math.cos(ang) > 0 ? 1 : 0)) {
-      // façade sud dessinée d'après les photos : ses propres fenêtres (u vers l'est), le reste plein
-      const sens = Math.cos(ang) > 0 ? 1 : -1;
-      for (const [u, dy, w, h, shut] of o.sud.fenetres) windowAt(face, u * sens, floor + dy, w, h, shut);
       continue;
     }
     const span = face < 2 ? L : W;
@@ -453,34 +466,12 @@ function house(B, data, o, rnd) {
     const nn = [[0, -1], [0, 1], [-1, 0], [1, 0]][o.doorFace];
     const P = (a, y, d) => o.doorFace < 2 ? at(a, y, nn[1] * (W / 2 + d)) : at(nn[0] * (L / 2 + d), y, a);
     B.quad(P(u - .5, floor, .03), P(u + .5, floor, .03), P(u + .5, floor + 2.15, .03), P(u - .5, floor + 2.15, .03), o.door ?? srgb(.36, .24, .16), 4, [[0, 0], [1, 0], [1, 2.15], [0, 2.15]]);
-    if (o.perron) {
-      // porte vitrée (vitrage dans le haut), perron de 1,5 m, marches de 17 cm le long de la façade vers l'est, rambarde
-      // blanche côté jardin, auvent vitré au-dessus de la porte
-      B.quad(P(u - .36, floor + .9, .04), P(u + .36, floor + .9, .04), P(u + .36, floor + 2.0, .04), P(u - .36, floor + 2.0, .04), srgb(.12, .15, .18), 6, [[0, 0], [.72, 0], [.72, 1.1], [0, 1.1]]);
-      const beton = srgb(.78, .77, .73), side = nn[1], rot = ang;
-      const c0 = P(u, 0, .7);
-      B.box(c0.x, Math.min(data.heightAt(c0.x, c0.z), floor) - .5, c0.z, 1.6, floor - Math.min(data.heightAt(c0.x, c0.z), floor) + .5, 1.4, rot, beton, 7);
-      let k = 0;
-      for (let y = floor - .17; k < 14; y -= .17, k++) {
-        const c = P(u + .8 + .3 * k + .15, 0, .75), g = data.heightAt(c.x, c.z);
-        if (y < g - .05) break;
-        B.box(c.x, g - .3, c.z, .3, y - g + .3, 1.1, rot, beton.clone().multiplyScalar(.97 + .05 * rnd()), 7);
-      }
-      const rail = srgb(.92, .92, .9), r0 = P(u - .75, 0, 1.38), r1 = P(u + .8 + .3 * k, 0, 1.33);
-      const y0 = floor + .95, y1 = floor - .17 * k + .95;
-      cylAxis(B, V3(r0.x, y0, r0.z), V3(r1.x, y1, r1.z), .025, rail, 0, 6);
-      for (let i = 0; i <= 4; i++) { const t = i / 4, x = r0.x + (r1.x - r0.x) * t, z = r0.z + (r1.z - r0.z) * t, y = y0 + (y1 - y0) * t;
-        cylAxis(B, V3(x, y - .95, z), V3(x, y, z), .02, rail, 0, 6); }
-      const a0 = P(u, floor + 2.45, .55);
-      B.box(a0.x, a0.y, a0.z, 1.7, .05, 1.1, rot, srgb(.82, .86, .88), 6);
-      void side;
-    }
   }
   // cheminées de brique, près du faîtage
   for (const [u, w] of o.chimneys ?? [[L * .3, W * .12]]) {
     const p = at(u, 0, w);
     const yb = eave + (W / 2 - Math.abs(w)) * Math.tan(o.pitch) - .3;
-    const chimneyTop = o.blue ? yb + 2.05 : ridge + .75;
+    const chimneyTop = ridge + .75;
     B.box(p.x, yb, p.z, .42, chimneyTop - yb, .42, ang, srgb(.72, .43, .31), 8);
     for (const dh of [0,.24]) B.box(p.x,chimneyTop+dh,p.z,.56,.061,.56,ang,srgb(.3,.31,.3),7);
     B.cyl(p.x,chimneyTop,p.z,.12,.12,.24,srgb(.24,.23,.19),0,8);
@@ -833,12 +824,13 @@ export function createStreet(data, {low, orthoColor} = {}) {
 
   // --- mobilier : bornes, bacs à fleurs, lampadaires, arrêt de car
   const concrete = srgb(.6, .58, .55);
-  for (const z of [-249.5, -253.5, -266, -270, -275.5, -240, -236]) {
-    const i = sAtZ(z), [x, zz] = off(i, -(HALF + .75));
-    B.dome(x, roadY[i] + .2, zz, .27, concrete.clone().multiplyScalar(.9 + .2 * rnd()));
+  const surTrottoir=(x,z)=>data.accotements.niveau(x,z)??ground(x,z);
+  for (const z of [-266,-270,-275.5,-244.42,-241.64]) {
+    const i = sAtZ(z), [x, zz] = off(i, -(HALF + .688));
+    B.dome(x,surTrottoir(x,zz)-.018,zz,.275,concrete.clone().multiplyScalar(.9+.2*rnd()));
   }
   const planter = (x, z, rot) => {
-    const y = Math.max(ground(x,z),roadY[sAtZ(z)]+.19);
+    const y = surTrottoir(x,z);
     const local=(u,h,w)=>V3(x+u*Math.cos(rot)-w*Math.sin(rot),y+h,z+u*Math.sin(rot)+w*Math.cos(rot));
     const box=(u,h,w,l,v,d,c)=>{const a=local(u,h,w); B.box(a.x,a.y,a.z,l,v,d,rot,c,4);};
     box(0,.1,0,1.1,.58,1.1,srgb(.16,.12,.08));
@@ -864,26 +856,25 @@ export function createStreet(data, {low, orthoColor} = {}) {
       B.tuft(x + Math.cos(a) * r, y + .72, z + Math.sin(a) * r, .45 + .25 * rnd(), .18, k % 2 ? srgb(.5, .48, .3) : srgb(.36, .45, .25), rnd, 70);
     }
   };
-  planter(-760.43, -242.29, -.25);
-  planter(-755.86, -255.61, -.11);
+  planter(-756.87,-236.62,.175);
+  planter(-753.32,-252.87,.191);
   planter(-741.3, -284, 0);
   const lamps = [];
   const pole = srgb(.24, .28, .27);
   const lamp = (x, z, dir) => {
-    const y = ground(x, z) + .15, H = 8.5;
-    B.cyl(x, y, z, .11, .07, H, pole, 0, 8);
-    B.cyl(x, y, z, .14, .14, .5, pole, 0, 8);
-    // crosse : deux tronçons vers la chaussée, tête plate
-    const hx = x + dir[0] * 1.3, hz = z + dir[1] * 1.3;
-    const a = V3(x, y + H - .05, z), b = V3(x + dir[0] * .6, y + H + .2, z + dir[1] * .6), c = V3(hx, y + H + .25, hz);
-    for (const [p, q] of [[a, b], [b, c]]) {
-      const m = p.clone().add(q).multiplyScalar(.5), l = p.distanceTo(q);
-      B.box(m.x, m.y - .04, m.z, l, .08, .08, Math.atan2(q.z - p.z, q.x - p.x), pole, 0);
-    }
-    B.box(hx, y + H + .12, hz, .65, .16, .3, Math.atan2(dir[1], dir[0]), pole, 0);
-    lamps.push(V3(hx, y + H + .08, hz));
+    const y=surTrottoir(x,z), H=8.525;
+    B.cyl(x,y-.07,z,.087,.048,H+.07,pole,0,12);
+    B.cyl(x,y-.049,z,.124,.091,.465,pole,0,12);
+    const q=(l,h)=>V3(x+dir[0]*l,y+H+h,z+dir[1]*l);
+    const crosse=new T.QuadraticBezierCurve3(q(-.316,-.721),q(.638,-.038),q(1.71,-.214)).getPoints(10);
+    for(let i=1;i<crosse.length;i++)cylAxis(B,crosse[i-1],crosse[i],.031,pole,0,8);
+    cylAxis(B,q(0,-.753),q(.647,-.249),.022,pole);
+    const tete=q(1.823,-.33);
+    B.box(tete.x,tete.y,tete.z,.661,.148,.286,Math.atan2(dir[1],dir[0]),pole);
+    B.cyl(tete.x,tete.y+.124,tete.z,.189,.078,.073,pole,0,12);
+    lamps.push(tete.add(V3(0,-.022,0)));
   };
-  for (const z of [-251.25, -276.8, -224, -205]) {
+  for (const z of [-248.25, -276.8, -205]) {
     const i = sAtZ(z), [x, zz] = off(i, -(HALF + .6));
     lamp(x, zz, [S[i].nx, S[i].nz]);
   }
@@ -891,33 +882,50 @@ export function createStreet(data, {low, orthoColor} = {}) {
     const i = sAtZ(z), [x, zz] = off(i, HALF + 1.2);
     lamp(x, zz, [-S[i].nx, -S[i].nz]);
   }
-  {
-    // poteau d'arrêt de car, jaune, avec son panneau
-    const i = sAtZ(-235.41), [x, z] = off(i, HALF + .55), y = roadY[i] + .2;
-    B.cyl(x, y, z, .045, .045, 2.6, yellow, 0, 6);
-    B.box(x, y + 2.05, z, .06, .55, .45, Math.atan2(S[i].nz, S[i].nx), srgb(.95, .85, .2), 0);
-    B.box(x, y + 1.55, z, .07, .4, .3, Math.atan2(S[i].nz, S[i].nx), srgb(.9, .9, .88), 0);
-    // les deux faces du panneau : « BUS » sur un pictogramme d'autocar, « Arrêt » dessous ; fiche horaire en lignes grises
-    const bus = (g, W, H) => {
-      g.fillStyle = '#1d2a3a'; const bw = W * .56, bh = H * .3, bx = (W - bw) / 2, by = H * .08;
-      g.fillRect(bx, by, bw, bh); g.fillStyle = '#f2d43a'; for (let q = 0; q < 3; q++) g.fillRect(bx + bw * (.08 + q * .3), by + bh * .15, bw * .24, bh * .4);
-      g.fillStyle = '#1d2a3a'; for (const u of [.22, .78]) { g.beginPath(); g.arc(bx + bw * u, by + bh, bh * .16, 0, 7); g.fill(); }
+  // Arrêts jaunes à fiche horaire et plan. Les deux socles blancs ont
+  // des positions distinctes sur l'orthophoto récente (le mobilier
+  // n'était pas au même endroit sur l'ancienne vue depuis le jardin).
+  function arret(x,z,dir){
+    const y=surTrottoir(x,z), rot=.175, co=srgb(.965,.858,.25);
+    const vert=srgb(.16,.315,.285);
+    B.box(x,y-.029,z,.317,.071,.346,rot,paint,7);
+    B.box(x,y+.032,z,.096,2.553,.088,rot,co);
+    B.box(x,y+2.602,z,.073,.226,.069,rot,vert);
+    const fiche=(ctx,W,H)=>{
+      ctx.fillStyle='#414960';
+      ctx.fillRect(.112*W,.256*H,.776*W,.083*H);
+      ctx.fillStyle='#938e80';
+      for(let j=0;j<7;j++)for(let i=0;i<5;i++)
+        ctx.fillRect((.12+.157*i)*W,H*(.392+j*.066),W*.102,H*.019);
+      ctx.fillStyle='#bbbbaa';ctx.fillRect(.075*W,.891*H,.85*W,.031*H);
     };
-    const horaire = (g, W, H) => { g.fillStyle = '#9aa0a4'; for (let q = 0; q < 9; q++) g.fillRect(W * .1, H * (.22 + q * .075), W * (.5 + .3 * ((q * 7) % 5) / 5), H * .025); };
-    for (const e of [1, -1]) {
-      const nx = S[i].nx * e, nz = S[i].nz * e;
-      group.add(placeSign(signMesh(['', 'BUS', 'Arrêt'], {w: .43, h: .53, bg: '#f2d43a', fg: '#1d2a3a', sizes: [.2, .2, .15], picto: bus}),
-        x + nx * .032, y + 2.05 + .275, z + nz * .032, nx, nz));
-      group.add(placeSign(signMesh(['Horaires', '', '', '', '', ''], {w: .28, h: .38, bg: '#f4f4f1', fg: '#2a2f33', sizes: [.1, .01, .01, .01, .01, .01], picto: horaire}),
-        x + nx * .037, y + 1.55 + .2, z + nz * .037, nx, nz));
+    for(const [h,l,d,f] of [[2.329,.484,.527,.133],[1.281,.833,.394,.153]]) {
+      B.box(x,y+h-l/2,z,d,l,f,rot,co);
+      for(const e of [-1,1]){
+        const u=e*dir*Math.sin(rot),v=-e*dir*Math.cos(rot);
+        const info=h>2;
+        const panneau=signMesh([info?'BUS':'Horaires','','',''],{w:d-.048,h:l-.053,bg:'#e8e8df',fg:'#28355a',
+          sizes:[info?.21:.092,.1,.1,.1],picto:fiche});
+        group.add(placeSign(panneau,x+u*(f*.5+.004),y+h,z+v*(f*.5+.004),u,v));
+      }
     }
   }
-
+  arret(-758.84,-226.89,1);
+  arret(-746.92,-234.76,-1);
+  // Plaque ronde en fonte, sur le ragréage clair du trottoir.
   {
-    const i=sAtZ(-226.5), [x,z]=off(i,-HALF-.465), y=roadY[i]+.185;
-    B.box(x,y,z,.194,2.573,.206,-.12,yellow);
-    B.box(x,y+2.275,z,.229,.32,.384,-.12,granite,7);
-    B.box(x,y+.823,z,.214,.55,.324,-.12,srgb(.86,.875,.87),3);
+    const x=-758.07,z=-231.35, y=surTrottoir(x,z)+.023;
+    const rond=(t,r,h)=>V3(x+Math.cos(t)*r,y+h,z+Math.sin(t)*r);
+    const fonte=srgb(.274,.268,.24);
+    for(let i=0;i<28;i++){
+      const a=i/28*2*Math.PI,b=(i+1)/28*2*Math.PI;
+      B.tri(V3(x,y+.003,z),rond(a,.276,.003),rond(b,.276,.003),fonte,7,[0,0],[.1,0],[0,.1]);
+      B.quad(rond(a,.277,0),rond(a,.426+.023*Math.sin(a*7),0),rond(b,.426+.023*Math.sin(b*7),0),rond(b,.277,0),paint,7);
+    }
+    for(let i=-6;i<=6;i++){
+      const l=Math.sqrt(.255**2-(i*.037)**2);
+      B.box(x,y+.002,z+i*.037,2*l,.005,.009,0,srgb(.345,.339,.312));
+    }
   }
 
   // Axe vers l'avant du véhicule. Les lignes du parking et l'enrobé suivent
@@ -1000,16 +1008,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // --- maisons en face de l'aire (BD TOPO), refaites : les contours remplacés sont rendus à buildings.js
   const replaced = new Set(), replacedObjs = new Set();
   const specs = {
-    // maison à étage, pignon sur l'avenue : la « maison bleue », enduit bleu ciel
-    // (enduit bleu ciel franc : demande du propriétaire, « la maison bleue plus bleue »)
-    // (couleur reprise des vues de la petite rue, mai 2025 : bleu ciel un peu grisé, soubassement blanc ; façade sud : deux
-    // fenêtres à l'étage à encadrement de pierre, un soupirail, un velux)
-    '-786,-248': {blue: true, shut: .06, storeys: 2, eave: 5.58, pitch: .545, wall: srgb(.45, .58, .68), roof: srgb(.5, .33, .27), doorFace: 0, doorAt: 2, door: srgb(.55, .6, .62),
-      plinth: srgb(.9, .9, .87), encadrement: true,   // (pignon de l'avenue bleu lui aussi : sur la photo de face il était surexposé — le propriétaire ; teinte mesurée sur les vues de côté, sRGB ~ 115, 145, 165)
-      sud: {fenetres: [[-2.9, 3.0, .9, 1.3, .06], [.6, 3.0, .9, 1.3, .06], [-.6, .25, .55, .4, 0]], velux: [-3.4, 1.4, 2.4, .66]},
-      // souche double de brique sur le pan nord, près du pignon de l'avenue (vue depuis l'avenue) ; porte d'entrée au bout
-      // est de la façade nord, perron et escalier qui descend vers l'avenue, auvent vitré
-      chimneys: [[5.3, -1.05], [5.72, -1.05]], attic: true, perron: true},
     // maison basse aux panneaux solaires, pignon sur l'avenue
     '-776,-265': {storeys: 1, eave: 3, pitch: .58, wall: srgb(.95, .94, .9), roof: srgb(.66, .375, .25), doorFace: 1, doorAt: 1,
       // (vue de l'avenue : sous-sol à porte de garage blanche et soupirail au pied du pignon, cheminée près de l'avenue)
@@ -1033,6 +1031,10 @@ export function createStreet(data, {low, orthoColor} = {}) {
     const r = minRect(ring);
     if (r.L * r.W > 260 || r.W < 6) continue;
     const key = `${Math.round(cx)},${Math.round(cz)}`;
+    if (key === '-786,-248') {
+      replaced.add(bi); replacedObjs.add(b);
+      continue;
+    }
     const sp0 = specs[key];
     if (sp0 && sp0.doorFace === 'avenue') sp0.doorFace = Math.cos(r.ang) > 0 ? 3 : 2;   // le pignon qui regarde l'est
     const sp = sp0 || {
@@ -1127,122 +1129,18 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
   };
 
-  // devant la maison à étage (de z -251 à -226), puis le long de la rue transversale
-  // portillon face au pignon est (photo prise de l'étage : cap 80° depuis la fenêtre), trois marches qui descendent du jardin
-  // (coin sud-est en large pan coupé : orthophoto et vue du coin de la petite rue)
-  fence(jardin, [[-762.43, -248.9, 1.1, Math.PI / 2, true]]);
-  // Les marches les plus hautes dépassent parfois la limite de 45 cm de
-  // la carte des sols. La marche reprend exactement le niveau des dalles.
-  const landing = roadY[sAtZ(-248.9)] + .205, bottom=ground(-771.36,-248.9)+.084;
-  const hauteurMarche=k=>T.MathUtils.lerp(landing,bottom,k/15);
-  const solPortillon=(x,z)=> x>=-771.62 && x<=-762.37 && Math.abs(z+248.9)<.59 ?
-    hauteurMarche(T.MathUtils.clamp(Math.round((-762.71-x)/.575),0,15)) : null;
+  const maison = new Builder();
+  maisonBleue(maison,cylAxis);
+  const {solPortillon,bloque}=abords(maison,group,data,{cylAxis,van,portes,rnd});
+  const ventJardin=fruitiers(maison,group,data,{cylAxis,low});
+  const enduit=patterned(new T.MeshStandardMaterial({vertexColors:true,roughness:.884,side:T.DoubleSide}));
+  // Les faces des boîtes du constructeur regardent vers l'intérieur.
+  // Le dos des volumes ne projette pas sa propre ombre sur la façade.
+  enduit.shadowSide=T.FrontSide;
+  const habitation=new T.Mesh(maison.geometry(),enduit);
+  habitation.name='maison-bleue';
+  group.add(habitation);
   {
-    // Allée en dalles jusqu'au portillon, main courante et petit escalier.
-    const atStep=k=>V3(-762.71-k*.575,hauteurMarche(k),-248.9);
-    const steel=srgb(.29,.309,.285);
-    for(let i=0;i<16;i++) {
-      const p=atStep(i);
-      B.box(p.x,p.y-.241,p.z,.574,.241,1.18,0,srgb(.637,.62,.56).multiplyScalar(.8+.24*rnd()),7);
-    }
-    for(const direction of [-1,1]) {
-      const end=(i,y)=>atStep(i).add(V3(0,y,direction*.603));
-      for(let j=0;j<=15;j+=3) cylAxis(B,end(j,-.04),end(j,.777),.0165,steel,0,6);
-      for(const y of [.365,.784])cylAxis(B,end(0,y),end(15,y),.018,steel,0,7);
-    }
-    for (const [x,z,r,h] of [[-768.8,-247.48,.67,.95],[-769.6,-244.7,.45,.47],
-      [-771.33,-241.72,.69,.79],[-773.24,-240.16,1.21,1.45]]) {
-      B.blob(x,ground(x,z)+h*.4,z,r,h*.68,r*.93,srgb(.257,.337,.15),rnd);
-    }
-  }
-  {
-    // Les chemins autour de la maison bleue, d'après l'orthophoto IGN (WMS en Lambert 93, comparée à la vue de dessus du jeu) :
-    //  - du bas de l'escalier du portillon à la façade est, une allée de dalles claires (pas japonais serrés) ;
-    //  - le long de la façade sud, une terrasse dallée de 1,4 m ;
-    //  - le long du pignon ouest, l'allée gravillonnée (béton désactivé clair) qui descend jusqu'à la rue du sud.
-    const dalle = () => srgb(.66, .63, .57).multiplyScalar(.86 + .22 * rnd());
-    const pose = (x, z, lx, lz, rot, pat, c) => { const y = ground(x, z) + .03; B.box(x, y - .15, z, lx, .15, lz, rot, c, pat); };
-    for (let k = 0; k < 11; k++) {
-      const t = k / 10, x = -771.55 - 6.5 * t, z = -248.9 - .35 * t;
-      pose(x, z, .5, .95, -.05, 7, dalle());
-    }
-    // terrasse : la façade sud de l'emprise BD TOPO va de (-780, -242.4) à (-793.6, -245.5), la terrasse de 1,9 m au pied
-    {
-      const ax = -780.25, az = -241.3, bx = -793.85, bz = -244.4, L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bz - az, bx - ax);
-      const n = Math.round(L / .6);
-      for (let k = 0; k < n; k++) for (const w of [-.63, 0, .63]) {
-        const t = (k + .5) / n, x = ax + (bx - ax) * t - Math.sin(rot) * w, z = az + (bz - az) * t + Math.cos(rot) * w;
-        pose(x, z, .58, .61, rot, 7, dalle());
-      }
-    }
-    // allée ouest : 3 m de large, du coin sud-ouest de la maison à la rue
-    // (en carreaux de 1 m sur 1 m posés chacun au niveau du sol : l'allée suit la pente sans faire de marche)
-    for (let z = -246; z < -229; z += 1) for (let x = -797.4; x < -793.5; x += 1) {
-      const cx = x + .5, cz = z + .5, y = Math.max(ground(x, z), ground(x + 1, z), ground(x, z + 1), ground(x + 1, z + 1)) + .03;
-      B.box(cx, y - .4, cz, 1.01, .4, 1.01, 0, srgb(.5, .48, .44).multiplyScalar(.95 + .08 * rnd()), 14);
-    }
-    // Vues de la petite rue (mai 2025) : le garage en appentis contre le pignon ouest (enduit bleu, soubassement blanc, porte
-    // basculante blanche, toit d'une pente vers l'ouest), l'allée en contrebas bordée d'un muret de pierres sèches, le mur
-    // blanc et la palissade le long de la petite rue, et le portail coulissant de lattes brunes à l'entrée de l'allée.
-    {
-      const A = [-793.6, -245.5], g = [.214, -.976], o = [-.976, -.214], P2 = (a, b) => [A[0] + g[0] * a + o[0] * b, A[1] + g[1] * a + o[1] * b];
-      const coins = [P2(0, 0), P2(6, 0), P2(6, 3.4), P2(0, 3.4)], sol = Math.max(...coins.map(([x, z]) => ground(x, z))) + .05;
-      const bleu = srgb(.45, .58, .68), blanc = srgb(.9, .9, .87), rot = Math.atan2(o[1], o[0]);
-      const [mx, mz] = P2(3, 1.7);
-      B.box(mx, sol - .6, mz, 3.4, .95, 6, rot, blanc, 3);                                   // soubassement
-      B.box(mx, sol + .35, mz, 3.38, 2.0, 5.98, rot, bleu, 3);                                // murs jusqu'à 2,35 m
-      // le haut des murs suit la pente du toit : de 2,35 m à l'ouest à 3,05 m contre la maison (pignons en trapèze)
-      const V = (a, b, y) => V3(...(([x, z]) => [x, y, z])(P2(a, b))).setY(y);
-      const yh = b => sol + 3.05 - .7 * b / 3.4;
-      for (const a of [-.01, 6.01]) B.quad(V(a, 0, sol + 2.35), V(a, 3.4, sol + 2.35), V(a, 3.4, yh(3.4)), V(a, 0, yh(0)), bleu, 3);
-      // toit de tuiles, débord de 30 cm
-      const yr = b => yh(b) + .12;
-      B.quad(V(-.3, -0.02, yr(0)), V(6.3, -0.02, yr(0)), V(6.3, 3.7, yr(3.7) ), V(-.3, 3.7, yr(3.7)), srgb(.55, .33, .23), 2, [[0, 0], [6.6, 0], [6.6, 3.7], [0, 3.7]]);
-      B.quad(V(-.3, 3.7, yr(3.7)), V(6.3, 3.7, yr(3.7)), V(6.3, 3.7, yr(3.7) - .2), V(-.3, 3.7, yr(3.7) - .2), srgb(.42, .3, .24), 4);
-      // porte basculante blanche sur la face sud (a = 0), soupirail de la maison au-dessus
-      const d = (b, y) => V(-.03, b, y);
-      B.quad(d(.55, sol), d(2.85, sol), d(2.85, sol + 2.05), d(.55, sol + 2.05), srgb(.95, .95, .93), 12, [[0, 0], [2.3, 0], [2.3, 2.05], [0, 2.05]]);
-      // muret de pierres sèches à l'est de l'allée (le jardin est plus haut que l'allée)
-      for (let z = -244.6; z < -230.5; z += 1) {
-        const x = -793.15, top = Math.max(ground(x + .5, z + .5), ground(x - .5, z + .5)) + .2, bot = ground(x - .5, z + .5) - .3;
-        B.box(x, bot, z + .5, .4, top - bot, 1.01, 0, srgb(.72, .68, .6).multiplyScalar(.9 + .15 * rnd()), 7);
-      }
-    }
-    // la petite rue : mur blanc et palissade du coin de l'avenue au pilier du portail, puis le portail coulissant de 4 m
-    fence([jardin.at(-1), [-792.85, -229.05]]);
-    {
-      // (il glisse vers l'ouest, derrière le mur du côté du voisin : vue de la petite rue, portail ouvert)
-      const hinge = [-797.5, -229.95], end = [-793.3, -229.15], y = ground(-795.4, -229.6) + .02;
-      for (const [x, z] of [[-793.05, -229.1], [-797.75, -230.0]]) {
-        B.box(x, y - .2, z, .42, 1.75, .42, 0, srgb(.94, .94, .91), 3);
-        B.box(x, y + 1.55, z, .5, .08, .5, 0, srgb(.86, .86, .83), 7);
-      }
-      portes.push({hinge, end, y, style: 'coulissant', hauteur: 1.3, dedans: [-795.4, -235], nom: 'portail-allee'});
-      // à l'ouest du portail, le mur et la palissade continuent devant la haie du voisin
-      fence([[-797.95, -230.05], [-803.5, -231.1]]);
-    }
-    // le camping-car garé dans l'allée, nez vers la rue (vue aérienne du propriétaire : à la place de la voiture rouge)
-    {
-      const cc = van('capucine', 0xf1efe7, 0x3d5c3a), x = -795.4, z = -235.6;
-      const av = ground(x, z + 2.8), ar = ground(x, z - 3.2);
-      cc.position.set(x, Math.max(av, ar) + .12, z);
-      cc.rotation.set(0, -Math.PI / 2, Math.atan((av - ar) / 6), 'YXZ');
-      cc.name = 'camping-car-maison';
-      group.add(cc);
-    }
-    // la balançoire du cerisier (photo du propriétaire) : une barre posée sous la grosse branche, deux cordes de chanvre,
-    // un siège baquet vert à arceau orange, à 40 cm du sol
-    {
-      const bx = -772.4, bz = -235.4, g0 = ground(bx, bz), yb = g0 + 2.7, ys = g0 + .42, corde = srgb(.72, .66, .52);
-      cylAxis(B, V3(bx, yb, bz - .75), V3(bx, yb, bz + .75), .03, srgb(.35, .3, .24), 0, 6);
-      for (const e of [-.21, .21]) cylAxis(B, V3(bx, yb, bz + e * 1.25), V3(bx, ys + .32, bz + e), .011, corde, 0, 5);
-      const vert = srgb(.36, .78, .2), orange = srgb(.95, .42, .08);
-      B.box(bx, ys - .05, bz, .34, .06, .4, Math.PI / 2, vert);                      // assise
-      B.box(bx - .17, ys, bz, .05, .42, .42, Math.PI / 2, vert);                     // dossier
-      for (const e of [-.2, .2]) B.box(bx, ys, bz + e, .36, .3, .04, 0, vert);      // flancs
-      B.box(bx + .15, ys + .12, bz, .08, .05, .34, 0, orange);                       // arceau de devant
-      B.box(bx + .1, ys + .02, bz, .14, .12, .07, 0, orange);
-    }
     mursImpasse(B, ground, fence);
     // Mobilier de la rue (vues de mai 2025) : le poteau d'arrêt de bus jaune sur le grand trottoir devant le jardin, le
     // panneau bleu « voie sans issue » au coin de la petite rue (plaque de rue laissée sans nom), les bornes rondes de
@@ -1268,29 +1166,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
       cylAxis(B, V3(px, pg + 7.2, pz), V3(px + 1.3, pg + 7.4, pz + .3), .03, srgb(.5, .5, .5), 0, 6);
       B.box(px + 1.35, pg + 7.2, pz + .3, .35, .12, .2, 0, srgb(.55, .56, .57));
     }
-    // La pelouse vue de la petite rue (mai 2025) : l'arbre taillé en boule aplatie sur un tronc court près de l'angle sud-est
-    // de la maison, un jeune arbre sans feuilles au bord du muret de l'allée, le parterre bordé de pierres au pied de la
-    // façade côté allée, et le banc blanc sur la terrasse de pierres, de l'autre côté de l'allée.
-    {
-      const [x, z] = [-777.4, -240.6], g = ground(x, z);
-      cylAxis(B, V3(x, g, z), V3(x + .05, g + 1.45, z), .09, srgb(.35, .3, .25), 4, 7);
-      B.blob(x, g + 1.95, z, 1.35, .72, 1.3, srgb(.36, .52, .17), rnd, 9, 2);
-      const [bx, bz] = [-791.4, -233.2], bg = ground(bx, bz), bois = srgb(.45, .42, .38);
-      cylAxis(B, V3(bx, bg, bz), V3(bx + .1, bg + 2.1, bz - .05), .05, bois, 4, 6);
-      for (const [dx, dy, dz] of [[.7, .9, .3], [-.6, 1, .2], [.3, 1.1, -.6], [-.2, .9, .7], [.5, 1.3, -.2]])
-        cylAxis(B, V3(bx + .08, bg + 1.4 + dy * .3, bz), V3(bx + dx, bg + 1.4 + dy * 1.1, bz + dz), .022, bois, 4, 5);
-      const pierre = srgb(.7, .64, .54), terre = srgb(.3, .24, .18);
-      for (let k = 0; k < 7; k++) {
-        const t = k / 6, ex = -792.8 + 6.2 * t, ez = -244.05 + 1.4 * t, ey = ground(ex, ez);
-        B.box(ex, ey - .1, ez + .9, 1.0, .42, .22, .224, pierre.clone().multiplyScalar(.9 + .15 * rnd()), 7);
-        B.box(ex, ey - .1, ez + .4, 1.0, .3, .8, .224, terre, 0);
-        if (k % 2) B.blob(ex, ey + .35, ez + .4, .35, .25, .3, srgb(.28, .45, .16), rnd, 9, 1);
-      }
-      const [cx, cz] = [-799.6, -242.8], cg = ground(cx, cz) + .02, blanc = srgb(.93, .93, .91);
-      B.box(cx, cg + .42, cz, 1.5, .05, .42, 0, blanc);
-      B.box(cx, cg + .62, cz - .2, 1.5, .32, .04, 0, blanc);
-      for (const dx of [-.65, .65]) for (const dz of [-.15, .15]) B.box(cx + dx, cg, cz + dz, .05, .42, .05, 0, blanc);
-    }
   }
   // décroché, puis devant la maison basse aux panneaux (portillon et portail)
   fence([jardin[0], [-761,-251.3],[-761,-258]], []);
@@ -1309,13 +1184,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
       B.box(x, y, z, .45, 1.1, .45, rot, srgb(.84, .76, .62), 8);
       B.box(x, y + 1.1, z, .52, .08, .52, rot, srgb(.86, .8, .68), 7);
     }
-  }
-  // boîtes aux lettres sur les piliers des portails, côté rue
-  for (const [x, z, rot] of [[-762.21,-249.65,Math.PI/2]]) {
-    const y = ground(x, z) + .95;
-    B.box(x, y, z, .38, .34, .16, rot, srgb(.28, .3, .31), 0);
-    B.box(x, y + .34, z, .4, .04, .2, rot, srgb(.22, .24, .25), 0);
-    B.box(x + .1, y + .2, z - .085, .15, .02, .01, rot, srgb(.9, .9, .88), 0);
   }
   // --- haies, arbustes, arbuste taillé en dôme
   const hedge = (pts, h, w, c) => {
@@ -1338,7 +1206,11 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-753.2,-328.45],[-753.7,-333.2]],1.59,1.33,srgb(.515,.56,.243));
   hedge([[-765.45,-319.34],[-760.67,-320.4]],1.41,1.05,srgb(.451,.56,.165));
   hedge([[-778.5, -253.2], [-766, -252.6]], 2.75, .9, darkGreen);                 // haie haute entre les deux jardins
-  hedge([[-763.25, -250.6], [-763.24, -249.85]], 1.38, .7, green);
+  hedge([[-763.25,-250.6],[-764.16,-248.56]],2.03,.944,green);
+  hedge([[-764.25,-248.96],[-766.37,-249.62]],1.73,.947,darkGreen);
+  hedge([[-799.73,-244.7],[-800.15,-236.44],[-800.6,-232.09],[-798.7,-231.07]],2.48,1.13,green);
+  hedge([[-801.1,-242],[-799.8,-252.73],[-797.76,-254.11]],3.06,1.395,darkGreen);
+  hedge([[-771.82,-235.57],[-771.93,-237.75]],.839,.624,green);
   hedge([[-767.8,-251.9],[-766.8,-253.35]],1.54,.8,green);
   // (haie le long de la façade sud retirée : l'orthophoto y montre la terrasse, voir les chemins de la maison bleue)
   hedge([[-770,-254],[-766,-255]],1.72,1.25,green);
@@ -1350,24 +1222,14 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-768, -258.5], [-768, -253.8]], 1.2, .7, green);
   // haie taillée continue derrière le muret du voisin du nord, côté avenue (vue de l'avenue, vérificateur)
   hedge([[-758.6, -258.8], [-758.6, -269.2]], 1.5, .9, darkGreen);
-  for (const [x, z, r, h] of [[-770, -245.5, 1.1, 1.1], [-768.5, -232, 1.3, 1.4], [-772.5, -236, .9, 1], [-760.5, -270, 1.4, 1.2], [-762, -275.5, 1, 1]])
+  for (const [x, z, r, h] of [[-760.5, -270, 1.4, 1.2], [-762, -275.5, 1, 1]])
     B.blob(x, ground(x, z) - .1, z, r, h, r, srgb(.2, .33, .1).multiplyScalar(.85 + .3 * rnd()), rnd, 9, 1);
-  {
-    // arbuste taillé en dôme devant le pignon de la maison à étage
-    const x = -775.4, z = -245.64, y = ground(x, z);
-    B.cyl(x, y - .1, z, .07, .06, 1.2, srgb(.3, .25, .2), 4, 6);
-    for(let i=0;i<11;i++) {
-      const a=2.4*i,r=Math.sqrt(i/11)*1.47;
-      const X=x+Math.sin(a)*r,Z=z+Math.cos(a)*r;
-      cylAxis(B,V3(x,y+1,z),V3(X,y+2.1,Z),.04,srgb(.34,.26,.18),4,6);
-      B.blob(X,y+2.54-r*.18,Z,.89,.83,.92,srgb(.32,.435,.115),rnd,9,2);
-    }
-  }
-
+  plantShrubs(group,maison.shrubs,low);
   const sheds = clubAccess(B,group,data,{cylAxis,signMesh,placeSign,rnd,flags,portes});
   for (const b of sheds) replacedObjs.add(b);
   plantShrubs(group, B.shrubs, low);
   const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}));
+  material.shadowSide=T.FrontSide;
   const mesh = new T.Mesh(B.geometry(), material);
   // Seul le mobilier porte ombre. Le marquage sur la route est une couche de peinture.
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
@@ -1393,6 +1255,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   });
   function update(env, state = {}, time=0, dt=0) {
     flags.update(time,dt,state);
+    ventJardin(time,state.wind);
     const n = state.night || 0;
     for (const l of pools) {
       l.visible = n > .01;
@@ -1401,5 +1264,5 @@ export function createStreet(data, {low, orthoColor} = {}) {
     glowMat.color.setRGB(.25 + 3.5 * n, .24 + 2.6 * n, .22 + 1.4 * n);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
-  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: B.pos.length / 9, portes, solPortillon};
+  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: (B.pos.length+maison.pos.length) / 9, portes, solPortillon, bloque};
 }

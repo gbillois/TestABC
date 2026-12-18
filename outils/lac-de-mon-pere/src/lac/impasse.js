@@ -4,7 +4,10 @@
 // bandes latérales et les clôtures utilisent les mêmes points.
 import * as T from 'three';
 
-export const jardin = [[-762.43,-251],[-762.43,-247.7],[-766.72,-227.45],[-771.9,-223.8]];
+// Les deux chapeaux blancs du portillon se lisent séparément sur
+// l'orthophoto. Le premier tronçon reste dans l'axe des deux piliers.
+export const portillon = [-762.846,-246.97];
+export const jardin = [[-761.94,-251],[-763.121,-245.75],[-766.72,-227.45],[-771.9,-223.8]];
 const profils = [
   [jardin.at(-1), [-773.46,-216.35]],
   [[-792.85,-229.05],[-794.24,-221.05]],

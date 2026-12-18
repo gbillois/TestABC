@@ -4,6 +4,7 @@
 import {vessels} from './fleet.js';
 import {pier, berth} from './dock.js';
 import {accesClub, accesPonton} from './chemin.js';
+import {portillon} from './impasse.js';
 
 const $ = id => document.getElementById(id);
 
@@ -11,7 +12,7 @@ const $ = id => document.getElementById(id);
 // piéton de l'avenue, le trottoir côté lac, le carrefour de la base, la promenade le long du club, la passerelle, le ponton.
 const dalle = (a,b) => {const {x,z}=pier.at(a,b);return [x,z];};
 const ROUTE = [
-  [-771.8,-248.9],[-767.5,-248.9],[-762.43,-248.9],[-760.4,-248.65],[-755.4,-243.13],
+  [-771.8,-248.9],[-767.5,-248.03],portillon,[-760.4,-246.45],[-755.4,-243.13],
   [-747,-241.6],[-742.6,-240.95],[-740.7,-244.7],[-739.2,-249.3],[-738,-254.8],
   [-734.7,-259],[-731.2,-266],[-728,-271],[-725,-278],[-723.6,-284],[-725,-290.5],[-717,-288.5],
   ...accesClub,...accesPonton.slice(1),dalle(berth,7.8),dalle(berth,.1),dalle(1.2,0),

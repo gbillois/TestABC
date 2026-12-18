@@ -132,7 +132,7 @@ async function start() {
   const enceinte = clotureBase(data,street.portes);
   scene.add(enceinte.group);
   const interieur = data.inBuilding;
-  data.inBuilding = (x,z) => enceinte.bloque(x,z) || interieur(x,z);
+  data.inBuilding = (x,z) => street.bloque(x,z) || enceinte.bloque(x,z) || interieur(x,z);
   // la zone de la plage (dossier de design du propriétaire)
   scene.add(createPlageModele(data));
   data.surRoute = surRoute;
@@ -368,6 +368,14 @@ async function start() {
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
+    // Sillages des autres bateaux (école de voile, moniteur, voiliers, planches) : la vague en V derrière chaque coque qui
+    // avance, des ondes qui s'ouvrent et s'éloignent (water.js, wash) ; le bateau du joueur a en plus son sillage simulé.
+    for (const v of voisins.list) {
+      const st = v.boat.state; if (!st) continue;
+      const u = Math.hypot(st.u || 0, st.v || 0); if (u < .35) continue;
+      const h = st.heading * Math.PI / 180;
+      water.wake(st.x, st.z, Math.atan2(-Math.cos(h), Math.sin(h)), Math.max(.6, (v.spec?.length || 3) * .42), Math.min(.3, u / 9), v.frame || 0);
+    }
     perf.t('spray', () => spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height));
     perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera, renderer));
     perf.t('trees', () => trees.update(weather.env, weather.state, camera));

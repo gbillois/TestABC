@@ -350,6 +350,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             paved*=smoothstep(.4,1.22,bord);
             vec2 ouestDist=abs(q-vec2(-688.5,-308.))-vec2(50.5,74.);
             paved*=smoothstep(0.,8.,max(ouestDist.x,ouestDist.y));
+            // Dans le jardin, l'ombre du toit et la carrosserie du
+            // camping-car de la photo ne sont pas des traces au sol.
+            vec2 jardin=abs(mat2(.975168,-.221467,.221467,.975168)*(q+vec2(785.875,248.05))-vec2(7.,7.))-vec2(16.1,13.3);
+            paved*=smoothstep(0.,1.5,max(jardin.x,jardin.y));
             // Le sol du parvis, des cabines et des jeux suit les contours
             // du dossier Plage. Ne pas recopier le halo blanc de la photo.
             vec2 plageDist=abs(q-vec2(820.,497.))-vec2(45.,51.);

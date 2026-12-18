@@ -2,6 +2,7 @@
 // ne représente pas les 16 cm d'une bordure. Prolonger la face supérieure
 // côté pelouse uniquement. On ne touche ni au caniveau ni à la chaussée.
 import * as T from 'three';
+import {profilMaison} from './maison-bleue.js';
 
 export function accotements(data,B,finVoirie,departPassage,low) {
   // Sommets sur les mailles du MNT. On ne subdivise que les cases que
@@ -95,8 +96,8 @@ export function accotements(data,B,finVoirie,departPassage,low) {
         if(isFinite(bas) && bas<voirie[k]-.042) delta=Math.min(delta,Math.max(0,bas-base-.013));
       }
     }
-    levee[k]=base+delta;
-    if(delta<.0002) continue;
+    levee[k]=d[k]===0 ? base+delta : profilMaison(x,z,base+delta);
+    if(Math.abs(levee[k]-base)<.0002) continue;
     const a=Math.floor(i/n),b=Math.floor(j/n);
     actives[b*mx+a]=1;
     if(i%n===0)actives[b*mx+a-1]=1;

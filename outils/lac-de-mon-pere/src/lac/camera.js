@@ -22,8 +22,8 @@ export function createViews(data) {
   return [
     // Pour le papa (interface simple) : devant la maison bleue, dans le jardin, face à sa maison ; et la fenêtre de l'étage
     // (même point que la photo IMG_0957), sans ambiance imposée : la météo reste celle choisie.
-    {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-771.8,z:-248.9,heading:277,pitch:4,fov:64},
-    {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.75,z:-246.4,above:6,heading:93,pitch:-9,fov:55},
+    {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-771.8,z:-248.9,heading:251,pitch:14,fov:64},
+    {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.74,z:-246.08,above:6.42,heading:100,pitch:-8.5,fov:50},
     // (départ du jeu : au bord du lac devant la maison bleue, face à la Motte — cap 103° —, après le zoom depuis la fenêtre)
     {id:'bord',label:'Au bord du lac, devant la maison bleue',mode:'pied',x:-705.5,z:-249,heading:103,pitch:-2,fov:60},
     // (départ du jeu : regard vers la Motte, cap 105°, par-dessus les bateaux du ponton)
@@ -105,11 +105,9 @@ export function createViews(data) {
     {id: 'aire-haut', label: 'L’aire de camping-cars vue du ciel', mode: 'vol', x: -760, z: -209, above: 45, heading: 40, pitch: -50, fov: 68,
       ambiance: {date: '2025-06-21', h: 14.2, sky: 'beau', wind: 1, from: 225}},
     {id: 'aire', label: 'L’aire de camping-cars, vers le lac', mode: 'pied', x: -742.38, z: -252.97, heading: 126, pitch: -5.5, fov: 59, ambiance: {date: '2025-05-20', h: 11.5, sky: 'beau', wind: 1, from: 225}},
-    // IMG_0957 (paysage, 49° en hauteur) : prise à la fenêtre de l'étage, sur le pignon est de la maison (emprise BD TOPO :
-    // pignon de (-778,1 ; -250,6) à (-780 ; -242,4)). Mesures sur la photo : horizon à 0,29 (tangage -10°), haut du muret à
-    // 0,66 (17,8° sous l'axe : 14 m de distance, œil à 6 m), passage piéton (z -246) à 0,435 de la largeur (cap 89,3°, donc
-    // regard au cap 93°), portillon à 0,29 (cap 80° : z -248,9 sur la clôture).
-    {id: 'hauteur', label: 'En hauteur, depuis une fenêtre de l\'étage', mode: 'vol', x: -778.75, z: -246.4, above: 6, heading: 93, pitch: -10, fov: 49,
+    // Vue 4:3 depuis le pignon. Recalage sur le portillon, la crête
+    // du muret, les jardinières et les deux extrémités du passage piéton.
+    {id: 'hauteur', label: 'En hauteur, depuis une fenêtre de l\'étage', mode: 'vol', x: -778.74, z: -246.08, above: 6.42, heading: 100, pitch: -8.5, fov: 50,
       ambiance: {date: '2019-05-31', h: 11.45, exposure: 1.07, sky: 'epars', wind: 2, from: 225}},
     // IMG_8184 (portrait, 69,4° en hauteur) : dans l'axe de la passerelle (props.js : regard au cap 10°), la rive d'en face à
     // 0,41 de la hauteur, le seuil de la passerelle à 0,70 : 20,9° sous l'horizontale, soit 4,3 m (il était à 7,5 m).

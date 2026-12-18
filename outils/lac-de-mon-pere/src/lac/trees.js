@@ -777,9 +777,6 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       [-756.83,-284.04,8,4.31,0,3,true],[-756.39,-280.61,8.7,3.65,0,3,true],
       [-738.73,-278.79,7.59,4.37,0,2],[-697.35,-337,11,4,0,1],
       [-682.34,-337,8.74,4.38,0,2],[-687,-339.2,7.64,4,0,0],
-      [-774.3,-234.4,6.6,3.8,0,8],   // le cerisier au milieu de la pelouse de la maison bleue (photo du propriétaire)
-      [-786.6,-240.2,3.3,1.3,0,0],   // jeunes fruitiers devant la façade sud (vue de la petite rue ; l'arbre taillé en boule et l'arbre sans feuilles sont dans street.js)
-      [-782.2,-238.6,3.4,1.4,0,0],
       [-800,-232,9,4,0,6],[-780,-275,13,5.9,0,3,true],[-771,-272,11,4.4,0,3,true],
       [-759,-283,8,4,0,7],[-773,-287,13,5,0,1],[-738,-303,9,4,0,6],
       [-727,-277,8,4.5,0,0],[-724,-280,9.3,4,0,0],[-721,-277,8,4,0,0],

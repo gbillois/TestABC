@@ -31,7 +31,11 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
     const n = Math.round(L / .11);
     for (let i = 0; i < n; i++) parts.push(box(.075, hauteur - .12, .03, (i + .5) * L / n, .1 + hauteur / 2, 0));
     for (const h of [.1, hauteur + .04]) parts.push(box(L, .07, .05, L / 2, h, 0));
-    for (const u of [.03, L - .03]) parts.push(box(.06, hauteur, .05, u, .1 + hauteur / 2, 0));
+    for (const u of [.03,L*.283,L*.283+.074,L-.03]) parts.push(box(.06,hauteur,.053,u,.1+hauteur/2,0));
+    // Poignée du portillon incorporé et deux galets de guidage.
+    parts.push(box(.131,.029,.074,L*.283-.075,.885,.046));
+    parts.push(box(.037,.184,.073,L*.283-.062,.852,.046));
+    for(const u of [.28,L-.28]) parts.push(box(.165,.079,.094,u,.061,0));
   } else {
     // grille de barreaux crème, cadre et lisses
     const n = Math.ceil(L / .166);
@@ -67,7 +71,7 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
       pres=Math.hypot(px-x-t*dx,pz-z-t*dz)<5.4;
     }
     ouvert += ((pres ? 1 : 0) - ouvert) * Math.min(1, dt * (style === 'coulissant' ? 1.2 : 2.6));
-    if (style === 'coulissant') leaf.position.x = -ouvert * L * .92;
+    if (style === 'coulissant') leaf.position.x = -ouvert * (L+.08);
     else pivot.rotation.y = base + sens * ouvert * angle;
   }
   return {group: pivot, update, centre: [mx, mz]};
