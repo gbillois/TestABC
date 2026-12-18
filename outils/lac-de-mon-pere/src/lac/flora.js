@@ -245,6 +245,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
   const sansPlantes = (x, z) => data.surDalle(x, z, .55) || data.surChemin?.(x, z, .45) ||
     data.surRoute?.(x, z) || data.niveauRiviere(x,z)!=null || data.inBuilding?.(x,z);
   const plant = (type, x, z, s = 1) => {
+    x=Math.fround(x); z=Math.fround(z);
     if (sansPlantes(x, z) || (type !== 0 && surChemin(x, z))) return;
     const P = PLANTS[type], y = Math.max(H(x, z), type === 0 ? 0 : -10);
     inst.push([x, type === 0 ? Math.max(y, -.6) : y, z, r() * TAU, type, P.h * s * (.75 + .5 * r()), P.w * s * (.8 + .4 * r()), r()]);
@@ -366,7 +367,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
       const dom = 5 + Math.floor(cr() * 5), n = Math.floor(cr() * cr() * 14);
       for (let k = 0; k < n; k++) {
         const t = cr() < .65 ? dom : 5 + Math.floor(cr() * 5);
-        const x = cx + (cr() - .5) * CELL, z = cz + (cr() - .5) * CELL, P = PLANTS[t];
+        const x = Math.fround(cx + (cr() - .5) * CELL), z = Math.fround(cz + (cr() - .5) * CELL), P = PLANTS[t];
         if (sansPlantes(x, z) || surChemin(x, z)) continue;
         list.push([x, H(x, z), z, cr() * TAU, t, P.h * (.7 + .5 * cr()), P.w * (.8 + .4 * cr()), cr()]);
       }

@@ -1,0 +1,305 @@
+// Contrôle des sources puis de la version compilée dans un vrai navigateur.
+// Depuis outils/lac-de-mon-pere, voir docs/CONTROLE-TOUR.md.
+// node tools/controle-tour.cjs --geometrie  (sans serveur ni Playwright)
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-tour.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const src = nom => import('../src/lac/' + nom + '.js');
+
+async function modele() {
+  const {bloc} = await src('calcaire');
+  const {distanceContour} = await src('contour');
+  const {surDalle, DALLE, BASSINS, geometrieDalle} = await src('ludolac-modele');
+  const {aire} = await src('toits');
+  const {quartiers} = await src('maisons');
+  const {Group} = await import('three');
+  const {passerelles} = await src('circulation-ludolac');
+  const {accesClub, accesPonton} = await src('chemin');
+  const {pier, berth} = await src('dock');
+  const {portillon} = await src('impasse');
+
+  // Deux faces et seulement deux par arête, y compris au raccord des UV.
+  for (const n of [3,7]) for (let i=0; i<6; i++) {
+    const g = bloc(105+i*313,n), ar = new Map(), index = g.index.array;
+    for (let j=0; j<index.length; j+=3) for (let k=0; k<3; k++) {
+      const a = index[j+k], b = index[j+(k+1)%3];
+      assert.notEqual(a,b);
+      const id = Math.min(a,b)*g.attributes.position.count + Math.max(a,b);
+      ar.set(id,(ar.get(id) || 0)+1);
+    }
+    assert.ok([...ar.values()].every(n=>n===2), 'Rocher ouvert');
+    assert.equal(g.attributes.position.count - ar.size + index.length/3,2);
+  }
+
+  const dalle = geometrieDalle(), indices = dalle.index.array;
+  const p = dalle.attributes.position;
+  let surface = 0;
+  for (let i=0; i<indices.length; i+=3) {
+    const triangle = Array.from(indices.subarray(i,i+3),k=>[p.getX(k),p.getZ(k)]);
+    surface += Math.abs(aire(triangle));
+  }
+  const bassins = Object.values(BASSINS);
+  const attendue = Math.abs(aire(DALLE))-bassins.reduce((s,b)=>s+Math.abs(aire(b)),0);
+  assert.ok(Math.abs(surface-attendue)<.02, 'Les découpes du dallage ne coïncident pas avec les bassins');
+  let etat=6;
+  const alea = ()=>(etat=etat*16807%2147483647)/2147483647;
+  for(let i=0;i<200000;i++) {
+    const x=550+140*alea(),z=468+135*alea(),m=[0,.3,.65,2.1,18,-.3][i%6];
+    assert.equal(surDalle(x,z,m),distanceContour(x,z,DALLE)<=m,'Marge de la dalle incorrecte');
+  }
+  // Pour chaque bassin, tester une reprise de la marche depuis l'intérieur
+  // et une tentative d'entrée depuis une vraie portion de rive.
+  const testsEau=bassins.map(poly=>{
+    const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
+    let centre, fond=0;
+    for(let x=Math.min(...xs); x<Math.max(...xs); x+=.5) {
+      for(let z=Math.min(...zs); z<Math.max(...zs); z+=.5) {
+        const d=distanceContour(x,z,poly);
+        if(d<fond){centre=[x,z];fond=d;}
+      }
+    }
+    assert.ok(fond<-.5);
+    return {centre,poly};
+  });
+  const modele = quartiers({heightAt:()=>1,meta:{waterLevel:215.7}},(x,z,c)=>c.set(0x93746b));
+  const donnees = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../../lac-de-mon-pere/data/buildings.json')));
+  let batiments=0;
+  donnees.forEach((b,id)=>{
+    const r=b.r;
+    const ferme=r[0][0]===r.at(-1)[0] && r[0][1]===r.at(-1)[1];
+    if(modele.ajouter(id,b,ferme?r.slice(0,-1):r))batiments++;
+  });
+  const groupe=new Group();
+  modele.ajouterAuGroupe(groupe);
+  assert.ok(batiments>900, 'Profils de toiture absents ou ne correspondant plus à la BD TOPO');
+  for(const o of groupe.children){
+    const {position,normal}=o.geometry.attributes;
+    for(let i=0; i<position.array.length;i++) {
+      assert.ok(Number.isFinite(position.array[i]) && Number.isFinite(normal.array[i]));
+    }
+    for(let i=0; i<normal.count;i++) {
+      assert.ok(normal.getX(i)**2 + normal.getY(i)**2 + normal.getZ(i)**2 > .99,'Normale de façade dégénérée');
+    }
+  }
+  console.log('Géométrie vérifiée', {rochers:12, emprises:batiments, dalleM2:+surface.toFixed(3), testsDalle:200000});
+  const ponton=(u,v)=>{const {x,z}=pier.at(u,v);return [x,z];};
+  const itineraires = {
+    maison:[[-771.8,-248.9],[-767.5,-248.03],portillon,[-760.4,-246.45],[-755.4,-243.13],
+      [-747,-241.6],[-742.6,-240.95],[-740.7,-244.7],[-739.2,-249.3],[-738,-254.8],
+      [-734.7,-259],[-731.2,-266],[-728,-271],[-725,-278],[-723.6,-284],[-725,-290.5],
+      [-717,-288.5],...accesClub,...accesPonton.slice(1),ponton(berth,7.8),ponton(berth,.1),ponton(1.2,0)],
+    barrage:[[1013.22,199.59],[1045.67,184.01]],
+    impasse:[[-758,-216.7],[-773,-220.4],[-793.5,-225.5],[-804,-226.7],[-825,-227.9],
+      [-840,-229],[-854,-231.5],[-865,-232.4],[-871,-233],[-879,-234.5],[-891,-239.2]],
+  };
+  return {itineraires,testsEau,passerelles:passerelles.slice(0,3)};
+}
+
+// Les commandes de marche sont celles du jeu. Aucun déplacement imposé
+// entre deux points, de façon à détecter une glissade contre un obstacle.
+function promenade({itineraires,testsEau,passerelles}) {
+  const {controls:a,data:d,trees,scene,camera,joueur,promeneurs:{chemin:c}}=window.lac;
+  const s=a.state;
+  const bilan={longueurM:+c.L.toFixed(2),points:0,arbres:trees.trees.length,essais:{}};
+  const verifier=(ok,texte,x,z)=>{
+    if(!ok)throw new Error(texte+' vers '+x.toFixed(2)+' / '+z.toFixed(2));
+  };
+  joueur.tiers=false;
+  const placer=(x,z)=>{
+    a.go({mode:'pied',x,z,heading:0,eye:1.65,pitch:0});
+    a.update(0);
+  };
+  const pas=(nom,points,ecart=.13)=>{
+    const [x0,z0]=points[0];
+    placer(x0,z0);
+    a.keys.add('KeyW');
+    let ancien=camera.position.y, total=0, saut=0;
+    for(let i=1;i<points.length;i++){
+      const [x,z]=points[i-1],[u,v]=points[i];
+      const l=Math.hypot(u-x,v-z);
+      if(!l)continue;
+      const n=Math.ceil(l/.145), dx=(u-x)/n,dz=(v-z)/n;
+      s.heading=Math.atan2(dx,-dz)*180/Math.PI;
+      for(let j=1;j<=n;j++){
+        s.speed=3.6;
+        a.update(l/(3.6*n));
+        const erreur=Math.hypot(x+j*dx-s.x,z+j*dz-s.z);
+        verifier(erreur<.025,'Déviation sur '+nom+' de '+erreur.toFixed(3)+' m',s.x,s.z);
+        const delta=Math.abs(camera.position.y-ancien);
+        verifier(delta<ecart,'Marche de '+delta.toFixed(3)+' m sur '+nom,s.x,s.z);
+        verifier(camera.position.y>1.77,'Pieds immergés sur '+nom,s.x,s.z);
+        ancien=camera.position.y;
+        saut=Math.max(saut,delta);
+        total++;
+      }
+    }
+    a.stop();
+    bilan.essais[nom]={pas:total,ressautMaxCm:Math.round(saut*1000)/10};
+  };
+
+  const tour=[];
+  let min=Infinity;
+  for(let i=0;i<c.N;i++) {
+    tour.push([c.X[i],c.Z[i]]);
+    for(let j=0;j<20;j++) {
+      const p=c.en(c.S[i]+(c.S[i+1]-c.S[i])*j/20,{});
+      for(const o of [-.8,0,.8]) {
+        const x=p.x+p.nx*o,z=p.z+p.nz*o;
+        const pont=d.pontAt(x,z);
+        const y=pont??Math.max(d.surfaceAt(x,z),d.groundAt(x,z));
+        verifier(y>.12 && Number.isFinite(y),'Tour non praticable',x,z);
+        verifier(!d.inBuilding(x,z),'Obstacle sur la promenade',x,z);
+        verifier(pont!=null || d.niveauRiviere(x,z)==null,'Pas de tablier au-dessus de la rivière',x,z);
+        verifier(d.surChemin(x,z),'Trace hors du masque du chemin',x,z);
+        min=Math.min(min,y);
+        bilan.points++;
+      }
+    }
+  }
+  bilan.pointBasCm=+(100*min).toFixed(1);
+  for (const {x,z} of trees.trees) {
+    verifier(!d.surChemin(x,z,.8) && !d.surDalle(x,z,.15),'Tronc sur le chemin ou la dalle',x,z);
+  }
+  verifier(scene.getObjectByName('ramures-lointaines').geometry.attributes.origin.count===trees.trees.length,
+    'Arbre manquant dans le lointain',0,0);
+  pas('tour',tour.concat([tour[0]]));
+  for (const [nom,r] of Object.entries(itineraires)) pas(nom,r);
+  passerelles.forEach(({axe},i)=>{
+    // La spirale débouche en hauteur, elle se redescend par le même escalier.
+    if(i===1)pas('spirale',axe.slice(0,-1).concat(axe.slice(0,-2).reverse()));
+    else {pas('passerelle'+i,axe);pas('retour'+i,axe.slice().reverse());}
+  });
+  const snack=passerelles[1].axe.concat([[585.23,559.58],[588.48,561.15],[594.37,562.58],
+    [595.63,563.86],[595.8,565.31],[598.1,567.56],[600.85,570.17],[603.92,573.01],
+    [607.54,569.8],[607.02,567.89],[607,567.5],[612.95,564.7]],passerelles[2].axe.slice(5));
+  pas('terrasse',snack);
+  pas('terrasseRetour',snack.slice().reverse());
+  for (const {centre,poly} of testsEau) {
+    placer(...centre);
+    verifier(!d.dansBassin(s.x,s.z,.19) && d.surDalle(s.x,s.z),'Reprise dans le bassin',s.x,s.z);
+    verifier(Math.abs(camera.position.y-1.65-d.ludoSol)<.025,'Altitude erronée sur la margelle',s.x,s.z);
+    let essais=0;
+    for(let j=0;j<poly.length&&essais<4;j++) {
+      const [x,z]=poly[j],[u,v]=poly[(j+1)%poly.length];
+      const l=Math.hypot(u-x,v-z);
+      for(const signe of [-1,1]) {
+        const dx=(v-z)/l*signe,dz=(x-u)/l*signe;
+        const X=(x+u)*.5-dx,Z=(z+v)*.5-dz;
+        if(!d.surDalle(X,Z)||d.inBuilding(X,Z)||d.dansBassin(X,Z,.4)||!d.dansBassin(X+dx*1.35,Z+dz*1.35))continue;
+        placer(X,Z);
+        s.heading=Math.atan2(dx,-dz)*180/Math.PI;
+        a.keys.add('KeyW');
+        a.keys.add('ShiftLeft');
+        for(let k=0;k<4;k++) {
+          a.update(.1);
+          verifier(!d.dansBassin(s.x,s.z,.19)||camera.position.y>d.ludoSol+1.86,'Chute dans un bassin',s.x,s.z);
+        }
+        a.stop(); essais++;
+      }
+    }
+    verifier(essais>0,'Aucune approche testée',...centre);
+    bilan.approchesBassins=(bilan.approchesBassins||0)+essais;
+  }
+  return bilan;
+}
+
+async function navigateur(options) {
+  const {chromium}=require('playwright');
+  const args=['--enable-gpu','--ignore-gpu-blocklist'];
+  if (process.platform==='darwin')args.push('--use-angle=metal');
+  const b=await chromium.launch({args});
+  try {
+    const p=await b.newPage({viewport:{width:960,height:600}});
+    const erreurs=[];
+    p.on('pageerror',e=>erreurs.push(e.message));
+    p.on('console',m=>{if(m.type()==='error')erreurs.push(m.text().slice(-800));});
+    const url=new URL(process.env.LAC_URL || 'http://127.0.0.1:8765/lac-de-mon-pere/');
+    url.search=(process.argv.includes('--leger')?'low&qualite=0':'high&qualite=4')+
+        '&view=depart&date=2025-06-21&h=12.5&sky=beau&campings=2';
+    await p.goto(url.href);
+    await p.waitForFunction(()=>window.lac?.ready && window.lac.promeneurs,null,{timeout:180000});
+    console.log(await p.evaluate(promenade,options));
+    console.log(await p.evaluate(vegetation));
+    assert.deepEqual(erreurs,[],'Erreur du navigateur ou de compilation des shaders '+erreurs.join('\n'));
+  } finally {await b.close();}
+}
+
+// Inspection des tampons réels, une fois passée la boucle d'animation.
+// Un déplacement de 12 cm de part et d'autre d'une frontière de tuile
+// ne doit ajouter ni retirer une racine dans le disque déjà visible.
+async function vegetation() {
+  const {scene,controls,camera,data:d,trees}=window.lac;
+  const herbe=scene.getObjectByName('herbe'), flore=scene.getObjectByName('flore');
+  const cadre=()=>new Promise(r=>requestAnimationFrame(r));
+  const stats={brins:0,fleurs:0,racinesStables:0,arbresDetail:0};
+  const cle=(x,z)=>Math.fround(x)+'/'+Math.fround(z);
+  async function placer(x,z) {
+    controls.go({mode:'pied',x,z,heading:50,pitch:-9,eye:1.65});
+    for(let i=0;i<3;i++)await cadre();
+    if(!herbe.visible)throw new Error('Herbe masquée à hauteur des yeux');
+    const vus=new Set();
+    for(const o of trees.group.children) {
+      const g=o.geometry;
+      if(!g.attributes.sdata) continue;
+      const pos=g.attributes.iPos;
+      for(let i=0;i<g.instanceCount;i++)vus.add(cle(pos.getX(i),pos.getZ(i)));
+    }
+    const limite=scene.getObjectByName('ramures-lointaines').material.uniforms.limit.value;
+    for(const t of trees.trees) {
+      const p=camera.position;
+      if(Math.hypot(p.x-t.x,p.y-t.y,p.z-t.z)>limite)continue;
+      if(!vus.has(cle(t.x,t.z)))throw new Error('Arbre absent dans le rayon de détail');
+      stats.arbresDetail++;
+    }
+    for(const o of flore.children) {
+      const g=o.geometry;
+      if(!g?.attributes.iPos)continue;
+      const p=g.attributes.iPos;
+      for(let i=0;i<g.instanceCount;i++) {
+        const X=p.getX(i),Z=p.getZ(i);
+        if(d.surDalle(X,Z,.2)||d.surChemin(X,Z,.15)||d.surRoute(X,Z))
+          throw new Error('Fleur sur surface minérale '+X+' / '+Z);
+        stats.fleurs++;
+      }
+    }
+  }
+  function racines(cx,cz,controle) {
+    const lot=new Map();
+    for(const o of herbe.children){
+      const g=o.geometry, {blade:p,shape:s}=g.attributes;
+      const r=o.material.uniforms.radius.value;
+      for(let i=0;i<g.instanceCount;i++){
+        const x=p.getX(i),z=p.getY(i);
+        if(controle){
+          if(d.surDalle(x,z)||d.surChemin(x,z)||d.surRoute(x,z))
+            throw new Error('Herbe sur surface minérale '+x+' / '+z);
+          stats.brins++;
+        }
+        if((x-cx)**2+(z-cz)**2>(.67*r)**2)continue;
+        // Échantillon déterministe, indépendant de l'ordre des instances.
+        if(s.getW(i)<.9)continue;
+        lot.set(r+':'+cle(x,z),p.getZ(i)+p.getW(i)+s.getX(i));
+      }
+    }
+    return lot;
+  }
+  for(const [x,z] of [[-740.25,-139.5],[-745.5,-237],[-705,-290],[-671,-342],
+        [-322,331],[607,486],[639,538],[625.25,576.76],[806,515],[776,363],[451,42],[-500,-467]]) {
+    await placer(x-.06,z-.06);
+    const avant=racines(x,z,true);
+    await placer(x+.06,z+.06);
+    const apres=racines(x,z,false);
+    if(avant.size!==apres.size)throw new Error('Variation du nombre de racines '+x+' / '+z);
+    for(const [id,val] of avant){
+      if(apres.get(id)!==val)throw new Error('Brin apparu ou déplacé '+id);
+      stats.racinesStables++;
+    }
+  }
+  if(Object.values(stats).some(v=>!v)) throw new Error('Échantillon incomplet '+JSON.stringify(stats));
+  return stats;
+}
+
+modele().then(result=>{
+  if(!process.argv.includes('--geometrie')) return navigateur(result);
+}).catch(e=>{console.error(e);process.exitCode=1;});

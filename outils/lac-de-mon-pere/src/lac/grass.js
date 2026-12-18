@@ -245,7 +245,10 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
           masque[cell] = force == null ? 1 : Math.round(force*255);
         }
         if (masque[cell] === 1) continue;
-        const x = (i + u) * taille, z = (j + v) * taille;
+        // Tester la coordonnée Float32 qui sera effectivement envoyée à
+        // la carte graphique. À la limite d'une cellule l'arrondi peut
+        // déplacer la racine sur la bordure du trottoir.
+        const x = Math.fround((i + u) * taille), z = Math.fround((j + v) * taille);
         // Aux bordures le centre d'une case de 25 cm peut être sur la
         // pelouse alors que le pied réel du brin se trouve sur la dalle.
         if (covered(x,z)) continue;
