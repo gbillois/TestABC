@@ -236,3 +236,11 @@ camping-car), les volets de la maison bleue sont bien blancs, le pavillon du clu
 de vue visait le hangar gris), le drapeau de plage proche de la caméra est à l'échelle, les piliers beiges du voisin sont
 ceux de la photo. Restent : la foule de la plage en plein été (limitée pour la fluidité), la passerelle de bois complète
 autour du dôme du Ludolac, la base de voile vue de l'eau (point de vue à recaler), la teinte de l'eau dans les criques.
+
+## Tour 3 (18 décembre 2026) : écarts restants
+
+Corrigé et revu en image : passerelle de bois sur pilotis tout autour du dôme du Ludolac (garde-corps, rampe vers
+l'entrée) ; eau trouble vert brun dans les criques abritées et peu profondes (water.js : abri du vent × faible fond) ;
+bâtiment de la base de voile vu de l'anse en bardage blanc crème (club.js), point de vue recalé depuis l'eau.
+Gardé tel quel à la demande du propriétaire : la foule de la plage. Reste possible : l'aile rectangulaire du Ludolac
+contre le dôme, les racks de kayaks et les Optimist à voiles de couleur alignés devant la base.

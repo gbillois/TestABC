@@ -181,15 +181,33 @@ export function createLoisirs(data, {low} = {}) {
       l.rotation.y = -a; l.rotation.z = -.38;
       b.add(l);
     }
-    // passerelle de bois sur pilotis qui fait le tour (photo aérienne du propriétaire)
-    const bois = new T.MeshStandardMaterial({color: 0x8a6a4a, roughness: .85});
-    const pas = new T.Mesh(new T.RingGeometry(R + .4, R + 2.2, 48, 1, Math.PI * .1, Math.PI * 1.3), bois);
+    // passerelle de bois sur pilotis qui fait tout le tour (photos aériennes du propriétaire et vue de drone) : 2,2 m de
+    // large à 3,2 m de haut, garde-corps à deux lisses, pilotis tous les 2 m, et une rampe droite qui descend vers l'entrée
+    const bois = new T.MeshStandardMaterial({color: 0x9c7c5a, roughness: .85});
+    const pilier = new T.MeshStandardMaterial({color: 0x6f5a46, roughness: .85});
+    const pas = new T.Mesh(new T.RingGeometry(R + .4, R + 2.6, 64, 1), bois);
     pas.rotation.x = -Math.PI / 2; pas.position.y = 3.2;
     b.add(pas);
-    for (let i = 0; i <= 14; i++) {
-      const a = Math.PI * .1 + Math.PI * 1.3 * i / 14;
-      const p = new T.Mesh(new T.CylinderGeometry(.09, .09, 3.2, 6), new T.MeshStandardMaterial({color: 0x3c6e8f, roughness: .5}));
-      p.position.set(Math.cos(a) * (R + 2.1), 1.6, -Math.sin(a) * (R + 2.1)); b.add(p);
+    for (const [rr, yy] of [[R + 2.55, 4.2], [R + 2.55, 3.7]]) { const l = new T.Mesh(new T.TorusGeometry(rr, .04, 4, 72), bois); l.rotation.x = Math.PI / 2; l.position.y = yy; b.add(l); }
+    const nP = Math.round(2 * Math.PI * (R + 2.5) / 2);
+    for (let i = 0; i < nP; i++) {
+      const a2 = i / nP * Math.PI * 2;
+      const p = new T.Mesh(new T.CylinderGeometry(.1, .1, 3.2, 6), pilier); p.position.set(Math.cos(a2) * (R + 2.4), 1.6, -Math.sin(a2) * (R + 2.4)); b.add(p);
+      const m = new T.Mesh(new T.BoxGeometry(.06, 1.05, .06), bois); m.position.set(Math.cos(a2) * (R + 2.55), 3.72, -Math.sin(a2) * (R + 2.55)); b.add(m);
+    }
+    // rampe vers l'entrée (au sud, vers le parking) : 22 m de long, 2,2 m de large, de la passerelle au sol
+    {
+      const L = 22, a0 = Math.PI * 1.55, x0 = Math.cos(a0) * (R + 1.5), z0 = -Math.sin(a0) * (R + 1.5);
+      const dx = Math.cos(a0), dz = -Math.sin(a0), yb = h(cx + x0 + dx * L, cz + z0 + dz * L) - (y - .1);
+      const pente = Math.atan2(3.2 - yb, L);
+      const r = new T.Mesh(new T.BoxGeometry(2.2, .12, Math.hypot(L, 3.2 - yb)), bois);
+      r.position.set(x0 + dx * L / 2, (3.2 + yb) / 2, z0 + dz * L / 2); r.rotation.set(pente * (dz > 0 ? 1 : -1) * 0, Math.atan2(dx, dz), 0, 'YXZ'); r.rotateX(pente);
+      b.add(r);
+      for (const sgn of [-1, 1]) {
+        const g2 = new T.Mesh(new T.BoxGeometry(.06, .06, Math.hypot(L, 3.2 - yb)), bois);
+        g2.position.copy(r.position).add(new T.Vector3(dz * sgn * 1.05, 1, -dx * sgn * 1.05)); g2.rotation.copy(r.rotation); b.add(g2);
+      }
+      for (let k = 1; k < 6; k++) { const t = k / 6, hh = 3.2 + (yb - 3.2) * t; const p = new T.Mesh(new T.CylinderGeometry(.1, .1, Math.max(.2, hh - yb + .1), 6), pilier); p.position.set(x0 + dx * L * t, (hh + yb) / 2 - .05, z0 + dz * L * t); b.add(p); }
     }
     b.position.set(cx, y - .1, cz);
     b.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
