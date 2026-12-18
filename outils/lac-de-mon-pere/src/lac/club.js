@@ -8,7 +8,7 @@ const alu=C(0xe9e5da), frame=C(0x65696a), glass=C(0x394451), chalk=C(0xf1f0e5);
 const zinc=C(0xc8cbca), spruce=C(0x405e25), dark=C(0x2d393e);
 const ground=C(0x80776f);
 
-export function clubAccess(B,group,data,tools) {
+export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus bas : filtre des appels de dessin)
   const {cylAxis,signMesh,placeSign,rnd,flags}=tools;
   const h=(x,z)=>data.heightAt(x,z);
   const post=(p,q,r=.036,col=frame)=>cylAxis(B,p,q,r,col,0,7,false);
@@ -219,6 +219,19 @@ export function clubAccess(B,group,data,tools) {
     // (portes et fenêtres de ces ateliers : posées par shed() sur leurs vrais murs ; les anciennes, sur des lignes de
     // façade tracées à la main, sortaient du bâtiment de travers)
   }
+  }
+  // Tout ce qui suit (racks, clôtures, haies, mâts, arbustes) a été placé contre les anciens volumes : on écarte ce qui
+  // tomberait dans les murs de la maquette (40 cm de marge) en filtrant les appels de dessin.
+  {
+    const dedans=(x,z)=>dansBase(x,z,.4), B0=B;
+    const moy=(...pts)=>[pts.reduce((a,p)=>a+p.x,0)/pts.length,pts.reduce((a,p)=>a+p.z,0)/pts.length];
+    B=Object.create(B0);
+    B.box=(x,y,z,...r)=>dedans(x,z)?undefined:B0.box(x,y,z,...r);
+    B.blob=(x,y,z,...r)=>dedans(x,z)?undefined:B0.blob(x,y,z,...r);
+    B.cyl=(x,y,z,...r)=>dedans(x,z)?undefined:B0.cyl(x,y,z,...r);
+    if(B0.tuft)B.tuft=(x,y,z,...r)=>dedans(x,z)?undefined:B0.tuft(x,y,z,...r);
+    B.quad=(a,b,c,d,...r)=>dedans(...moy(a,b,c,d))?undefined:B0.quad(a,b,c,d,...r);
+    B.tri=(a,b,c,...r)=>dedans(...moy(a,b,c))?undefined:B0.tri(a,b,c,...r);
   }
   // Supports galvanisés et coques retournées, dessous et liston distincts.
   function rack(x,z,a,count) {
