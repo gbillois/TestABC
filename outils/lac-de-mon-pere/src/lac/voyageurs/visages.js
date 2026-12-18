@@ -9,7 +9,7 @@ export function visage(H,source,forme,profil) {
   const {P,J}=H, homme=H.nom==='aventurier', pos=source.attributes.position;
   const g=new T.BufferGeometry(), idx=[];
   const cp=new T.Vector3(),v=new T.Vector3();
-  const cou=P[J.Neck].y+(homme?.025:.063), main=abs(P[J.LeftHand].x)+(homme?.012:.018);
+  const cou=P[J.Neck].y+(homme?.025:.063), main=abs(P[J.LeftHand].x)+(homme?.001:.006);
   const I=source.index.array, cheveux=new Float32Array(pos.count);
   for(let i=0;i<I.length;i+=3){
     cp.set(0,0,0);
@@ -21,6 +21,12 @@ export function visage(H,source,forme,profil) {
   const points=pos.clone();
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    // Faire rentrer le bord irrégulier de la main dans le poignet
+    // articulé. La découpe brute restait visible au-dessus du cintre.
+    if(abs(x)>main-.049&&abs(x)<main+.048&&y>1.17){
+      const poignet=P[x>0?J.LeftHand:J.RightHand],f=.53+.47*smoothstep(abs(x),main-.018,main+.047);
+      points.setXYZ(i,x,lerp(poignet.y,y,f),lerp(poignet.z,z,f));
+    }
     if(y<cou-.035||abs(x)>.16)continue;
     const derriere=1-smoothstep(z,-.016,.031);
     const sommet=smoothstep(y,homme?1.579:1.55,homme?1.63:1.61);

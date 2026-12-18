@@ -35,8 +35,9 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     for(const j of dos) Rg[j].premultiply(q.setFromAxisAngle(X,bascule));
     Rg[J.Head].premultiply(q.setFromAxisAngle(X,bascule*.34));
     for(const {a,b,main,doigts,s} of membres){
-      const swing=geste*s, epaule=-.265+.63*swing;
-      const coude=epaule+1.54+.108*swing;
+      const amplitude=.63+.062*(pas.attitude?.elan??0);
+      const swing=geste*s, epaule=-.265+amplitude*swing;
+      const coude=epaule+1.54+.108*swing+.105*(pas.attitude?.souplesse??0);
       orienter(a,b,direction.set(s*(.19-.11*swing),-Math.cos(epaule),Math.sin(epaule)),force*.89);
       orienter(b,main,direction.set(-s*(.225+.11*swing),-Math.cos(coude),Math.sin(coude)),force*.95);
       Rg[main].premultiply(delta);
@@ -54,9 +55,9 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const a=fin<t?t:t+1;
     const u=clamp((a-fin)/(1+debut-fin),0,1);
     const envol=t>fin||t<debut;
-    const mvt=1-smoothstep(u,.042,.206)*(1-smoothstep(u,.795,.975));
-    const ancre=envol?mvt:1;
-    const entree=lerp(.139,.086,course),sortie=lerp(.147,.084,course);
+    const vol=envol?smoothstep(u,0,.24)*(1-smoothstep(u,.76,1)):0;
+    const ancre=1-vol;
+    const entree=lerp(.139,.086,course),sortie=lerp(.147,.167,course);
     const amplitude=smoothstep(pas.longueur,.26,1.12);
     const alignement=smoothstep(t,debut-entree,debut+.007)*(1-smoothstep(t,fin-.009,fin+sortie));
     // À chaque pose de pied, mémoriser le point dans le repère du
@@ -89,13 +90,15 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const pousse=lerp(.594,.392,course)*amplitude;
     const rotation=attaque*(1-smoothstep(t,debut-.014,debut+.104))+
       pousse*smoothstep(t,lerp(.138,.054,course),fin+.05);
-    const deroule=envol?lerp(pousse+.165*amplitude,attaque,smoothstep(u,.245,.847)):rotation;
-    const angle=lerp(deroule,rotation,alignement);
+    const deroule=envol?lerp(pousse+(.165-.105*course)*amplitude,attaque,smoothstep(u,.245,.847)):rotation;
+    // Au rappel, le talon passe sous la fesse. Le pied revient à plat
+    // avant la réception. Même tangente de part et d'autre de l'appui.
+    const repli=envol?Math.sin(Math.PI*u)**2:0;
+    const angle=lerp(deroule,rotation,alignement)+repli*course*(.69-.45*u);
     // Lors du retour en marche, ne pas traîner le pied au ras du sol
     // entre les deux appuis. En course, conserver le rappel du talon.
-    const suivi=marche*lerp(1,ancre,course);
+    const suivi=marche*(1-.18*vol*course);
     const pied=m.cible.copy(Pg[f]);
-    if(!long)pied.y-=.34*course*Math.max(0,pied.y-.34);
     q.setFromAxisAngle(X,angle).premultiply(delta.setFromAxisAngle(Y,cap));
     Rg[f].slerp(q,suivi);
     Rg[J[i?'RightToeBase':'LeftToeBase']].slerp(q,suivi);
@@ -104,7 +107,10 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const recul=pivot-p.z;
     const eloignement=envol?smoothstep(u,0,1):0;
     const trajet=avance+(eloignement-a)*pas.longueur;
-    const zz=envol?lerp(trajet,z,alignement):z;
+    // Déplacement horizontal dans le monde, vitesse nulle aux deux
+    // extrémités. Le retard au retour raccourcit l'attaque du talon.
+    const libre=trajet-repli*course*(.283-.14*u);
+    const zz=envol?libre+(z-avance+t*pas.longueur)*alignement:z;
     pied.z=lerp(pied.z,zz+recul*Math.cos(cap),suivi);
     pied.x=lerp(pied.x,x+recul*Math.sin(cap),suivi);
     // Au repos aussi, les deux semelles reposent à plat. La pose
@@ -121,7 +127,10 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const semelle=(dz,dy)=>p.set(0,dy-P[f].y,dz).applyQuaternion(Rg[f]).y;
     const repos=-Math.min(semelle(-.042,.002),semelle(.111,0),semelle(long?.198:.175,.02));
     const sol=clamp(niveau,-.155,.155)+repos+.003;
-    const levee=envol?Math.sin(Math.PI*u)**1.53*lerp(.078,.209,course)*(.52+.48*amplitude):0;
+    const detente=smoothstep(pas.longueur,1.56,2.77);
+    const rappel=(.212+.087*detente)*(1.213-.39*u);
+    const levee=envol?Math.sin(Math.PI*u)**1.75*lerp(.078,rappel,course)*(.52+.48*amplitude):0;
+    m.souplesse=course*(envol?smoothstep(u,0,.11)*(1-smoothstep(u,.89,1)):0);
     pied.y=lerp(pied.y,sol+marche*levee,suivi+reposPose);
     pied.y=Math.max(pied.y,sol+marche*levee-.002);
     m.correction=1;
@@ -136,7 +145,14 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const {h,k,f,s,cuisse:a,tibia:b,correction}=m;
     origine.copy(Pg[h]);
     direction.subVectors(m.cible,origine);
-    const d=clamp(direction.length(),Math.abs(a-b)+.02,a+b-.002);
+    // En vol, tendre la jambe progressivement. Un arrêt sec à la
+    // longueur du membre fait basculer le genou en une seule image.
+    const portee=a+b-.002, marge=.031*m.souplesse;
+    let d=clamp(direction.length(),Math.abs(a-b)+.02,portee);
+    if(marge>0&&d>portee-marge){
+      const u=(direction.length()-portee+marge)/marge;
+      d=portee-marge/(1+u);
+    }
     direction.normalize();
     const l=(a*a-b*b+d*d)/(2*d);
     p.set(s*.073,0,1);
@@ -162,11 +178,31 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     bassin.y-=marche*course*(long?.013:.008);
     // Phase aérienne entre la poussée et le prochain contact.
     const rebond=long?.078:.058;
-    const hauteur=P[J.Hips].y-(long?.081:.053)+rebond*Math.sin(tour*(pas.cycle-.023))**2;
+    const angle=tour*(pas.cycle+.034);
+    const reception=.5-.5*Math.sin(angle*2);
+    const hauteur=P[J.Hips].y-(long?.083:.057)+rebond*Math.sin(angle)**2-
+      reception*(.011+.012*smoothstep(pas.longueur,1.66,2.52));
     bassin.y=lerp(bassin.y,hauteur,course*.86);
     const balancement=Math.sin(tour*pas.cycle);
     bassin.x=lerp(bassin.x,P[J.Hips].x+.014*Math.cos(tour*pas.cycle),.36*marche);
     Rg[J.Head].premultiply(q.setFromAxisAngle(Y,(.012*balancement+.024*Math.sin(temps*1.35))*marche));
+    if(pas.attitude){
+      // Variations de port de tête, de contrebalancement et de respiration.
+      // Les mains gardent la torsion de la capture et les pieds leur phase.
+      const {souplesse,elan,age}=pas.attitude;
+      const regard=Math.sin(temps*.69+souplesse*3.1),attention=.5+.5*Math.cos(.981*temps+elan);
+      const cap=.177*regard*attention*(1-.5*course);
+      const flexion=(age?.098:.032*souplesse)+.008*Math.sin(temps*1.49);
+      const torsion=(.028*elan+.03*(age?1:0))*balancement*marche;
+      for(const j of dos)Rg[j].premultiply(q.setFromAxisAngle(X,flexion)).premultiply(delta.setFromAxisAngle(Y,torsion));
+      Rg[J.Head].premultiply(q.setFromAxisAngle(Y,cap));
+      Rg[J.Neck].premultiply(q.setFromAxisAngle(Y,cap*.52));
+      for(const {a,b,main,doigts,s} of membres){
+        q.setFromAxisAngle(X,s*balancement*.083*souplesse*marche*(1-course));
+        Rg[a].premultiply(q);Rg[b].premultiply(q);Rg[main].premultiply(q);
+        for(const j of doigts)Rg[j].premultiply(q);
+      }
+    }
     parcourir();
     let bas=0;
     for(const m of membres)bas=Math.max(bas,objectif(m,course,marche,terrain,repere));

@@ -12,7 +12,7 @@
 //  - Les vélos sont en code et taillés pour chaque héros : la selle à la hauteur de ses jambes (genou à peine plié en bas
 //    du coup de pédale), le cintre au bout de ses bras ; il est posé par le calcul (heros.js : poser) — bassin sur la selle,
 //    buste penché (VTT) ou droit (ville), mains sur les poignées, chevilles sur les pédales par cinématique inverse, pieds
-//    à plat ; roues et pédalier tournent avec la vitesse (développement de 5,2 m par tour de pédalier).
+//    articulés ; roues et pédalier tournent avec la vitesse (développement de 5,2 m par tour de pédalier).
 //  - Combien : comme le monde de la plage (loisirs.js), selon la saison, l'heure, le jour (plus le week-end et le mercredi)
 //    et le temps (beaucoup par bel après-midi d'été, quelques-uns sous la pluie ou la neige, personne la nuit).
 //  - Rapidité : seule une « zone » de 220 m (150 en qualité basse) autour de la caméra est peuplée ; ceux qui en sortent
@@ -20,6 +20,7 @@
 //    soit 12 à 20 personnes. On anime les squelettes visibles à chaque image, même au téléobjectif ;
 //    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
+import {ajuster,pedaler,poseCycliste} from './voyageurs/pedalage.js';
 import {appui} from './berge.js';
 import * as T from 'three';
 import {creerRosalie} from './rosalie.js';
@@ -32,8 +33,6 @@ import {TOUR, largeur} from './chemin.js';
 const DOSSIER = './personnages/';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const clamp = T.MathUtils.clamp;
-const deg = Math.PI / 180;
-const AXE_X = V(1, 0, 0);
 const hasard = (s => () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0) / 4294967296)(0x1ac0);
 const pick = a => a[Math.floor(hasard() * a.length)];
 const entre = (a, b) => a + (b - a) * hasard();
@@ -124,7 +123,20 @@ function geoRoue(R, tr, vtt) {
   return fondre(gs);
 }
 // Pédalier : plateau, manivelles (droite vers le bas à l'angle 0, gauche vers le haut), pédales ; axe selon x.
-function geoPedalier(C, Q) {
+let support;
+function equiperPedales(v,mat){
+  support??=fondre([
+    boite(V(),.097,.018,.088,NOIR),
+    boite(V(0,0,.045),.068,.011,.003,'#cc761c'),
+    boite(V(0,0,-.045),.068,.011,.003,'#cc761c'),
+  ]);
+  v.patins=[1,-1].map(s=>{
+    const g=new T.Mesh(support,mat);g.name='appui du cycliste';
+    g.position.set(s*.14,s*.17,0);v.ped.add(g);
+    return g;
+  });
+}
+function geoPedalier(C, Q, gare=false) {
   const gs = [];
   const plateau = new T.TorusGeometry(.095, .006, 4, 32); plateau.rotateY(Math.PI / 2); plateau.translate(-.06, 0, 0); gs.push(peindre(plateau, ALU));
   const disque = new T.CylinderGeometry(.09, .09, .004, 24); disque.rotateZ(Math.PI / 2); disque.translate(-.06, 0, 0); gs.push(peindre(disque, '#5b5e62'));
@@ -132,7 +144,8 @@ function geoPedalier(C, Q) {
   for (const s of [1, -1]) {
     const x = s * .08, y = s * C;                        // gauche (+x) vers le haut, droite (−x) vers le bas
     gs.push(tube(V(x, 0, 0), V(x, y, 0), .011, ALU, 5));
-    gs.push(boite(V(s * (Q - .01), y, 0), .085, .018, .09, NOIR));
+    gs.push(tube(V(x,y,0),V(s*Q,y,0),.007,ARGENT,6));
+    if(gare)gs.push(boite(V(s * Q, y, 0), .097, .019, .085, NOIR));
   }
   return fondre(gs);
 }
@@ -186,50 +199,6 @@ function geoPatte() {
 }
 
 // ------------------------------------------------------------------------------------------------ le vélo taillé pour un héros
-// Dans le repère du héros (il regarde vers +z, sa gauche vers +x, ses pieds à y = 0 debout) : boîtier de pédalier en
-// (0, hb, 0), roue arrière derrière, roue avant devant. Le héros est ensuite posé par heros.js : poser().
-function ajuster(H, type) {
-  const g = k => H.P[H.J[k]];
-  const a = g('LeftUpLeg').distanceTo(g('LeftLeg')), b = g('LeftLeg').distanceTo(g('LeftFoot'));
-  const bras = g('LeftArm').distanceTo(g('LeftForeArm')) + g('LeftForeArm').distanceTo(g('LeftHand'));
-  // le pied : la cheville au-dessus et en arrière de l'avant-pied, qui appuie sur la pédale
-  const pied = {dy: g('LeftFoot').y, dz: g('LeftToeBase').z - g('LeftFoot').z, dx: g('LeftToeBase').x - g('LeftFoot').x};
-  const vtt = type === 'vtt';
-  const R = .35, tr = vtt ? .027 : .018, wb = vtt ? 1.13 : 1.09, hb = vtt ? .32 : .28, C = .17, Q = .14;
-  const zr = -.43, zf = zr + wb, BB = V(0, hb, 0), Ar = V(0, R, zr), Av = V(0, R, zf);
-  // buste : penché de 34° sur le VTT, presque droit sur le vélo de ville ; le dos un peu rond
-  const alpha = vtt ? .6 : .26, delta = vtt ? .14 : .05;
-  const corps = new T.Quaternion().setFromAxisAngle(AXE_X, alpha);
-  const tubeSelle = V(0, Math.sin((vtt ? 73.5 : 70) * deg), -Math.cos((vtt ? 73.5 : 70) * deg));
-  const hanche = g('LeftUpLeg').clone().sub(g('Hips')).applyQuaternion(corps);
-  // la selle sur le tube de selle, à la hauteur où la jambe reste pliée de 25° pédale en bas
-  const chevilleBas = V(Q - pied.dx, hb - C + .016 + pied.dy, -pied.dz);
-  const jambe = .955 * (a + b), BASSIN = V(0, .1, -.015);
-  let t0 = .3, t1 = 1.4, t = .7;
-  for (let k = 0; k < 30; k++) { t = (t0 + t1) / 2; const h = BB.clone().addScaledVector(tubeSelle, t).add(BASSIN).add(hanche); if (h.distanceTo(chevilleBas) < jambe) t0 = t; else t1 = t; }
-  const selle = BB.clone().addScaledVector(tubeSelle, t), bassin = selle.clone().add(BASSIN);
-  const pose = {
-    bassin, corps, dos: new T.Euler(delta, 0, 0, 'YXZ'), tete: new T.Euler(-(alpha + delta) * .8, 0, 0, 'YXZ'),
-    mainG: V(.3, 1, .4), mainD: V(-.3, 1, .4), poleG: V(.8, -.45, -.55).normalize(), poleD: V(-.8, -.45, -.55).normalize(),
-    paumeG: V(-.15, -1, .35).normalize(), paumeD: V(.15, -1, .35).normalize(),
-    piedG: chevilleBas.clone(), piedD: chevilleBas.clone().setX(-chevilleBas.x), genouG: V(.12, .25, 1).normalize(), genouD: V(-.12, .25, 1).normalize(),
-    cheville: 0, serre: 1.05,
-  };
-  // une première pose pour trouver les épaules, puis les poignées au bout des bras (coudes un peu fléchis)
-  H.poser(pose, 0);
-  const ep = H.epaule(1), W = vtt ? .36 : .29, gam = (vtt ? 66 : 46) * deg, portee = .075 + .9 * bras;
-  const rr = Math.sqrt(Math.max(.01, portee * portee - (W - ep.x) ** 2));
-  const prise = V(W, ep.y - rr * Math.cos(gam), ep.z + rr * Math.sin(gam));
-  pose.mainG.copy(prise); pose.mainD.copy(prise).setX(-W);
-  // ---- le cadre, sa fourche et son cintre autour de ces points
-  const ha = (vtt ? 67 : 70) * deg, axeDir = V(0, Math.sin(ha), -Math.cos(ha));        // axe de direction, de l'axe avant vers le haut
-  const centreCintre = vtt ? V(0, prise.y, prise.z) : V(0, prise.y + .03, prise.z + .11);
-  const kH = (centreCintre.y - (vtt ? .07 : .13) - R) / Math.sin(ha);
-  const Ht = Av.clone().addScaledVector(axeDir, kH), Hb = Av.clone().addScaledVector(axeDir, Math.max(R + .05, kH - (vtt ? .13 : .2)));
-  const collier = BB.clone().addScaledVector(tubeSelle, t - (vtt ? .2 : .16));
-  return {type, vtt, R, tr, wb, zr, zf, hb, C, Q, BB, Ar, Av, selle, prise, centreCintre, Ht, Hb, collier, tubeSelle, axeDir, pose, pied,
-    longueur: zf - zr + 2 * R};
-}
 function geoCadre(f, couleur) {
   const gs = [], {vtt, BB, Ar, Av, Ht, Hb, collier, selle, prise, centreCintre, R} = f;
   const r = vtt ? .022 : .017;
@@ -268,6 +237,22 @@ function geoCadre(f, couleur) {
     // levier de frein
     gs.push(tube(V(s * (W - .085), prise.y + .01, prise.z + .01), V(s * (W - .02), prise.y - .015, prise.z + .085), .006, NOIR, 4));
   }
+  if(vtt){
+    // Gaine de frein, réglage des fourreaux, colliers et catadioptre.
+    for(const s of [-1,1]){
+      const attache=V(s*(W-.085),prise.y,prise.z);
+      const courbe=new T.CubicBezierCurve3(attache,V(s*.042,prise.y+.04,prise.z+.22),
+        V(-s*.089,Hb.y+.054,Hb.z+.126),V(s*.046,Hb.y-.012,Hb.z+.011));
+      gs.push(...fil(courbe.getPoints(10),.004,GOMME,4));
+      gs.push(tube(Hb.clone().setX(s*.055),Hb.clone().setX(s*.055).add(V(0,.026,0)),.019,ALU,8));
+    }
+    for(const [z,r] of [[-.006,.032],[.033,.021]]){
+      const o=collier.clone().addScaledVector(f.tubeSelle,z);
+      gs.push(tube(o,o.clone().addScaledVector(f.tubeSelle,.014),r,NOIR,8));
+    }
+    const p=selle.clone().addScaledVector(f.tubeSelle,-.09);
+    gs.push(boite(p,.046,.048,.045,GOMME),boite(p.clone().add(V(0,0,-.027)),.042,.031,.011,'#a4140e'));
+  }
   // selle : arrière large, bec étroit
   gs.push(boule(V(0, selle.y + .005, selle.z - .03), .085, .028, .09, NOIR));
   gs.push(boule(V(0, selle.y + .005, selle.z + .07), .035, .022, .09, NOIR));
@@ -305,7 +290,7 @@ export function cycleGare(type) {
   const f = {vtt:cadre, R:.35, BB:V(0,cadre?.32:.28,0), Ar:V(0,.35,-.43), Av:V(0,.35,cadre?.7:.66),
     axeDir:V(0,.921,-.391), tubeSelle:V(0,.959,-.284), Ht:V(0,.914,.46), Hb:V(0,.786,.515),
     collier:V(0,.736,-.124), selle:V(0,.928,-.18), centreCintre:V(0,1.016,.516), prise:V(.36,1.016,.516)};
-  const ped = new T.Mesh(geoPedalier(.17,.14),mat);
+  const ped = new T.Mesh(geoPedalier(.17,.14,true),mat);
   ped.position.copy(f.BB);ped.rotation.x=.59;
   g.add(ped);
   if (cadre) {
@@ -369,6 +354,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   function equiperVelo(A, type) {
     if (!A.velo) {
       const v = {groupe: new T.Group(), cadre: new T.Mesh(GEO.roue.vtt, matVelo), av: new T.Mesh(GEO.roue.vtt, matVelo), ar: new T.Mesh(GEO.roue.vtt, matVelo), ped: new T.Mesh(GEO.pedalier, matVelo)};
+      equiperPedales(v,matVelo);
       v.groupe.add(v.cadre, v.av, v.ar, v.ped);
       A.rig.add(v.groupe); A.velo = v; majMeshes(A);
     }
@@ -379,8 +365,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     v.groupe.visible = true;
     A.f = f; A.type = type;
     // la pose de ce vélo (copie : les pieds bougent à chaque image)
-    const p = f.pose;
-    A.pose = {...p, piedG: p.piedG.clone(), piedD: p.piedD.clone(), tete: p.tete.clone()};
+    A.pose=poseCycliste(f,A.joueur&&type==='ville');
   }
   function equiperChien(A) {
     if (!A.chien) {
@@ -466,7 +451,10 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.axe=(velo?A.f.Av.z+.116:.147)*A.taille-A.ar;
       A.rayon=(velo?.338:.28)*A.taille;
       A.rig.scale.setScalar(A.taille);
-      if(!velo)A.H.demarrerPas(A.phase%2,e.vBase/A.taille,1,role!=='course');
+      if(!velo){
+        A.H.pas.attitude={elan:Math.sin(A.phase*2.35),souplesse:Math.sin(A.phase*1.72),age:genre==='vieux'};
+        A.H.demarrerPas(A.phase%2,e.vBase/A.taille,1,role!=='course');
+      }
       e.membres.push(A);
     }
     // l'acteur qui ne sort pas cette fois-ci est rangé
@@ -689,7 +677,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   }
 
   // ---- placer et animer un acteur ; renvoie 0 (caché), 1 (visible), 2 (visible et animé cette image)
-  const Pm = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0}, main = V(), qj = new T.Quaternion();
+  const Pm = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0}, main = V();
   // Mesurer le sol sous chaque chaussure, dans le repère du squelette.
   // Le contact suit le bombé du pont et le dévers, sans bouger la racine.
   const origineSol=V(), avantSol=V();
@@ -776,24 +764,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
       A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
     }
-    if(velo)pedaler(A,dt);
+    if(velo)pedaler(A,dt,e.v,t);
     return 2;
-  }
-  // les pédales : manivelle droite vers le bas à l'angle 0 (geoPedalier), la cheville au-dessus et en arrière de la pédale
-  function pedaler(A, dt) {
-    const f = A.f, p = A.pose, th = A.manivelle, c = Math.cos(th), s = Math.sin(th);
-    const dy = f.pied.dy + .016, dz = -f.pied.dz, dx = f.Q - f.pied.dx;
-    p.piedD.set(-dx, f.BB.y - f.C * c + dy, f.BB.z - f.C * s + dz);
-    p.piedG.set(dx, f.BB.y + f.C * c + dy, f.BB.z + f.C * s + dz);
-    // la tête vit un peu (regard sur le chemin, coup d'œil de côté)
-    p.tete.y = .12 * Math.sin(t * .31 + A.phase);
-    A.H.poser(p, dt);
-    // pieds à plat sur les pédales : on annule la rotation de la jambe pour l'os du pied
-    const H = A.H, os = H.os;
-    for (const c2 of ['Left', 'Right']) {
-      qj.copy(os[H.J.Hips].quaternion).multiply(os[H.J[c2 + 'UpLeg']].quaternion).multiply(os[H.J[c2 + 'Leg']].quaternion).invert();
-      os[H.J[c2 + 'Foot']].quaternion.copy(qj);
-    }
   }
   function majChien(e, A, x, y, z, fx, fz, dt, vis) {
     const C = A.chien, k = C.groupe.scale.x;
@@ -921,7 +893,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
       A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
       if (A.rosalie) A.rosalie.traverse(o => { if (o.userData.roue) o.rotation.x = A.roue * A.f.R / .26; });
-      pedaler(A, dt);
+      pedaler(A,dt,v,t);
     } else marcher(A,dt,v,x,y,z,fx,fz,true);
     A.rig.position.set(x, y, z);
     A.rig.rotation.set(-tangage, A.yaw, 0, 'YXZ');

@@ -5,6 +5,7 @@ import * as T from 'three';
 import {creerHeros} from '../src/lac/voyageurs/heros.js';
 import {vestiaire,choisirTenue} from '../src/lac/vestiaire.js';
 import {NB_FILS} from '../src/lac/voyageurs/patron.js';
+import {ajuster,pedaler,poseCycliste} from '../src/lac/voyageurs/pedalage.js';
 import {modeles} from '../src/lac/voyageurs/tenues.js';
 import {deriveNuages} from '../src/lac/clouds.js';
 import {createTrail} from '../src/lac/trail.js';
@@ -43,6 +44,60 @@ try {
   for(const nom of ['aventurier','arlen']) {
     const acteur=()=>creerHeros(nom,{base:'',mouvements:true});
     const seul=await acteur(), groupe=await acteur();
+    const h=await acteur(),q=new T.Vector3(),vPied=new T.Vector3();
+    for(const type of ['vtt','ville','rosalie']){
+      const f=ajuster(h,type==='vtt'?type:'ville'),pose=poseCycliste(f,type==='rosalie');
+      const ped=new T.Group(),patins=[new T.Group(),new T.Group()];
+      ped.position.copy(f.BB);
+      for(const [i,m] of patins.entries()){
+        m.position.set(i?-f.Q:f.Q,i?-f.C:f.C,0);ped.add(m);
+      }
+      const A={f,H:h,pose,velo:{ped,patins},phase:.2};
+      let main=0,semelle=0,ecart=0,coude=0,precedent;
+      for(let j=0;j<=120;j++){
+        A.manivelle=ped.rotation.x=j*Math.PI/60;
+        pedaler(A,1/60,5,j/60);
+        h.groupe.updateMatrixWorld(true);ped.updateMatrixWorld(true);
+        for(let i=0;i<2;i++){
+          const nom=i?'Right':'Left',p=h.os[h.J[nom+'Foot']];
+          vPied.set(i?-f.pied.dx:f.pied.dx,-f.pied.dy,f.pied.dz);
+          vPied.applyMatrix4(p.matrixWorld);
+          q.set(0,.009,0).applyMatrix4(patins[i].matrixWorld);
+          semelle=Math.max(semelle,q.distanceTo(vPied));
+          const doigts=h.os[h.I(nom+'HandMiddle1')];
+          const prise=i?pose.mainD:pose.mainG;
+          main=Math.max(main,doigts.getWorldPosition(q).distanceTo(prise));
+          coude=Math.max(coude,Math.abs(h.ou(nom+'ForeArm').x));
+        }
+        const genou=h.ou('LeftLeg');
+        if(precedent)ecart=Math.max(ecart,genou.distanceTo(precedent));
+        precedent=genou.clone();
+      }
+      console.log(type,nom,{main,semelle,coude,ecart});
+      assert.ok(Math.abs(main-.023)<.0002,'Le guidon échappe aux phalanges');
+      assert.ok(semelle<.001,'Décalage semelle / pédale');
+      assert.ok(coude<.327 && ecart<.018,'Posture ou discontinuité de pédalage');
+    }
+    // Différence entre deux déplacements successifs dans le repère du
+    // chemin. Contrôle du genou à la réception, également au pas.
+    for(const v of [1.32,2.88,3.8]){
+      const marcheur=await acteur(),r={x:0,z:0,sin:0,cos:1,k:1};
+      marcheur.demarrerPas(.07,v);
+      const points=['LeftLeg','RightLeg','LeftFoot','RightFoot'].map(n=>({n}));
+      let pointe=0;
+      for(let j=0;j<290;j++){
+        r.z+=v/60;
+        marcheur.allure(1/60,v,1,false,true,()=>0,r);
+        for(const a of points){
+          const x=marcheur.ou(a.n).clone();x.z+=r.z;
+          const d=a.x&&x.clone().sub(a.x);
+          if(a.d&&j>35)pointe=Math.max(pointe,d.distanceTo(a.d));
+          a.x=x;a.d=d;
+        }
+      }
+      console.log(nom,v,'variation maximale à 60 Hz en mm',+(pointe*1000).toFixed(2));
+      assert.ok(pointe<(v<2?.015:v<3?.031:.047),'Choc sur la foulée '+v);
+    }
     const autres=await Promise.all(Array.from({length:7},acteur));
     assert.equal(seul.mouvements.clips.course.D,groupe.mouvements.clips.course.D);
     const v=2.84, dt=1/60;

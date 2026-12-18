@@ -97,6 +97,20 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     // l'os du bas : son axe vers le poignet, la paume tournée vers paume1
     fixe[i2] = 1; viser(e0, paume0, e1, paume1 || V(0, -1, 0).applyQuaternion(Rg[i1]), Rg[i2]); Pg[i3].copy(W);
   }
+  function tenir(o,s,c,main,pole,paume){
+    const S = Pg[J[c + 'Arm']], mainOs=J[c+'Hand'];
+    const doigts=s>0?o.doigtsG:o.doigtsD;
+    const poignet=main.clone();
+    if(doigts){
+      // Orienter le poignet indépendamment de l'avant-bras. Le contact
+      // se trouve sous les phalanges, pas au centre de l'articulation.
+      const phalange=P[I(c+'HandMiddle1')].clone().sub(P[mainOs]);
+      viser(phalange,BAS,doigts,paume,Rg[mainOs]);
+      poignet.sub(phalange.applyQuaternion(Rg[mainOs])).addScaledVector(paume,-.023);
+      fixe[mainOs]=1;
+    }else poignet.addScaledVector(main.clone().sub(S).normalize(), -.075);
+    deuxOs(J[c + 'Arm'], J[c + 'ForeArm'], J[c + 'Hand'], poignet, pole, V(0, 0, 1), V(0, -1, 0), paume);
+  }
   function serrer(s, k, pouce = .5) {
     const D = DOIGTS[s];
     for (const i of D.liste) { fixe[i] = 2; }
@@ -158,19 +172,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
       // la clavicule suit un peu le bras (elle monte quand la main est haute)
       const ep = J[c + 'Shoulder'];
       if (ep >= 0) { const haut = Math.max(0, main.y - Pg[J[c + 'Arm']].y); Rg[ep].copy(Rg[X.parents[ep]]).multiply(qa.setFromAxisAngle(V(0, 0, 1), s * Math.min(.35, haut * 1.2))); fixe[ep] = 1; suivre(J[c + 'Arm']); }
-      // la cible du poignet : la paume est à 8 cm du poignet, dans le prolongement de l'avant-bras
-      const S = Pg[J[c + 'Arm']], mainOs=J[c+'Hand'];
-      const doigts=s>0?o.doigtsG:o.doigtsD;
-      const poignet=main.clone();
-      if(doigts){
-        // Orienter le poignet indépendamment de l'avant-bras. Le contact
-        // se trouve sous les phalanges, pas au centre de l'articulation.
-        const phalange=P[I(c+'HandMiddle1')].clone().sub(P[mainOs]);
-        viser(phalange,BAS,doigts,paume,Rg[mainOs]);
-        poignet.sub(phalange.applyQuaternion(Rg[mainOs])).addScaledVector(paume,-.023);
-        fixe[mainOs]=1;
-      }else poignet.addScaledVector(main.clone().sub(S).normalize(), -.075);
-      deuxOs(J[c + 'Arm'], J[c + 'ForeArm'], J[c + 'Hand'], poignet, pole, V(0, 0, 1), V(0, -1, 0), paume);
+      tenir(o,s,c,main,pole,paume);
       fins.push(serrer(s,(s>0?o.serreG:o.serreD)??o.serre??1.15));
     }
     tout();
@@ -218,8 +220,8 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     tout(); fondre(dt); appliquer();
     if(W.course>.002) {
       const souple=lisse(W.course,0,.65);
-      prise(DOIGTS[1],.58,.42,souple);
-      prise(DOIGTS[-1],.58,.42,souple);
+      prise(DOIGTS[1],.87,.49,souple);
+      prise(DOIGTS[-1],.87,.49,souple);
     }
   }
 
@@ -241,15 +243,19 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
       const c = cote(s), pied = s > 0 ? o.piedG : o.piedD; if (!pied) continue;
       const genou = (s > 0 ? o.genouG : o.genouD) || V(0, 0, 1).applyQuaternion(o.corps);
       deuxOs(J[c + 'UpLeg'], J[c + 'Leg'], J[c + 'Foot'], pied, genou, V(0, 0, -1), V(0, 0, 1), genou);
-      const ft = J[c + 'Foot']; if (ft >= 0) { Rg[ft].copy(Rg[J[c + 'Leg']]).multiply(qa.setFromAxisAngle(V(1, 0, 0), o.cheville ?? 0)); fixe[ft] = 1; }
+      const ft = J[c + 'Foot'], inclinaison=s>0?o.talonG:o.talonD;
+      if(ft>=0){
+        if(inclinaison!=null)Rg[ft].setFromAxisAngle(V(1,0,0),inclinaison);
+        else Rg[ft].copy(Rg[J[c+'Leg']]).multiply(qa.setFromAxisAngle(V(1,0,0),o.cheville??0));
+        fixe[ft]=1;
+      }
     }
     tout();
     const fins = [];
     for (const s of [1, -1]) {
       const c = cote(s), main = s > 0 ? o.mainG : o.mainD; if (!main) continue;
       const pole = (s > 0 ? o.poleG : o.poleD) || V(.6 * s, -1, -.35), paume = (s > 0 ? o.paumeG : o.paumeD);
-      const S = Pg[J[c + 'Arm']], poignet = main.clone().addScaledVector(main.clone().sub(S).normalize(), -.075);
-      deuxOs(J[c + 'Arm'], J[c + 'ForeArm'], J[c + 'Hand'], poignet, pole, V(0, 0, 1), V(0, -1, 0), paume);
+      tenir(o,s,c,main,pole,paume);
       if (o.serre) fins.push(serrer(s, o.serre, .3));
     }
     tout(); fondre(dt); appliquer();
