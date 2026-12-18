@@ -303,7 +303,8 @@ async function start() {
   const joueur = createJoueur({scene, camera, controls, data});
   const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };
   vueTiers();
-  $('view').addEventListener('change', () => setTimeout(vueTiers));
+  // Appliquer la caméra dès le déplacement, avant la première image du lieu.
+  $('view').addEventListener('change', vueTiers);
   const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
   scene.add(chart.group);
   // Pluie, neige, sol mouillé et manteau neigeux sur tous les matériaux opaques (sauf l'eau, le ciel et les nuages).

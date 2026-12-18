@@ -21,6 +21,7 @@
 //    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
 import * as T from 'three';
+import {creerRosalie} from './rosalie.js';
 import {ecartJoueur} from './contacts.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -295,6 +296,30 @@ function geoCadre(f, couleur) {
   return fondre(gs);
 }
 
+// Garer le même vélo que celui qui roule. À l'arrêt, les cotes sont
+// celles du cadre adulte et ne dépendent pas du chargement d'un squelette.
+export function cycleGare(type) {
+  const cadre = type === 'vtt', g = new T.Group();
+  const mat = new T.MeshStandardMaterial({vertexColors:true, roughness:.5, metalness:.2});
+  const f = {vtt:cadre, R:.35, BB:V(0,cadre?.32:.28,0), Ar:V(0,.35,-.43), Av:V(0,.35,cadre?.7:.66),
+    axeDir:V(0,.921,-.391), tubeSelle:V(0,.959,-.284), Ht:V(0,.914,.46), Hb:V(0,.786,.515),
+    collier:V(0,.736,-.124), selle:V(0,.928,-.18), centreCintre:V(0,1.016,.516), prise:V(.36,1.016,.516)};
+  const ped = new T.Mesh(geoPedalier(.17,.14),mat);
+  ped.position.copy(f.BB);ped.rotation.x=.59;
+  g.add(ped);
+  if (cadre) {
+    g.add(new T.Mesh(geoCadre(f,'#1d5fa8'),mat));
+    const jante = geoRoue(f.R,.027,true);
+    for(const axe of [f.Ar,f.Av]){
+      const r=new T.Mesh(jante,mat);
+      r.name='roue';r.userData.roue=true;r.position.copy(axe);g.add(r);
+    }
+    // La poignée droite repose sur la rambarde devant la maison.
+    g.rotation.z=.195;
+  } else g.add(creerRosalie(f));
+  return g;
+}
+
 // ------------------------------------------------------------------------------------------------ les promeneurs
 export function createPromeneurs(data, scene, {low = false} = {}) {
   const group = new T.Group(); group.name = 'promeneurs';
@@ -346,7 +371,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       v.groupe.add(v.cadre, v.av, v.ar, v.ped);
       A.rig.add(v.groupe); A.velo = v; majMeshes(A);
     }
-    const f = fit(A.H, type), v = A.velo, c = pick(COULEURS[type]);
+    const f = fit(A.H, type), v = A.velo, c = A.joueur && type==='vtt' ? '#1d5fa8' : pick(COULEURS[type]);
     v.cadre.geometry = cadre(A.H, type, c);
     v.av.geometry = v.ar.geometry = GEO.roue[type];
     v.av.position.copy(f.Av); v.ar.position.copy(f.Ar); v.ped.position.copy(f.BB);
@@ -780,35 +805,6 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // du chemin par le calcul ; mêmes poses et même pédalage que les promeneurs
   const montures = {};
   let monte = null;
-  function rosalie(A) {
-    // Rosalie : voiturette à pédales à quatre roues, châssis vert, banquette, toit à rayures rouges et blanches sur quatre
-    // montants, volant ; le héros est posé comme sur un vélo de ville (jambes et pédalier), le cadre du vélo caché
-    const g = new T.Group(), f = A.f;
-    const vert = new T.MeshStandardMaterial({color: 0x2f7d4a, roughness: .5, metalness: .3});
-    const noir = new T.MeshStandardMaterial({color: 0x1b1b1b, roughness: .8});
-    const creme = new T.MeshStandardMaterial({color: 0xf3efe2, roughness: .6});
-    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const c2 = cv.getContext('2d');
-    for (let i = 0; i < 8; i++) { c2.fillStyle = i % 2 ? '#f4f1ea' : '#c8262a'; c2.fillRect(i * 8, 0, 8, 8); }
-    const toile = new T.MeshStandardMaterial({map: new T.CanvasTexture(cv), roughness: .8, side: T.DoubleSide});
-    const zA = f.Av.z + .25, zR = f.Ar.z - .25, lx = .62;
-    for (const x of [-lx, lx]) for (const z of [zA, zR]) {
-      const r = new T.Mesh(new T.CylinderGeometry(.26, .26, .08, 16).rotateZ(Math.PI / 2), noir); r.position.set(x, .26, z); g.add(r); r.userData.roue = true;
-    }
-    const bx = (mat, sx, sy, sz, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); g.add(m); };
-    // châssis ouvert au milieu (les pieds et le pédalier passent dans le vide) : deux plateaux de côté, deux traverses
-    for (const sx of [-1, 1]) bx(vert, lx - .38, .06, zA - zR, sx * (.38 + (lx - .38) / 2), .3, (zA + zR) / 2);
-    for (const z of [zA - .12, zR + .12]) bx(vert, 2 * lx, .06, .24, 0, .3, z);
-    for (const x of [-lx, lx]) bx(vert, .05, .05, zA - zR + .2, x, .45, (zA + zR) / 2);
-    bx(creme, 1.1, .08, .45, 0, f.selle.y - .04, f.selle.z - .02);                 // banquette
-    bx(creme, 1.1, .5, .06, 0, f.selle.y + .25, f.selle.z - .26);                  // dossier
-    const hToit = 1.95;
-    for (const x of [-lx, lx]) for (const z of [zA - .1, zR + .1]) bx(vert, .04, hToit - .3, .04, x, .3 + (hToit - .3) / 2, z);
-    const toit = new T.Mesh(new T.BoxGeometry(2 * lx + .3, .04, zA - zR + .2), toile); toit.position.set(0, hToit, (zA + zR) / 2); g.add(toit);
-    for (const sx of [-1, 1]) { const b = new T.Mesh(new T.PlaneGeometry(zA - zR + .2, .18), toile); b.rotation.y = Math.PI / 2; b.position.set(sx * (lx + .15), hToit - .1, (zA + zR) / 2); g.add(b); }
-    const volant = new T.Mesh(new T.TorusGeometry(.17, .02, 6, 16), noir); volant.position.copy(f.prise).setX(0); volant.position.y -= .02; volant.rotation.x = -.9; g.add(volant);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    return g;
-  }
   function monture(type) {
     if (monte) { monte.rig.visible = false; monte = null; }
     if (!type) return null;
@@ -823,7 +819,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.vestiaire.changer(tenueJoueur(type==='vtt'));
       if (type !== 'pied') equiperVelo(A, type === 'vtt' ? 'vtt' : 'ville');
       if (type === 'vtt') A.casque.visible = true;
-      if (type === 'rosalie') { A.velo.cadre.visible = A.velo.av.visible = A.velo.ar.visible = false; A.rosalie = rosalie(A); A.rig.add(A.rosalie); }
+      if (type === 'rosalie') { A.velo.cadre.visible = A.velo.av.visible = A.velo.ar.visible = false; A.rosalie = creerRosalie(A.f); A.rig.add(A.rosalie); }
       majMeshes(A);
       for (const m of A.meshes) { m.layers.set(0); m.castShadow = true; m.receiveShadow = true; }
       A.pret = true; A.taille = 1;

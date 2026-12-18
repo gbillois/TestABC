@@ -7,7 +7,10 @@ import {vestiaire,tenueJoueur} from './vestiaire.js';
 import {appui} from './berge.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
-export const VUES_TIERS = new Set(['bord', 'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
+export const VUES_TIERS = new Set([
+  'bord', 'basevoile', 'barrage', 'plage', 'ludolac', 'coucher',
+  'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire'
+]);
 
 export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}) {
   const c = controls.state;
