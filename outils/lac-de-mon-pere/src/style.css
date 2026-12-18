@@ -518,6 +518,89 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #loading { transition: opacity 1.4s ease, background-color 1.6s ease; }
 #loading.direct { background-color: transparent; }
 #loading.direct #fond { opacity: 0; transition: opacity 1.6s ease; }
-body:has(#loading:not(.done)) > :not(#scene):not(#loading) { visibility: hidden !important; }
+body:has(#loading:not(.done)) > :not(#scene):not(#loading):not(#tourner) { visibility: hidden !important; }
 body:has(#loading.done) #simple { animation: jeuApparait 1.2s .3s ease-out both; }
 @keyframes jeuApparait { from { opacity: 0; } }
+
+/* =====================  TABLETTE ET TÉLÉPHONE  =====================
+   Pas de clavier : la barre du bas sert aussi à marcher ; pas de zoom au double-tap ni de loupe sur un appui long ;
+   téléphone en paysage : colonne et barre compactes, indicateur du vent réduit ; téléphone en portrait : « tournez ». */
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#simple, #simpleBarre, #ecranSimple, #ventIndicateur, #loading { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#simpleBarre .gros { touch-action: none; }
+#simpleBarre.pied { display: flex; }
+#simpleBarre.pied #sVue, #simpleBarre.pied #sPonton, #simpleBarre.pied #sNav { display: none; }
+#simpleBarre.pied #sFrein { display: flex; }
+#tourner { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  #tourner { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: #0b1d3a; color: #fff; font: 800 26px/1.25 system-ui, sans-serif; text-align: center; }
+  #tourner svg { width: 110px; height: 110px; fill: none; stroke: #ffd84a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+    animation: tournerTel 2.4s ease-in-out infinite; }
+  @keyframes tournerTel { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+}
+/* tablette (bord gauche : encoche et coins arrondis) */
+#simple { left: max(14px, env(safe-area-inset-left)) !important; }
+#simpleBarre { bottom: max(12px, env(safe-area-inset-bottom)); }
+
+/* téléphone en paysage */
+@media (max-height: 500px) {
+  #simple { gap: 5px !important; left: max(8px, env(safe-area-inset-left)) !important; }
+  #simple .gros { min-width: 0 !important; width: 156px; min-height: 37px !important; padding: 3px 10px !important; gap: 8px !important;
+    font-size: 14px !important; border-width: 3px; border-radius: 12px; box-shadow: 0 3px 10px #0007; }
+  #simple .gros svg { width: 22px !important; height: 22px !important; }
+  #simple .petit { min-height: 30px; padding: 2px 6px; font-size: 12px; border-radius: 10px; }
+  #simple .petit svg { width: 18px; height: 18px; }
+  #simpleBarre { left: calc(max(8px, env(safe-area-inset-left)) + 168px); right: auto; transform: none; bottom: max(8px, env(safe-area-inset-bottom)); gap: 6px !important; }
+  #simpleBarre .gros { min-width: 0 !important; min-height: 60px; padding: 4px 9px !important; gap: 3px; font-size: 13px !important;
+    border-width: 3px; border-radius: 14px; }
+  #simpleBarre .gros svg { width: 24px; height: 24px; }
+  #simpleBarre.pied .gros { min-width: 78px !important; }
+  #ventIndicateur { width: 112px; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); }
+  #ventIndicateur .txt { margin-top: 4px; padding: 4px 6px; border-width: 2px; border-radius: 10px; font-size: 11px; }
+  #ventIndicateur .txt b { font-size: 13px; }
+  #navInfos { position: absolute; top: 0; right: calc(100% + 8px); width: 168px; margin-top: 0; gap: 4px; }
+  #ventIndicateur #navInfos b { font-size: 15px; }
+  #ventIndicateur #navInfos b.mot { font-size: 13px; }
+  #navInfos small { font-size: 10px; }
+  #navInfos span { font-size: 11px; }
+  #simpleSay { top: 8px; left: calc(50% + 70px) !important; max-width: 46vw; font-size: 15px !important; padding: 8px 12px !important; border-width: 2px !important; }
+  #ecranSimple { padding-top: 6px !important; padding-bottom: 6px !important; gap: 6px !important; }
+  #ecranSimple h2, #ecranSimple.moitie h2 { font-size: 22px !important; }
+  #ecranSimple .lignes { gap: 6px; }
+  #ecranSimple .titreL { font-size: 13px; }
+  #ecranSimple .ligneE { gap: 3px; }
+  #ecranSimple .bL { min-height: 40px; border-width: 3px; border-radius: 12px; }
+  #ecranSimple .bL .mot { font-size: 13px; }
+  #ecranSimple .bL .sous { font-size: 10px; }
+  #ecranSimple .basEcran button { min-height: 44px; font-size: 18px; border-width: 3px; border-radius: 14px; }
+  #ecranSimple .tuiles.images { max-height: 74vh; gap: 6px 10px; }
+  #ecranSimple .mot { font-size: 15px; }
+  #ecranSimple .sous { font-size: 11px; }
+  #loading h1 { font-size: 40px; }
+  #demarrer { min-height: 70px; padding: 8px 28px 8px 10px; gap: 14px; font-size: 26px; margin-top: 2vh; }
+  #demarrer .rond { width: 52px; height: 52px; }
+  #demarrer .rond svg { width: 26px; height: 26px; }
+}
+
+/* ---------- Bouton d'action à pied : MONTER À BORD, PRENDRE LE VÉLO, PRENDRE LA ROSALIE (en bas au milieu) ----------
+   (l'ancien encart « Embarquer » et l'invite « P Rejoindre le ponton » sont retirés : demande du propriétaire) */
+#navigation #dock, #navigation #back { display: none !important; }
+#sAction { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 16px; padding: 14px 34px 14px 22px; min-height: 92px; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(180deg, #fff1b8 0%, #f6d873 48%, #e9bf45 100%); color: #0b1d3a; border: 3px solid #fff8dc;
+  box-shadow: 0 1px 0 #ffffffb0 inset, 0 -3px 0 #c99a2a inset, 0 12px 32px #000a;
+  font: 800 clamp(24px, 2.4vw, 36px) system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase;
+  animation: actionArrive .35s ease-out both; }
+#sAction[hidden] { display: none; }
+#sAction svg { width: 44px; height: 44px; fill: none; stroke: #0b1d3a; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#sAction:hover, #sAction:focus-visible { filter: brightness(1.06); outline: none; }
+@keyframes actionArrive { from { opacity: 0; transform: translate(-50%, 12px); } }
+html.tactile #sAction { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 128px); }
+@media (max-height: 500px) {
+  #sAction { min-height: 52px; padding: 6px 20px 6px 12px; gap: 8px; font-size: 16px; left: calc(50% + 84px); }
+  #sAction svg { width: 26px; height: 26px; }
+  html.tactile #sAction { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 70px); }
+  #simple .gros { white-space: nowrap; letter-spacing: .01em !important; }
+  #simpleSay { top: auto !important; bottom: 90px; }
+}

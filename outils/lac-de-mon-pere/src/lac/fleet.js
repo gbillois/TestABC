@@ -9,6 +9,7 @@ import {createPedalo,createDinghy} from './props/bateaux.js';
 import {deg,fwdOf,yawOf} from './props/outils.js';
 import {pier,south,deckAt,pierDistance} from './dock.js';
 import {model} from './models.js';
+import {LOUISETTE} from './props.js';
 
 export const vessels=[
   {id:'caravelle',name:'Caravelle',type:'voile',slot:3.1,length:4.6,beam:1.8,seat:1.12,y:0},
@@ -22,7 +23,7 @@ export const vessels=[
   // électrique (1,9 m/s, comme un petit zodiac), et le pédalo blanc à dosseret rouge (lent, 1,45 m/s). Leur place sur la
   // grève est celle des objets posés de props.js, qu'on cache pendant la sortie.
   {id:'lou',name:'Louisette',type:'moteur',like:'barque',electric:true,limit:1.9,length:2.35,beam:1.32,seat:.9,y:-.05,
-    shore:{prop:'Louisette',x:-697.94,z:-258.06,view:'louisette'}},
+    shore:{prop:'Louisette',x:LOUISETTE.x,z:LOUISETTE.z,view:'louisette'}},
   {id:'pedalo-greve',name:'Pédalo',type:'pédales',like:'pedales',limit:1.45,length:2.88,beam:1.58,seat:1.19,y:-.12,
     shore:{prop:'pedalo-greve',view:'louisette'}},
 ];
@@ -314,7 +315,8 @@ export function createFleet(data,water) {
   }
   function boarding(x,z){
     // Sur la grève : le bateau posé le plus proche, à moins de 5 m.
-    let shore=null,best=5;
+    // (3,5 m : au lancement, le personnage est à 4,3 m de la Louisette, le bouton MONTER À BORD n'apparaît qu'en s'approchant)
+    let shore=null,best=3.5;
     for(const e of entries)if(e.shore){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
     if(shore)return {id:shore.spec.id,south:false,shore:true};
     const [a,b]=pier.local(x,z);

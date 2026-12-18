@@ -205,6 +205,10 @@ function contactShadow(halfL, halfW) {
   return m;
 }
 
+// Place de la Louisette sur la grève (fleet.js la met à l'eau d'ici) : juste à côté du point de départ (bord), à 4,3 m sur sa
+// gauche-avant, au sec au bord de l'eau, parallèle à la rive ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
+export const LOUISETTE = {x: -701.70, z: -250.98, cap: 40};
+
 export function createProps(data, water, {low, shoreAt, orthoColor}) {
   const group = new T.Group();
   group.name = 'objets';
@@ -228,9 +232,11 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
   // l'avant rond est le bout le plus proche, en bas à gauche, et le tableau (planche, tôle larmée) le plus loin, en haut
   // à droite : l'avant vers le nord-nord-ouest (cap 309). Le photographe est 2,5 m derrière, regard au cap 110 : il voit
   // le flanc bâbord et le nom. Le pédalo Blumarine tiré à terre à gauche, des roseaux à droite.
+  // (au lancement du jeu, la Louisette est juste à côté du personnage, au bord de l'eau — demande du propriétaire ; le pédalo
+  // et les roseaux de la photo restent à leur place)
   {
-    const x = -697.94, z = -258.06, H = 311;
-    const lou = beach(createDinghy({name: true}), 'Louisette', x, z, H);
+    const x = -697.94, z = -258.06;
+    const lou = beach(createDinghy({name: true}), 'Louisette', LOUISETTE.x, LOUISETTE.z, LOUISETTE.cap);
     const [cx, cz] = fwdOf(110);
     const cam = [x - cx * 2.97, z - cz * 2.97];
     avoid.push({seg: [cam, [x, z]], r: 1.5});

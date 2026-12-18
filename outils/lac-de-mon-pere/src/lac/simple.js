@@ -41,12 +41,14 @@ const LIEUX = [
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
-export function simpleUI({controls, boat, instruments, autour, weather}) {
+export function simpleUI({controls, boat, instruments, autour, weather, garage}) {
   const c = controls.state;
   let walk = null;
 
   // La voix (synthèse du navigateur, sans réseau) : phrases courtes, la dernière remplace la précédente.
   const voix = speechSynthesis?.getVoices ? speechSynthesis : null;
+  const TACTILE = matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+  document.documentElement.classList.toggle('tactile', TACTILE);
   function dire(t, {bulle = true} = {}) {
     const el = $('simpleSay');
     if (bulle) {
@@ -430,10 +432,37 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
     $('niDetail').textContent = $('hudSheet').textContent.replace(/ · [↑↓] \S+$/, '');
   }
   const NOMS_VERS = ['le nord', 'le nord-est', "l'est", 'le sud-est', 'le sud', 'le sud-ouest', "l'ouest", 'le nord-ouest'];
+  // Grand bouton d'action, en bas au milieu, quand on s'approche à pied : MONTER À BORD (un bateau du ponton ou de la grève),
+  // PRENDRE LE VÉLO (devant la maison bleue), PRENDRE LA ROSALIE (à la plage).
+  const bAction = document.createElement('button');
+  bAction.id = 'sAction'; bAction.className = 'gros'; bAction.hidden = true;
+  bAction.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span></span>';
+  document.body.append(bAction);
+  let action = null;
+  bAction.onclick = e => {
+    e.currentTarget.blur();
+    if (!action) return;
+    if (action.bateau) { $('board')?.click(); dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.'); }
+    else { stop(); autour?.demarrer(action.type); dire((action.type === 'vtt' ? 'À vélo' : 'En Rosalie') + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
+  };
+  function majAction() {
+    let a = null;
+    if (c.mode === 'pied' && !boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
+      if ($('dock') && !$('dock').hidden) {
+        a = {bateau: true, texte: 'Monter à bord'};
+      } else {
+        const p = garage?.proche(c.x, c.z, 3);
+        if (p) a = {type: p.type, texte: 'Prendre ' + p.nom};
+      }
+    }
+    action = a;
+    bAction.hidden = !a;
+    if (a && bAction.lastElementChild.textContent !== a.texte) bAction.lastElementChild.textContent = a.texte;
+  }
   // La voix lit le bouton survolé (ou atteint au clavier) : tuiles des écrans, colonne de gauche, barre du bas
   let luDernier = '', luQuand = 0, luMinuteur = 0;
   const lireBouton = e => {
-    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button');
+    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button, #sAction');
     if (!b || b.disabled) return;
     const t = b.dataset.dire || b.getAttribute('aria-label') || b.textContent.trim();
     if (!t || (t === luDernier && performance.now() - luQuand < 2500)) return;
@@ -445,10 +474,16 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   // Marche guidée : 1,3 m/s, le regard tourne doucement vers le point suivant ; une flèche du clavier l'interrompt.
   function update(dt) {
     ventIndicateur();
+    majAction();
+    garage?.cacher(autour?.actif ? autour.etat.type : null);
     const tourne = !!autour?.actif, bord = !!boat.current || tourne;
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('tour', tourne);
+    // Sur tablette et téléphone (pas de clavier) : à pied aussi, la barre du bas sert à marcher (gauche, avancer, reculer, droite).
+    const aPied = TACTILE && !bord && c.mode === 'pied';
+    $('simpleBarre').classList.toggle('pied', aPied);
+    $('sFrein').lastElementChild.textContent = aPied ? 'Reculer' : 'Freiner';
     if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
     $('sPonton').lastElementChild.textContent = tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     if (!walk) return;

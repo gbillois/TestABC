@@ -615,6 +615,8 @@ export function createWater(data, renderer, {low,sun}) {
     let count=0;
     for(const entry of fleet?.entries||[]){
       const b=entry.boat.state, a=b.heading*Math.PI/180;
+      // (un bateau caché — ceux de la grève, tant qu'on n'y monte pas — n'assombrit pas l'eau : tache sombre devant la Louisette)
+      if(!entry.boat.group.visible)continue;
       if(Math.hypot(b.x-camera.position.x,b.z-camera.position.z)>89)continue;
       mat.hull.value[count].set(b.x,b.z,Math.sin(a),-Math.cos(a));
       const cat=b.id==='dart';

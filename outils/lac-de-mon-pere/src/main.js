@@ -33,6 +33,7 @@ import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
+import {createGarage} from './lac/garage.js';
 import {createProps} from './lac/props.js';
 import {createNight} from './lac/night.js';
 import {createFauna} from './lac/fauna.js';
@@ -266,7 +267,9 @@ async function start() {
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
   const autour = createAutour({controls, camera, promeneurs});
-  const simple=simpleUI({controls,boat,instruments,autour,weather});
+  // un vélo garé devant la maison bleue et la Rosalie à la plage : on s'approche, on les prend (garage.js, simple.js)
+  const garage = createGarage(data); scene.add(garage.group);
+  const simple=simpleUI({controls,boat,instruments,autour,weather,garage});
   // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
   const joueur = createJoueur({scene, camera, controls, data});
   const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };
@@ -457,6 +460,9 @@ async function start() {
           camera.position.copy(pA); camera.quaternion.copy(qA); camera.fov = fA * (1 - .06 * k * (2 - k)); camera.updateProjectionMatrix(); return;
         }
         t += dt;
+        // (l'arrivée est la caméra de dos telle que le personnage la place à cette image : calculée au départ, quand le
+        // personnage n'était pas encore chargé, elle tombait à hauteur de ses yeux, puis la caméra repartait en arrière)
+        if (joueur.pret && joueur.tiers) { pB.copy(camera.position); qB.copy(camera.quaternion); }
         const k = Math.min(1, Math.max(0, t / 7)), e = k * k * (3 - 2 * k);
         if (k >= 1) { intro = null; perf.gel = false; return; }
         camera.position.lerpVectors(pA, pB, e);
@@ -507,7 +513,7 @@ async function start() {
   }
   $('loading').classList.add('done');
   $('panel').hidden = false;
-  if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
+  // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
   window.lac = {autour,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 

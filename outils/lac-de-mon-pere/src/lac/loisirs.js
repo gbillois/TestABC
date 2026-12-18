@@ -119,16 +119,19 @@ export function createLoisirs(data, {low, water} = {}) {
         (data.ponts = data.ponts || []).push((x, z) => { const dx = x - sx, dz = z - sz, u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
           return u > -.2 && u < L - .1 && Math.abs(v) < .62 ? .575 : null; }); }
     }
-    // des pédalos amarrés le long du ponton de la plage, côté sud, nez vers le ponton (demande du propriétaire)
+    // des pédalos amarrés le long d'un ponton de la plage, nez vers le ponton (demande du propriétaire) ; sur le ponton nord
+    // (ponton1) : celui du coucher de soleil (ponton2) garde sa vue dégagée sur le lac (demande du propriétaire)
     {
-      const [[ax, az], [bx, bz]] = OSM.ponton2, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
+      const [[ax, az], [bx, bz]] = OSM.ponton1, L = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / L, tz = (bz - az) / L;
       const couleurs = [0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
+      // (côté du ponton où il y a de l'eau)
+      const cote = h(ax + tx * 4 - tz * 2.1, az + tz * 4 + tx * 2.1) < h(ax + tx * 4 + tz * 2.1, az + tz * 4 - tx * 2.1) ? 1 : -1;
       couleurs.slice(0, low ? 2 : 4).forEach((c, i) => {
-        const d = 3 + i * 2.1, x = ax + tx * d - tz * 2.1, z = az + tz * d + tx * 2.1;
+        const d = 3 + i * 2.1, x = ax + tx * d - tz * 2.1 * cote, z = az + tz * d + tx * 2.1 * cote;
         if (h(x, z) > -.3) return;
         const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
         pd.position.set(x, -.16, z);   // (à flot : la coque enfoncée de 16 cm, comme les pédalos de la base)
-        pd.rotation.y = Math.atan2(-tz, tx) + Math.PI / 2 + (i % 2 ? .05 : -.04);
+        pd.rotation.y = Math.atan2(-tz, tx) + Math.PI / 2 + (cote < 0 ? Math.PI : 0) + (i % 2 ? .05 : -.04);
         waterMask(pd, 1.45, .8);
         group.add(pd);
       });
