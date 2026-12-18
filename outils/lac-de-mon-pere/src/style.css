@@ -664,3 +664,15 @@ body:has(#simpleBarre.abord) #meteoBarre, html.tactile #meteoBarre { bottom: cal
 @media (max-width: 565px) {
   #ecranSimple.vent { left: 0; }
 }
+
+/* Les voiliers sont photographiés jusqu'à la tête de mât. Recadrer l'eau
+   de chaque côté et conserver la hauteur du cliché sur écran large. */
+#ecranSimple.bateaux .tuiles, #ecranSimple.bateaux .basEcran { width: min(94vw, 143vh, 1500px); }
+#ecranSimple.bateaux .tuile { min-width: 0; }
+#ecranSimple.bateaux .tuile img { min-width: 0; max-width: 100%; }
+@media (max-height: 500px) {
+  #ecranSimple.bateaux .tuiles, #ecranSimple.bateaux .basEcran { width: min(94vw, 165vh); }
+  #ecranSimple.bateaux .tuile { padding: 3px 4px 5px; gap: 2px; border-width: 3px; border-radius: 14px; }
+  #ecranSimple.bateaux .tuile img { border-radius: 9px; }
+  #ecranSimple.bateaux .tuile .mot { font-size: 16px; }
+}

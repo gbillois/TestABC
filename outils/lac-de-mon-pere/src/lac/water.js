@@ -14,6 +14,8 @@ import {waveBands} from '../sierra/spectrum.js';
 import {createTrail} from './trail.js';
 import {litGLSL,litRiviere,ombresEau} from './lit.js';
 
+// Sept places aux pontons et deux mises à l'eau depuis la grève.
+const maxCoques = 9;
 const g = 9.81;
 const HEADING = waveBands[0].heading; // direction de propagation du spectre dans sa tuile
 
@@ -96,7 +98,7 @@ const vertexShader = /* glsl */`
 const fragmentShader = /* glsl */`
   uniform sampler2D tDiffuse, windMap, bedMap, shipMap, shadeMap;
   uniform vec4 shipRect;
-  uniform vec4 hull[8], lengthBeam[8];
+  uniform vec4 hull[${maxCoques}], lengthBeam[${maxCoques}];
   uniform int hullCount;
   uniform mat4 shadeMatrix;
   uniform float shadeScale;
@@ -145,7 +147,7 @@ ${ombresEau}
   // Ombre de contact sous les bordés et liseré de tension de surface.
   float vesselShade(vec2 p,inout vec2 slope){
     float shade=0.;
-    for(int i=0;i<8;i++){
+    for(int i=0;i<${maxCoques};i++){
       if(i>=hullCount)break;
       vec2 off=p-hull[i].xy;
       if(dot(off,off)>14.)continue;
@@ -539,8 +541,8 @@ export function createWater(data, renderer, {low,sun}) {
     uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {
       shipMap:{value:null}, shipRect:{value:new T.Vector4()},
       shadeMap:{value:null}, shadeMatrix:{value:new T.Matrix4()},shadeScale:{value:0},
-      hull:{value:Array.from({length:8},()=>new T.Vector4())},
-      lengthBeam:{value:Array.from({length:8},()=>new T.Vector4())},hullCount:{value:0},
+      hull:{value:Array.from({length:maxCoques},()=>new T.Vector4())},
+      lengthBeam:{value:Array.from({length:maxCoques},()=>new T.Vector4())},hullCount:{value:0},
       wakeCount:{value:0}, dusk:{value:0}, mist:{value:0}, whiteSky:{value:0},
       swimmers:{value:Array.from({length:8},()=>new T.Vector4())},
       strokes:{value:Array.from({length:8},()=>new T.Vector4())},
@@ -661,6 +663,7 @@ export function createWater(data, renderer, {low,sun}) {
     mat.shadeScale.value=sun?.castShadow&&mat.shadeMap.value?1/sun.shadow.mapSize.x:0;
     let count=0;
     for(const entry of fleet?.entries||[]){
+      if(count===maxCoques)break;
       const b=entry.boat.state, a=b.heading*Math.PI/180;
       // (un bateau caché — ceux de la grève, tant qu'on n'y monte pas — n'assombrit pas l'eau : tache sombre devant la Louisette)
       if(!entry.boat.group.visible)continue;

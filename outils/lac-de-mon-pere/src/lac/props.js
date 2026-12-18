@@ -12,8 +12,9 @@
 import * as T from 'three';
 import {pier,south,footbridge,berth,entrance} from './dock.js';
 import {deg, fwdOf, yawOf, seeded, dayOfYear, ramp, triangles, waterMask} from './props/outils.js';
-import {createDinghy, createPedalo, createOptimist, createCatamaran} from './props/bateaux.js';
+import {createDinghy, createPedalo, createOptimist, createCatamaran, paddle} from './props/bateaux.js';
 import {createFloatingPontoon, createArm, createRock, createGangway} from './props/flotteurs.js';
+import {restOnGround} from './props/appui.js';
 import {createReeds} from './props/roseaux.js';
 
 // ---------------------------------------------------------------- feuilles mortes
@@ -143,68 +144,6 @@ function placeOnShore(data, x, z, heading, minDepth) {
   return [x, z, 0];
 }
 
-// Pose un objet à terre : hauteur moyenne du sol sous l'avant, l'arrière et les deux flancs, assiette et gîte suivant la pente.
-// lift : hauteur de l'origine de l'objet au-dessus du point le plus bas de sa coque.
-function restOnGround(data, obj, x, z, heading, halfL, halfW, lift) {
-  const [fx, fz] = fwdOf(heading), [sx, sz] = fwdOf(heading + 90);
-  const g = (a, b) => data.heightAt(x + fx * a + sx * b, z + fz * a + sz * b);
-  const bow = g(halfL, 0), stern = g(-halfL, 0), stbd = g(0, halfW), port = g(0, -halfW);
-  obj.position.set(x, Math.max((bow + stern + stbd + port) / 4, -.05) + lift, z);
-  obj.rotation.order = 'YZX';
-  obj.rotation.y = yawOf(heading);
-  obj.rotation.z = Math.atan2(bow - stern, 2 * halfL);
-  obj.rotation.x = -Math.atan2(stbd - port, 2 * halfW);
-  // Posé pour de vrai : la quille s'enfonce de quelques centimètres dans l'herbe ou les galets, quelle que soit
-  // la hauteur de l'origine du modèle, et une ombre de contact (lumière du ciel bouchée sous la coque) l'ancre au sol.
-  const groundAt = data.groundAt ?? data.heightAt;
-  obj.updateMatrixWorld(true);
-  // Chercher le contact réel des quilles. Un minimum sur la boîte englobante
-  // laissait parfois toute une extrémité du bateau suspendue au-dessus du sol.
-  const v = new T.Vector3();
-  let clearance=Infinity;
-  obj.traverse(o => {
-    if (!o.isMesh) return;
-    const pos=o.geometry.attributes.position;
-    for(let i=0;i<pos.count;i++){
-      v.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld);
-      clearance=Math.min(clearance,v.y-groundAt(v.x,v.z));
-    }
-  });
-  obj.position.y+=lift-clearance-.024;
-  obj.updateMatrixWorld(true);
-  const shadow=contactShadow(halfL,halfW);
-  const inv=obj.matrixWorld.clone().invert();
-  const pos=shadow.geometry.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);
-    v.y=groundAt(v.x,v.z)+.007;
-    v.applyMatrix4(inv);
-    pos.setXYZ(i,v.x,v.y,v.z);
-  }
-  obj.add(shadow);
-}
-
-// Ombre de contact : une tache sombre et floue sous un objet posé (occlusion du ciel, visible même par temps gris).
-let contactTex;
-function contactShadow(halfL, halfW) {
-  if (!contactTex) {
-    const n = 64, d = new Uint8Array(n * n * 4);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const u = (i + .5) / n * 2 - 1, v = (j + .5) / n * 2 - 1;
-      const r = (Math.abs(u)**3+Math.abs(v)**3)**(1/3);
-      const a = 1 - T.MathUtils.smoothstep(r, .43, .97);
-      d.set([0, 0, 0, Math.round(255 * a)], (i + j * n) * 4);
-    }
-    contactTex = new T.DataTexture(d, n, n);
-    contactTex.needsUpdate = true;
-    contactTex.magFilter = contactTex.minFilter = T.LinearFilter;
-  }
-  const m = new T.Mesh(new T.PlaneGeometry(halfL*2.52, halfW*2.84, 15, 11).rotateX(-Math.PI/2), new T.MeshBasicMaterial({map: contactTex, transparent: true, opacity: .85, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -4}));
-  m.name = 'ombre-contact';
-  m.renderOrder = 1;
-  return m;
-}
-
 // Place de la Louisette sur la grève (fleet.js la met à l'eau d'ici) : juste à côté du point de départ (bord), à 4,3 m sur sa
 // gauche-avant, tirée au sec l'avant vers la terre, le nez tourné vers nous de trois quarts pour qu'on lise son nom (comme
 // sur la photo IMG_6501 : regard à 201° du cap du canot) ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
@@ -289,12 +228,22 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
       // Avant vers la terre, à moitié tiré sur la grève.
       beach(createPedalo({hull: c, hood: 0xf3f3ef, detail: false, number: i+2}), `pedalo${i}`, x + bx * .16, z + bz * .16, toWater + 180 + (i % 3 - 1) * 4);
     });
+    // Les trois planches partagent le même alignement que les bateaux.
+    // Deux anciens repères décalés les posaient en travers du premier tableau.
+    for (const [i, o] of [8.14, 9.34, 10.51].entries()) {
+      const [x,z] = waterline(x0 + ax * o, z0 + az * o);
+      const [bx,bz] = fwdOf(toWater + 180);
+      const d = [1.71, 2.02, 1.67][i];
+      beach(paddle(i === 1 ? .8 : 1), 'paddle-greve' + i, x + bx*d, z + bz*d, toWater + 179 + i);
+    }
     for (let i = 0; i < 7; i++) {
       const o = 12 + i * 2.4;
       const [x, z] = waterline(x0 + ax * o, z0 + az * o);
       const [bx, bz] = fwdOf(toWater + 180);
-      const trolley = i === 3 || i === 7;
-      beach(createOptimist({trolley}), `optimist${i}`, x + bx * (2.2 + .25 * (i % 2)), z + bz * (2.2 + .25 * (i % 2)), toWater + 180 + (i % 2 ? 3 : -2));
+      const trolley = i === 3 || i === 6;
+      const d = [2.26, 2.08, 2.36, 2.77, 2.31, 1.97, 2.63][i];
+      const cap = toWater + 180 + [-2, 4, 1, -6, -3, 5, 8][i];
+      beach(createOptimist({trolley}), `optimist${i}`, x + bx*d, z + bz*d, cap);
     }
   }
 

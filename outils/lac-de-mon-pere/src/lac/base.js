@@ -7,12 +7,12 @@
 //  - les petites bouées blanches de mouillage devant la plage et une bouée orange devant l'enrochement.
 import * as T from 'three';
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import {createOptimist, createPedalo} from './props/bateaux.js';
+import {createOptimist, paddle} from './props/bateaux.js';
 import {parcVoile} from './parc-voile.js';
 import {tableClub} from './table-club.js';
 import {activitesBase} from './activites-base.js';
 import {deckAt} from './dock.js';
-import {waterMask} from './props/outils.js';
+import {restOnGround} from './props/appui.js';
 import {buvette} from './buvette.js';
 
 // Repère local d'OpenStreetMap (x vers l'est, y vers le nord, origine au nœud du club 47,63824 N ; 6,10840 E) vers
@@ -127,8 +127,7 @@ export function createBase(data, {low} = {}) {
       const [px, pz] = osm(x, y);
       if (h(px, pz) < .2 || data.surChemin(px, pz, 1.65)) continue;
       const o = createOptimist({trolley: true, hull: 0xf3f3ef}); o.userData.obstacle = true;
-      o.position.set(px, h(px, pz), pz);
-      o.rotation.y = 1.9;
+      restOnGround(data,o,px,pz,90-1.9*180/Math.PI,o.userData.size.halfL,o.userData.size.halfW);
       group.add(o);
     }
   }
@@ -151,7 +150,7 @@ export function createBase(data, {low} = {}) {
     }
   }
   // ---- la grève de la face sud-est, d'après les photos du club (été) : entre le grand bâtiment et l'eau, une bande de
-  // gravier où sont alignés les pédalos colorés et un tapis bleu pour les paddles ; sur la pelouse,
+  // gravier des pédalos et planches (props.js) et, sur la pelouse,
   // des oriflammes bleues, un rack de paddles turquoise, des kayaks jaunes.
   const flags = [];
   {
@@ -165,35 +164,12 @@ export function createBase(data, {low} = {}) {
     const at = (u, d) => { const [x, z] = edge(u); return [x + nx * d, z + nz * d]; };
     const yaw = Math.atan2(-tz, tx);   // grand axe le long de la rive
     const mat = c => new T.MeshStandardMaterial({color: c, roughness: .45});
-    // pédalos colorés, nez vers l'eau, côte à côte
-    const couleurs = [0xc2185b, 0x2e9e5b, 0xf2f2ee, 0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
-    // (rangée retirée : elle doublait celle des pédalos de location de props.js, au même endroit)
-    couleurs.slice(0, 0).forEach((c, i) => {
-      const [x, z] = at(2 + i * 2.6, .6);   // (espacés : ils étaient entassés)
-      const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
-      pd.position.set(x, h(x, z) + .02, z);
-      pd.rotation.y = Math.atan2(nz, -nx);
-      group.add(pd);
-      if (pd.position.y < .4) waterMask(pd, 1.45, .8);
-    });
-    // tapis bleu sur le gravier, au ras de l'eau, avec trois paddles posés dessus
-    {
-      const [x, z] = at(19, .3);
-      // (le tapis bleu des photos est retiré : vu du jeu, il faisait une tache bleue étrange devant les bateaux)
-      for (let k = 0; k < 3; k++) {
-        const sup = paddle(k === 1 ? .8 : 1);
-        const [px, pz] = at(16 + k * 3, .35 + (k % 2) * .4);
-        sup.position.set(px, h(px, z) + .08, pz);
-        sup.rotation.y = yaw + (k - 1) * .08;
-        group.add(sup);
-      }
-    }
     // rack de paddles turquoise (trois étages, deux de front), près du bâtiment
     {
       const [x, z] = at(13, 10);
       const rack = new T.Group(), steel = mat(0x8a9095);
       for (const sx of [-1.2, 1.2]) for (const sz of [-.5, .5]) { const p = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.2, 6), steel); p.position.set(sx, 1.1, sz); rack.add(p); }
-      for (let k = 0; k < 6; k++) { const sup = paddle(1); sup.position.set(0, .45 + Math.floor(k / 2) * .55, (k % 2 - .5) * .62); sup.scale.setScalar(.9); rack.add(sup); }
+      for (let k = 0; k < 6; k++) { const sup = paddle(1); sup.position.set(0, .45 + Math.floor(k / 2) * .55, (k % 2 - .5) * .62); sup.scale.set(.9,.9,.72); rack.add(sup); }
       rack.position.set(x, h(x, z), z);
       rack.rotation.y = yaw;
       rack.name='râtelier-paddles';
@@ -244,7 +220,7 @@ export function createBase(data, {low} = {}) {
       const fluo = c !== '#f4f4ee';
       const voile = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide, emissive: fluo ? c : 0x000000, emissiveIntensity: fluo ? .18 : 0}));
       voile.position.set(.74, .45, 0); voile.rotation.y = .4 + .2 * k; o.add(voile);
-      o.position.set(px, h(px, pz), pz); o.rotation.y = 1.2 + .05 * k;
+      restOnGround(data,o,px,pz,90-(1.2+.05*k)*180/Math.PI,o.userData.size.halfL,o.userData.size.halfW);
       group.add(o);
       flags.push(voile);
     });
@@ -259,17 +235,6 @@ export function createBase(data, {low} = {}) {
       of.add(fl); of.position.set(px, h(px, pz), pz); group.add(of); flags.push(fl);
     }
   }
-  // paddle gonflable blanc et turquoise (3,2 m)
-  function paddle(f) {
-    const g = new T.Group();
-    const corps = new T.Mesh(new T.CapsuleGeometry(.4 * f, 2.4 * f, 4, 14), new T.MeshStandardMaterial({color: 0x2cb3c9, roughness: .5}));
-    corps.rotation.z = Math.PI / 2; corps.scale.set(.16, 1, 1);
-    const dessus = new T.Mesh(new T.PlaneGeometry(2.4 * f, .62 * f), new T.MeshStandardMaterial({color: 0xeeeae0, roughness: .8}));
-    dessus.rotation.x = -Math.PI / 2; dessus.position.y = .066 * f;
-    g.add(corps, dessus);
-    return g;
-  }
-
   // ---- façades des hangars de la base (photos du club : grandes portes ouvertes sur un intérieur sombre où l'on voit les
   // racks de paddles et des coques, fenêtres à cadre blanc, bandeau de bois brun) : bâtiments IGN 2849 et 2850, et 8666.
   {

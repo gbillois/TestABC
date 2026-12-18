@@ -281,70 +281,31 @@ export function createDinghy({L=CANOT_VERT.L, B=CANOT_VERT.B, color=0x304846, in
 
 export {createPedalo} from './pedalo.js';
 
-// ---------------------------------------------------------------- Optimist
-// Prame de 2,31 x 1,13 m : fond plat à bouchains vifs, tableaux plats à l'avant (étroit) et à l'arrière.
-export function createOptimist({trolley = false, hull = 0xf3f3ef} = {}) {
-  const g = new T.Group();
-  const L = 2.31;
-  const bs = u => .5 + .065 * Math.sin(Math.PI * u) - .2 * u * u;
-  const k = u => .05 * (2 * u - 1) ** 2 + .1 * u ** 3;
-  const sh = u => .36 + .06 * u;
-  const point = (u, s) => {
-    const a = Math.abs(s), b = bs(u), bc = b - .1;
-    if (a < .55) return V((u - .5) * L, k(u), bc * s / .55);
-    const t = (a - .55) / .45;
-    return V((u - .5) * L, k(u) + (sh(u) - k(u)) * t, Math.sign(s) * (bc + (b - bc) * t));
-  };
-  const shell = loft((u, v) => point(u, v * 2 - 1), 20, 22, [.5, 0, V(0, -1, 0)]);
-  g.add(new T.Mesh(shell, new T.MeshStandardMaterial({color: hull, roughness: .35, side: T.FrontSide})),
-    new T.Mesh(shell, new T.MeshStandardMaterial({color: 0xd8d9d4, roughness: .5, side: T.BackSide})));
-  for (const u of [0, 1]) {
-    const pts = [];
-    for (let i = 0; i <= 22; i++) pts.push(point(u, i / 11 - 1));
-    const c = V((u - .5) * L, (k(u) + sh(u)) / 2, 0), pos = [];
-    for (let i = 0; i < 22; i++) pos.push(...c.toArray(), ...pts[i].toArray(), ...pts[i + 1].toArray());
-    const tg = new T.BufferGeometry();
-    tg.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    tg.computeVertexNormals();
-    g.add(new T.Mesh(tg, new T.MeshStandardMaterial({color: hull, roughness: .35, side: T.DoubleSide})));
-  }
-  // Liston de plat-bord gris, banc de mât, puits de dérive, deux sacs de flottabilité.
-  const grey = new T.MeshStandardMaterial({color: 0x8d9094, roughness: .5});
-  const rim = [];
-  for (let i = 0; i <= 20; i++) rim.push(point(i / 20, 1));
-  for (let i = 20; i >= 0; i--) rim.push(point(i / 20, -1));
-  g.add(new T.Mesh(tube(rim, .018, 6, true, 2), grey));
-  const thwart = new T.Mesh(new T.BoxGeometry(.2, .03, 2 * bs(.62) - .02), new T.MeshStandardMaterial({color: 0xe8e8e3, roughness: .4}));
-  thwart.position.set((.62 - .5) * L, sh(.62) - .03, 0);
-  const box = new T.Mesh(new T.BoxGeometry(.4, .25, .08), new T.MeshStandardMaterial({color: 0xe8e8e3, roughness: .4}));
-  box.position.set((.5 - .5) * L, k(.5) + .13, 0);
-  g.add(thwart, box);
-  const bag = new T.MeshStandardMaterial({color: 0x3c5f8c, roughness: .8});
-  for (const z of [-.33, .33]) {
-    const b = new T.Mesh(new RoundedBoxGeometry(.7, .2, .18, 3, .07), bag);
-    b.position.set(-.05, k(.45) + .14, z);
-    g.add(b);
-  }
-  if (trolley) {
-    const alu = new T.MeshStandardMaterial({color: 0xb9bdc0, roughness: .35, metalness: .7});
-    const tyre = new T.MeshStandardMaterial({color: 0x1b1c1e, roughness: .85});
-    const t = new T.Group();
-    for (const z of [-.3, .3]) t.add(new T.Mesh(bar(V(-.9, .32, z), V(.75, .32, z), .02), alu));
-    t.add(new T.Mesh(bar(V(-.1, .2, -.62), V(-.1, .2, .62), .018), alu));
-    for (const z of [-.3, .3]) t.add(new T.Mesh(bar(V(-.1, .2, z), V(-.1, .32, z), .018), alu));
-    t.add(new T.Mesh(bar(V(.75, .32, 0), V(1.55, .62, 0), .02), alu));
-    for (const z of [-.66, .66]) {
-      const w = new T.Mesh(new T.CylinderGeometry(.2, .2, .1, 20), tyre);
-      w.rotation.x = Math.PI / 2;
-      w.position.set(-.1, .2, z);
-      t.add(w);
+export {createOptimist} from './optimist.js';
+
+// Planches de l'école. Le nez relevé et le pont antidérapant suivent
+// la même courbe, sur les râteliers comme sur les galets.
+const gabarits = new Map();
+export function paddle(f) {
+  if (!gabarits.has(f)) {
+    const m = model();
+    const nez = u => .11*Math.pow(u,6);
+    const r = u => .391*Math.pow(Math.max(.0001,1-Math.pow(2*u-1,4)),.43);
+    const point = (u,s,y) => V(3.2*(u-.5),nez(u)+y,s*r(u));
+    for (const s of [-1,1]) {
+      m.grid((u,v)=>point(u,v*2-1,.061*s),32,1,[0,s,0],0xf3f1e4,'trim');
+      m.grid((u,v)=>point(u,s*(1+.024*Math.sin(Math.PI*v)),.061*(2*v-1)),32,4,[0,0,s],0x25a8c0,'trim');
     }
-    t.position.y = -.34;
-    g.add(t);
-    g.userData.lift = .34;
+    m.grid((u,v)=>point(.103+u*.635,.83*(2*v-1),.065),20,1,[0,1,0],0xb1cacb,'trim');
+    m.line([[-.077,.065,0],[-.045,.092,0],[.045,.092,0],[.077,.065,0]],.01,0x243b48,'trim');
+    for (const s of [-1,1])
+      m.line([point(.8,.59*s,.066),point(.91,-.6*s,.066)],.005,0x326074,'trim');
+    const g=m.finish('paddle');
+    g.scale.setScalar(f);
+    g.userData.size={halfL:1.6*f,halfW:.4*f};
+    gabarits.set(f,g);
   }
-  g.userData.size = {halfL: L / 2, halfW: .57};
-  return g;
+  return gabarits.get(f).clone();
 }
 
 // ---------------------------------------------------------------- catamaran de sport

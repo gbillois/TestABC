@@ -8,6 +8,9 @@ export const mondePlage = (u,v) => [836+u*c+v*s, 513+u*s-v*c];
 const local = (x,z) => [(x-836)*c+(z-513)*s,(x-836)*s-(z-513)*c];
 const rectangle = (x0,y0,x1,y1) => [mondePlage(x0,y0),mondePlage(x0,y1),mondePlage(x1,y1),mondePlage(x1,y0)];
 const terrasse = rectangle(-18.85,-16.2,17.1,13.45);
+// Dalle de l'accueil du camping et retour jusqu'aux derniers poteaux
+// de l'auvent. Une seule empreinte pour les niveaux, le pavage et l'herbe.
+const auventC = [[-1,28],[-1,40.5],[9.3,40.5],[9.3,43],[14.2,43],[14.2,28]].map(([u,v])=>mondePlage(u,v));
 const fosse = rectangle(-17.4,-5.7,-12.1,1.3);
 export const solTerrasse = SEUILS.R1;
 export function surTerrasse(x,z) {
@@ -63,7 +66,7 @@ export function baiePlage(g, lac) {
 // Rejoindre les seuils de la maquette. La terrasse est en bois surélevée,
 // sa tranche reste visible et l'arbre garde sa réservation.
 export function calerPlage(g) {
-  const volumes = [[terrasse,solTerrasse-.107], ...Object.entries(BATIMENTS_PLAGE)
+  const volumes = [[terrasse,solTerrasse-.107], [auventC,SEUILS.C1-.012], ...Object.entries(BATIMENTS_PLAGE)
     .filter(([id])=>!id.startsWith('R')).map(([id,p])=>[p,SEUILS[id]-.046])];
   for (let j=0; j<g.h; j++) {
     const z=g.z0+(j+.5)*g.cell;
@@ -124,7 +127,7 @@ export function cartePlage() {
   for (const [u,v] of [[-58,-62],[-51,-65],[-44,-57]]) tracer([rectangle(u-2.3,v-4.4,u+2.3,v+2.3)],'#460097');
   tracer([terrasse,fosse],teinte.place);
   tracer([rectangle(-45.4,48.1,-21.5,52.7)],teinte.calcaire);
-  tracer([rectangle(-.9,28.5,9.3,40.5)],teinte.place);
+  tracer([auventC],teinte.place);
   // Fosses des arbres taillés de la place.
   ctx.globalCompositeOperation='destination-out';
   for(const [x,z] of MAIL){

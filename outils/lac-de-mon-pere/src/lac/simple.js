@@ -271,6 +271,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     ec.innerHTML = '';
     ec.classList.toggle('moitie', !!d.moitie);
     ec.classList.toggle('vent', def === ecranVent);
+    ec.classList.toggle('bateaux', def === ecranNaviguer);
     const h = document.createElement('h2'); h.textContent = d.titre; ec.append(h);
     if (d.lignes) {
       const zone = document.createElement('div'); zone.className = 'lignes';
@@ -310,7 +311,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
 
   // ---- NAVIGUER : un bateau par tuile
   const ecranNaviguer = () => ({titre: 'Naviguer', phrase: 'Naviguer. Choisissez un bateau.', images: true,
-    choix: vessels.map(v => ({label: NOMS[v.id] || v.name, image: 'miniatures/bateau-' + v.id + '.jpg', phrase: false, action: () => monter(v.id)}))});
+    choix: vessels.map(v => ({label: NOMS[v.id] || v.name, image: 'miniatures/bateau-' + v.id + '.jpg?v=2', phrase: false, action: () => monter(v.id)}))});
   // ---- ALLER À : neuf lieux, une vue miniature au-dessus du nom (grille de 3 x 3)
   const LIEUX9 = [['bord', 'Devant la maison', 'Au bord du lac, devant la maison bleue, face à la Motte.'], ['fenetre', 'Depuis la fenêtre', 'À la fenêtre de l\'étage.'],
     ['basevoile', 'La base de voile', 'À la base de voile.'], ['barrage', 'Le barrage', 'Au barrage du Durgeon.'], ['plage', 'La plage', 'À la plage.'],

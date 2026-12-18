@@ -25,7 +25,9 @@ export function createPlageModele(data) {
   group.rotation.y = -17.6 * Math.PI / 180;
   // Seul le mobilier de repérage remplacé par ses versions détaillées
   // est masqué. Les jeux et les marquages suivent le relief du jeu.
-  const ecarte = /^(Site_|Arbres|Pontons|Flotteurs|Place_|R_arbre|Eclairage|Bancs|Garde)/;
+  // Le bloc C_dalle_place coupait le terrain sous l'ombrière. Le dallage
+  // est désormais porté par le même sol que le chemin et la pelouse.
+  const ecarte = /^(Site_|Arbres|Pontons|Flotteurs|Place_|R_arbre|Eclairage|Bancs|Garde|C_dalle_place$)/;
   group.add(mobilierPlage(data));
   new GLTFLoader().load('./modeles/plage.glb', g => {
     const parMat = new Map(), mats = new Map();
