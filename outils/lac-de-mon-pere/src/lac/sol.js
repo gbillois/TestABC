@@ -4,6 +4,7 @@
 //  - inBuilding(x, z) : le point est dans l'emprise d'un bâtiment (BD TOPO), avec 30 cm de marge (on ne traverse plus
 //    les murs).
 import * as T from 'three';
+import {dansLudolac} from './ludolac-modele.js';
 
 // Faces presque horizontales des objets, rastérisées en cases de 20 cm : la plus haute, à moins de 45 cm au-dessus du
 // relief (les toits, les dessus de muret et de bac ne comptent pas).
@@ -61,6 +62,7 @@ export function buildingMap(data, margin = .3) {
   for (const b of data.buildings) {
     const r = b.r;
     if (!r || r.length < 3) continue;
+    { const cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length; if (dansLudolac(cx, cz, 3)) continue; }
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
     for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const e = {r, x0: x0 - margin, x1: x1 + margin, z0: z0 - margin, z1: z1 + margin};

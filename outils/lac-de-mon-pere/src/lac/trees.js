@@ -764,6 +764,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     list.push([-588,-455,14,7.8,0,3,true],[-493,-438,16,8,0,3,true],
       [-459,-435,15,7,0,3,true],[-46,79,13,6.4,0,3,true]);
   }
+  // (aucun arbre sur le chemin du tour du lac, même parmi ceux ajoutés à la main : peupliers, berges, sous-bois)
+  if (data.surChemin) for (let i = list.length - 1; i >= 0; i--) if (data.surChemin(list[i][0], list[i][1], Math.min(2.5, .8 + (list[i][3] || 2) * .12))) list.splice(i, 1);
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = data.heightAt(x, z);
     let k;

@@ -16,7 +16,8 @@ import {createDurgeon} from './lac/durgeon.js';
 import {createPromeneurs} from './lac/promeneurs.js';
 import {createChemin} from './lac/chemin.js';
 import {createAutour} from './lac/autour.js';
-import {createBaseVoile} from './lac/basevoile.js';
+import {createBaseVoile, distBase} from './lac/basevoile.js';
+import {dansLudolac} from './lac/ludolac-modele.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -95,7 +96,11 @@ async function start() {
   const surRoute = coverMask([street.group]);
   // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
   data.surfaceAt = surfaceMap([street.group], data);
-  data.inBuilding = buildingMap(data);
+  // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
+  // et le sol refait y suit le relief aplani, sans marche : le personnage marchait de travers contre des murs invisibles)
+  { const bd = buildingMap(data), sf = data.surfaceAt;
+    data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || bd(x, z); };
+    data.surfaceAt = (x, z) => { const v = sf(x, z); return distBase(x, z) < 15 ? Math.min(v, data.heightAt(x, z) + .12) : v; }; }
   // ni dans l'eau (pied plus bas que 10 cm au-dessus du lac : maxima LiDAR sur des branches au-dessus de l'eau)
   // (seulement sur l'enrobé : gris peu saturé sur l'orthophoto ; les pelouses redessinées, comme celle de la pointe de la
   // base avec ses trois grands platanes, gardent leurs arbres — vérifié contre la vue aérienne)

@@ -64,7 +64,8 @@ export function createBaseVoile(data) {
     const parMat = new Map();
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
-      if (!o.isMesh) return;
+      // (les nervures du bardage, des lattes de 2,5 cm tous les 12 cm, scintillaient de loin : on les laisse de côté)
+      if (!o.isMesh || /nervures/i.test(o.name)) return;
       const nom = o.material?.name || 'peau';
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);

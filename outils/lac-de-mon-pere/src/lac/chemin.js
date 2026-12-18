@@ -27,11 +27,12 @@ export function createChemin(data) {
     const k = i % N, x = TOUR[k * 2], z = TOUR[k * 2 + 1];
     const kp = (k + N - 1) % N, kn = (k + 1) % N;
     let tx = TOUR[kn * 2] - TOUR[kp * 2], tz = TOUR[kn * 2 + 1] - TOUR[kp * 2 + 1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
-    const coupe = pont.has(k) || h(x, z) < .05;
+    const coupe = pont.has(k) || h(x, z) < -.25;   // (au ras de l'eau sur la digue nord : on garde le ruban)
     if (coupe) { rang = 0; continue; }
     for (let c = 0; c < cols; c++) {
       const o = (c / (cols - 1) - .5) * W, px = x - tz * o, pz = z + tx * o;
-      pos.push(px, Math.max(h(px, pz), .02) + .04 - (c === 0 || c === cols - 1 ? .03 : 0), pz);
+      // (le maillage du relief, plus grossier que heightAt, passait par-dessus le ruban par endroits : +9 cm au milieu)
+      pos.push(px, Math.max(h(px, pz), h(px + .8, pz), h(px - .8, pz), h(px, pz + .8), h(px, pz - .8), .02) + .09 - (c === 0 || c === cols - 1 ? .05 : 0), pz);
       uv.push(o / 2, v / 2);
     }
     const base = pos.length / 3 - cols;
@@ -42,7 +43,7 @@ export function createChemin(data) {
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx); geo.computeVertexNormals();
-  const mat = new T.MeshStandardMaterial({map: texture(), color: 0xb9ac94, roughness: .95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
+  const mat = new T.MeshStandardMaterial({map: texture(), color: 0xb9ac94, roughness: .95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4});
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'chemin-du-lac'; mesh.receiveShadow = true;
   // Recherche rapide : grille de 10 m, segments du chemin qui la traversent
