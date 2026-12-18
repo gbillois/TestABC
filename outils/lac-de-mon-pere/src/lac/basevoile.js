@@ -10,6 +10,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {parement} from './parements.js';
 
 const A = 52.4 * Math.PI / 180, OX = 933322.5 - 934024, OZ = 6730683 - 6730963.97;
 // contours au sol des corps (repère de la maquette)
@@ -19,6 +20,9 @@ const CORPS = [
   [[51.5, 28.7], [68.9, 28.7], [68.9, 38], [51.5, 38]],
   [[55.6, 25], [68.9, 25], [68.9, 28.7], [55.6, 28.7]],
   [[56.1, 38], [69.3, 38], [69.3, 41.7], [56.1, 41.7]],
+  // Saillies des deux verrières, également solides pour la caméra.
+  [[51.65,3.53],[56.4,3.53],[56.4,4.1],[51.65,4.1]],
+  [[14.15,-.4],[16.1,-.4],[16.1,0],[14.15,0]],
 ];
 // du repère de la maquette (X, Y) au jeu (x, z), et retour
 export const versJeu = (X, Y) => [OX + X * Math.cos(A) - Y * Math.sin(A), OZ - X * Math.sin(A) - Y * Math.cos(A)];
@@ -27,7 +31,7 @@ const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1;
 // un point du jeu est-il sous un des bâtiments de la maquette (avec une marge en mètres) ?
 export function dansBase(x, z, marge = 1) {
   const [X, Y] = versModele(x, z);
-  if (X < -marge || X > 69.3 + marge || Y < -marge || Y > 41.7 + marge) return false;
+  if (X < -marge || X > 69.3 + marge || Y < -.4-marge || Y > 41.7 + marge) return false;
   return CORPS.some(p => [[0, 0], [marge, 0], [-marge, 0], [0, marge], [0, -marge]].some(([a, b]) => dansPoly(X + a, Y + b, p)));
 }
 
@@ -48,6 +52,17 @@ export function distBase(x, z) {
 }
 export const NIVEAU_BASE = 216.7 - 215.7;   // pied des façades, au-dessus du lac (m)
 
+// Le GLB de la baie 21 a sa partie inclinée dans le repère du corps A.
+// Ramener uniquement le toit et ses parcloses au nu du châssis B01.
+// Les montants, leur traverse et le vitrage vertical sont déjà en place.
+export function recalerVerriere(nom, attr) {
+  if (!/^Baie_21_B01_(verre|rive)$/.test(nom)) return;
+  for (let i=0; i<attr.count; i++) {
+    const z=attr.getZ(i);
+    if (z>-.25 && attr.getY(i)>2.19) attr.setZ(i,z-4.1);
+  }
+}
+
 export function createBaseVoile(data) {
   const group = new T.Group();
   group.name = 'base-de-voile-maquette';
@@ -62,19 +77,35 @@ export function createBaseVoile(data) {
   new GLTFLoader().load('./modeles/base-de-voile.glb', g => {
     // fusion par matériau : 178 pièces → une dizaine d'appels de dessin
     const parMat = new Map();
+    const ajouter=(nom,geo)=>{
+      for (const k of Object.keys(geo.attributes)) if (!['position','normal'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!parMat.has(nom)) parMat.set(nom, []);
+      parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
+    };
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
       // (les nervures du bardage, des lattes de 2,5 cm tous les 12 cm, scintillaient de loin : on les laisse de côté)
       if (!o.isMesh || /nervures/i.test(o.name)) return;
       const nom = o.material?.name || 'peau';
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
-      if (!geo.attributes.normal) geo.computeVertexNormals();
-      if (!parMat.has(nom)) parMat.set(nom, []);
-      parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
+      recalerVerriere(o.name,geo.attributes.position);
+      ajouter(nom,geo);
     });
+    // Joues triangulaires, bavettes de pied et solins dans le bardage
+    // incliné. Un appui continu sous le vitrage en porte-à-faux.
+    for (const [gauche,droite,zMur,zBout,haut,bas] of [[51.65,56.4,-4.3,-3.58,2.43,.15],[14.15,16.1,-.2,.35,2.6,.35]]) {
+      const xc=(gauche+droite)/2, L=droite-gauche;
+      const joue=new T.Shape([new T.Vector2(zMur,2.2),new T.Vector2(zBout,2.2),new T.Vector2(zMur,haut)]);
+      for(const x of [gauche+.03,droite-.03]) ajouter('verre', new T.ExtrudeGeometry(joue,{depth:.028,bevelEnabled:false})
+        .rotateY(-Math.PI/2).translate(x+.014,0,0));
+      ajouter('rive',new T.BoxGeometry(L+.058,.064,.108).translate(xc,haut+.024,zMur));
+      ajouter('metal',new T.BoxGeometry(L+.03,.043,zBout-zMur+.105).translate(xc,bas-.021,(zMur+zBout)/2+.021));
+      ajouter('socle',new T.BoxGeometry(L-.12,bas+.17,zBout-zMur-.11).translate(xc,(bas-.23)/2,(zMur+zBout)/2));
+    }
     for (const [nom, geos] of parMat) {
-      const m = new T.Mesh(mergeGeometries(geos), new T.MeshStandardMaterial({...(mats[nom] || mats.peau), side: T.DoubleSide}));
+      const mat = parement(new T.MeshStandardMaterial({...(mats[nom] || mats.peau), side: T.DoubleSide}),nom);
+      const m = new T.Mesh(mergeGeometries(geos),mat);
       m.name = 'base-' + nom; m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
@@ -85,7 +116,7 @@ export function createBaseVoile(data) {
     for (const p of CORPS) for (let i = 0; i < p.length; i++) {
       const [ax, ay] = p[i], [bx, by] = p[(i + 1) % p.length], L = Math.hypot(bx - ax, by - ay);
       // repère du glTF (x = X, y = haut, z = -Y), comme les enfants du groupe
-      const g = new T.PlaneGeometry(L, 1.55).translate(0, -.75, 0);
+      const g = new T.PlaneGeometry(L, 1.608).translate(0, -.696, 0);
       g.rotateY(-Math.atan2(-(by - ay), bx - ax)); g.translate((ax + bx) / 2, 0, -(ay + by) / 2);
       geos.push(g);
     }

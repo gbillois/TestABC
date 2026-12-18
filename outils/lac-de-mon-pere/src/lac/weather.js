@@ -62,6 +62,7 @@ export function createWeather(scene, renderer, low) {
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -.00023;
   sun.shadow.normalBias = 0;
+  const axeU=new T.Vector3(), axeV=new T.Vector3(), visee=new T.Vector3();
   scene.fog = new T.FogExp2(0xb8c8d8, 0);
 
   const state = {year: 2026, month: 5, day: 20, hours: 17, sky: 'beau', solar: null};
@@ -133,13 +134,18 @@ export function createWeather(scene, renderer, low) {
     // Boîte d'ombre centrée 23 m devant la caméra, calée sur la grille des texels (pas de scintillement).
     {
       const c = lastCamera ? lastCamera.position : new T.Vector3();
-      const f = lastCamera ? lastCamera.getWorldDirection(new T.Vector3()) : new T.Vector3(0, 0, -1);
+      const f = lastCamera ? lastCamera.getWorldDirection(visee) : visee.set(0, 0, -1);
       f.y = 0;
       if (f.lengthSq() > 1e-6) f.normalize();
-      const texel = 116 / res;
-      const tx = Math.round((c.x + f.x * 23) / texel) * texel, tz = Math.round((c.z + f.z * 23) / texel) * texel;
-      // (boîte posée sur le sol, même vue de haut : sinon une part du lac tombait hors de la carte d'ombre et s'assombrissait)
-      sun.target.position.set(tx, Math.min(Math.max(0, c.y - 30), 8), tz);
+      // La grille est perpendiculaire au soleil, pas au terrain. Aligner
+      // les deux axes de sa caméra à la résolution de qualité courante.
+      const texel = 116 / sun.shadow.mapSize.x;
+      const cible=sun.target.position.set(c.x+f.x*23,Math.min(Math.max(0,c.y-30),8),c.z+f.z*23);
+      axeU.crossVectors(sun.shadow.camera.up,env.sunDir).normalize();
+      axeV.crossVectors(env.sunDir,axeU).normalize();
+      const u=cible.dot(axeU), v=cible.dot(axeV);
+      cible.addScaledVector(axeU, Math.round(u/texel)*texel-u)
+        .addScaledVector(axeV, Math.round(v/texel)*texel-v);
       sun.position.copy(sun.target.position).addScaledVector(env.sunDir, 650);
       sun.target.updateMatrixWorld();
     }

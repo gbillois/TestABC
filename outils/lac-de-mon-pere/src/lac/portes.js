@@ -9,8 +9,19 @@ function box(w, h, d, x, y, z) { return new T.BoxGeometry(w, h, d).translate(x, 
 // hinge, end : [x, z] des deux bouts du vantail fermé ; y : pied ; dedans : [x, z] d'un point du côté où il s'ouvre.
 // style 'coulissant' : le portail de l'allée de la maison bleue (lattes verticales brun foncé dans un cadre), qui glisse
 // derrière le mur, côté jardin, quand on arrive à moins de 5 m.
-export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, dedans, nom, angle = 1.75}) {
+export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, dedans, nom, angle = 1.75, ouverture}) {
   const L = Math.hypot(end[0] - hinge[0], end[1] - hinge[1]);
+  // Deux vantaux synchrones évitent qu'un battant de presque 7 m
+  // traverse une coque ou le bâtiment en s'ouvrant au passage.
+  if(style==='grille' && L>3.7 && !ouverture) {
+    const group=new T.Group(), centre=hinge.map((x,i)=>(x+end[i])/2);
+    group.name=nom;
+    const battants=[hinge,end].map((p,i)=>createGate(data,{
+      hinge:p,end:centre.map((v,j)=>v+(p[j]-v)*.05/L),y,style,hauteur,dedans,nom:nom+'-'+i,angle,ouverture:[hinge,end],
+    }));
+    for(const b of battants)group.add(b.group);
+    return {group,centre,update(dt,x,z){for(const b of battants)b.update(dt,x,z);}};
+  }
   const parts = [];
   if (style === 'bois') {
     // portillon de lattes verticales brunes, deux traverses, poignée
@@ -27,7 +38,7 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
     for (let i = 0; i <= n; i++) parts.push(box(.03, hauteur, .03, i * L / n, .14 + hauteur / 2, 0));
     for (const h of [.23, hauteur + .1]) parts.push(box(L, .06, .045, L / 2, h, 0));
   }
-  const mat = new T.MeshStandardMaterial({color: style === 'bois' ? 0x6b4a33 : style === 'coulissant' ? 0x4a3226 : 0xe4ddbb, roughness: style === 'grille' || style === 'fer' ? .45 : .8, metalness: style === 'bois' || style === 'coulissant' ? 0 : .5});
+  const mat = new T.MeshStandardMaterial({color: style === 'bois' ? 0x6b4a33 : style === 'coulissant' ? 0x4a3226 : style === 'grille' ? 0x738084 : 0xe4ddbb, roughness: style === 'grille' || style === 'fer' ? .45 : .8, metalness: style === 'bois' || style === 'coulissant' ? 0 : .5});
   const leaf = new T.Mesh(mergeGeometries(parts), mat);
   leaf.castShadow = leaf.receiveShadow = true;
   if (style === 'bois') {
@@ -49,7 +60,12 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
   // (coulissant : le vantail reste dans son plan, décalé de 30 cm vers l'intérieur, et glisse au-delà du gond)
   if (style === 'coulissant') leaf.position.z = -sens * .3;
   function update(dt, px, pz) {
-    const pres = Math.hypot(px - mx, pz - mz) < (style === 'coulissant' ? 5 : 3.2);
+    let pres = Math.hypot(px - mx, pz - mz) < (style === 'coulissant' ? 5 : 3.2);
+    if(ouverture){
+      const [[x,z],[u,v]]=ouverture, dx=u-x,dz=v-z;
+      const t=T.MathUtils.clamp(((px-x)*dx+(pz-z)*dz)/(dx*dx+dz*dz),0,1);
+      pres=Math.hypot(px-x-t*dx,pz-z-t*dz)<5.4;
+    }
     ouvert += ((pres ? 1 : 0) - ouvert) * Math.min(1, dt * (style === 'coulissant' ? 1.2 : 2.6));
     if (style === 'coulissant') leaf.position.x = -ouvert * L * .92;
     else pivot.rotation.y = base + sens * ouvert * angle;

@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {TOUR as OSM} from './promeneurs-osm.js';
 import {barrage} from './hydrologie.js';
+import {versJeu} from './basevoile.js';
 
 // [indice du relevé OSM, déport en mètres vers le lac]. Coupes perpendiculaires
 // au chemin, interpolées sous les houppiers. 981 = premier point de la boucle.
@@ -44,8 +45,11 @@ TOUR.set([-715.5,-249.8, -716.2,-254.5, -718.9,-258.5, -722.4,-261.6, -726.3,-26
 
 // Du portail à la passerelle, en contournant la pelouse de la pointe.
 // Les mêmes points guident la marche automatique depuis la maison.
-export const accesClub = [[-713.6,-286.1],[-710,-284],[-705,-278.2],[-700,-273.3],
-  [-696.9,-274.9],[-692.4,-280.4],[-688,-288],[-678,-302],[-664,-320],[-661,-327],[-661.8,-334.1]];
+// Dans le repère des hangars la bande blanche de la BD ORTHO suit A01
+// à 2 m du mur, puis remonte de 4,10 m sous la verrière B01.
+export const accesClub = [[-713.6,-286.1], ...[[-3.4,8],[-3.6,2.4],[-3.45,.1],[-2.63,-1.23],
+  [-.96,-1.94],[13.2,-2.16],[16,-1.99],[18.6,-1.2],[21.5,.45],[24.4,1.66],[27.5,2.02],
+  [42.1,2.02],[51,1.94],[57.5,1.97],[63.2,2.25],[65.1,1.86]].map(p=>versJeu(...p)),[-661.8,-334.1]];
 export const accesPonton = [accesClub.at(-1),[-658.3,-334.5],[-655.2,-334.3],[-652.5,-335.7],
   [-650.1,-338.6],[-649.4,-341.8],[-650,-345.6],[-650.57,-348.6]];
 
@@ -72,11 +76,10 @@ const acces = [
   [7.6, [[1008,211],[1009.8,205.6],[1011.3,201.4]], [3.7,7.6,5.8]],
   [1.9, [barrage.versMonde(-15,0),[1046.5,183.2],[1048.1,180.7],[1048.6,177.6],[1047.6,174.8],[1039.7,161.4],[1026.6,141],[1018.4,124.4],[1008.1,104.3]]],
   // Accès aux cales et promenade côté lac de la base.
-  [4.2, accesClub],
+  [3.85, accesClub],
   [1.73, accesPonton],
-  [3.7, [[-670,-312],[-657,-302]]],
-  [3.3, [[-665,-322],[-662,-329],[-661.8,-334.1],[-665.4,-341.1],[-669.5,-346]]],
-  [3.2, [[-713,-345],[-705,-346],[-698,-356],[-685,-371]]],
+  [4.95, [versJeu(40.65,17.4),versJeu(40.65,-10.65)]],
+  [3.2, [[-713,-345],[-704.9,-348.275],[-698,-356],[-685,-371]]],
 ];
 const G = 10, key = (i,j) => i * 10000 + j;
 export function createChemin(g) {
@@ -121,7 +124,7 @@ export function createChemin(g) {
     segment(TOUR[2*i],TOUR[2*i+1],TOUR[2*j],TOUR[2*j+1],largeur[i],largeur[j],draw);
   }
   for (const [width,line,profil] of acces) for (let i=1;i<line.length;i++)
-    segment(...line[i-1],...line[i],profil?.[i-1]??width,profil?.[i]??width);
+    segment(...line[i-1],...line[i],profil?.[i-1]??width,profil?.[i]??width,line!==accesClub);
   const tex = new T.DataTexture(pixels,w,h,T.RedFormat);
   tex.minFilter = tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;

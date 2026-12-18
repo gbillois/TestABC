@@ -174,11 +174,16 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     if (covered(x, z) || data.surDalle(x, z, .3) || data.surChemin?.(x, z, .18) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
     // Chemin, route, toit : pas vert sur l'orthophoto, au point et chez au moins trois voisins à 1,2 m. Un pixel isolé
     // (ombre, tache de terre) ne fait plus de carré sans brins dans la pelouse (vérificateur, vue du ponton).
-    if (!bare(x, z)) return y;
+    const bord = data.surChemin(x,z,.49) ? .52 : data.surChemin(x,z,.92) ? .80 : 1;
+    if (x>-739 && x< -638 && z> -382 && z< -234) {
+      if (data.inBuilding?.(x,z)) return null;
+      return bord;
+    }
+    if (!bare(x, z)) return bord;
     if (paved) return null;
     let n = 0;
     for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) n += bare(x + dx, z + dz);
-    return n >= 3 ? null : y;
+    return n >= 3 ? null : bord;
   }
   let paved = false;
   function bare(x, z) {
@@ -233,15 +238,18 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         const u = (u0 + k * .7548776662) % 1, v = (v0 + k * .5698402910) % 1;
         const gx = Math.floor(u * largeur), gz = Math.floor(v * largeur), cell = gz * largeur + gx;
         if (!masque[cell]) {
-          const y = grassy(i * taille + (gx+.5)*.25, j * taille + (gz+.5)*.25);
-          masque[cell] = y == null ? 1 : 2;
+          const force = grassy(i * taille + (gx+.5)*.25, j * taille + (gz+.5)*.25);
+          masque[cell] = force == null ? 1 : Math.round(force*255);
         }
         if (masque[cell] === 1) continue;
         const x = (i + u) * taille, z = (j + v) * taille;
+        // Aux bordures le centre d'une case de 25 cm peut être sur la
+        // pelouse alors que le pied réel du brin se trouve sur la dalle.
+        if (covered(x,z)) continue;
         const seed = hash(i, j, 1703 * (index+1) + k);
         const a = count++ * 4;
         B[a] = x; B[a+1] = z; B[a+2] = data.groundAt(x, z);
-        B[a+3] = .06 + .09 * hash(i,j,k+9971) ** 1.5 + (seed > .993 ? .03 : 0);
+        B[a+3] = (.06 + .09 * hash(i,j,k+9971) ** 1.5 + (seed > .993 ? .03 : 0)) * (masque[cell]/255);
         S[a] = hash(i,j,k+11557) * Math.PI * 2;
         S[a+1] = (k + .5) / n;
         S[a+2] = .005 + .006 * hash(i,j,k+14071) + (seed > .993 ? .012 : 0);

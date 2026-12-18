@@ -923,9 +923,16 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // Axe vers l'avant du véhicule. Les lignes du parking et l'enrobé suivent
   // des altitudes différentes sur l'aire et devant les ateliers.
   function park(o,x,z,angle,club=false) {
-    const y = club ? ground(x,z)+.108 : Math.max(ground(x,z),roadY[sAtZ(z)])+.1;
+    const solClub=club && x> -739;
+    const y = club ? ground(x,z)+(solClub?.009:.108) : Math.max(ground(x,z),roadY[sAtZ(z)])+.1;
     o.position.set(x,y,z);
     o.rotation.y = -angle;
+    if(solClub) {
+      const c=Math.cos(angle), s=Math.sin(angle);
+      const y=(u,v)=>ground(x+u*c-v*s,z+u*s+v*c);
+      o.rotation.set(-Math.atan((y(0,.82)-y(0,-.82))/1.64),-angle,Math.atan((y(1.63,0)-y(-1.63,0))/3.26),'YXZ');
+      o.userData.obstacle=true;
+    }
     group.add(o);
   }
   park(van('atelier'),-694.97,-331.94,-.805,true);

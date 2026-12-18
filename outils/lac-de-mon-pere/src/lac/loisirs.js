@@ -8,6 +8,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
 import {ligneBaignade, serviette} from './baignade.js';
+import {parasol as toileParasol} from './parasols.js';
 import {createCalcaire} from './calcaire.js';
 import {BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -91,11 +92,9 @@ export function createLoisirs(data, {low, water} = {}) {
     const px = x + .93 * Math.cos(angle) + decalage * Math.sin(angle);
     const pz = z - .93 * Math.sin(angle) + decalage * Math.cos(angle);
     const pied = data.groundAt(px, pz) - y;
-    const mat = new T.Mesh(new T.CylinderGeometry(.023, .026, 2.26, 10), new T.MeshStandardMaterial({color: 0xe7e2db}));
-    mat.position.set(.93, pied + 1.08, decalage);
-    const toile = new T.Mesh(new T.ConeGeometry(1.05, .43, 12, 1, true), new T.MeshStandardMaterial({color: couleur, roughness: .8, side: T.DoubleSide}));
-    toile.position.set(.93, pied + 1.97, decalage);
-    g.add(mat, toile);
+    const toile = toileParasol(couleur);
+    toile.position.set(.93, pied, decalage);
+    g.add(toile);
   }
 
   // ---------------------------------------------------------------- pontons de bois (planches grises sur pieux)

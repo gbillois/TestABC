@@ -24,6 +24,7 @@ export function inGreve(x, z, margin = 0) {
 // de l'enrobé (vérificateur, vue photo1). Segments [x0, z0, x1, z1] et demi-largeur (m).
 export const NOPAVE = [[-680, -307, -693, -261.4, 3.5], [-694, -293, -701, -263, 9.47], [-666, -335, -654, -315, 6.7], [-725,-239,-742,-205,11], [-718.6,-254.1,-725,-239,8.5]];
 export function noPave(x, z) {
+  if(x>-739 && x< -638 && z> -382 && z< -234) return true;
   for (const [x0, z0, x1, z1, r] of NOPAVE) {
     const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
     if (Math.hypot(x - x0 - t * dx, z - z0 - t * dz) < r) return true;
@@ -195,6 +196,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     cheminRect: {value: chemin.rect},
     plageMap: {value: data.plage.tex},
     plageRect: {value: data.plage.rect},
+    ouestMap: {value: data.ouest.tex},
+    ouestRect: {value: data.ouest.rect},
+    marquesMap: {value: data.ouest.peinture.tex},
+    marquesRect: {value: data.ouest.peinture.rect},
     shoreRect: {value: new T.Vector4(L.x0, L.z0, L.x1 - L.x0, L.z1 - L.z0)},
     // 1 pendant la passe du reflet du lac (main.js) : on y saute le détail de près.
     inMirror: {value: 0},
@@ -233,7 +238,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
+      shader.fragmentShader = 'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -270,15 +275,33 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           float near=(1.-smoothstep(6.,120.,distVue))*(1.-inMirror);
           // La piste reste lisible là où l'orthophoto est masquée par les
           // arbres, même après la fin des textures de détail et dans le reflet.
+          // Filtrage métrique des limites naturelles, stable en avançant.
+          // Le sable et le stabilisé débordent par petites plaques. Les
+          // dalles de la place et les bordures construites restent nettes.
+          float taillePixelSol=length(fwidth(vLand.xz));
+          vec2 grainLimite=vec2(vn(vLand.xz*2.7),vn(vLand.zx*5.4+7.))-.5;
+          vec2 naturel=vLand.xz+grainLimite*.219*near;
           vec2 uvPlage=(vLand.xz-plageRect.xy)/plageRect.zw;
-          vec4 solPlage=texture2D(plageMap,clamp(uvPlage,0.,1.));
-          solPlage*=float(all(equal(uvPlage,clamp(uvPlage,0.,1.))))*(1.-under);
+          vec4 solPlage=vec4(0.), solOuest=vec4(0.);
+          float peinture=texture2D(marquesMap,(vLand.xz-marquesRect.xy)/marquesRect.zw).r*(1.-under);
+          if(all(equal(uvPlage,clamp(uvPlage,0.,1.)))){
+            vec4 brut=textureLod(plageMap,uvPlage,log2(max(1.,4.*taillePixelSol)));
+            vec4 doux=textureLod(plageMap,(naturel-plageRect.xy)/plageRect.zw,log2(max(2.05,4.*taillePixelSol)));
+            float dur=brut.a+doux.a-brut.r-brut.b-doux.r-doux.b;
+            solPlage=mix(doux,brut,smoothstep(.03,.31,dur))*(1.-under);
+          }
+          vec2 uvOuest=(naturel-ouestRect.xy)/ouestRect.zw;
+          if(all(equal(uvOuest,clamp(uvOuest,0.,1.)))){
+            solOuest=textureLod(ouestMap,uvOuest,log2(max(2.58,6.*taillePixelSol)))*(1.-under);
+            diffuseColor.rgb=diffuseColor.rgb*(1.-solOuest.a)+solOuest.r*vec3(.39,.362,.312)
+              +solOuest.g*vec3(.119,.116,.11)+solOuest.b*vec3(.25,.227,.195);
+          }
           float dalle=max(0.,solPlage.a-dot(solPlage.rgb,vec3(1.)));
           vec3 plageLoin=solPlage.r*vec3(.39,.362,.312)+solPlage.g*vec3(.119,.116,.11)
             +solPlage.b*vec3(.605,.511,.354)+dalle*vec3(.447,.401,.338);
           diffuseColor.rgb=diffuseColor.rgb*(1.-solPlage.a)+plageLoin;
           float bord=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).r)*.02;
-          float aa=clamp(.65*fwidth(bord),.09,.62);
+          float aa=clamp(.72*fwidth(bord),.296,.84);
           float fondPiste=(1.-smoothstep(-aa,aa,bord))*(1.-smoothstep(160.,380.,distVue))*(1.-under);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.333,.303,.256),fondPiste);
           // Grève mouillée au ras de l'eau (Sierra Water, landscape.js : film d'eau sombre et brillant) : le reflet du ciel
@@ -316,7 +339,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // Enrobé et béton (chemin du bord, allées, parkings) : gris clair peu saturé sur l'orthophoto. On les garde,
             // avec un grain fin de gravillons, au lieu de les couvrir de pelouse (vérificateur, vue du chemin).
             float mx=max(raw.r,max(raw.g,raw.b)),mn=min(raw.r,min(raw.g,raw.b));
-            float paved=smoothstep(.2,.1,(mx-mn)/max(mx,1e-3))*smoothstep(.3,.45,lum0)*(1.-under);
+            float paved=(1.-smoothstep(.085,.24,(mx-mn)/max(mx,1e-3)))*smoothstep(.27,.49,lum0)*(1.-under);
             for(int k=0;k<${NOPAVE.length};k++){
               vec2 a=nopave[k].xy,ab=nopave[k].zw-a;
               float t=clamp(dot(vLand.xz-a,ab)/dot(ab,ab),0.,1.);
@@ -324,7 +347,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
             // La bande BD ORTHO disparaît sous les arbres et déborde sur les
             // accotements. À proximité du tracé mesuré, seul celui-ci fait foi.
-            paved*=smoothstep(.15,.83,bord);
+            paved*=smoothstep(.4,1.22,bord);
+            vec2 ouestDist=abs(q-vec2(-688.5,-308.))-vec2(50.5,74.);
+            paved*=smoothstep(0.,8.,max(ouestDist.x,ouestDist.y));
             // Le sol du parvis, des cabines et des jeux suit les contours
             // du dossier Plage. Ne pas recopier le halo blanc de la photo.
             vec2 plageDist=abs(q-vec2(820.,497.))-vec2(45.,51.);
@@ -342,7 +367,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
             float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
-            float shore=gravelBand*smoothstep(mix(.45,1.3,gw),mix(.2,.95,gw),sd)*smoothstep(-1.6,-1.2,sd);
+            float shore=gravelBand*(1.-smoothstep(mix(.07,.74,gw),mix(.62,1.56,gw),sd+.14*(grain.g-.5)))*smoothstep(-1.6,-1.2,sd);
             // Eau turbide : sous 25 cm d'eau, plus de galets visibles, seulement la vase (vérificateur, vue colvert).
             shore*=smoothstep(-.25,-.05,vLand.y);
             if(shore>.001)stones=clasts(q*22.,earth.rgb);
@@ -383,6 +408,17 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
                 diffuseColor.rgb=mix(diffuseColor.rgb,bank,gm*near);
               }
             }
+            if(solOuest.a>.001){
+              float galets=solOuest.b;
+              if(galets>.001 && stones.z==0.)stones=clasts(q*22.,earth.rgb);
+              vec3 clair=mix(vec3(.298,.275,.232),vec3(.449,.413,.363),earth.g*.58+.42*blot);
+              clair*=.655+.33*grit+.18*earth.r+.21*grain.b+.055*n2;
+              vec3 graviers=mix(vec3(.134,.116,.094),vec3(.38,.346,.28),stones.y)*(.56+.8*stones.z);
+              vec3 cour=solOuest.r*clair+solOuest.g*vec3(.151,.14,.132)*(.56+.51*grit+.31*earth.g+.089*n1)
+                +galets*graviers*(1.-.39*wet);
+              diffuseColor.rgb=diffuseColor.rgb*(1.-near*solOuest.a)+near*cour;
+              groundRelief=mix(groundRelief,near*(.0012*earth.b+.0014*grain.b+.007*galets*stones.z),solOuest.a);
+            }
             if(solPlage.a>.001){
               // Sable peigné par le vent, petites rides au bord de l'eau.
               // Le grain mouillé est plus sombre et réfléchit davantage.
@@ -407,18 +443,19 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
             // Stabilisé calcaire, un peu plus sombre et irrégulier sur les
             // bords. Même altitude et mêmes ombres que le terrain support.
-            if(bord<.32){
+            if(bord<aa+.31){
               float dust=.58*earth.r+.42*n2;
-              float edge=bord+.065*(n1-.5)+.055*(grain.b-.5);
+              float edge=bord+.2*(n1-.5)+.105*(grain.b-.5)+.155*(dust-.5);
               float trail=(1.-smoothstep(-aa,aa,edge))*near*(1.-under);
-              float shoulder=smoothstep(-.32,.08,edge+.09*(dust-.5));
+              float shoulder=smoothstep(-.47,.16,edge+.18*(dust-.5));
               vec3 gritColor=mix(vec3(.29,.253,.197),vec3(.445,.415,.36),dust);
               gritColor*=.64+.39*grain.b+.27*earth.b+.24*grain.a+.095*earth.g;
-              gritColor*=mix(.9,1.08,grit)*(1.-.32*shoulder);
+              gritColor*=mix(.9,1.08,grit)*(1.-.225*shoulder);
               diffuseColor.rgb=mix(diffuseColor.rgb,gritColor,trail);
               groundRelief=mix(groundRelief,.0018*grain.b+.0014*grain.a+.002*earth.b,trail);
             }
-          }`)
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };

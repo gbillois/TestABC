@@ -17,6 +17,8 @@ import {createPromeneurs} from './lac/promeneurs.js';
 import {createChemin} from './lac/chemin.js';
 import {createAutour} from './lac/autour.js';
 import {createBaseVoile, distBase} from './lac/basevoile.js';
+import {carteOuest} from './lac/sols-ouest.js';
+import {clotureBase} from './lac/cloture-base.js';
 import {dansLudolac} from './lac/ludolac-modele.js';
 import {createPlageModele, dansPlage} from './lac/plage-modele.js';
 import {cartePlage, surTerrasse, solTerrasse} from './lac/sols-plage.js';
@@ -95,6 +97,7 @@ async function start() {
   progress(.45, 'Les maisons de Vaivre-et-Montoille');
   // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
   const street = createStreet(data, {low, orthoColor});
+  data.ouest = carteOuest(data.parvis);
   // Les bordures sont nécessaires au maillage fin des pelouses.
   const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
   scene.add(terrain.group);
@@ -104,7 +107,7 @@ async function start() {
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
   // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
   const surRue = coverMask([street.group]);
-  const surRoute = (x,z) => data.plage.surMineral(x,z) || surRue(x,z);
+  const surRoute = (x,z) => data.plage.surMineral(x,z) || data.ouest.surMineral(x,z) || surRue(x,z);
   // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
   data.surfaceAt = surfaceMap([street.group], data);
   // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
@@ -126,6 +129,10 @@ async function start() {
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
   // les bâtiments de la base de voile (maquette du propriétaire)
   scene.add(createBaseVoile(data).group);
+  const enceinte = clotureBase(data,street.portes);
+  scene.add(enceinte.group);
+  const interieur = data.inBuilding;
+  data.inBuilding = (x,z) => enceinte.bloque(x,z) || interieur(x,z);
   // la zone de la plage (dossier de design du propriétaire)
   scene.add(createPlageModele(data));
   data.surRoute = surRoute;

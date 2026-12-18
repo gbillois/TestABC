@@ -12,6 +12,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BATIMENTS_PLAGE} from './sols-plage-data.js';
 import {mondePlage} from './sols-plage.js';
 import {mobilierPlage} from './mobilier-plage.js';
+import {parement} from './parements.js';
 
 const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 export const dansPlage = (x, z, m = 0) => x > 760 && x < 1100 && z > 380 && z < 620 && Object.values(BATIMENTS_PLAGE).some(p => [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m]].some(([a, b]) => dansPoly(x + a, z + b, p)));
@@ -45,7 +46,7 @@ export function createPlageModele(data) {
       parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
     });
     for (const [nom, geos] of parMat) {
-      const m = new T.Mesh(mergeGeometries(geos), mats.get(nom));
+      const m = new T.Mesh(mergeGeometries(geos), parement(mats.get(nom),nom));
       m.name = 'plage-' + nom; m.castShadow = true; m.receiveShadow = true;
       group.add(m);
     }

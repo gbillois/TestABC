@@ -133,7 +133,8 @@ export function createViews(data) {
     // (sur la berge, face au barrage, comme la photo du propriétaire)
     {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 21, z: dc[1] - 6, heading: 104, pitch: -5, fov: 62},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
-    {id: 'motte', label: 'Depuis la Motte de Vesoul', mode: 'vol', x: 2600, z: 520, y: 175, heading: 285, pitch: -6},
+    // (la chapelle au premier plan, vue de trois quarts et d'un peu haut, le lac et Vaivre au loin — capture du propriétaire)
+    {id: 'motte', label: 'La chapelle de la Motte', mode: 'vol', x: 2695, z: 552, y: 177.6, heading: 305, pitch: -12.5, fov: 55},
     // Sur le parvis de la chapelle Notre-Dame de la Motte (chapelle.js), au sud, face à l'arc qui regarde la vieille ville ;
     // soleil du matin sur cette face.
     {id: 'chapelle', label: 'La chapelle de la Motte', mode: 'pied', x: 2663, z: 537.2, heading: 337, pitch: 16, fov: 66,

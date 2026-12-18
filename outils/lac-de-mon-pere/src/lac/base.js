@@ -10,6 +10,7 @@ import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import {createCatamaran, createOptimist, createPedalo} from './props/bateaux.js';
 import {deckAt} from './dock.js';
 import {waterMask} from './props/outils.js';
+import {buvette} from './buvette.js';
 
 // Repère local d'OpenStreetMap (x vers l'est, y vers le nord, origine au nœud du club 47,63824 N ; 6,10840 E) vers
 // le repère du jeu (Lambert 93 décalé : x est, z sud). Club : (-678,8 ; -338,9) ; convergence des méridiens 2,26°.
@@ -266,23 +267,7 @@ export function createBase(data, {low} = {}) {
   // ---- photos du club : une cabane de bois avec des parasols rouges et des tables (la buvette), et des dériveurs à voiles
   // orange et vertes posés sur l'herbe de la pointe, avec des oriflammes FFV bleues et rouges.
   {
-    const [x, z] = osm(-28, -70);
-    if (h(x, z) > .2) {
-      const g = new T.Group(), bois = new T.MeshStandardMaterial({color: 0x8a5a36, roughness: .85});
-      const caisse = new T.Mesh(new T.BoxGeometry(4, 2.5, 3), bois); caisse.position.y = 1.25; g.add(caisse);
-      const toit = new T.Mesh(new T.BoxGeometry(4.6, .15, 3.6), new T.MeshStandardMaterial({color: 0x3f3a36, roughness: .7})); toit.position.y = 2.6; toit.rotation.x = .08; g.add(toit);
-      const guichet = new T.Mesh(new T.BoxGeometry(2.2, .9, .1), new T.MeshStandardMaterial({color: 0x15181b})); guichet.position.set(0, 1.5, 1.52); g.add(guichet);
-      for (const [dx, dz] of [[-3.2, 3.5], [0, 4.2], [3.2, 3.5]]) {
-        const p = new T.Group();
-        const m = new T.Mesh(new T.CylinderGeometry(.03, .03, 2.3, 6), new T.MeshStandardMaterial({color: 0xdddddd})); m.position.y = 1.15;
-        const t = new T.Mesh(new T.ConeGeometry(1.4, .5, 8, 1, true), new T.MeshStandardMaterial({color: 0xc8262a, roughness: .7, side: T.DoubleSide})); t.position.y = 2.2;
-        const tb = new T.Mesh(new T.CylinderGeometry(.55, .55, .05, 16), new T.MeshStandardMaterial({color: 0xf2f2ee})); tb.position.y = .75;
-        p.add(m, t, tb); p.position.set(dx, 0, dz); g.add(p);
-      }
-      g.position.set(x, h(x, z), z); g.rotation.y = 2.3;
-      g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-      group.add(g);
-    }
+    group.add(buvette(data));
     // dériveurs à voiles colorées sur la pelouse de la pointe, voiles hissées (en attendant le cours)
     // (photos de la base, été : une rangée d'Optimist au bord de l'eau, voiles fluo jaune vert, corail et vert vif, quelques
     // voiles blanches numérotées ; vues du lac : une douzaine de coques blanches alignées devant les bâtiments)

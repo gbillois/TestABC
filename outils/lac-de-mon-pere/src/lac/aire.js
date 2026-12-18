@@ -129,13 +129,13 @@ export function motorhomeArea(B,group,data,tools) {
   }
   // Un seul contour du passage piéton au bord du lac. Les deux rives de
   // l'allée se raccordent tangentiellement à la placette (BD ORTHO).
-  // Les derniers rangs s'abaissent dans le stabilisé du terrain.
+  // Le stabilisé est une matière du terrain, au même niveau que le gazon.
   const parvis = [
     [[53.2,14.4],[59.6,16.3]], [[54.1,17.1],[59.3,18.3]], [[54.2,19.5],[58.7,20.2]],
     [[53.4,22],[57.5,22.9]], [[51.4,25],[55.6,25.9]], [[49.2,27.8],[54.1,28.6]],
     [[46.7,30.5],[53.5,30.5]], [[45,33.1],[53.7,32.4]], [[44,35.6],[55.3,34.2]],
     [[43.3,38.2],[58.2,36.3]], [[42.5,42.4],[64.2,40.5]], [[41.7,46.25],[71.7,45.55]],
-    [[45.17,47.26],[75.85,48.48]], [[47.67,48.65],[71,49.8]], [[49.83,50.43],[68.5,51.3]],
+    [[45.17,47.26],[73.65,46.94]], [[47.67,48.65],[71,49.8]], [[49.83,50.43],[68.5,51.3]],
     [[51.31,52.71],[67.42,52.4]], [[52.43,55.55],[66.9,53]], [[52.95,58.28],[66.25,55.6]],
     [[52.82,61.1],[65.85,57.5]]
   ];
@@ -146,7 +146,10 @@ export function motorhomeArea(B,group,data,tools) {
   const rive = [[65.85,57.5],[65.78,57.7],[65.73,57.9],[65.68,58.1],
     [65.6,58.4],[65.43,59],[65.17,59.8],[64.88,60.9],[64.26,62.6]];
   parvis.push(...gazon.slice(1).map((a,i)=>[a,rive[i+1]]));
-  patch(parvis,rgb(0xb1a899),(x,z)=>-.012-.06*T.MathUtils.smoothstep(x,61,65)*T.MathUtils.smoothstep(z,57,62),14);
+  const coteLac=parvis.map(r=>r[1]);
+  // Émousser le débouché du parvis à la jonction de la pelouse.
+  coteLac.splice(13,0,[74.06,47.38],[74.12,47.89],[73.84,48.39],[73.16,48.83]);
+  data.parvis=[...parvis.map(r=>r[0]),...coteLac.reverse()].map(([x,z])=>[x+X,z+Z]);
   curb(gazon,.018,.105);
   curb(parvis.slice(13).map(r=>r[1]),.018,.105);
   const finVoirie=B.pos.length;
