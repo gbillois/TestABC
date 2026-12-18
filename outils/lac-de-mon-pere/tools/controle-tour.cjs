@@ -18,6 +18,7 @@ async function modele() {
   const {accesClub, accesPonton} = await src('chemin');
   const {pier, berth} = await src('dock');
   const {portillon} = await src('impasse');
+  const {axePasserelle} = await src('hydrologie');
 
   // Deux faces et seulement deux par arête, y compris au raccord des UV.
   for (const n of [3,7]) for (let i=0; i<6; i++) {
@@ -108,12 +109,12 @@ async function modele() {
     impasse:[[-758,-216.7],[-773,-220.4],[-793.5,-225.5],[-804,-226.7],[-825,-227.9],
       [-840,-229],[-854,-231.5],[-865,-232.4],[-871,-233],[-879,-234.5],[-891,-239.2]],
   };
-  return {itineraires,testsEau,passerelles:passerelles.slice(0,3)};
+  return {itineraires,testsEau,passerelles:passerelles.slice(0,3),axePasserelle};
 }
 
 // Les commandes de marche sont celles du jeu. Aucun déplacement imposé
 // entre deux points, de façon à détecter une glissade contre un obstacle.
-function promenade({itineraires,testsEau,passerelles}) {
+function promenade({itineraires,testsEau,passerelles,axePasserelle}) {
   const {controls:a,data:d,trees,scene,camera,joueur,promeneurs:{chemin:c}}=window.lac;
   const s=a.state;
   // Tous les pas de ce test défilent dans une même image. Les passants
@@ -159,14 +160,23 @@ function promenade({itineraires,testsEau,passerelles}) {
   };
 
   const tour=[];
+  // La hauteur de marche est imposée sur le pont. Elle peut masquer un
+  // relief qui traverse les planches, surtout le long des garde-corps.
+  const {x0,z0,dx,dz}=axePasserelle, longueur=Math.hypot(dx,dz);
+  const milieuX=x0+dx/2,milieuZ=z0+dz/2;
+  for(let i=0;i<100;i++)for(const v of [-.97,-.5,0,.5,.97]){
+    const t=(i+.5)/100, x=x0+t*dx+v*dz/longueur, z=z0+t*dz-v*dx/longueur;
+    const y=d.pontAt(x,z);
+    verifier(y!=null && d.groundAt(x,z)<y,'Relief traversant le tablier',x,z);
+  }
   // Marcher perpendiculairement à la passerelle, de chaque côté.
   for(const signe of [-1,1]){
-    placer(775.8,341);
-    s.heading=signe*90+Math.atan2(1.6,17)*180/Math.PI;
+    placer(milieuX,milieuZ);
+    s.heading=signe*90+Math.atan2(dx,dz)*180/Math.PI;
     a.keys.add('KeyW');
     for(let i=0;i<38;i++)a.update(1/40);
     a.stop();
-    const r=Math.hypot(s.x-775.8,s.z-341);
+    const r=Math.hypot(s.x-milieuX,s.z-milieuZ);
     verifier(r>.81&&r<1.035&&d.pontAt(s.x,s.z)!=null,'Garde-corps franchi',s.x,s.z);
   }
   let min=Infinity;

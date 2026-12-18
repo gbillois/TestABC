@@ -22,6 +22,7 @@ node tools/controle-contacts.cjs
 node tools/controle-contacts.cjs --leger
 node tools/controle-demarrage.cjs
 node tools/controle-embarquement.cjs
+node tools/controle-embarquement.cjs --leger
 export LAC_OUT=/tmp/lactour
 node tools/tour-aerien.cjs --pied
 python3 tools/comparer-tour.py
@@ -55,6 +56,23 @@ Ces chiffres mesurent le calage sur les images qui ont servi aux corrections. Un
 - Les troncs, la représentation des arbres au loin et de près, la position des fleurs et de l'herbe par rapport aux revêtements et la stabilité d'un échantillon de brins quand la caméra change de case. Les chiffres de végétation additionnent plusieurs observations des mêmes zones.
 
 Ces contrôles complètent les vues en jeu. Ils ne détectent pas tous les contacts entre accessoires, les reflets ou une ombre instable.
+
+## Version stabilisée du 18 décembre 2026
+
+Essais réalisés dans Chromium sur le jeu compilé. Les déplacements et l'embarquement sont vérifiés en qualité haute et légère. Les captures de la revue visuelle ont été réalisées au fil des corrections, depuis 403 stations dans quatre directions.
+
+| Parcours ou essai | Résultat observé |
+| --- | --- |
+| Boucle de 4 905,54 m | 34 300 pas simulés, 58 860 points contrôlés, 7 145 troncs vérifiés |
+| Petit pont côté plage | 500 comparaisons entre le sol et le tablier, y compris au ras des deux garde-corps |
+| Bouton Ponton depuis le jardin | 215,28 m parcourus, portail coulissé sur 6,11 m puis refermé |
+| Passants | 10 scénarios de croisement à pied et 24 en balade guidée par niveau de qualité |
+| Balades guidées | Boucle dans les deux sens à pied, à vélo et en rosalie |
+| Départ en bateau | 9 embarcations testées, retour à pied et reprise de la Louisette |
+| Fond de coque | Aucune fuite parmi les 12 842 pixels témoins de 18 vues par niveau de qualité |
+| Démarrage en résolution variable | Aucun reflet vide sur 42 images avec 14 changements de résolution |
+
+Le sens de refoulement du portail sur le côté sud est déduit de la place disponible le long du grillage. Les panneaux sont reconstitués. La validation des collisions porte sur les parcours et les configurations ci-dessus. Il reste à reprendre l'arrière de la maison bleue (haie et petits appentis en bois contre la maison), le pied des bâtiments et le sol du parvis, ainsi que l'aspect de l'eau et de la végétation entre le petit pont et le barrage.
 
 ## Autres données de référence
 

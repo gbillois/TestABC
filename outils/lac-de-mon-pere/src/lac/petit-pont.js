@@ -4,8 +4,9 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {seeded} from './props/outils.js';
 import {model} from './models.js';
+import {axePasserelle} from './hydrologie.js';
 
-const x0=775,z0=332.5, dx=1.6,dz=17, L=Math.hypot(dx,dz);
+const {x0,z0,dx,dz}=axePasserelle, L=Math.hypot(dx,dz);
 const c=dx/L,s=dz/L;
 const largeur=2.40;
 const versPont=(x,z)=>c*(x-x0)+s*(z-z0);

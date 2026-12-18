@@ -203,6 +203,19 @@ function beds(g) {
   }
 }
 
+export const axePasserelle={x0:775,z0:332.5,dx:1.6,dz:17};
+
+// Le relief fin contient une butte à la culée sud. Conserver le lit
+// raccordé à la promenade sous toute la largeur du tablier, puis revenir
+// au relevé des berges à 50 cm, y compris au-delà des deux extrémités.
+function horsPasserelle(x,z) {
+  const {x0,z0,dx,dz}=axePasserelle;
+  const u=x-x0,v=z-z0;
+  if(u < -6 || u>dx+6 || v < -6 || v>dz+6)return 1;
+  const t=Math.max(0,Math.min(1,(u*dx+v*dz)/(dx*dx+dz*dz)));
+  return transition(Math.hypot(u-t*dx,v-t*dz),2.65,5.85);
+}
+
 // L'échantillonnage à 50 cm reste local aux berges. Tous les sommets
 // d'une arête commune avec une maille de 2 m restent sur cette arête.
 export function creuserRives(g,donnees,sample) {
@@ -217,7 +230,7 @@ export function creuserRives(g,donnees,sample) {
   const depart=(x0-g.x0)*.5-.5+((z0-g.z0)*.5-.5)*g.w;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const k=j*w+i, x=x0+i*.5,z=z0+j*.5;
-    const a=fin.influence[k]*transition(Math.min(x-x0,z-z0,fin.x1-x,fin.z1-z),1.5,9.5);
+    const a=fin.influence[k]*transition(Math.min(x-x0,z-z0,fin.x1-x,fin.z1-z),1.5,9.5)*horsPasserelle(x,z);
     const base=sample(g,x,z,true);
     const grain=.026*Math.sin(2.31*x+3.45*z)+.016*Math.cos(4*x-1.42*z)+.036*Math.sin(x*1.93-z*1.03);
     y[k]=base+a*(y[k]-base+grain);

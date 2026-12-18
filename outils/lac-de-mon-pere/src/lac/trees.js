@@ -864,7 +864,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   // La cime surplombe les râteliers du portail. Sur la vue depuis
   // la rue, le pied est en retrait, entre le rangement et le hangar.
   if(!given)for(const t of list)if(t[0]===-713&&t[1]===-279){
-    t[0]=-710.69;t[1]=-280.87;t[5]=0;
+    t[0]=-711.05;t[1]=-279.4;t[5]=0;
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
