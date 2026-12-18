@@ -32,7 +32,7 @@ export function projectionMiroir(scene,camera,miroir){
     // Au premier rendu, WebGLRenderer réinitialiserait la projection
     // de cette caméra secondaire au changement du mode de profondeur.
     cible._reversedDepth=true;
-    surface.setComponents(0,1,0,.009).applyMatrix4(cible.matrixWorldInverse);
+    surface.setComponents(0,1,0,.009-miroir.matrixWorld.elements[13]).applyMatrix4(cible.matrixWorldInverse);
     const n=surface.normal;
     plan.set(n.x,n.y,n.z,surface.constant);
     q.set(Math.sign(n.x),Math.sign(n.y),0,1).applyMatrix4(camera.projectionMatrixInverse);

@@ -118,6 +118,25 @@ async function modele() {
   }
   const attendue = Math.abs(aire(DALLE))-bassins.reduce((s,b)=>s+Math.abs(aire(b)),0);
   assert.ok(Math.abs(surface-attendue)<.02, 'Les découpes du dallage ne coïncident pas avec les bassins');
+  const {cuves,retraitEau}=await src('cuves');
+  for(const [nom,p] of Object.entries(BASSINS)){
+    const [fond,eau]=cuves({[nom]:p});
+    const {position,normal}=eau.attributes,carreaux=fond.attributes.position;
+    let m2=0,profondeur=0;
+    for(let i=0;i<position.count;i+=3){
+      const points=[i,i+1,i+2].map(j=>[position.getX(j),position.getZ(j)]);
+      m2+=Math.abs(aire(points));
+      for(const j of [i,i+1,i+2]){
+        assert.ok(normal.getY(j)>.999 && Math.abs(position.getY(j)+retraitEau)<.0001);
+        assert.ok(Math.abs(position.getX(j)-carreaux.getX(j))<.0001 && Math.abs(position.getZ(j)-carreaux.getZ(j))<.0001);
+        const h=position.getY(j)-carreaux.getY(j);
+        assert.ok(h>.35&&h<=2.001);
+        profondeur=Math.max(profondeur,h);
+      }
+    }
+    assert.ok(Math.abs(m2-Math.abs(aire(p)))<.02,'Surface en eau du bassin '+nom);
+    if(nom==='N')assert.ok(profondeur>1.99,'Profondeur côté plots');
+  }
   let etat=6;
   const alea = ()=>(etat=etat*16807%2147483647)/2147483647;
   for(let i=0;i<200000;i++) {

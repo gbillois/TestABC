@@ -327,6 +327,7 @@ async function start() {
   // que le calque 0). L'herbe, les petites feuilles des buissons, la flore, la pluie et les embruns.
   camera.layers.enable(1);
   projectionMiroir(scene,camera,water.mesh);
+  const refletLudolac=loisirs.installerReflets(scene,camera,weather,trees,joueur);
   // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
   let refletTous = 1;
@@ -372,6 +373,7 @@ async function start() {
     resizeScreen();
     const sz = renderer.getDrawingBufferSize(new T.Vector2());
     water.resize(sz.x, sz.y, r.reflet);
+    refletLudolac(sz.x,sz.y,low?0:r.reflet);
     optics.resize(sz.x, sz.y);
     optics.setQualite({msaa: r.msaa, post: r.post});
     weather.setOmbres(r.ombres);

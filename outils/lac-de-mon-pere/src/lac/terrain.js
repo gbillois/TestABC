@@ -8,6 +8,7 @@ import {soilGLSL,soilMap,shoreDetail} from './soil.js';
 import {litGLSL,litRiviere} from './lit.js';
 import {carteAssises,ombrePiedGLSL} from './assises.js';
 import {aggregate,pavementGLSL} from './surfaces.js';
+import {dansBassin} from './ludolac-modele.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -57,7 +58,24 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     else if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
   }
   const pas=accotements?.n ?? 1;
-  const cap=w*h+extra+subdivide*(refine+1)**2+talus*(pas+1)**2;
+  // La grille de relief sous la dalle masquait les jambes des nageurs.
+  // Ouvrir les quatre cuves dans les deux niveaux du lac sans ajouter
+  // de discard au shader du paysage. Un bord de maille de 50 cm reste
+  // entièrement sous la dalle, y compris au petit côté du grand bassin.
+  const maille=stride*g.cell, pieces=Math.round(maille/.5);
+  let margelles=0;
+  if(!inner)for(let j=0;j<h-1;j++){
+    const z=g.z0+(j+.5)*maille+g.cell*.5;
+    if(z<480||z>573)continue;
+    for(let i=0;i<w-1;i++){
+      const x=g.x0+(i+.5)*maille+g.cell*.5;
+      if(x<586||x>655||!dansBassin(x,z,maille*.708))continue;
+      const k=j*w+i;
+      if(dansBassin(x,z,-maille*.708)){shore[k]=5;continue;}
+      shore[k]=4;margelles++;
+    }
+  }
+  const cap=w*h+extra+subdivide*(refine+1)**2+talus*(pas+1)**2+margelles*(pieces+1)**2;
   const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
   const origine=g.ortho ?? g;
   const W = origine.x1 - origine.x0, H = origine.z1 - origine.z0;
@@ -71,7 +89,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
-  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1)+talus*6*(pas*pas-1));
+  const index = new Uint32Array((w - 1) * (h - 1) * 6 + extra * 6 + subdivide*6*(refine*refine-1)+talus*6*(pas*pas-1)+margelles*6*(pieces*pieces-1));
   let q = 0;
   // (face avant vue d'en haut : le matériau du sol est en face unique, le dessous n'est plus dessiné)
   function tri(a,b,c,d,e,f){
@@ -92,13 +110,15 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
       const A=pos[a*3+1],B=pos[b*3+1],C=pos[c*3+1],D=pos[d*3+1];
       ymin=Math.min(ymin,A,B,C,D);ymax=Math.max(ymax,A,B,C,D);
       if(!shore[a]){tri(a,c,b,b,c,d);continue;}
-      const start=k, trottoir=shore[a]===2, parts=trottoir?pas:refine;
+      if(shore[a]===5)continue;
+      const start=k, trottoir=shore[a]===2, piscine=shore[a]===4, parts=piscine?pieces:trottoir?pas:refine;
       for(let nz=0;nz<=parts;nz++)for(let nx=0;nx<=parts;nx++){
-        const u=nx/parts,v=nz/parts, x=pos[a*3]+u*g.cell,z=pos[a*3+2]+v*g.cell;
+        const u=nx/parts,v=nz/parts, x=pos[a*3]+u*maille,z=pos[a*3+2]+v*maille;
         const y=(1-v)*(A+(B-A)*u)+v*(C+(D-C)*u);
         const noise=.037*Math.sin(6*x+4*z)+.028*Math.cos(11*x-8*z)+.02*Math.sin(3*x+z*2);
         pos[k*3]=x;
-        if(shore[a]===3){
+        if(piscine)pos[k*3+1]=y;
+        else if(shore[a]===3){
           const lit=g.berges.fin;
           pos[k*3+1]=lit.y[Math.round((z-lit.z0)*2-.5)*lit.w+Math.round((x-lit.x0)*2-.5)];
           ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
@@ -108,6 +128,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
       }
       for(let dz=0;dz<parts;dz++)for(let dx=0;dx<parts;dx++){
         const r=start+dx+dz*(parts+1),t=r+parts+1;
+        if(piscine&&dansBassin(pos[r*3]+.25,pos[r*3+2]+.25,.36))continue;
         tri(r,t,r+1,r+1,t,t+1);
       }
     }

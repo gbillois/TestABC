@@ -71,46 +71,6 @@ export function geometrieDalle() {
   return new T.ShapeGeometry(dalle).rotateX(-Math.PI / 2).translate(610, 0, 530);
 }
 
-// Petites rides en coordonnées du bassin. Les coques du GLB sont fermées
-// et opaques, ce qui évite de voir le terrain et le dessous des nageurs.
-function eauBassin(mat, temps) {
-  mat.color.set(0x39b6d2);
-  mat.roughness = .16;
-  mat.onBeforeCompile = shader => {
-    shader.uniforms.temps = temps;
-    shader.vertexShader = 'varying vec2 vBassin;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\nvBassin = position.xz;');
-    shader.fragmentShader = 'varying vec2 vBassin; uniform float temps;\n' + shader.fragmentShader.replace(
-      '#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      vec2 uvB = vBassin + .052*sin(vBassin.yx * 3.2 + temps);
-      vec2 rides = sin(uvB * vec2(8.7, 11.) + temps * vec2(.93, -1.2))
-                 + .67*sin(uvB.yx * 15. + uvB * 6. - temps * 1.5);
-      float pxB = max(length(dFdx(uvB)),length(dFdy(uvB)));
-      float detailB = 1. - smoothstep(.028,.21, pxB);
-      normal = normalize(normal + mat3(viewMatrix)*vec3(rides.x,0.,rides.y)*.078*detailB);
-      // Vue réfractée du carrelage et des cinq marques en T au fond du
-      // bassin sportif. Le plan du GLB est à 7 cm sous la margelle.
-      vec2 axeB = vec2(.99396,.10973), coteB = vec2(-axeB.y,axeB.x);
-      vec2 origineB = vBassin-vec2(23.546,-115.009);
-      vec2 bassin = vec2(dot(origineB,axeB),dot(origineB,coteB));
-      vec3 regardB = normalize(vViewPosition * mat3(viewMatrix));
-      float profondeurB = (1.+clamp(bassin.x/50.,0.,1.));
-      vec2 rayonB = refract(-regardB,vec3(0.,1.,0.),.751).xz;
-      vec2 fondB = bassin + profondeurB * (vec2(dot(rayonB,axeB),dot(rayonB,coteB)) +
-          rides*.036*detailB);
-      float lateralB = abs(mod(fondB.y,3.)-1.5);
-      float butB = abs(fondB.x-25.);
-      float marqueB = min(max(lateralB-.116,butB-23.),max(lateralB-.53,abs(butB-23.)-.11));
-      float aaB = .014+min(.3,pxB)*.55;
-      float nageB = 1.-step(7.53,abs(bassin.y-7.5));
-      float ligneB = nageB*(1.-smoothstep(-aaB,aaB,marqueB))*(1.-smoothstep(.21,.6,pxB));
-      float faienceB = max(abs(fract(fondB.x*4.)-.5),abs(fract(fondB.y*4.)-.5));
-      diffuseColor.rgb *= mix(vec3(1.),vec3(.11,.33,.52),ligneB);
-      diffuseColor.rgb *= 1.-.094*smoothstep(.467,.49,faienceB)*(1.-smoothstep(.014,.075,pxB));
-      diffuseColor.rgb *= 1. + detailB*(.05*rides.x+.29*pow(max(0.,1.-abs(rides.y+.36*rides.x)),4.));`);
-  };
-}
-
 // Charge la maquette (pavillon A et son aile, annexe B, kiosque K, baies, lanterneaux, tour et toboggans T, passerelles,
 // passage, bassins N R P S, jeux d'eau), sans son sol ni ses arbres (le jeu a les siens), posée sur la plage minérale du
 // jeu (y = sol), fusionnée par matériau (une vingtaine d'appels de dessin).
@@ -158,7 +118,6 @@ function jonction(g,est) {
 export function createLudolacModele(sol,contacts) {
   const group = new T.Group();
   group.name = 'ludolac-maquette';
-  const temps = group.userData.temps = {value: 0};
   group.position.set(576, sol, 603);
   const ecarte = /^(Sol|Arbres|Plantations)_/;
   new GLTFLoader().load('./modeles/ludolac.glb', g => {
@@ -168,11 +127,12 @@ export function createLudolacModele(sol,contacts) {
       if (!o.isMesh || ecarte.test(o.name) || /^N_(plots|lignes)_/.test(o.name) ||
           o.name==='Jeux_eau2' || o.name==='R_jets_clair') return;
       const nom = o.material?.name || 'clair';
+      // Les quatre volumes sont reconstruits à partir des contours, avec leur fond.
+      if(/^eau/.test(nom))return;
       if (!mats.has(nom)) {
-        const m0 = o.material, eau = /^eau/.test(nom), verre = nom === 'vitre';
-        mats.set(nom, new T.MeshStandardMaterial({color: m0.color, roughness: eau ? .05 : verre ? .1 : .7, metalness: verre ? .4 : nom === 'acier' || nom === 'zinc' ? .5 : 0,
-          side: T.DoubleSide, envMapIntensity: eau ? .8 : 1}));
-        if (eau) eauBassin(mats.get(nom), temps);
+        const m0 = o.material, verre = nom === 'vitre';
+        mats.set(nom, new T.MeshStandardMaterial({color: m0.color, roughness: verre ? .1 : .7, metalness: verre ? .4 : nom === 'acier' || nom === 'zinc' ? .5 : 0,
+          side: T.DoubleSide}));
       }
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
@@ -190,7 +150,7 @@ export function createLudolacModele(sol,contacts) {
     }
     for (const [nom, geos] of parMat) {
       const m = new T.Mesh(mergeGeometries(geos), parement(mats.get(nom),nom));
-      m.name = 'ludolac-' + nom; m.castShadow = !/^eau/.test(nom); m.receiveShadow = true;
+      m.name = 'ludolac-' + nom; m.castShadow = true; m.receiveShadow = true;
       group.add(m);
     }
     contacts?.decor(group);

@@ -15,6 +15,7 @@ import {parasol as toileParasol} from './parasols.js';
 import {squareSud} from './voirie-rives.js';
 import {createCalcaire} from './calcaire.js';
 import {plagesBassins} from './abords-ludolac.js';
+import {amenagerBassins,retraitEau} from './cuves.js';
 import {jeuxEau} from './jeux-eau.js';
 import {DALLE, BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -53,12 +54,12 @@ export function createLoisirs(data, {low, water} = {}) {
 
   // ---------------------------------------------------------------- Ludolac : plage minérale et bassins encastrés
   const ludoSol = data.ludoSol;
+  const remous=amenagerBassins(group,ludoSol,BASSINS);
   {
     plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low,data.ombrePied);
     anim.push(jeuxEau(group,ludoSol));
     const modele = createLudolacModele(ludoSol,data.contacts);
     group.add(modele);
-    anim.push(t => { modele.userData.temps.value = t; });
   }
 
   // ---------------------------------------------------------------- plage : zone de baignade, parasols, serviettes
@@ -326,7 +327,7 @@ export function createLoisirs(data, {low, water} = {}) {
       const g=new T.Group();
       g.visible=false;
       g.name=(piscine?'ludolac-':'plage-')+kind;
-      const y0=eau?(piscine?ludoSol-.074:0):piscine?ludoSol:data.groundAt(x,z);
+      const y0=eau?(piscine?ludoSol-retraitEau:0):piscine?ludoSol:data.groundAt(x,z);
       g.position.set(x,y0,z);
       g.rotation.y=angle;
       if(!eau)data.contacts?.personne(g,.306,couche?.64:.1,kind==='allonge'?.66:.112,kind==='allonge'?.49:1.75);
@@ -353,6 +354,7 @@ export function createLoisirs(data, {low, water} = {}) {
   let t = 0;
   function update(dt, camera, weather) {
     t += dt;
+    remous.commencer(t);
     // l'été, de 10 h à 19 h, par beau temps : du monde
     const st = weather?.state, mois = st ? st.month : 6, heure = st ? st.hours : 15;
     const ete = mois >= 5 && mois <= 7 && heure > 10 && heure < 19 && !['pluie', 'neige', 'orage', 'brume', 'couvert', 'sombre'].includes(st?.sky);
@@ -364,6 +366,7 @@ export function createLoisirs(data, {low, water} = {}) {
         const clapot=p.piscine||!water?0:T.MathUtils.clamp(water.heightAt(p.x,p.z),-.085,.085);
         p.g.position.y=p.base+clapot+.034*Math.sin(t*1.74+p.ph);
         p.g.rotation.y=p.angle+.234*Math.sin(t*.41+p.ph);
+        if(p.piscine)remous.signaler(p.x,p.z,p.g.rotation.y,0,p.ph,.054);
       }
       if(d2<104*104)p.animer(t,dt);
     }
@@ -393,5 +396,5 @@ export function createLoisirs(data, {low, water} = {}) {
       fil.position.copy(tip).lerp(eau, .5); fil.scale.set(1, d.length(), 1); fil.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
   }
-  return {group, update};
+  return {group, update,installerReflets:remous.installerReflets};
 }
