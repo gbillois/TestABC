@@ -42,6 +42,8 @@ import {createAudio} from './lac/audio.js';
 const params = new URLSearchParams(location.search);
 const low = params.has('low') || (!params.has('high') && matchMedia('(max-width: 700px), (pointer: coarse)').matches);
 const $ = id => document.getElementById(id);
+// Écran d'accueil : la vue de la fenêtre de la maison bleue (accueil.jpg, rendue par le jeu) en fond, dès qu'elle est là.
+{ const f = document.getElementById('fond'), im = new Image(); im.onload = () => { f.style.backgroundImage = 'url(accueil.jpg)'; f.classList.add('pret'); }; im.src = 'accueil.jpg'; }
 const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 100)}%`; $('status').textContent = label; };
 
 async function start() {
