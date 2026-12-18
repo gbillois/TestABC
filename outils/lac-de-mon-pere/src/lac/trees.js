@@ -26,7 +26,7 @@ import {CIMES} from './cimes-ign.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
 import {weatherUniforms} from './precip.js';
-import {distantTrees} from './canopy.js';
+import {atlasArbres, distantTrees} from './canopy.js';
 
 // ---------------------------------------------------------------------------------------------
 // Hasard reproductible
@@ -485,10 +485,6 @@ const lightPars = /* glsl */`
   uniform float snowCover, limit;
   uniform vec4 saison;
   varying float vDetail;
-  // Masque complémentaire de celui de la silhouette distante (canopy.js).
-  bool horsFondu() {
-    return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vDetail;
-  }
 `;
 
 const leafVertex = common + /* glsl */`
@@ -512,7 +508,10 @@ const leafVertex = common + /* glsl */`
     float reste = sdata.w > coupures.x ? 1.-transition.x : sdata.w > coupures.y ? 1.-transition.y : 1.;
     vec2 masses = (1.-transition)*(1.-transition);
     float masse = .155 + .205*masses.y + .64*masses.x;
-    float echelle = reste * inversesqrt(masse);
+    // Au passage à la silhouette, réduire les bouquets autour de leur propre
+    // tige. Aucun masque tramé lié aux pixels de l'écran (zoom, panoramique).
+    float fin = smoothstep(.015, .57 + .27*fract(sdata.w * 19.13), vDetail);
+    float echelle = reste * inversesqrt(masse) * fin;
     vec3 local = center + (position - center) * echelle * mix(1.2, 1., leafy);
     vec3 world = place(local);
     world += sway(local, world);
@@ -548,7 +547,6 @@ const leafFragment = lightPars + /* glsl */`
     vec2 uv = (vec2(mod(cell, 2.), floor(cell / 2.)) + vec2(cv.x, 1. - cv.y)) * .5;
     // (techniques reprises de la forêt de Sierra Water, réécrites : biais de mip selon la distance,
     //  plans vus par la tranche effacés, cœur du houppier plus sombre au loin, contre-jour, reflet du ciel)
-    if (horsFondu()) discard;
     float dist = length(cameraPosition - vWorld);
     float fade = smoothstep(33., 120., dist);
     vec4 A = texture2D(albedo, uv, mix(-.4, .2, fade));
@@ -610,7 +608,7 @@ const leafFragment = lightPars + /* glsl */`
     // la cuticule renvoie la lumière blanche du ciel sur les feuilles les plus éclairées
     float luma = dot(outC, vec3(.21, .72, .07));
     outC = mix(outC, vec3(luma), .04 + .1 * smoothstep(.12, .45, luma));
-    gl_FragColor = vec4(outC, smoothstep(.2,.82,alpha));
+    gl_FragColor = vec4(outC, smoothstep(.2,.82,alpha) * smoothstep(.0,.54,vDetail));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -624,6 +622,7 @@ const woodVertex = common + /* glsl */`
   void main() {
     vec2 transition = detailArbre();
     float retrait = wdata.x > 2.5 ? transition.x : wdata.x > 1.5 ? transition.y : 0.;
+    retrait = max(retrait, 1. - smoothstep(.0,.53,vDetail));
     vec3 world = place(position - normal * wdata.y * retrait);
     world += sway(position, world) * min(1., wdata.x * .5);
     vec4 mvPosition = viewMatrix * vec4(world, 1.);
@@ -652,7 +651,7 @@ const woodFragment = lightPars + /* glsl */`
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
   void main() {
     #include <logdepthbuf_fragment>
-    if (horsFondu()) discard;
+    if (vDetail < .025) discard;
     // fissures verticales de l'écorce, plus marquées sur le tronc
     vec2 q = vec2(vUv.x * 2., vUv.y * .9);
     float ridge = abs(vn(q + vn(q * vec2(1., 3.)) * .8) * 2. - 1.);
@@ -667,7 +666,7 @@ const woodFragment = lightPars + /* glsl */`
     col = mix(col, vec3(.86, .89, .95) * .9, max(snowy, snowCover) * smoothstep(.35, .75, N.y));
     float d = max(0., dot(N, sunDir) * .8 + .2);
     vec3 light = sunColor * d * .7 + skyLight * (.55 + .45 * N.y) * 1.1;
-    gl_FragColor = vec4(col * light, 1.);
+    gl_FragColor = vec4(col * light, smoothstep(.03,.42,vDetail));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>
@@ -724,13 +723,15 @@ function enveloppeBasse(wood, leaves) {
   return y => rayons[T.MathUtils.clamp(Math.floor(y*10),0,rayons.length-1)];
 }
 
-export function buildSpecies(low) {
+export function buildSpecies(low, atlas) {
   return SPECIES.map((sp, k) => {
     const tree = grow(sp, 100 + k * 17);
     const wood = woodGeometry(tree.axes, sp);
     const leaves = sprayGeometry(tree.sprays, sp, 100 + k);
     if (low) leaves.count = Math.round(leaves.count * .6);
-    return {sp, wood, leaves, top: leaves.top, rayonBas: enveloppeBasse(wood,leaves)};
+    const rayonBas = enveloppeBasse(wood, leaves);
+    atlas?.ajouter(k, tree, leaves.top, rayonBas(Infinity));
+    return {sp, wood, leaves, top: leaves.top, rayonBas};
   });
 }
 
@@ -749,7 +750,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
-  const species = buildSpecies(low);
+  const silhouettes = atlasArbres(SPECIES.length, low);
+  const species = buildSpecies(low, silhouettes);
 
   // Choix de l'espèce : peupliers pour les houppiers étroits et hauts (classe 1 du LiDAR) ;
   // au bord de l'eau, aulnes et saules ; ailleurs, petit ou grand feuillu selon la hauteur.
@@ -910,7 +912,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs
   // attributs d'instance (refaits quand la caméra s'est déplacée).
-  const distant = distantTrees(trees, {...shared, ...fog, ...leafShared}, low);
+  const distant = distantTrees(trees, {...shared, ...fog, ...leafShared}, silhouettes, species);
   group.add(distant);
   const buckets = [];
   species.forEach((s, k) => {
@@ -935,7 +937,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       lg.boundingSphere = new T.Sphere(new T.Vector3(), 1e6);
       const lm = new T.ShaderMaterial({
         uniforms: leafUniforms,
-        alphaToCoverage: !low, vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
+        alphaToCoverage: true, vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
       });
       const leaves = new T.Mesh(lg, lm);
       leaves.frustumCulled = false;
@@ -947,7 +949,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       wg.setAttribute('iPos', iPos); wg.setAttribute('iSize', iSize); wg.setAttribute('iTint', iTint);
       wg.instanceCount = 0;
       wg.boundingSphere = lg.boundingSphere;
-      const wm = new T.ShaderMaterial({uniforms: woodUniforms, vertexShader: woodVertex, fragmentShader: woodFragment, fog: true});
+      const wm = new T.ShaderMaterial({uniforms: woodUniforms, vertexShader: woodVertex, fragmentShader: woodFragment, fog: true, alphaToCoverage: true});
       const wood = new T.Mesh(wg, wm);
       wood.frustumCulled = false;
       group.add(wood);

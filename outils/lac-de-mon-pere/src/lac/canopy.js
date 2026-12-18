@@ -1,182 +1,207 @@
-// Ramures lointaines. Chaque arbre conserve sa position et ses dimensions LiDAR.
-// Hors du premier plan on projette la couronne avec sa charpente ramifiée, les
-// deux saisons partageant le même squelette. Les canaux codent la lumière locale,
-// le feuillage et le bois. Aucune photographie dans l'atlas.
+// Une seule texture pour les arbres distants. On projette les charpentières
+// et les rameaux qui viennent de pousser dans trees.js, avant de les libérer.
+// Six directions + leurs miroirs, et une vue de dessus par espèce pour le vol.
+// R = clarté prémultipliée, G = feuillage, B = bois, A = ramilles fines.
 import * as T from 'three';
 
-function crowns(size) {
-  const img = document.createElement('canvas');
-  img.width = img.height = 4 * size;
-  const c = img.getContext('2d',{willReadFrequently:true});
-  for (let k = 0; k < 16; k++) {
-    let seed = 8093 + k * 751;
-    const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const column = k >= 8 && k < 12, willow = k >= 12;
-    const buds = [];
-    c.save();
-    c.translate((k % 4) * size, (k >> 2) * size);
-    c.scale(size / 256, size / 256);
-    c.beginPath(); c.rect(1, 1, 254, 254); c.clip();
-    // Traits opaques au cœur et ramilles sous-pixel sur le pourtour.
-    c.strokeStyle = '#0000ff'; c.lineCap = 'round';
-    function branch(x, y, X, Y, radius, depth, shade) {
-      const dx = X - x, dy = Y - y;
-      const mx = x + dx * .5 + dy * (r() - .5) * .19;
-      const my = y + dy * .5 + dx * (r() - .5) * .16;
-      c.lineWidth = radius;
-      c.beginPath(); c.moveTo(x, y); c.lineTo(mx, my); c.lineTo(X, Y); c.stroke();
-      if (depth === 0) {
-        buds.push([X, Y, shade]);
-        return;
+const ANGLES = 6, CASES = ANGLES + 1, COLS = 8;
+const LARGEUR = 2.12, HAUTEUR = 1.12, BASE = .035;
+export function atlasArbres(n, low) {
+  const size = low ? 112 : 208, rows = Math.ceil(n*CASES/COLS);
+  const W = COLS*size, H = rows*size, pixels = new Uint8Array(W*H*4);
+  const tex = new T.DataTexture(pixels, W, H);
+  tex.magFilter = T.LinearFilter;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+
+  function ajouter(k, {axes, sprays}, hauteur, rayon) {
+    for (let a = 0; a <= ANGLES; ++a) {
+      const haut = a === ANGLES, id = k*CASES+a;
+      const cos = haut ? 1 : Math.cos(a*Math.PI/ANGLES), sin = haut ? 0 : Math.sin(a*Math.PI/ANGLES);
+      const sx = size/(rayon*LARGEUR), sy = haut ? sx : size/(hauteur*HAUTEUR);
+      const dx = size*.5, dy = haut ? dx : hauteur*(HAUTEUR-BASE)*sy;
+      const pos = (id%COLS*size + Math.floor(id/COLS)*size*W)*4;
+      const X = p => (cos*p.x + sin*p.z)*sx;
+      const Y = p => (haut ? p.z : -p.y)*sy;
+      // Bord antialiasé. L'opacité d'un rameau qui fait moins d'un pixel
+      // reste proportionnelle à son épaisseur, même en hiver.
+      function trait(x, y, u, v, r, canal) {
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(u), Math.abs(v))));
+        const ax = u/steps, ay = v/steps;
+        for(let i=0; i<=steps; ++i, x+=ax, y+=ay) {
+          const left = Math.max(1,Math.floor(x-r)), right = Math.min(size-2,Math.floor(x+r));
+          const bottom = Math.min(size-2,Math.floor(y+r));
+          for (let j=Math.max(1, Math.floor(y-r)); j<=bottom; j++) {
+            for(let t=left; t<=right; t++) {
+              const p = pos + (j*W+t)*4 + canal;
+              const d = (t+.5-x)**2 + (j+.5-y)**2;
+              const val = Math.min(r*2, 1, r+.5-Math.sqrt(d));
+              if (val*255 > pixels[p]) pixels[p] = val*255;
+            }
+          }
+        }
       }
-      for (let i = -1; i <= 1; i++) {
-        const t = i ? .44 + r() * .5 : 1;
-        const a = i * (.5 + .55 * r()) + (r() - .5) * .48;
-        const u = x + dx * t, v = y + dy * t, s = (.35 + r() * .32);
-        const sx = (dx * Math.cos(a) - dy * Math.sin(a)) * s;
-        const sy = (dy * Math.cos(a) + dx * Math.sin(a)) * s;
-        branch(u, v, u + sx * .85, v + sy * .7 - Math.abs(sx) * .19, Math.max(.43, radius * .57), depth - 1, shade + (r() - .5) * .26);
+      for(const {pts, radii, ord} of axes) {
+        let x = X(pts[0]), y = Y(pts[0]);
+        for(let j=1; j<pts.length; ++j) {
+          const u = X(pts[j]), v = Y(pts[j]);
+          const r = Math.max(.24, .5*(radii[j]+radii[j-1])*sx);
+          trait(dx+x, dy+y, u-x, v-y, r, ord>2 ? 3 : 2);
+          x = u; y = v;
+        }
+      }
+
+      // Mêmes positions, mêmes éclaircies d'une projection à l'autre.
+      let seed = 8093 + k*751;
+      const hasard = () => (seed = seed*16807%2147483647)/2147483647;
+      const densite = Math.min(1, sx*sy/200);
+      const nombre = Math.max(12, Math.round(54*densite));
+      for(const {b, ax, side, L} of sprays) {
+        const x = dx+X(b), y = dy+Y(b), u = X(ax)*L, v = Y(ax)*L;
+        const w = X(side)*L, h = Y(side)*L;
+        trait(x, y, u*.94, v*.94, .18, 3);
+        const lumiere = .12+.45*hasard() + .2*b.y/hauteur + .14*Math.sin(b.x*2.7 + b.z*3.1);
+        for(let m=0; m<nombre; ++m) {
+          const t = .1+.9*hasard(), f = (hasard()-.5)*(1.12-2*(t-.46)**2);
+          const ix = Math.floor(x+t*u+f*w), iy = Math.floor(y+t*v+f*h);
+          const clair = Math.max(0, Math.min(1, lumiere + .46*(hasard()-.5)));
+          if (ix<2 || ix>=size-3 || iy<2 || iy>=size-3) continue;
+          const p = pos+(iy*W+ix)*4;
+          // Deux à quatre texels pour la nervure et le limbe.
+          const largeur = m%3 === 0 ? 2 : 1;
+          for(let l=0; l<largeur; l++) for(let j=0; j<2; j++) {
+            const q = p+4*(l*W+j);
+            pixels[q] = pixels[q]*.38 + clair*158;
+            pixels[q+1] = pixels[q+1]*.38 + 158;
+          }
+        }
       }
     }
-    const root = column ? 225 + 8*r() : 185 + r() * 43;
-    const lean = (r() - .5) * (column ? 9 : 26);
-    for (let j = 0; j < 20; j++) {
-      const t = j / 20;
-      branch(128 + lean * t, 254 - t * 215, 128 + lean * (t + .05), 254 - (t + .05) * 215, (column ? 10 : 7) * (1 - t), 0, .25);
-    }
-    for (let j = 0; j < 58; j++) {
-      const t = j / 58, a = j * 2.4, dir = Math.sin(a);
-      const envelope = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2));
-      const base = root - t * (root - 49);
-      const lobe = .91+.13*Math.cos(a*4+k)+.093*Math.sin(16*t+k+dir*4.2);
-      const spread = lobe * (column ? 17 + envelope*39 : 17+envelope*(k%2?54:47));
-      const x = 128 + lean * (254 - base) / 215;
-      const y = base - (column ? 43 : 29) * (1 - t) - 5 - r() * 18;
-      branch(x, base, x + dir * spread * (.66 + .35 * r()), y, (column ? 3.5 : 2.8) * (1 - .63 * t), 4, .39 + .27 * r() + .15 * Math.cos(a));
-    }
-    // Ramilles du saule : arcs pendants dont les extrémités pendent en mèches.
-    if (willow) {
-      for (let i = 0; i < 250; i++) {
-        const x = 128 + (r() - .5) * 169, y = 60 + r() * 49 + .53 * Math.abs(x - 128);
-        const dx = (x - 128) * .14, len = (228 - y) * (.4 + r() * .6);
-        c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + dx, y + len * .3, x + dx, y + len);
-        c.lineWidth = .63; c.stroke();
-        const value = .22 + r() * .49;
-        for (let t = 0; t < 1; t += .12) buds.push([x + dx * t * (2 - t), y + len * t, value]);
-      }
-    }
-    // Deux masques indépendants. Une branche recouverte reste disponible
-    // en hiver et la lumière des feuilles ne se sature pas dans les zones denses.
-    const left = size*(k%4), top = size*(k>>2);
-    const skeleton = c.getImageData(left,top,size,size).data;
-    c.clearRect(0,0,256,256);
-    for (const [x, y, v] of buds) {
-      const pockets = .115*Math.sin(x*.091 + y*.138) + .11*Math.cos(y*.18-x*.083);
-      const val = Math.min(1, Math.max(.07, v + .21 - y * .0016 + pockets));
-      c.fillStyle = 'rgba(' + Math.round(255 * val) + ',255,0,0.58)';
-      for (let i = 0; i < 4; i++) {
-        const a = r() * 6.28, d = r() * 9;
-        c.fillRect(x - 1 + Math.cos(a) * d, y - 1 + Math.sin(a) * d, 1.2 + r() * 2.6, 1.6 + r() * 2.1);
-      }
-    }
-    c.restore();
-    const cell = c.getImageData(left,top,size,size);
-    const pixels = cell.data;
-    for (let i=0; i<pixels.length; i+=4) {
-      pixels[i] = pixels[i] * pixels[i+3] / 255;
-      pixels[i+1] = pixels[i+3];
-      pixels[i+2] = skeleton[i+3];
-      pixels[i+3] = 255;
-    }
-    c.putImageData(cell,left,top);
   }
-  const tex = new T.CanvasTexture(img);
-  tex.anisotropy = 2;
-  tex.flipY = false;
-  return tex;
+  return {ajouter, tex, rows};
 }
 
-export function distantTrees(trees, uniforms, low) {
+export function distantTrees(trees, uniforms, atlas, species) {
   const geo = new T.InstancedBufferGeometry();
-  const plane = new T.PlaneGeometry(1, 1);
-  geo.setAttribute('position', plane.attributes.position);
-  geo.setIndex(plane.index);
+  // La seconde face n'apparaît qu'à partir d'une vue plongeante. Au
+  // zénith, les arbres restent visibles et les cimes occupent le bon sol.
+  geo.setAttribute('position', new T.Float32BufferAttribute([
+    -.5,.5,0, .5,.5,0, -.5,-.5,0, .5,-.5,0,
+    -.5,.5,1, .5,.5,1, -.5,-.5,1, .5,-.5,1,
+  ], 3));
+  geo.setIndex([0,2,1,2,3,1,4,6,5,6,7,5]);
   const attr = (name, n) => {
     const a = new T.InstancedBufferAttribute(new Float32Array(trees.length * n), n);
     geo.setAttribute(name, a); return a;
   };
-  const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 2);
-  trees.forEach(({x, y, z, h, rad, rayonRendu = rad, k, seed, col, willow}, i) => {
-    const idx = willow ? 12 : (k === 4 || k === 5) ? 8 : k % 2 * 4;
-    origin.setXYZW(i, x, y, z, h * (1.002 + seed*.094));
+  const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 3);
+  trees.forEach(({x, y, z, h, k, seed, col, sx, rot}, i) => {
+    origin.setXYZW(i, x, y, z, h);
     shade.setXYZW(i, col.r, col.g, col.b, seed);
-    shape.setXY(i, rayonRendu * (idx === 8 ? 2.49 : 3.08), idx + Math.floor(seed * 4));
+    shape.setXYZ(i, sx*species[k].rayonBas(Infinity)*LARGEUR, k*CASES, rot);
   });
   const mat = new T.ShaderMaterial({
-    uniforms: {...uniforms, crowns: {value: crowns(low ? 128 : 256)}},
-    side: T.DoubleSide, fog: true, alphaToCoverage: !low,
+    uniforms: {...uniforms, crowns: {value: atlas.tex}},
+    defines: {ANGLES: ANGLES+'.0', ROWS: atlas.rows+'.0', COLS: COLS+'.0', HAUTEUR: HAUTEUR.toFixed(3), BASE: BASE.toFixed(3)},
+    side: T.DoubleSide, fog: true, alphaToCoverage: true,
     vertexShader: `
       attribute vec4 origin, shade;
-      attribute vec2 shape;
+      attribute vec3 shape;
       varying vec2 patchUV;
-      varying vec4 pigment;
+      varying vec4 pigment, masques;
       varying vec3 right;
-      varying float rangeFade;
+      varying vec3 fondu;
       uniform float limit;
       uniform vec3 observer;
       #include <common>
       #include <fog_pars_vertex>
       #include <logdepthbuf_pars_vertex>
+      vec2 proj(float a) {
+        float col = mod(a, ANGLES) + shape.y;
+        vec2 st = vec2(.5+position.x*(a>=ANGLES ? -1. : 1.),.5-position.y);
+        return (vec2(mod(col,COLS),floor(col/COLS)) + clamp(st,.005,.995))/vec2(COLS,ROWS);
+      }
       void main(){
         vec3 dir = cameraPosition - origin.xyz;
         float d = distance(observer, origin.xyz);
-        right = normalize(vec3(dir.z, 0., -dir.x));
-        patchUV = vec2(.5 + position.x, .5 - position.y);
-        vec3 world = origin.xyz + right * shape.x * position.x;
-        world.y += origin.w * (.5 + position.y) - .12;
+        bool haut = position.z > .5;
+        float angle = smoothstep(.49,.93,dir.y/max(.01,length(dir)));
+        float relais = smoothstep(limit - 32., limit, d);
+        fondu = vec3(haut ? angle : 1.-angle, relais, 0.);
+        if (fondu.x * relais < .001) { gl_Position = vec4(2.,2.,2.,1.); return; }
+        right = normalize(vec3(dir.z, 0., -dir.x) + vec3(.00001,0.,0.));
+        vec3 world;
+        float fraction;
+        if (haut) {
+          float c = cos(shape.z), s = sin(shape.z);
+          vec2 offset = mat2(c,s,-s,c)*position.xy * shape.x;
+          world = origin.xyz + vec3(offset.x,origin.w*.68,offset.y);
+          float cell = shape.y + ANGLES;
+          vec2 uv = (vec2(mod(cell,COLS),floor(cell/COLS)) + .5 + position.xy*.99)/vec2(COLS,ROWS);
+          masques = vec4(uv, uv);
+          fraction = 0.;
+        } else {
+          world = origin.xyz + right * shape.x * position.x;
+          world.y += origin.w * (HAUTEUR*(.5+position.y)-BASE);
+          float az = mod((atan(right.z, right.x)-shape.z) * ANGLES / PI, 2.*ANGLES);
+          fraction = smoothstep(.2,.8,fract(az));
+          masques = vec4(proj(floor(az)), proj(mod(floor(az)+1.,2.*ANGLES)));
+        }
+        patchUV = vec2(.5 + position.x, haut ? .28 : .5 - position.y);
+        pigment = shade;
+        fondu.z = fraction;
         vec4 mvPosition = viewMatrix * vec4(world, 1.);
-        rangeFade = smoothstep(limit - 32., limit, d);
-        gl_Position = rangeFade > 0. ? projectionMatrix * mvPosition : vec4(2.,2.,2.,1.);
-        pigment = vec4(shade.rgb, shape.y + shade.w * .9);
+        gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
         #include <fog_vertex>
       }`,
     fragmentShader: `
       uniform sampler2D crowns;
       uniform vec3 sunColor, skyLight, sunDir;
-      uniform float leafAmount, autumn;
+      uniform float leafAmount, autumn, snowCover;
+      uniform vec4 saison;
       varying vec2 patchUV;
-      varying vec4 pigment;
-      varying vec3 right;
-      varying float rangeFade;
+      varying vec4 pigment, masques;
+      varying vec3 right, fondu;
       #include <common>
       #include <fog_pars_fragment>
       #include <logdepthbuf_pars_fragment>
       void main(){
         #include <logdepthbuf_fragment>
-        float cell = floor(pigment.a);
-        float seed = fract(pigment.a);
-        vec2 st = vec2(seed < .45 ? patchUV.x : 1. - patchUV.x, patchUV.y);
-        vec2 uv = (vec2(mod(cell,4.),floor(cell*.25)) + clamp(st,.014,.986))*.25;
-        vec3 a = texture2D(crowns,uv,-.35).rgb;
-        float leaf = smoothstep(.015,.84,leafAmount + .38 * (seed-.45));
-        // (arbres nus au loin : une dentelle de branches, pas une masse pleine)
-        float bare = a.b * (1.05+.25*(1.-leaf));
-        float canopy = a.g * leaf;
-        float cover = smoothstep(.085,.67,max(bare,canopy));
-        float seuil = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
-        if(cover < .08 || seuil < 1. - rangeFade) discard;
-        vec3 bark = vec3(.11,.095,.08) * (.72 + seed * .5);
-        vec3 fall = mix(vec3(.18,.083,.026),vec3(.31,.22,.07),seed);
-        vec3 base = mix(pigment.rgb,fall,autumn);
+        vec4 a = mix(texture2D(crowns,masques.xy,-.25), texture2D(crowns,masques.zw,-.25), fondu.z);
+        float seed = pigment.a;
+        // À mi-saison une partie des bouquets a perdu ses feuilles.
+        // Conserver l'opacité des bouquets restants, comme sur le modèle 3D.
+        float masse = 1.-pow(clamp((1.-leafAmount)/.98,0.,1.),2.9);
+        float local = a.r/max(.1,a.g);
+        float phase = clamp(.45+1.23*(local-.52)+.12*(seed-.5),.11,.89);
+        float leaf = smoothstep(phase-.11,phase+.11,masse);
+        float bare = max(a.b*1.12, a.a*.87);
+        float canopy = a.g*leaf;
+        // La couverture suit le masque du houppier. Pas de points fixes
+        // à l'écran qui vibreraient avec les changements de résolution.
+        float taux = smoothstep(.01,.74,fondu.y);
+        float cover = smoothstep(mix(.84,.065,taux),mix(1.05,.74,taux),max(bare,canopy));
+        cover *= smoothstep(.0,.19,fondu.y) * smoothstep(.0,.78,fondu.x);
+        if(cover < .08) discard;
+        vec3 bark = vec3(.168,.154,.135) * (.8 + seed * .4);
+        vec3 fall = mix(vec3(.32,.16,.053),vec3(.36,.25,.085),seed);
+        float turnA = min(1.,autumn*(.6+.8*fract(seed*7.3)));
+        vec3 base = mix(pigment.rgb,fall,turnA);
+        base = mix(base, base * vec3(1.08,1.28,.68)+vec3(.01,.02,0.), saison.x*(1.-turnA));
+        base = mix(base,vec3(.92,.84,.86),saison.x * step(fract(seed*5.17),.17) * .32);
         float mid = patchUV.x * 2. - 1.;
         float top = 1. - patchUV.y;
         vec3 N = normalize(right * mid * 1.7 + vec3(0.,top*2.-.75,0.) - cross(right,vec3(0.,1.,0.))*.65);
         float lobe = smoothstep(-.4,.95,dot(N,sunDir));
-        float detail = (.26+1.07*a.r/max(.32,a.g))*(.45+.73*top);
-        detail = mix(.84,detail,leaf);
-        vec3 col = mix(bark,base,smoothstep(.02,.62,canopy));
+        float detail = (.26+1.07*local)*(.45+.73*top);
+        float feuilles = smoothstep(.02,.62,canopy);
+        detail = mix(1.05,detail,feuilles);
+        vec3 col = mix(bark,base,feuilles);
+        col = mix(col,vec3(.79,.83,.9),snowCover*smoothstep(.0,.64,N.y));
         vec3 lit = skyLight*(.23+.46*top) + sunColor*(.031+.37*lobe)*(.23+.77*top);
+        lit += (1.-feuilles) * (.046*sunColor + .12*skyLight);
         gl_FragColor = vec4(col * lit * detail, cover);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
