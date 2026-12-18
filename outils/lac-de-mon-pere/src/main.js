@@ -45,6 +45,7 @@ import {stationnement} from './lac/stationnement.js';
 import {createSpray} from './lac/spray.js';
 import {createWater,projectionMiroir} from './lac/water.js';
 import {BRISES, noeuds, degres} from './lac/vent-voile.js';
+import {brise} from './lac/brise.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
 import {daylight} from './lac/sun.js';
@@ -423,6 +424,7 @@ async function start() {
     ajusterTaille();
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
+    vent(dt);
     perf.t('simple', () => simple.update(dt));
     setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt, camera, weather));
@@ -432,7 +434,6 @@ async function start() {
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
-    vent(dt);
     autour.update(dt, controls.keys);
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     // En descendant d'un bateau (RENTRER, DÉBARQUER) ou en finissant une balade à vélo ou en Rosalie : on retrouve le
@@ -605,6 +606,8 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
   if (params.get('secchi')) $('secchi').value = params.get('secchi');
 
   const fmt = h => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+  const ventLac=brise(water,weather);
+  vent=ventLac.avancer;
   function apply() {
     const [y, m, d] = $('date').value.split('-').map(Number);
     const {sunrise, sunset} = daylight(y, m - 1, d);
@@ -619,32 +622,13 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     $('sunText').textContent = `Soleil : ${s.elevation.toFixed(1)}° au-dessus de l'horizon, azimut ${s.azimuth.toFixed(0)}°. Lever ${fmt(sunrise)}, coucher ${fmt(sunset)}.`;
     const bft = +$('wind').value;
     const U = BEAUFORT[bft];
-    water.setWind(U, +$('windFrom').value);
-    weather.state.windSpeed = U;
-    weather.state.windFrom = +$('windFrom').value;
-    water.state.gustiness = {etabli: .2, risees: .7, rafaleux: .95, oscillant: .45}[$('windType').value] ?? (bft >= 2 ? .65 : .3);
+    ventLac.regler(U,+$('windFrom').value,$('windType').value);
     $('windText').textContent = `${BRISES[bft][0]} · force ${bft} · ${noeuds(U)} nd · vagues ≈ ${Math.round(water.state.sea.Hs * 100)} cm`;
     const z = +$('secchi').value;
     water.setSecchi(z);
     $('secchiText').textContent = `${z.toFixed(2).replace('.', ',')} m`;
   }
   for (const id of ['date', 'hour', 'sky', 'wind', 'windFrom', 'secchi', 'windType']) $(id).addEventListener('input', apply);
-  // Le vent vivant, selon son type (termes de voile) : établi (régulier), à risées (plaques de vent plus fort qui
-  // passent), rafaleux (coups de vent de +40 % de quelques secondes), oscillant (bascules de ±15° en une minute et demie).
-  // La force et la direction choisies restent la moyenne ; on recalcule le vent du lac deux fois par seconde.
-  { let tv = 0, acc = 0, rafale = 0, prochaine = 8;
-    vent = dt => {
-      tv += dt; acc += dt; if (acc < .5) return; acc = 0;
-      const type = $('windType').value, bft = +$('wind').value, from0 = +$('windFrom').value;
-      let k = 1, dfrom = 0;
-      if (type === 'risees') k = 1 + .18 * Math.sin(tv * .21) * Math.sin(tv * .057 + 1);
-      if (type === 'rafaleux') { prochaine -= .5; if (prochaine <= 0) { rafale = 4 + 4 * Math.random(); prochaine = 12 + 14 * Math.random(); } rafale = Math.max(0, rafale - .5); k = 1 + (rafale > 0 ? .4 * Math.min(1, rafale / 2) : 0) - .08; }
-      if (type === 'oscillant') { dfrom = 15 * Math.sin(tv * 2 * Math.PI / 90); k = 1 + .06 * Math.sin(tv * .3); }
-      const U = BEAUFORT[bft] * k, from = (from0 + dfrom + 360) % 360;
-      water.setWind(U, from);
-      weather.state.windSpeed = U; weather.state.windFrom = from;
-      water.state.gustiness = type === 'etabli' ? .2 : type === 'rafaleux' ? .95 : type === 'risees' ? .7 : .45;
-    }; }
   apply();
   $('fold').onclick = () => {
     const folded=$('panel').classList.toggle('folded');

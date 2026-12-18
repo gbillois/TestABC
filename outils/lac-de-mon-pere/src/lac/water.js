@@ -109,7 +109,10 @@ const fragmentShader = /* glsl */`
   uniform float dusk, mist, whiteSky, rainRate;
   uniform vec4 bedRect;
   uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
-  uniform vec2 windDir, windRot;
+  uniform vec2 windDir, windRot, gustOrigin;
+  uniform vec3 oldMap; // rotation et échelle du train de vagues précédent
+  uniform vec2 oldDir;
+  uniform float oldWeight;
   uniform vec3 sunDir, sunColor, skyLight, bodyColor, sandColor, mudColor;
   varying vec4 vMirror;
   varying vec3 vWorld;
@@ -220,6 +223,48 @@ ${ombresEau}
     return deltaSlope;
   }
 
+  vec2 vagues(vec2 p, vec3 rep, vec2 direction, float strength, float gust, float shelter,
+              out vec2 s0, out vec2 s1, out vec2 s2, out vec2 s3, out float k3, out float ridges) {
+    // Pentes des deux bandes du spectre Sierra, tournées dans le vent et mises à l'échelle.
+    mat2 R = mat2(rep.x,rep.y,-rep.y,rep.x);
+    vec2 q = R * p / rep.z;
+    s0 = texture2D(windMap, q / 26.4).rg - .5;
+    s1 = texture2D(windMap, q / 5.82).ba - .5;
+    s2 = texture2D(windMap, mat2(.8, .6, -.6, .8) * q / 1.93).ba - .5;
+    // Vaguelettes de près (vérificateur : l'eau proche doit casser les reflets des nuages).
+    s3 = texture2D(windMap, mat2(.6, -.8, .8, .6) * q / .71).rg - .5;
+    // Les deux bandes fines s'éteignent quand une ride devient plus petite qu'un pixel (pas de moiré),
+    // et non plus à 70 m : de loin, vues en raccourci, elles font les traits horizontaux des photos.
+    float fw2 = length(fwidth(q / 1.93)), fw3 = length(fwidth(q / .71));
+    float k2 = 1. - smoothstep(.25, .9, fw2); k3 = 1. - smoothstep(.25, .9, fw3);
+    // Les rides fines, quand elles sont résolues (de près), portent l'essentiel de la pente : on les voit comme des
+    // traits clairs et sombres (IMG_6511, vent de 3 à 4 m/s) au lieu d'un flou gris uniforme.
+    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .13 * k2 + s3 * .09 * k3)) * strength;
+    // Rides capillaires toujours présentes (même par vent nul, la surface d'un lac frissonne) :
+    // elles brisent les reflets en traits horizontaux (IMG_3019) et la traînée de la Lune en taches.
+    float calm = ripple * (.22+.78*shelter) * (.3 + .95 * gust);
+    slope += (s1 * .05 + s2 * .07 * k2 + s3 * .06 * k3) * calm;
+    slope = slope * R; // retour au repère du monde (transposée)
+    // Petite houle résiduelle même dans le dévent de la rive. Trains de rides
+    // filtrés d'après leur empreinte pour garder des filets fins en perspective.
+    float flow=dot(direction,p),crossFlow=dot(vec2(-direction.y,direction.x),p);
+    float waveA=flow*13.4+crossFlow*3.8-time*4.7+1.6*sin(crossFlow*1.4+time*.34);
+    float waveB=flow*23.2-crossFlow*5.2-time*6.6+1.24*sin(crossFlow*2.4+time*.67);
+    float modulate=.55+.45*sin(.67*flow+.47*crossFlow-time*.38);
+    float trains=sin(waveA)*(1.-smoothstep(1.7,4.6,fwidth(waveA)))+
+                 .72*sin(waveB)*(1.-smoothstep(1.7,4.6,fwidth(waveB)));
+    ridges=trains*modulate*(.0011+.021*strength+.004*calm);
+    slope+=direction*ridges;
+    // Petites ondes longues vues en raccourci. Elles restent résolues dans un
+    // téléobjectif, même lorsque les rides capillaires deviennent subpixel.
+    float slow = flow*3.3+crossFlow*.74-time*2.15+.76*sin(flow*1.1+crossFlow*1.93);
+    float swell = flow*1.94-crossFlow*.37-time*1.39+.72*sin(crossFlow*.58);
+    slope += direction*(sin(slow)*(1.-smoothstep(2.,5.,fwidth(slow)))*.0027
+              +sin(swell)*(1.-smoothstep(2.,5.,fwidth(swell)))*.0019)*(.74+.75*modulate);
+
+    return slope;
+  }
+
   void main() {
     #include <logdepthbuf_fragment>
     vec2 p = vWorld.xz;
@@ -245,47 +290,27 @@ ${ombresEau}
     float abriBras = smoothstep(770.,786.,p.x)*(1.-smoothstep(348.,366.,p.y));
     shelter = mix(shelter, .18 + .07*smoothstep(.04,.67,depthAt(p)), abriBras);
     // Risées : plaques de vent plus fort qui dérivent avec le vent.
-    vec2 g = p - windDir * time * 4.2;
+    vec2 g = p - gustOrigin;
     float gust = .62 * vnoise(g / 95.) + .38 * vnoise(g / 37. + 11.);
     float strength = windForce * shelter * mix(1., .35 + 1.3 * gust, gustiness);
 
-    // Pentes des deux bandes du spectre Sierra, tournées dans le vent et mises à l'échelle.
-    mat2 R = mat2(windRot.x, windRot.y, -windRot.y, windRot.x);
-    vec2 q = R * p / waveScale;
-    vec2 s0 = texture2D(windMap, q / 26.4).rg - .5;
-    vec2 s1 = texture2D(windMap, q / 5.82).ba - .5;
-    vec2 s2 = texture2D(windMap, mat2(.8, .6, -.6, .8) * q / 1.93).ba - .5;
-    // Vaguelettes de près (vérificateur : l'eau proche doit casser les reflets des nuages).
-    vec2 s3 = texture2D(windMap, mat2(.6, -.8, .8, .6) * q / .71).rg - .5;
-    // Les deux bandes fines s'éteignent quand une ride devient plus petite qu'un pixel (pas de moiré),
-    // et non plus à 70 m : de loin, vues en raccourci, elles font les traits horizontaux des photos.
-    float fw2 = length(fwidth(q / 1.93)), fw3 = length(fwidth(q / .71));
-    float k2 = 1. - smoothstep(.25, .9, fw2), k3 = 1. - smoothstep(.25, .9, fw3);
-    // Les rides fines, quand elles sont résolues (de près), portent l'essentiel de la pente : on les voit comme des
-    // traits clairs et sombres (IMG_6511, vent de 3 à 4 m/s) au lieu d'un flou gris uniforme.
-    vec2 slope = (s0 * .22 + s1 * .1 + (s2 * .13 * k2 + s3 * .09 * k3)) * strength;
-    // Rides capillaires toujours présentes (même par vent nul, la surface d'un lac frissonne) :
-    // elles brisent les reflets en traits horizontaux (IMG_3019) et la traînée de la Lune en taches.
-    float calm = ripple * (.22+.78*shelter) * (.3 + .95 * gust);
-    slope += (s1 * .05 + s2 * .07 * k2 + s3 * .06 * k3) * calm;
-    slope = slope * R; // retour au repère du monde (transposée)
-    // Petite houle résiduelle même dans le dévent de la rive. Trains de rides
-    // filtrés d'après leur empreinte pour garder des filets fins en perspective.
+    vec2 s0,s1,s2,s3;
+    float k3,ridges;
+    vec2 slope=vagues(p,vec3(windRot,waveScale),windDir,strength,gust,shelter,s0,s1,s2,s3,k3,ridges);
+    // Seule une nouvelle consigne de vent justifie le second échantillonnage.
+    if(oldWeight>0.){
+      vec2 b0,b1,b2,b3;
+      float filtre,cretes;
+      vec2 avant=vagues(p,oldMap,oldDir,strength,gust,shelter,b0,b1,b2,b3,filtre,cretes);
+      slope=mix(slope,avant,oldWeight);
+      s0=mix(s0,b0,oldWeight); s1=mix(s1,b1,oldWeight);
+      s2=mix(s2,b2,oldWeight); s3=mix(s3,b3,oldWeight);
+      k3=mix(k3,filtre,oldWeight); ridges=mix(ridges,cretes,oldWeight);
+    }
+    mat2 R=mat2(windRot.x,windRot.y,-windRot.y,windRot.x);
+    vec2 q=R*p/waveScale;
     float pixel=length(fwidth(p));
-    float flow=dot(windDir,p),crossFlow=dot(vec2(-windDir.y,windDir.x),p);
-    float waveA=flow*13.4+crossFlow*3.8-time*4.7+1.6*sin(crossFlow*1.4+time*.34);
-    float waveB=flow*23.2-crossFlow*5.2-time*6.6+1.24*sin(crossFlow*2.4+time*.67);
-    float modulate=.55+.45*sin(.67*flow+.47*crossFlow-time*.38);
-    float trains=sin(waveA)*(1.-smoothstep(1.7,4.6,fwidth(waveA)))+
-                 .72*sin(waveB)*(1.-smoothstep(1.7,4.6,fwidth(waveB)));
-    float ridges=trains*modulate*(.0011+.021*strength+.004*calm);
-    slope+=windDir*ridges;
-    // Petites ondes longues vues en raccourci. Elles restent résolues dans un
-    // téléobjectif, même lorsque les rides capillaires deviennent subpixel.
-    float slow = flow*3.3+crossFlow*.74-time*2.15+.76*sin(flow*1.1+crossFlow*1.93);
-    float swell = flow*1.94-crossFlow*.37-time*1.39+.72*sin(crossFlow*.58);
-    slope += windDir*(sin(slow)*(1.-smoothstep(2.,5.,fwidth(slow)))*.0027
-              +sin(swell)*(1.-smoothstep(2.,5.,fwidth(swell)))*.0019)*(.74+.75*modulate);
+    float calm=ripple*(.22+.78*shelter)*(.3+.95*gust);
 
     float bras=brasCalme(p);
     slope*=1.-.67*bras;
@@ -496,7 +521,7 @@ ${ombresEau}
       float edge = 1.53*(.081+.919*smoothstep(.001,.119,1.-NH*NH));
       float weight = smoothstep(.03,.2,V.y)*(1.-smoothstep(.395,.7,V.y));
       float energy = facetVar*.75*min(15.1, 105.*Fs);
-      flashes = weight*activity*exposed*edge*energy/aa2*spot*spot*(1.-smoothstep(140.,180.,dist));
+      flashes = (1.-4.*oldWeight*(1.-oldWeight))*weight*activity*exposed*edge*energy/aa2*spot*spot*(1.-smoothstep(140.,180.,dist));
     }
     // Les reflets du soleil s'atténuent au loin (Sierra : 79 % de 47 à 135 m), sauf la traînée large du soleil bas.
     float sunFade = 1. - .79*smoothstep(47.,135.,dist);
@@ -549,6 +574,8 @@ export function createWater(data, renderer, {low,sun}) {
       parcours:{value:Array.from({length:8},()=>new T.Vector4())},
       color: {value: null}, tDiffuse: {value: null}, textureMatrix: {value: null},
       windMap: {value: null}, bedMap: {value: null}, bedRect: {value: new T.Vector4()},
+      oldMap:{value:new T.Vector3(1,0,1)}, oldDir:{value:new T.Vector2()}, oldWeight:{value:0},
+      gustOrigin:{value:new T.Vector2()},
       time: {value: 0}, waveScale: {value: 1}, windForce: {value: .5}, gustiness: {value: .6},
       kd: {value: 2}, glintScale: {value: 1}, ripple: {value: .3}, roughness2: {value: .02}, projScale: {value: 1}, windDir: {value: new T.Vector2(1, 0)}, windRot: {value: new T.Vector2(1, 0)},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(3, 3, 3)}, skyLight: {value: new T.Color(.5, .6, .8)},
@@ -590,25 +617,43 @@ export function createWater(data, renderer, {low,sun}) {
 
   const state = {U: 4, from: 225, gustiness: .6, secchi: .8, clock: 0, scale: 1, force: .5, dir: new T.Vector2(), rot: new T.Vector2()};
 
-  function setWind(U, fromDeg, fetch = 1100) {
-    state.U = U; state.from = fromDeg;
-    // Direction vers laquelle souffle le vent (un vent de sud-ouest pousse vers le nord-est).
-    const a = (fromDeg + 180) * Math.PI / 180;
-    state.dir.set(Math.sin(a), -Math.cos(a));
-    // Rotation qui aligne le spectre sur ce vent.
-    const target = Math.atan2(state.dir.x, state.dir.y);
-    const r = target - HEADING;
-    state.rot.set(Math.cos(r), Math.sin(r));
-    const sea = windSea(U, fetch);
-    state.sea = sea;
-    state.scale = T.MathUtils.clamp(sea.Lp / waveBands[0].peak, .18, 1.6);
-    state.force = Math.pow(T.MathUtils.clamp((U - .2) / 9, 0, 1.2), .9);
-    // Cox et Munk : variance des pentes = 0,003 + 0,00512 U ; la moitié n'est pas résolue par la texture.
-    // Plancher : par calme plat, écart-type des pentes de 0,6° ; la part du vent monte en U² sous 2 m/s (IMG_5277 : la
-    // Lune basse se reflète en disque avec quelques éclats, et non en colonne continue jusqu'au rivage).
-    m.uniforms.roughness2.value = .00005 + .5 * (.003 + .00512 * U) * Math.min(1, U / 2) ** 2;
-    // Frisson de surface : faible par calme plat (le miroir reste), plus marqué dès une brise légère.
-    m.uniforms.ripple.value = T.MathUtils.clamp(.06 + .45 * U, .06, 1);
+  // Un changement de coordonnées q=R*p/échelle déphase les vagues jusqu'à
+  // plusieurs centaines de longueurs d'onde aux deux bouts du lac. Séparer
+  // le vent réel reçu par le bateau de l'orientation moyenne de la houle.
+  const waveDir=new T.Vector2();
+  const old=m.uniforms.oldMap.value;
+  let transition=1;
+  function souffle(U,fromDeg) {
+    state.U=U; state.from=fromDeg;
+    const a=(fromDeg+180)*Math.PI/180;
+    state.dir.set(Math.sin(a),-Math.cos(a));
+  }
+  function setWind(U,fromDeg,fetch=1100) {
+    const u=m.uniforms;
+    if(state.clock>0){
+      // Si on fait défiler les directions, garder le champ dominant comme origine.
+      if(u.oldWeight.value<=.5) {
+        old.set(state.rot.x,state.rot.y,state.scale);
+        u.oldDir.value.copy(waveDir);
+      }
+      transition=0;u.oldWeight.value=1;
+    }
+    souffle(U,fromDeg);
+    waveDir.copy(state.dir);
+    const r=Math.atan2(waveDir.x,waveDir.y)-HEADING;
+    state.rot.set(Math.cos(r),Math.sin(r));
+    state.sea=windSea(U,fetch);
+    state.scale=T.MathUtils.clamp(state.sea.Lp/waveBands[0].peak,.18,1.6);
+    if(!state.clock)clapot(1);
+  }
+  function clapot(k) {
+    const U=state.U, u=m.uniforms;
+    state.force+=(Math.pow(T.MathUtils.clamp((U-.2)/9,0,1.39),.9)-state.force)*k;
+    // Cox et Munk. Conserver un disque de lune par calme plat.
+    const sigma=.00005+.5*(.003+.00512*U)*Math.min(1,U/2)**2;
+    u.roughness2.value+=(sigma-u.roughness2.value)*k;
+    u.ripple.value+=(T.MathUtils.clamp(.06+.45*U,.06,1)-u.ripple.value)*k;
+    u.gustiness.value+=(state.gustiness-u.gustiness.value)*k;
   }
   function setSecchi(z) {
     state.secchi = z;
@@ -634,7 +679,13 @@ export function createWater(data, renderer, {low,sun}) {
   function heightAt(x, z) {
     const {rot, scale, force} = state;
     const qx = (rot.x * x - rot.y * z) / scale, qz = (rot.y * x + rot.x * z) / scale;
-    return wind.heightAt ? wind.heightAt(qx, qz, 0, state.clock) * scale * force * .8 : 0;
+    if(!wind.heightAt)return 0;
+    const h=wind.heightAt(qx,qz,0,state.clock)*scale;
+    const poids=m.uniforms.oldWeight.value;
+    if(poids<=0)return h*force*.8;
+    const ox=(old.x*x-old.y*z)/old.z,oz=(old.y*x+old.x*z)/old.z;
+    const h0=wind.heightAt(ox,oz,0,state.clock)*old.z;
+    return (h+(h0-h)*poids)*force*.8;
   }
 
   // Garde les huit nageurs les plus proches sans allocation par image.
@@ -677,7 +728,12 @@ export function createWater(data, renderer, {low,sun}) {
     eye.copy(camera.position);
     // Une pente de 1 rad décale le reflet de cot(fov/2)/2 hauteurs d'image.
     if (camera) m.uniforms.projScale.value = .5 / Math.tan(camera.fov * Math.PI / 360);
-    state.clock += dt / Math.sqrt(state.scale);
+    clapot(-Math.expm1(-dt*2.35));
+    transition=Math.min(1,transition+dt/1.35);
+    const poids=1-transition*transition*(3-2*transition);
+    m.uniforms.oldWeight.value=poids;
+    m.uniforms.gustOrigin.value.addScaledVector(state.dir,dt*4.2);
+    state.clock+=dt/Math.sqrt(state.scale+(old.z-state.scale)*poids);
     wind.update(state.clock, 0);
     const u = m.uniforms;
     u.time.value = time;
@@ -685,8 +741,7 @@ export function createWater(data, renderer, {low,sun}) {
     u.whiteSky.value = env.whiteSky || 0;
     u.waveScale.value = state.scale;
     u.windForce.value = state.force;
-    u.gustiness.value = state.gustiness;
-    u.windDir.value.copy(state.dir);
+    u.windDir.value.copy(waveDir);
     u.windRot.value.copy(state.rot);
     u.sunDir.value.copy(env.sunDir);
     u.sunColor.value.copy(env.sunColor);
@@ -698,5 +753,5 @@ export function createWater(data, renderer, {low,sun}) {
     mirror.getRenderTarget().setSize(Math.max(1,Math.round(w*scale)), Math.max(1,Math.round(h*scale)));
   }
 
-  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, state};
+  return {mesh: mirror, update, wake, setWind, souffle, setSecchi, heightAt, resize, state};
 }

@@ -64,7 +64,7 @@ export function moonPosition(year, month, day, hours, {lat, lon} = VESOUL) {
 
 const lightsVertex = /* glsl */`
   attribute vec4 lamp;   // couleur (0 orangé, 1 blanc, 2 diode blanc bleuté, 3 chaude sous la voûte), taille, graine, 0
-  uniform float night, pixelRatio;
+  uniform float night, pixelRatio, miroir, echelle;
   varying float vKind, vNight;
   #include <common>
   #include <logdepthbuf_pars_vertex>
@@ -75,18 +75,21 @@ const lightsVertex = /* glsl */`
     gl_Position = projectionMatrix * mv;
     // Taille apparente : un halo de quelques pixels qui ne disparaît pas au loin.
     float s = lamp.y * 1280. * projectionMatrix[1][1] / -mv.z, sc = clamp(s, 4.7, 17.);
-    gl_PointSize = night < .02 ? 0. : sc * pixelRatio;
+    gl_PointSize = night < .02 ? 0. : max(2.,sc * pixelRatio*echelle);
     vKind = lamp.x;
     vNight = night * (.65 + .35 * lamp.z);
     // Chapelle : des centaines de petites diodes ; au loin, grossies au minimum de 4,7 px, elles gardent leur énergie
     // (rapport des aires) au lieu de se fondre en un pâté aveuglant. La lueur chaude de la voûte (3) s'efface de près,
     // où les murs ocre éclairés de chapelle.js prennent le relais.
     if (lamp.x > 3.5) {
-      gl_PointSize = clamp(s,6.,122.)*pixelRatio;
-      vNight *= 1.-smoothstep(.0,.57,(cameraPosition.y-position.y)/max(1.,-mv.z));
+      gl_PointSize = max(2.,clamp(s,6.,122.)*pixelRatio*echelle);
+      vNight *= (1.-.73*miroir)*(1.-smoothstep(.0,.57,(cameraPosition.y-position.y)/max(1.,-mv.z)));
     } else if (lamp.x < 1.5) {
-      vNight *= smoothstep(285.,595.,length(mv.xyz));
-    } else vNight *= min(1., pow(s / sc, 1.25)) * (lamp.x > 2.5 ? 1. - smoothstep(3., 10., s) : 1.);
+      // Ce halo représente une fenêtre trop petite pour être résolue.
+      // Dans le reflet, conserver seulement la lumière qui en provient.
+      float allume=mix(.05,1.,smoothstep(.2,.65,lamp.z));
+      vNight *= smoothstep(285.,595.,length(mv.xyz))*allume*mix(.72,.027,miroir);
+    } else vNight *= (1.-.885*miroir)*min(1., pow(s / sc, 1.25)) * (lamp.x > 2.5 ? 1. - smoothstep(3., 10., s) : 1.);
     #include <logdepthbuf_vertex>
   }
 `;
@@ -181,10 +184,19 @@ export async function createNight(data, {low}) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('lamp', new T.Float32BufferAttribute(lamp, 4));
-  const uniforms = {night: {value: 0}, pixelRatio: {value: Math.min(devicePixelRatio, 2)}};
+  const uniforms = {night: {value: 0}, pixelRatio: {value: Math.min(devicePixelRatio, 2)}, miroir:{value:0}, echelle:{value:1}};
   const lights = new T.Points(geo, new T.ShaderMaterial({uniforms, vertexShader: lightsVertex, fragmentShader: lightsFragment,
     transparent: true, depthWrite: false, blending: T.AdditiveBlending}));
   lights.frustumCulled = false;
+  // Le miroir du lac a sa propre résolution. Un point de même diamètre
+  // en pixels y couvrait jusqu'à seize fois sa surface apparente.
+  let vue;
+  lights.onBeforeRender=(renderer,scene,camera)=>{
+    const miroir=camera!==vue;
+    uniforms.miroir.value=miroir?1:0;
+    uniforms.echelle.value=miroir?Math.min(1,(renderer.getRenderTarget()?.height??1)/renderer.domElement.height):1;
+    lights.material.uniformsNeedUpdate=true;
+  };
   group.add(lights);
 
   // Deux sources supplémentaires au maximum, comme sur l’ancienne aire.
@@ -197,6 +209,7 @@ export async function createNight(data, {low}) {
   });
   const distances=lampes.map(l=>({l,d:0}));
   function update(night,heure,camera,renderer) {
+    vue=camera;
     reglerVeille(night,heure);
     uniforms.night.value = night;
     uniforms.pixelRatio.value = renderer.getPixelRatio();
