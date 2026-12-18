@@ -219,7 +219,7 @@ export function createControls(camera, dom, data, water, boat) {
     const vx=(dx*s.speed - dz*side*max*.84)*dt;
     const vz=(dz*s.speed + dx*side*max*.84)*dt;
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
-    const canWalk=(x,z)=>deckAt(x,z)!=null||data.pontAt?.(x,z)!=null||(!isWater(x,z)&&!data.inBuilding?.(x,z));
+    const canWalk=(x,z)=>deckAt(x,z)!=null||data.pontAt?.(x,z)!=null||(!isWater(x,z)&&!data.dansBassin(x,z,.21)&&!data.inBuilding?.(x,z));
     const steps=s.mode==='pied'?Math.max(1,Math.ceil(Math.hypot(vx,vz)/.15)):1;
     for(let i=0;i<steps;i++){
       const nx=s.x+vx/steps, nz=s.z+vz/steps;

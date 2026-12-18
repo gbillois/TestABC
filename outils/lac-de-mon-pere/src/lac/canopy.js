@@ -108,12 +108,12 @@ export function distantTrees(trees, uniforms, low) {
   const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 2);
   trees.forEach(({x, y, z, h, rad, k, seed, col, willow}, i) => {
     const idx = willow ? 12 : (k === 4 || k === 5) ? 8 : k % 2 * 4;
-    origin.setXYZW(i, x, y - .12, z, h * (1.002 + seed*.094));
+    origin.setXYZW(i, x, y, z, h * (1.002 + seed*.094));
     shade.setXYZW(i, col.r, col.g, col.b, seed);
     shape.setXY(i, rad * (idx === 8 ? 2.49 : 3.08), idx + Math.floor(seed * 4));
   });
   const mat = new T.ShaderMaterial({
-    uniforms: {...uniforms, crowns: {value: crowns(low ? 128 : 256)}, limit: {value: 0}},
+    uniforms: {...uniforms, crowns: {value: crowns(low ? 128 : 256)}},
     side: T.DoubleSide, fog: true, alphaToCoverage: !low,
     vertexShader: `
       attribute vec4 origin, shade;
@@ -123,18 +123,19 @@ export function distantTrees(trees, uniforms, low) {
       varying vec3 right;
       varying float rangeFade;
       uniform float limit;
+      uniform vec3 observer;
       #include <common>
       #include <fog_pars_vertex>
       #include <logdepthbuf_pars_vertex>
       void main(){
         vec3 dir = cameraPosition - origin.xyz;
-        float d = length(dir);
+        float d = distance(observer, origin.xyz);
         right = normalize(vec3(dir.z, 0., -dir.x));
         patchUV = vec2(.5 + position.x, .5 - position.y);
         vec3 world = origin.xyz + right * shape.x * position.x;
-        world.y += origin.w * (.5 + position.y);
+        world.y += origin.w * (.5 + position.y) - .12;
         vec4 mvPosition = viewMatrix * vec4(world, 1.);
-        rangeFade = smoothstep(limit - 24., limit, d);
+        rangeFade = smoothstep(limit - 32., limit, d);
         gl_Position = rangeFade > 0. ? projectionMatrix * mvPosition : vec4(2.,2.,2.,1.);
         pigment = vec4(shade.rgb, shape.y + shade.w * .9);
         #include <logdepthbuf_vertex>
@@ -162,8 +163,9 @@ export function distantTrees(trees, uniforms, low) {
         // (arbres nus au loin : une dentelle de branches, pas une masse pleine)
         float bare = a.b * (1.05+.25*(1.-leaf));
         float canopy = a.g * leaf;
-        float cover = smoothstep(.085,.67,max(bare,canopy) * rangeFade);
-        if(cover < .08) discard;
+        float cover = smoothstep(.085,.67,max(bare,canopy));
+        float seuil = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        if(cover < .08 || seuil < 1. - rangeFade) discard;
         vec3 bark = vec3(.11,.095,.08) * (.72 + seed * .5);
         vec3 fall = mix(vec3(.18,.083,.026),vec3(.31,.22,.07),seed);
         vec3 base = mix(pigment.rgb,fall,autumn);

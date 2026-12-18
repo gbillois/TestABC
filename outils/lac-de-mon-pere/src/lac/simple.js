@@ -194,7 +194,12 @@ export function simpleUI({controls, boat, instruments, autour}) {
   const LIGNES = [
     ['Saison', 'date', [['Printemps', '2026-04-25'], ['Été', '2026-07-15'], ['Automne', '2026-10-18'], ['Hiver', '2026-01-20']], v => +v.slice(5, 7)],
     ['Temps', 'sky', [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']], v => v],
-    ['Vent', 'wind', [['Calme', '0'], ['Léger', '2'], ['Moyen', '4'], ['Fort', '6']], v => +v],
+    // force en Beaufort (noms officiels de l'échelle) ; au lac de Vaivre le vent moyen est d'environ 6 nœuds, force 2
+    ['Force', 'wind', [['Calme · 0', '0'], ['Légère brise · 2', '2'], ['Petite brise · 3', '3'], ['Jolie brise · 4', '4'], ['Vent frais · 6', '6']], v => +v],
+    // d'où vient le vent : sud-ouest, le vent dominant du lac ; nord-est, la bise
+    ['Direction', 'windFrom', [['Nord', '0'], ['Nord-est · bise', '45'], ['Est', '90'], ['Sud-est', '135'], ['Sud', '180'], ['Sud-ouest · dominant', '225'], ['Ouest', '270'], ['Nord-ouest', '315']], v => +v],
+    // comme on le dit en voile : établi (régulier), à risées (plaques de vent plus fort), rafaleux, oscillant (bascules)
+    ['Type de vent', 'windType', [['Établi', 'etabli'], ['À risées', 'risees'], ['Rafaleux', 'rafaleux'], ['Oscillant', 'oscillant']], v => v],
     ['Heure', 'hour', [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']], v => +v],
   ];
   const lignesMeteo = LIGNES.map(([nom, id, choix, lire]) => {
@@ -214,7 +219,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
       // le plus proche : la saison par le mois, l'heure et le vent par la valeur
       let best = null, d = 1e9;
       for (const [b, val] of bs) {
-        const x = lire(val), dd = id === 'sky' ? (x === cur ? 0 : 1e6) : id === 'date' ? Math.min(Math.abs(x - cur), 12 - Math.abs(x - cur)) : Math.abs(x - cur);
+        const x = lire(val), dd = id === 'sky' || id === 'windType' ? (x === cur ? 0 : 1e6) : id === 'windFrom' ? Math.min(Math.abs(x - cur), 360 - Math.abs(x - cur)) : id === 'date' ? Math.min(Math.abs(x - cur), 12 - Math.abs(x - cur)) : Math.abs(x - cur);
         if (dd < d) { d = dd; best = b; }
       }
       for (const [b] of bs) b.setAttribute('aria-pressed', String(b === best));

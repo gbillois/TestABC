@@ -383,3 +383,10 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 @media (max-height: 820px) { #simpleMeteo .gros { min-height: 70px; } #simpleMeteo { gap: 10px; } }
 #simpleMeteo { background: #02081af0; padding-left: max(250px, 18vw); z-index: 6; }
 #simpleMeteo .ligne { width: min(1300px, calc(100vw - 280px)); grid-template-columns: 170px repeat(5, minmax(0, 1fr)); }
+
+/* MÉTÉO : la ligne des directions a huit boutons, sur deux rangs ; textes un peu plus petits pour tenir */
+#simpleMeteo .ligne { grid-template-columns: 170px repeat(5, minmax(0, 1fr)); }
+#simpleMeteo .ligne .gros { font-size: clamp(15px, 1.45vw, 24px); min-height: 72px; }
+#simpleMeteo .ligne:nth-of-type(4) { grid-template-columns: 170px repeat(4, minmax(0, 1fr)); }
+#simpleMeteo .ligne:nth-of-type(4) .titre { grid-row: span 2; }
+@media (max-height: 820px) { #simpleMeteo .ligne .gros { min-height: 54px; } #simpleMeteo { gap: 7px; } }

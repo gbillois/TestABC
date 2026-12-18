@@ -46,6 +46,8 @@ const low = params.has('low') || (!params.has('high') && matchMedia('(max-width:
 const $ = id => document.getElementById(id);
 // Écran d'accueil : la vue de la fenêtre de la maison bleue (accueil.jpg, rendue par le jeu) en fond, dès qu'elle est là.
 { const f = document.getElementById('fond'), im = new Image(); im.onload = () => { f.style.backgroundImage = 'url(accueil.jpg)'; f.classList.add('pret'); }; im.src = 'accueil.jpg'; }
+// le vent vivant (setupUI le règle selon le type de vent ; appelé à chaque image)
+let vent = () => {};
 const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 100)}%`; $('status').textContent = label; };
 
 async function start() {
@@ -102,7 +104,9 @@ async function start() {
   // et le sol refait y suit le relief aplani, sans marche : le personnage marchait de travers contre des murs invisibles)
   { const bd = buildingMap(data), sf = data.surfaceAt;
     data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || bd(x, z); };
-    data.surfaceAt = (x, z) => { const v = sf(x, z); return distBase(x, z) < 15 ? Math.min(v, data.heightAt(x, z) + .12) : v; }; }
+    data.surfaceAt = (x, z) => {
+      if (data.surDalle(x, z)) return data.ludoSol;
+      const v = sf(x, z); return distBase(x, z) < 15 ? Math.min(v, data.heightAt(x, z) + .12) : v; }; }
   // ni dans l'eau (pied plus bas que 10 cm au-dessus du lac : maxima LiDAR sur des branches au-dessus de l'eau)
   // (seulement sur l'enrobé : gris peu saturé sur l'orthophoto ; les pelouses redessinées, comme celle de la pointe de la
   // base avec ses trois grands platanes, gardent leurs arbres — vérifié contre la vue aérienne)
@@ -111,7 +115,7 @@ async function start() {
   // les bâtiments de la base de voile (maquette du propriétaire)
   scene.add(createBaseVoile(data).group);
   data.surRoute = surRoute;
-  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
+  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
   // peupliers fuselés au bord de l'eau) : un peuplier tous les 7 m, 24 à 29 m de haut.
   const peupliers = [];
@@ -159,7 +163,7 @@ async function start() {
   const base = createBase(data, {low});
   scene.add(base.group);
   // L'autre rive : Ludolac, plage, pontons de bois ; pêcheurs sur la rive sud (OpenStreetMap et photos).
-  const loisirs = createLoisirs(data, {low});
+  const loisirs = createLoisirs(data, {low, water});
   scene.add(loisirs.group);
   // Le Durgeon (eau et nénuphars) et le barrage du déversoir.
   const durgeon = createDurgeon(data, {low});
@@ -332,6 +336,7 @@ async function start() {
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
+    vent(dt);
     autour.update(dt, controls.keys);
     perf.t('terrain', () => terrain.lod(camera));
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
@@ -355,7 +360,7 @@ async function start() {
     water.mesh.material.uniforms.glintScale.value = (1 - .997 * (weather.state.night || 0)) * (weather.state.sunGlint ?? 1);
     // La nuit, l'œil (et le téléphone) s'adapte : exposition relevée.
     renderer.toneMappingExposure = baseExposure.value * (1 + 2 * (weather.state.night || 0));
-    perf.t('grass', () => grass.update(camera, -camera.rotation.y, time, weather.env, water, weather.state));
+    perf.t('grass', () => grass.update(camera, time, weather.env, water, weather.state, canvas.height));
     perf.t('audio', () => audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null));
     camera.updateMatrixWorld();
     perf.t('chart', () => chart.update(dt,time));
@@ -420,6 +425,8 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
   expose(first);
   for (const [k, s] of Object.entries(SKIES)) $('sky').add(new Option(s.label, k));
   for (const [name, deg] of COMPASS) $('windFrom').add(new Option(name, deg));
+  // par défaut, le vent habituel du lac : sud-ouest, force 2 à risées (Windfinder : ~6 nœuds, rafales ~16, secteur SO)
+  $('windFrom').value = 225;
   $('windFrom').value = '225';
 
   // Ambiance propre à la vue de départ (date et météo de la photo de référence), puis valeurs de l'adresse.
@@ -456,13 +463,29 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     water.setWind(U, +$('windFrom').value);
     weather.state.windSpeed = U;
     weather.state.windFrom = +$('windFrom').value;
-    water.state.gustiness = bft >= 2 ? .65 : .3;
+    water.state.gustiness = {etabli: .2, risees: .7, rafaleux: .95, oscillant: .45}[$('windType').value] ?? (bft >= 2 ? .65 : .3);
     $('windText').textContent = `force ${bft} (${Math.round(U * 3.6)} km/h), vagues ~${Math.round(water.state.sea.Hs * 100)} cm`;
     const z = +$('secchi').value;
     water.setSecchi(z);
     $('secchiText').textContent = `${z.toFixed(2).replace('.', ',')} m`;
   }
-  for (const id of ['date', 'hour', 'sky', 'wind', 'windFrom', 'secchi']) $(id).addEventListener('input', apply);
+  for (const id of ['date', 'hour', 'sky', 'wind', 'windFrom', 'secchi', 'windType']) $(id).addEventListener('input', apply);
+  // Le vent vivant, selon son type (termes de voile) : établi (régulier), à risées (plaques de vent plus fort qui
+  // passent), rafaleux (coups de vent de +40 % de quelques secondes), oscillant (bascules de ±15° en une minute et demie).
+  // La force et la direction choisies restent la moyenne ; on recalcule le vent du lac deux fois par seconde.
+  { let tv = 0, acc = 0, rafale = 0, prochaine = 8;
+    vent = dt => {
+      tv += dt; acc += dt; if (acc < .5) return; acc = 0;
+      const type = $('windType').value, bft = +$('wind').value, from0 = +$('windFrom').value;
+      let k = 1, dfrom = 0;
+      if (type === 'risees') k = 1 + .18 * Math.sin(tv * .21) * Math.sin(tv * .057 + 1);
+      if (type === 'rafaleux') { prochaine -= .5; if (prochaine <= 0) { rafale = 4 + 4 * Math.random(); prochaine = 12 + 14 * Math.random(); } rafale = Math.max(0, rafale - .5); k = 1 + (rafale > 0 ? .4 * Math.min(1, rafale / 2) : 0) - .08; }
+      if (type === 'oscillant') { dfrom = 15 * Math.sin(tv * 2 * Math.PI / 90); k = 1 + .06 * Math.sin(tv * .3); }
+      const U = BEAUFORT[bft] * k, from = (from0 + dfrom + 360) % 360;
+      water.setWind(U, from);
+      weather.state.windSpeed = U; weather.state.windFrom = from;
+      water.state.gustiness = type === 'etabli' ? .2 : type === 'rafaleux' ? .95 : type === 'risees' ? .7 : .45;
+    }; }
   apply();
   $('fold').onclick = () => {
     const folded=$('panel').classList.toggle('folded');

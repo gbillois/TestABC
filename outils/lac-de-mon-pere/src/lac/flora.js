@@ -137,6 +137,9 @@ const vertexShader = /* glsl */`
     int t = int(iData.x + .5);
     float g = grow[t];
     float d = distance(iPos.xyz, cameraPosition);
+    // La prairie est préparée à 70 m, les dernières fleurs finissent
+    // leur fondu avant la prochaine mise à jour des cases (10 m).
+    g *= 1. - smoothstep(t >= 5 ? 34. : 300., t >= 5 ? 55. : maxDist, d);
     if (g <= .01 || d > maxDist) { gl_Position = vec4(2., 2., 2., 1.); return; }
     float c = cos(iPos.w), s = sin(iPos.w);
     vec3 p = vec3(position.x * iData.z, position.y * iData.y * g, position.z * iData.z);
@@ -239,8 +242,9 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
     const mx = Math.max(cPave.r, cPave.g, cPave.b), mn = Math.min(cPave.r, cPave.g, cPave.b);
     return (mx - mn) / Math.max(mx, 1e-3) < .16 && (cPave.r * .3 + cPave.g * .59 + cPave.b * .11) > .3;
   };
+  const sansPlantes = (x, z) => data.surDalle(x, z, .55) || data.surChemin?.(x, z, .45) || data.surRoute?.(x, z) || data.inBuilding?.(x,z);
   const plant = (type, x, z, s = 1) => {
-    if (data.surChemin?.(x, z, .45) || data.surRoute?.(x, z) || (type !== 0 && surChemin(x, z))) return;
+    if (sansPlantes(x, z) || (type !== 0 && surChemin(x, z))) return;
     const P = PLANTS[type], y = Math.max(H(x, z), type === 0 ? 0 : -10);
     inst.push([x, type === 0 ? Math.max(y, -.6) : y, z, r() * TAU, type, P.h * s * (.75 + .5 * r()), P.w * s * (.8 + .4 * r()), r()]);
   };
@@ -362,6 +366,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
       for (let k = 0; k < n; k++) {
         const t = cr() < .65 ? dom : 5 + Math.floor(cr() * 5);
         const x = cx + (cr() - .5) * CELL, z = cz + (cr() - .5) * CELL, P = PLANTS[t];
+        if (sansPlantes(x, z) || surChemin(x, z)) continue;
         list.push([x, H(x, z), z, cr() * TAU, t, P.h * (.7 + .5 * cr()), P.w * (.8 + .4 * cr()), cr()]);
       }
     }

@@ -1,5 +1,5 @@
 // Herbe en 3D autour du promeneur : des dizaines de milliers de brins posés sur le relief IGN,
-// devant la caméra, plus denses près d'elle. Ils ondulent au vent du lac. Comme sur la photo n° 1
+// plus denses à courte distance. Ils ondulent au vent du lac. Comme sur la photo n° 1
 // (vérificateur, passe 5) : pelouse tondue, brins de 6 à 15 cm, souvent couchés, un sur cinq sec,
 // quelques pâquerettes, taches de soleil et d'ombre de 1 à 2 m.
 // Rien sur l'eau, sur la grève de galets ni sur les chemins (couleur de l'orthophoto).
@@ -9,8 +9,8 @@ import {inGreve, noPave, gravelAt} from './terrain.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
-  attribute vec4 shape;   // cap, inclinaison, largeur, graine
-  uniform float time, windForce, fadeStart, fadeEnd, snowCover, screenH;
+  attribute vec4 shape;   // cap, rang dans la tuile, largeur, graine
+  uniform float time, windForce, radius, density, snowCover, screenH;
   uniform vec2 windDir;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
@@ -25,17 +25,22 @@ const vertexShader = /* glsl */`
     vec3 base = vec3(blade.x, blade.z - .012, blade.y);
     float d = distance(cameraPosition.xz, base.xz);
     // Sous la neige, l'herbe disparaît presque (seules les pointes dépassent).
-    float h = blade.w * (1. - smoothstep(fadeStart, fadeEnd, d)) * (1. - .8 * snowCover);
+    float reach = radius * (.86 + .14 * fract(shape.w * 19.));
+    float size = (1. - smoothstep(.5 * reach, reach, d)) * smoothstep(0., .085, density * 1.085 - shape.y);
+    size *= 1. - smoothstep(6., 12., cameraPosition.y - base.y);
+    if (size <= .001) { gl_Position = vec4(2.,2.,2.,1.); return; }
+    float h = blade.w * size * (1. - .8 * snowCover);
     // les brins couchés dans les pas (dans la neige)
     if (snowCover > .2) h *= 1. - empreinte(base.xz);
     // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
     float gust = .55 + .45 * sin(time * 1.7 + base.x * .35 + base.z * .21 + shape.w * 6.28);
-    vec2 bend = dir * shape.y + windDir * windForce * gust * .5;
+    float tilt = fract(shape.w * 93.7);
+    vec2 bend = dir * (.2 + 1.1 * tilt * tilt) + windDir * windForce * gust * .5;
     float k = t * t;
     // Un brin n'est jamais plus étroit qu'environ un pixel (sinon il apparaît et disparaît d'une image à l'autre :
     // scintillement) : au loin il s'élargit, et il se raccourcit pour garder la même masse.
     float pix = 1.3 * d / (projectionMatrix[1][1] * screenH);
-    float wide = max(shape.z, pix * 1.15);
+    float wide = max(shape.z, pix * 1.15) * smoothstep(0., .55, size);
     h *= mix(1., .7, smoothstep(shape.z, shape.z * 3., pix));
     vec3 p = base + side * position.x * wide * (1. - .85 * t)
            + vec3(bend.x * k * h, t * h * (1. - .25 * dot(bend, bend)), bend.y * k * h);
@@ -145,39 +150,16 @@ export function coverMask(objects) {
 export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   const covered = data.surRoute ?? coverMask(covers);
   const max = low ? 60000 : 380000;
-  // (34 m et un fondu sur les 40 % du bout : les brins n'apparaissent plus d'un coup devant le promeneur)
-  const R = low ? 22 : 34;
-  // Un pli suffit pour la courbure à cette échelle, même au premier plan.
-  const geo = new T.InstancedBufferGeometry();
-  const pos = [-.5,0,0, .5,0,0, -.5,.58,0, .5,.58,0, 0,1,0];
-  const idx = [0,1,2, 1,3,2, 2,3,4];
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  const blade = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
-  const shape = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4);
-  blade.setUsage(T.DynamicDrawUsage); shape.setUsage(T.DynamicDrawUsage);
-  geo.setAttribute('blade', blade);
-  geo.setAttribute('shape', shape);
-  geo.instanceCount = 0;
-  geo.boundingSphere = new T.Sphere(new T.Vector3(), 1e5);
-
-  const mat = new T.ShaderMaterial({
-    lights: true,
-    uniforms: {
+  const mesh = new T.Group();
+  mesh.name = 'herbe';
+  const density = {value: 1};
+  const uniforms = {
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
-      fadeStart: {value: R * .6}, fadeEnd: {value: R}, screenH: {value: 900},
+      density, screenH: {value: 900},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0}, snowCover: weatherUniforms.snowCover, pas: weatherUniforms.pas,
-    },
-    vertexShader, fragmentShader, side: T.DoubleSide,
-  });
-  const mesh = new T.Mesh(geo, mat);
-  mesh.name = 'herbe';
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-
+  };
   const tmp = new T.Color();
-  let cx = 1e9, cz = 1e9, ch = 1e9;
   // Générateur pseudo-aléatoire stable par cellule : la même herbe revient au même endroit.
   const hash = (x, z, k) => {
     let h = (Math.imul(x | 0, 73856093) ^ Math.imul(z | 0, 19349663) ^ Math.imul(k, 83492791)) >>> 0;
@@ -189,7 +171,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     const y = data.groundAt(x, z);
     if (y < .12) return null;                                   // eau ou rive mouillée
     if (shoreAt(x, z) < (gravelAt(x, z) > .5 ? 1.1 : .4) + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets, berge de terre
-    if (covered(x, z) || data.surChemin?.(x, z, .18) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
+    if (covered(x, z) || data.surDalle(x, z, .3) || data.surChemin?.(x, z, .18) || inGreve(x, z, .3 * hash(x * 7, z * 7, 3))) return null;   // enrobé, grève de terre
     if (Math.hypot(x - 785, z - 468) < 50) return null;   // plage de sable
     // Chemin, route, toit : pas vert sur l'orthophoto, au point et chez au moins trois voisins à 1,2 m. Un pixel isolé
     // (ombre, tache de terre) ne fait plus de carré sans brins dans la pelouse (vérificateur, vue du ponton).
@@ -212,60 +194,101 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     return green < -.02 && tmp.r + tmp.g + tmp.b > .35 ? 1 : 0;
   }
 
-  // Remplit un secteur de ±60° devant la caméra ; densité décroissante avec la distance.
-  // Part du budget de brins utilisée (qualité adaptative, perf.js).
-  let budget = 1;
-  function generate(x0, z0, heading) {
-    cx = x0; cz = z0; ch = heading;
-    const B = blade.array, S = shape.array;
-    let n = 0;
-    const cell = .25;                       // tirage par cellules de 25 cm, plusieurs brins par cellule
-    const span = Math.ceil(R / cell);
-    const hx = Math.sin(heading), hz = -Math.cos(heading);
-    // Densité réglée pour tenir dans le budget : sinon le tirage, fait rangée par rangée, s'arrêtait net
-    // sur une ligne droite (bandes claires sans brins). Intégrale de la densité sur le secteur de ±85°.
-    // tout autour du promeneur (un secteur devant lui faisait surgir les brins quand il tournait)
-    const sector = 2 * Math.PI;
-    const expected = 5000 * sector * 8 * Math.log((1 + (R / 4) ** 2) / (1 + (.6 / 4) ** 2));
-    const cap = Math.max(1000, Math.floor(max * budget));
-    const fit = Math.min(1, cap * .92 / expected);
-    for (let j = -span; j <= span && n < cap; j++) {
-      for (let i = -span; i <= span && n < cap; i++) {
-        const gx = Math.floor(x0 / cell) + i, gz = Math.floor(z0 / cell) + j;
-        const px = (gx + .5) * cell, pz = (gz + .5) * cell;
-        const dx = px - x0, dz = pz - z0, r = Math.hypot(dx, dz);
-        if (r > R || r < .6) continue;
-        const density = 5000 / (1 + (r / 4) ** 2) * cell * cell * (r < 4 ? 1 : fit);    // brins par cellule
-        let count = Math.floor(density) + (hash(gx, gz, 1) < density % 1 ? 1 : 0);
-        if (!count) continue;
-        const y = grassy(px, pz);
-        if (y === null) continue;
-        for (let k = 0; k < count && n < cap; k++) {
-          const bx = px + (hash(gx, gz, 10 + k) - .5) * cell, bz = pz + (hash(gx, gz, 30 + k) - .5) * cell;
-          const s = hash(gx, gz, 50 + k);
-          const tall = .06 + .09 * hash(gx, gz, 70 + k) ** 1.5 + (s > .993 ? .03 : 0);
-          B[n * 4] = bx; B[n * 4 + 1] = bz; B[n * 4 + 2] = data.groundAt(bx,bz); B[n * 4 + 3] = tall;
-          S[n * 4] = hash(gx, gz, 90 + k) * Math.PI * 2;
-          S[n * 4 + 1] = .2 + 1.1 * hash(gx, gz, 110 + k) ** 2;
-          S[n * 4 + 2] = .005 + .006 * hash(gx, gz, 130 + k) + (s > .993 ? .012 : 0);
-          S[n * 4 + 3] = s;
-          n++;
-        }
-      }
+  // Cinq couches de densité se recouvrent. Les tuiles sont fixes dans
+  // le monde. On prépare toute tuile que la caméra pourrait voir avant de
+  // sortir de sa case, dans toutes les directions, y compris derrière elle.
+  // Les brins entrent et sortent du cache uniquement à taille nulle.
+  function couche(taille, part, index) {
+    const rayon = 6 * taille, offsets = [];
+    for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
+      if (Math.hypot(Math.max(0, Math.abs(i)-1), Math.max(0, Math.abs(j)-1)) <= 6) offsets.push([i,j]);
     }
-    geo.instanceCount = n;
-    blade.needsUpdate = true; shape.needsUpdate = true;
+    const n = Math.floor(max * part / offsets.length), capacite = n * offsets.length;
+    const geo = new T.InstancedBufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute([-.5,0,0, .5,0,0, -.5,.58,0, .5,.58,0, 0,1,0], 3));
+    geo.setIndex([0,1,2, 1,3,2, 2,3,4]);
+    const attr = () => new T.InstancedBufferAttribute(new Float32Array(capacite * 4), 4).setUsage(T.DynamicDrawUsage);
+    const blade = attr(), shape = attr();
+    geo.setAttribute('blade', blade);
+    geo.setAttribute('shape', shape);
+    geo.instanceCount = 0;
+    const mat = new T.ShaderMaterial({
+      lights: true, uniforms: {...uniforms, radius: {value: rayon}}, vertexShader, fragmentShader, side: T.DoubleSide,
+    });
+    const terrain = new T.Mesh(geo, mat);
+    terrain.name = 'brins-' + rayon + 'm';
+    terrain.receiveShadow = true;
+    terrain.frustumCulled = false;
+    mesh.add(terrain);
+
+    // Sous-échantillonnage progressif régulier. Même un petit budget couvre
+    // le disque entier. Le rang de chaque brin et sa position ne dépendent
+    // ni du budget ni de la trajectoire suivie pour arriver à cet endroit.
+    const largeur = taille * 4, masque = new Uint8Array(largeur * largeur);
+    function tuile(i, j) {
+      const B = new Float32Array(n * 4), S = new Float32Array(n * 4);
+      const u0 = hash(i, j, 131 + index * 2), v0 = hash(i, j, 132 + index * 2);
+      masque.fill(0);
+      let count = 0;
+      for (let k = 0; k < n; k++) {
+        const u = (u0 + k * .7548776662) % 1, v = (v0 + k * .5698402910) % 1;
+        const gx = Math.floor(u * largeur), gz = Math.floor(v * largeur), cell = gz * largeur + gx;
+        if (!masque[cell]) {
+          const y = grassy(i * taille + (gx+.5)*.25, j * taille + (gz+.5)*.25);
+          masque[cell] = y == null ? 1 : 2;
+        }
+        if (masque[cell] === 1) continue;
+        const x = (i + u) * taille, z = (j + v) * taille;
+        const seed = hash(i, j, 1703 * (index+1) + k);
+        const a = count++ * 4;
+        B[a] = x; B[a+1] = z; B[a+2] = data.groundAt(x, z);
+        B[a+3] = .06 + .09 * hash(i,j,k+9971) ** 1.5 + (seed > .993 ? .03 : 0);
+        S[a] = hash(i,j,k+11557) * Math.PI * 2;
+        S[a+1] = (k + .5) / n;
+        S[a+2] = .005 + .006 * hash(i,j,k+14071) + (seed > .993 ? .012 : 0);
+        S[a+3] = seed;
+      }
+      return {B, S, count};
+    }
+
+    let ix, iz, budget, cache = new Map();
+    return (x, z, cible) => {
+      const i = Math.floor(x / taille), j = Math.floor(z / taille);
+      if (ix === i && iz === j && budget === cible) return;
+      ix = i; iz = j; budget = cible;
+      let count = 0;
+      const suivant = new Map();
+      for (const [di, dj] of offsets) {
+        const a = i + di, b = j + dj, key = a * 100000 + b;
+        const tile = cache.get(key) || tuile(a, b);
+        suivant.set(key, tile);
+        let m = tile.count;
+        if (budget < 1) while (m && tile.S[4 * (m-1)+1] > budget * 1.085) m--;
+        if (!m) continue;
+        blade.array.set(tile.B.subarray(0, 4*m), count*4);
+        shape.array.set(tile.S.subarray(0, 4*m), count*4);
+        count += m;
+      }
+      cache = suivant;
+      geo.instanceCount = count;
+      for (const a of [blade, shape]) {
+        a.clearUpdateRanges();
+        if (count) { a.addUpdateRange(0, count*4); a.needsUpdate = true; }
+      }
+    };
   }
 
-  function update(camera, heading, time, env, water, state) {
-    const u = mat.uniforms;
+  const couches = [.245, .245, .195, .17, .145].map((part,i) => couche(.5 * (2**i), part, i));
+  let budget = 1, reserve = 1, derniereHeure;
+  function update(camera, time, env, water, state, screenH) {
+    const u = uniforms;
     if (state) {
       // Herbe terne de mi-octobre à mars (jour de l'année).
       const doy = (Date.UTC(2001, state.month, state.day) - Date.UTC(2001, 0, 1)) / 864e5;
       u.dull.value = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
     }
     u.time.value = time;
-    u.screenH.value = innerHeight * Math.min(devicePixelRatio, 2);
+    u.screenH.value = screenH;
     u.sunDir.value.copy(env.sunDir);
     u.sunColor.value.copy(env.sunColor);
     u.skyLight.value.copy(env.skyLight);
@@ -276,12 +299,16 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     const ground = data.heightAt(camera.position.x, camera.position.z);
     mesh.visible = camera.position.y - ground < 12;
     if (!mesh.visible) return;
-    const moved = Math.hypot(camera.position.x - cx, camera.position.z - cz);
-    let turn = Math.abs(heading - ch) % (Math.PI * 2);
-    if (turn > Math.PI) turn = Math.PI * 2 - turn;
-    // (régénéré tous les 1,5 m : les cellules sont tirées au hasard de façon fixe, seuls les brins du bord changent)
-    if (moved > 1.5) generate(camera.position.x, camera.position.z, heading);
+    const dt = derniereHeure == null ? 1 : Math.min(.1, time - derniereHeure);
+    derniereHeure = time;
+    density.value += T.MathUtils.clamp(budget - density.value, -dt * .55, dt * .55);
+    if (Math.abs(density.value - budget) < .001) reserve = density.value = budget;
+    for (const placer of couches) placer(camera.position.x, camera.position.z, reserve);
   }
-  function setDensity(f) { if (Math.abs(f - budget) < .01) return; budget = f; cx = 1e9; }
+  function setDensity(f) {
+    budget = T.MathUtils.clamp(f, 0, 1);
+    reserve = Math.max(reserve, budget);
+    if (derniereHeure == null) density.value = reserve = budget;
+  }
   return {mesh, update, setDensity};
 }

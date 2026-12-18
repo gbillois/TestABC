@@ -442,7 +442,17 @@ const common = /* glsl */`
   attribute vec4 iPos;     // x, y (pied), z, rotation
   attribute vec4 iSize;    // échelle horizontale, échelle verticale, graine, 0
   attribute vec3 iTint;
-  uniform float time, wind, lodScale;
+  uniform float time, wind, limit;
+  uniform vec3 observer;
+  varying float vDetail;
+  // Le même œil pilote les passes de couleur, de profondeur et de reflet.
+  // La dernière branche de chaque groupe a disparu avant que le CPU
+  // raccourcisse le tampon d'indices.
+  vec2 detailArbre() {
+    float d = distance(observer, iPos.xyz);
+    vDetail = 1. - smoothstep(limit - 32., limit, d);
+    return smoothstep(vec2(38., 82.), vec2(59., 113.), vec2(d));
+  }
   #include <common>
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
@@ -472,12 +482,10 @@ const lightPars = /* glsl */`
   uniform vec3 sunDir, sunColor, skyLight;
   uniform float snowCover, limit;
   uniform vec4 saison;
-  // Apparition en fondu tramé sur les 24 derniers mètres avant la limite des arbres en volume (au-delà, les ramures
-  // lointaines de canopy.js prennent le relais, elles-mêmes en fondu) : plus d'arbre qui surgit d'un coup.
-  bool horsFondu(vec3 w) {
-    float d = length(cameraPosition.xz - w.xz);
-    float a = smoothstep(limit, limit - 24., d);
-    return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > a;
+  varying float vDetail;
+  // Masque complémentaire de celui de la silhouette distante (canopy.js).
+  bool horsFondu() {
+    return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= vDetail;
   }
 `;
 
@@ -489,12 +497,21 @@ const leafVertex = common + /* glsl */`
   varying vec4 vData;
   varying float vSeed, vCell, vBack;
   uniform float leafAmount, cellLeaf;
+  uniform vec2 coupures;
   void main() {
     // la feuillaison : chaque rameau a son jour ; un rameau sans feuilles montre ses ramilles
     float spread = (fract(iSize.z * 7.13) - .5) * .5 * leafAmount * (1. - leafAmount);
     float leafy = step(fract(sdata.w * 13.37 + iSize.z), clamp(leafAmount + spread, 0., 1.));
     vCell = mix(3., cellLeaf, leafy);
-    vec3 local = center + (position - center) * lodScale * mix(1.2, 1., leafy);
+    vec2 transition = detailArbre();
+    // Les rameaux communs aux niveaux restent centrés au même endroit.
+    // Les autres se résorbent progressivement, en conservant la surface
+    // foliaire moyenne pendant la transition.
+    float reste = sdata.w > coupures.x ? 1.-transition.x : sdata.w > coupures.y ? 1.-transition.y : 1.;
+    vec2 masses = (1.-transition)*(1.-transition);
+    float masse = .155 + .205*masses.y + .64*masses.x;
+    float echelle = reste * inversesqrt(masse);
+    vec3 local = center + (position - center) * echelle * mix(1.2, 1., leafy);
     vec3 world = place(local);
     world += sway(local, world);
     vec4 mvPosition = viewMatrix * vec4(world, 1.);
@@ -529,7 +546,7 @@ const leafFragment = lightPars + /* glsl */`
     vec2 uv = (vec2(mod(cell, 2.), floor(cell / 2.)) + vec2(cv.x, 1. - cv.y)) * .5;
     // (techniques reprises de la forêt de Sierra Water, réécrites : biais de mip selon la distance,
     //  plans vus par la tranche effacés, cœur du houppier plus sombre au loin, contre-jour, reflet du ciel)
-    if (horsFondu(vWorld)) discard;
+    if (horsFondu()) discard;
     float dist = length(cameraPosition - vWorld);
     float fade = smoothstep(33., 120., dist);
     vec4 A = texture2D(albedo, uv, mix(-.4, .2, fade));
@@ -603,7 +620,9 @@ const woodVertex = common + /* glsl */`
   varying vec2 vUv;
   varying float vOrd, vSeed;
   void main() {
-    vec3 world = place(position);
+    vec2 transition = detailArbre();
+    float retrait = wdata.x > 2.5 ? transition.x : wdata.x > 1.5 ? transition.y : 0.;
+    vec3 world = place(position - normal * wdata.y * retrait);
     world += sway(position, world) * min(1., wdata.x * .5);
     vec4 mvPosition = viewMatrix * vec4(world, 1.);
     gl_Position = projectionMatrix * mvPosition;
@@ -631,7 +650,7 @@ const woodFragment = lightPars + /* glsl */`
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
   void main() {
     #include <logdepthbuf_fragment>
-    if (horsFondu(vWorld)) discard;
+    if (horsFondu()) discard;
     // fissures verticales de l'écorce, plus marquées sur le tronc
     vec2 q = vec2(vUv.x * 2., vUv.y * .9);
     float ridge = abs(vn(q + vn(q * vec2(1., 3.)) * .8) * 2. - 1.);
@@ -682,8 +701,8 @@ function treeShadow(mesh, leaves) {
 // Niveaux de détail : distance maximale et part des rameaux dessinés.
 // (seuils repoussés : les sauts de densité se voyaient en marchant ; la passe de performances a libéré la marge)
 const LODS = [
-  {d: 55, keep: 1, wood: 3},
-  {d: 110, keep: .36, wood: 2},
+  {d: 63, keep: 1, wood: 3},
+  {d: 117, keep: .36, wood: 2},
   {d: 190, keep: .155, wood: 1},
 ];
 
@@ -708,7 +727,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   const atlas = sprayAtlas(low ? 512 : 1024);
   const shared = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
-    time: {value: 0}, wind: {value: .5}, limit: {value: 150}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, gust: {value: 0},
+    observer: {value: new T.Vector3()}, time: {value: 0}, wind: {value: .5}, limit: {value: 150}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, gust: {value: 0},
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
@@ -769,7 +788,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   if (!given) for (let i=list.length-1;i>=0;i--) {
     const [x,z,h,rad] = list[i];
     const marge = Math.min(2.5, .8 + (rad || 2)*.12);
-    if (data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
+    if (data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = data.heightAt(x, z);
@@ -809,8 +828,12 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   const buckets = [];
   species.forEach((s, k) => {
     const n = trees.filter(t => t.k === k).length;
-    const leafUniforms = {...shared, ...fog, ...leafShared, lodScale: {value: 1}, cellLeaf: {value: s.sp.cell}};
-    const woodUniforms = {...shared, ...fog, lodScale: {value: 1}, barkColor: {value: new T.Color(...s.sp.bark)}, fissure: {value: s.sp.fissure}, snowy: {value: 0}};
+    // sdata.w est le rang dans le lot complet, même en mode allégé.
+    const total = s.leaves.geometry.attributes.sdata.count / 6;
+    const coupure = lod => (Math.max(1, Math.round(s.leaves.count * lod.keep)) - .5) / total;
+    const coupures = new T.Vector2(coupure(LODS[1]), coupure(LODS[2]));
+    const leafUniforms = {...shared, ...fog, ...leafShared, coupures: {value: coupures}, cellLeaf: {value: s.sp.cell}};
+    const woodUniforms = {...shared, ...fog, barkColor: {value: new T.Color(...s.sp.bark)}, fissure: {value: s.sp.fissure}, snowy: {value: 0}};
     LODS.forEach((lod, li) => {
       const iPos = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
       const iSize = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(T.DynamicDrawUsage);
@@ -824,7 +847,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       lg.instanceCount = 0;
       lg.boundingSphere = new T.Sphere(new T.Vector3(), 1e6);
       const lm = new T.ShaderMaterial({
-        uniforms: {...leafUniforms, lodScale: {value: Math.min(5, 1 / Math.sqrt(keep / s.leaves.count))}},
+        uniforms: leafUniforms,
         alphaToCoverage: !low, vertexShader: leafVertex, fragmentShader: leafFragment, fog: true, side: T.DoubleSide,
       });
       const leaves = new T.Mesh(lg, lm);
@@ -841,7 +864,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       const wood = new T.Mesh(wg, wm);
       wood.frustumCulled = false;
       group.add(wood);
-      if (li === 0 || (li === 1 && !low)) {
+      if (li <= 1) {
         treeShadow(wood, false);
         treeShadow(leaves, true);
       }
@@ -853,11 +876,11 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   let previousLimit = 0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
-    const limit = low ? 90 : T.MathUtils.clamp(7000 / camera.fov, 120, 190);
-    if (Math.hypot(cx - last.x, cz - last.z) < 3 && Math.abs(camera.position.y - last.y) < 3 && Math.abs(limit - previousLimit) < 1) return;
-    previousLimit = limit;
-    distant.material.uniforms.limit.value = limit;
+    shared.observer.value.copy(camera.position);
+    const limit = low ? 104 : T.MathUtils.clamp(7350 / camera.fov, 132, 190);
     shared.limit.value = limit;
+    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1) return;
+    previousLimit = limit;
     last.copy(camera.position);
     const fill = buckets.map(() => 0);
     for (const t of trees) {
@@ -871,7 +894,10 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       b.iTint.array.set([t.col.r, t.col.g, t.col.b], i * 3);
     }
     buckets.forEach((b, bi) => {
-      for (const a of [b.iPos, b.iSize, b.iTint]) { a.needsUpdate = true; a.clearUpdateRanges?.(); }
+      for (const a of [b.iPos, b.iSize, b.iTint]) {
+        a.clearUpdateRanges();
+        if (fill[bi]) { a.addUpdateRange(0, fill[bi] * a.itemSize); a.needsUpdate = true; }
+      }
       for (const g of b.geos) g.instanceCount = fill[bi];
     });
   }
