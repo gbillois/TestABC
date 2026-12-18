@@ -467,6 +467,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   const NS = low ? 12 : 26, NW = low ? 10 : 22, NST = low ? 20 : 50;
   const swallows = flock(swallowGeo, NS, 'hirondelles', null, {far: 140}), swifts = flock(swiftGeo, NW, 'martinets', null, {far: 160});
   const kites = flock(kiteFlying(), 2, 'milans', null, {far: 350}), terns = flock(tern(), 3, 'sternes', null, {far: 220}), kf = flock(kingfisher(), 1, 'martin-pecheur', null, {far: 80});
+  const crowsUp = flock(crowFlyGeo, 6, 'corneilles-envol', null, {far: 260});
   const crows = flock(crowStanding(), 6, 'corneilles', null, {far: 160}), crowsFly = flock(crowFlyGeo, 3, 'corneilles-en-vol', null, {far: 220}), pigeons = flock(pigeon(), 3, 'pigeons', null, {far: 160});
   const starlings = flock(starlingGeo, NST, 'etourneaux', null, {far: 260});
   const dragon = [flock(damselfly('#2a6ad8', .035, 41), 10, 'agrions'), flock(damselfly('#8a6a3a', .07, 42), 4, 'aeschnes')];
@@ -572,16 +573,40 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     // Corneilles noires sur l'herbe (elles picorent) et deux en vol ; pigeons ramiers d'un bosquet à l'autre
     for (let i = 0; i < 6; i++) {
       const c = anchor.crow[i];
-      if (!day || !c) { crows.hide(i); continue; }
+      if (!day || !c || c.parti) { crows.hide(i); crowsUp.hide(i); continue; }
+      // Dérangée à moins de 10 m (personnage, vélo ou bateau) : elle s'envole en croassant d'aile, monte à 10-14 m, file à
+      // l'opposé, puis se repose dans l'herbe 40 à 70 m plus loin (ou disparaît si elle n'y trouve pas de place).
+      if (!c.vol && gene.actif && Math.hypot(c.x - gene.x, c.z - gene.z) < 10)
+        c.vol = {t: 0, y: 0, a: Math.atan2(c.z - gene.z, c.x - gene.x) + (r() - .5) * .8, h: 10 + 4 * r(), d: 40 + 30 * r(), parcouru: 0};
+      if (c.vol) {
+        const f = c.vol; f.t += dt;
+        const pose = f.parcouru > f.d;
+        const sol = data.heightAt(c.x, c.z);
+        f.y += ((pose ? 0 : f.h) - f.y) * Math.min(1, dt * (pose ? 1.1 : 1.4));
+        const v = pose ? Math.max(1.2, 9 * Math.min(1, f.y / 5)) : 9 * Math.min(1, .3 + f.t * .8);
+        c.x += Math.cos(f.a) * v * dt; c.z += Math.sin(f.a) * v * dt; f.parcouru += v * dt;
+        crows.hide(i);
+        moveFlyer(crowsUp, i, 'cu' + i, c.x, Math.max(sol, 0) + .1 + f.y, c.z);
+        crowsUp.flap(i, pose && f.y < 2 ? 8 : 16, pose && f.y < 2 ? .25 : .6, c.ph, pose ? .1 : 0);
+        if (pose && f.y < .2) {
+          const ok = sol > .5 && sol < 8 && (!shoreAt || shoreAt(c.x, c.z) > 8) && !data.surDalle(c.x, c.z, .65) && !data.inBuilding(c.x, c.z) && !data.surRoute(c.x, c.z) && !data.surChemin(c.x, c.z, .63);
+          if (ok) { c.vol = null; c.yaw = f.a; prev.delete('cu' + i); crowsUp.hide(i); }
+          else if (f.parcouru > f.d + 60) { c.parti = true; crowsUp.hide(i); }
+          else f.d = f.parcouru + 12;   // pas de place ici : encore un peu plus loin
+        }
+        continue;
+      }
+      crowsUp.hide(i);
       if(Math.sin(t*.4+c.ph)>.5){
         const x=c.x+Math.cos(c.yaw)*.15*dt,z=c.z+Math.sin(c.yaw)*.15*dt;
-        if(data.surDalle(x,z,.65)||data.heightAt(x,z)<.06||data.inBuilding(x,z))c.yaw+=Math.PI;
+        // (elle picore dans l'herbe : demi-tour devant une dalle, l'eau, un bâtiment, la route ou le chemin)
+        if(data.surDalle(x,z,.65)||data.heightAt(x,z)<.06||data.inBuilding(x,z)||data.surRoute(x,z)||data.surChemin(x,z,.63))c.yaw+=Math.PI;
         else {c.x=x;c.z=z;}
       }
       c.yaw += Math.sin(t * .2 + c.ph) * dt * .4;
       crows.set(i, c.x, data.heightAt(c.x, c.z), c.z, yawOf(Math.cos(c.yaw), Math.sin(c.yaw)), Math.sin(t * 2.1 + c.ph) > .6 ? -.6 : 0);
     }
-    crows.done();
+    crows.done(); crowsUp.done();
     for (let i = 0; i < 3; i++) {
       if (!day) { crowsFly.hide(i); pigeons.hide(i); continue; }
       const o = {p: [i, i * 2, i * 3, i * 4], w: .02 + .01 * i};
