@@ -161,11 +161,33 @@ export function clubAccess(B,group,data,tools) {
   post(up.clone().add(V(-.31,-.08,-.14)),up.clone().add(V(.31,-.08,.14)),.046,frame);
   for(const s of [-1,1]) post(up.clone().add(V(0,-.55,0)),mast.clone().add(V(0,0,s*1.41)),.008,frame);
   // Deux ateliers à toit plat. Les volumes remplacent les toits génériques.
+  // (photos de la base, vues du lac et de la pelouse : volumes bas à toit plat en enduit blanc lisse, fine corniche,
+  // longues fenêtres en bandeau à cadres blancs et vitres bleutées, portes vitrées alu ; avant : bardage zinc gris aveugle)
+  const enduit=C(0xece8de), corniche=C(0xdedad0), vitreBleue=C(0x4a6690), cadreBlanc=C(0xf4f3ee), aluSombre=C(0x5b6168);
   function shed(ring,y,height) {
     for(let i=0;i<ring.length;i++){
       const a=ring[i], b=ring[(i+1)%ring.length], f=facade(...a,...b,y);
-      f.panel(0,f.L,-.94,height,zinc,11,0);
-      f.panel(0,f.L,height,height+.09,frame,0,0);
+      f.panel(0,f.L,-.94,height,enduit,3,0);
+      f.panel(0,f.L,height,height+.32,corniche,3,0);
+      f.panel(0,f.L,height+.32,height+.38,cadreBlanc,0,-.04);
+      if(f.L<4.5)continue;
+      // les ouvertures, dessinées des deux côtés du mur (l'un est caché dedans) : bandeau de fenêtres et porte vitrée
+      const deux=(u0,u1,y0,y1,col,pat=0)=>{ for(const d of [.03,-.03]){ f.panel(u0,u1,y0,y1,col,pat,d); f.panel(u1,u0,y0,y1,col,pat,d); } };
+      const n=Math.max(1,Math.floor((f.L-2)/7));
+      for(let k=0;k<n;k++){
+        const c0=f.L*(k+.5)/n, w=Math.min(5.2,f.L/n-1.6);
+        if(k===n-1&&f.L>9){
+          // porte vitrée à deux vantaux, cadre alu sombre
+          deux(c0-1.2,c0+1.2,-.05,2.3,aluSombre);
+          deux(c0-1.1,c0+1.1,.05,2.2,glass,6);
+          deux(c0-.03,c0+.03,.05,2.2,aluSombre);
+          continue;
+        }
+        deux(c0-w/2-.07,c0+w/2+.07,1.0,2.3,cadreBlanc);
+        deux(c0-w/2,c0+w/2,1.07,2.23,vitreBleue,6);
+        const m=Math.max(2,Math.round(w/1.2));
+        for(let j=1;j<m;j++){ const u=c0-w/2+w*j/m; deux(u-.03,u+.03,1.07,2.23,cadreBlanc); }
+      }
     }
     const poly=ring.map(q=>new T.Vector2(...q));
     for(const tri of T.ShapeUtils.triangulateShape(poly,[])){
@@ -180,17 +202,8 @@ export function clubAccess(B,group,data,tools) {
     sheds.add(b);
     const ring=b.r.slice(0,-1);
     shed(ring,1.21,b.h);
-    if(x===-681.7){
-      const f=facade(-691.9,-340.9,-698.7,-346,1.21);
-      f.door(.63,7.84);
-    }else if(x===-684.1){
-      const f=facade(-686.4,-341.8,-676.6,-334.3,1.21,-1);
-      f.door(.54,5.3); f.door(6.6,11.8);
-      const w=facade(-676.6,-334.3,-684.1,-324.5,1.21,-1);
-      w.window(.75,6.5,2.23,2.89,6);
-      w.panel(.62,6.7,.1,2.12,C(0x865b4b),8);
-      sign(['Merci à tous'],2.2,.75,w.p(3.21,1.42,.23),w.nx,w.nz,'#46525e');
-    }
+    // (portes et fenêtres de ces ateliers : posées par shed() sur leurs vrais murs ; les anciennes, sur des lignes de
+    // façade tracées à la main, sortaient du bâtiment de travers)
   }
   // Supports galvanisés et coques retournées, dessous et liston distincts.
   function rack(x,z,a,count) {

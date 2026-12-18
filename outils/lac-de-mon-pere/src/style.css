@@ -340,14 +340,16 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 #loading #fond.pret { opacity: 1; }
 @keyframes accueilZoom { from { transform: scale(1.02); } to { transform: scale(1.12); } }
 #loading::after { content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, #050c1499 0%, #050c1400 30%, #050c1400 55%, #050c14d9 100%); }
-#loading .titre { position: absolute; z-index: 1; left: 0; right: 0; top: 9vh; text-align: center; color: #fff;
+  background: linear-gradient(180deg, #050c1455 0%, #050c1400 22%, #050c1400 50%, #050c14e0 100%), linear-gradient(90deg, #050c1499 0%, #050c1400 55%); }
+/* (titre en bas à gauche, sur le jardin : le lac et la perspective de la Motte restent dégagés — demande du propriétaire) */
+#loading .titre { position: absolute; z-index: 1; left: 6vw; right: auto; bottom: 15vh; text-align: left; color: #fff;
   text-shadow: 0 2px 18px #000a, 0 1px 3px #000c; animation: accueilTitre 1.6s ease-out both; }
 #loading .emblème { width: clamp(56px, 7vw, 96px); height: auto; color: #f0d98a; filter: drop-shadow(0 3px 10px #0009); }
 #loading h1 { margin: 6px 0 4px; font: 600 clamp(40px, 7vw, 92px) Georgia, 'Times New Roman', serif; letter-spacing: .02em; }
 #loading .sub { margin: 0; font: 500 clamp(14px, 1.6vw, 22px) system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }
 @keyframes accueilTitre { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-#loading .bas { position: absolute; z-index: 1; left: 0; right: 0; bottom: max(36px, 5vh); text-align: center; color: #e8eef2; }
+#loading .bas { position: absolute; z-index: 1; left: 6vw; right: auto; bottom: max(36px, 7vh); text-align: left; color: #e8eef2; }
+#loading .bas .bar { margin: 0; }
 #loading .bar { width: min(380px, 50vw); height: 3px; background: #ffffff2e; }
 #loading .bar i { background: linear-gradient(90deg, #f0d98a, #fff3c4); box-shadow: 0 0 10px #f0d98a88; }
 #loading #status { margin-top: 10px; font: 500 13px system-ui, sans-serif; letter-spacing: .08em; opacity: .8; }

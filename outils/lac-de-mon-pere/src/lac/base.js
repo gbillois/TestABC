@@ -280,14 +280,17 @@ export function createBase(data, {low} = {}) {
       group.add(g);
     }
     // dériveurs à voiles colorées sur la pelouse de la pointe, voiles hissées (en attendant le cours)
-    const cols = ['#f07a1e', '#5cbf3a', '#f07a1e', '#f4f4ee', '#5cbf3a'];
-    cols.slice(0, low ? 2 : 5).forEach((c, k) => {
-      const [px, pz] = osm(8 + k * 2.6, -26 + k * 1.4);
+    // (photos de la base, été : une rangée d'Optimist au bord de l'eau, voiles fluo jaune vert, corail et vert vif, quelques
+    // voiles blanches numérotées ; vues du lac : une douzaine de coques blanches alignées devant les bâtiments)
+    const cols = ['#c8f03c', '#ff5b4c', '#ff5b4c', '#9be63a', '#c8f03c', '#f4f4ee', '#ff5b4c', '#9be63a', '#f4f4ee', '#c8f03c'];
+    cols.slice(0, low ? 4 : 10).forEach((c, k) => {
+      const [px, pz] = osm(8 + k * 2.3, -26 + k * 1.24);
       if (h(px, pz) < .25) return;
       const o = createOptimist({trolley: true, hull: 0xf3f3ef});
       const mat = new T.Mesh(new T.CylinderGeometry(.03, .03, 3, 6), new T.MeshStandardMaterial({color: 0xcccccc})); mat.position.set(.74, 1.7, 0); o.add(mat);
       const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 2.6); sh.lineTo(-1.7, .3); sh.lineTo(0, 0);
-      const voile = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide}));
+      const fluo = c !== '#f4f4ee';
+      const voile = new T.Mesh(new T.ShapeGeometry(sh), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide, emissive: fluo ? c : 0x000000, emissiveIntensity: fluo ? .18 : 0}));
       voile.position.set(.74, .45, 0); voile.rotation.y = .4 + .2 * k; o.add(voile);
       o.position.set(px, h(px, pz), pz); o.rotation.y = 1.2 + .05 * k;
       group.add(o);
@@ -328,6 +331,9 @@ export function createBase(data, {low} = {}) {
     for (const b of data.buildings) {
       const r = b.r; if (!r || r.length < 4) continue;
       const cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length;
+      // (retiré : ces portes ouvertes collaient une boîte noire contre un mur plein, sans trou — carrés noirs et vitre de
+      // travers ; les ateliers ont maintenant leurs fenêtres en bandeau et portes vitrées sur leurs vrais murs, club.js)
+      continue;
       if (!(Math.hypot(cx + 678, cz + 333) < 3 || Math.hypot(cx + 688.5, cz + 351) < 3 || Math.hypot(cx + 695.7, cz + 354.5) < 3)) continue;
       // les murs : on équipe ceux qui regardent le lac ou la pelouse (normale vers l'extérieur, longueur > 6 m)
       const ring = r[0][0] === r.at(-1)[0] && r[0][1] === r.at(-1)[1] ? r.slice(0, -1) : r;
