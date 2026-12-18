@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
 import {veille,interieurGLSL} from './eclairage.js';
+import {estRelais} from './relief-motte.js';
 import {estChapelle} from './chapelle.js';
 import {dansLudolac} from './ludolac-modele.js';
 import {dansPlage} from './plage-modele.js';
@@ -35,7 +36,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   for (const [id,b] of data.buildings.entries()) {
     if (skip && skip(b)) continue;
     // la chapelle de la Motte a son modèle détaillé (chapelle.js)
-    if (estChapelle(b)) continue;
+    if (estChapelle(b)||estRelais(b)) continue;
     // (le Ludolac et la base de voile ont leurs maquettes : leurs emprises BD TOPO, décalées, faisaient doublon et clignotaient)
     { const r = b.r, cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length; if (dansLudolac(cx, cz, 3) || dansBase(cx, cz, 1.5) || dansPlage(cx, cz, 3)) continue; }
     let ring = b.r;

@@ -1,6 +1,7 @@
 // Chargement des données préparées par tools/bake.py (sources IGN, Licence Ouverte Etalab 2.0).
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
+import {lireMotte,surMotte} from './relief-motte.js';
 import {avecBras, creuserRives, niveauRiviere} from './hydrologie.js';
 import {DALLE, surDalle, dansBassin} from './ludolac-modele.js';
 import {distanceContour} from './contour.js';
@@ -115,8 +116,13 @@ export async function loadData(progress) {
     if(!r.ok)throw Error('Relief des berges indisponible');
     return new Int16Array(await r.arrayBuffer());
   });
-  const [centre,near,far,lit]=await Promise.all([
-    ...['lake','near','far'].map(k=>grid(`${k}_dem.bin`,meta.levels[k],meta)),berges]);
+  const sommet=fetch(url('motte.bin')).then(r=>{
+    if(!r.ok)throw Error('Relief de la Motte indisponible');
+    return r.arrayBuffer();
+  });
+  const [centre,near,far,lit,relief]=await Promise.all([
+    ...['lake','near','far'].map(k=>grid(`${k}_dem.bin`,meta.levels[k],meta)),berges,sommet]);
+  const motte=near.motte=lireMotte(relief,near);
   progress?.(.2, 'Bâtiments de la BD TOPO');
   const buildings = await (await fetch(url('buildings.json'))).json();
   const lake = prolonger(centre,near);
@@ -181,7 +187,7 @@ export async function loadData(progress) {
     const i=Math.floor((x-lake.x0)*.5-.5),j=Math.floor((z-lake.z0)*.5-.5);
     return masque[i+j*lake.w]?fin:lake;
   }
-  const heightAt = (x, z) => sampleGrid(local(x,z), x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
+  const heightAt = (x, z) => surMotte(x,z)?motte.hauteur(x,z):sampleGrid(local(x,z), x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(local(x,z),x,z,true) ?? heightAt(x,z);
-  return {meta, levels, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin, niveauRiviere};
+  return {meta, levels, motte, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin, niveauRiviere};
 }

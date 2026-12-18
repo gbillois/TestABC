@@ -906,6 +906,10 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   if(!given)for(const t of data.arbresIlots??[]){
     if(!data.inBuilding(t[0],t[1])&&!data.surChemin(t[0],t[1],1.28))list.push(t);
   }
+  // Ajouter les relevés en fin de liste pour conserver la graine des
+  // arbres des rives. Les anciennes cimes de cette zone seront retirées.
+  const anciennes=list.length;
+  if(!given&&data.motte)list.push(...data.motte.arbres);
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
     let k;
@@ -962,7 +966,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     const rayonTronc=Math.max(.086,(.1+.016*s.H)*sx);
     const rot=r()*TAU,seed=r(),automne=teinteAutomne(s.name,seed,x,z);
     return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot, sx, sy, seed, col, automne};
-  });
+  }).filter((t,i)=>given||!data.motte||i>=anciennes||
+    Math.abs(t.x-2658)>=140||Math.abs(t.z-524)>=140);
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs
   // attributs d'instance (refaits quand la caméra s'est déplacée).

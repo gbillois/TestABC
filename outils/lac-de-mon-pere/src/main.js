@@ -26,6 +26,7 @@ import {dansLudolac} from './lac/ludolac-modele.js';
 import {createPlageModele, dansPlage} from './lac/plage-modele.js';
 import {cartePlage, surTerrasse, solTerrasse} from './lac/sols-plage.js';
 import {createAmbiances} from './lac/ambiances.js';
+import {creerBelvedere} from './lac/belvedere.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
 import {createGate} from './lac/portes.js';
@@ -140,7 +141,7 @@ async function start() {
     data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || dansPlage(x, z, .35) || bd(x, z); };
     data.mur=(x,z)=>bd(x,z)&&distBase(x,z)>=12;
     data.surfaceAt = (x, z) => {
-      const marche = street.solPortillon(x,z);
+      const marche = x>2500?(data.motte.marche?.(x,z)??data.motte.dalle?.(x,z)):street.solPortillon(x,z);
       if (marche != null) return marche;
       const bord = data.accotements.niveau(x,z);
       if (bord != null) return bord;
@@ -225,7 +226,8 @@ async function start() {
   const ambiances = createAmbiances(data, {low});
   scene.add(ambiances.group);
   // La chapelle Notre-Dame de la Motte, modèle détaillé (chapelle.js).
-  const chapelle = createChapelle(data, {low});
+  const chapelle = createChapelle(data, {low,shared:terrain.shared});
+  const belvedere=creerBelvedere(scene,data,low,terrain.shared);
   scene.add(chapelle.group);
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
@@ -436,6 +438,7 @@ async function start() {
     perf.t('base', () => base.update(dt, camera, weather));
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     chapelle.update(weather.state.night || 0);
+    belvedere(camera.position);
     perf.t('ambiances', () => ambiances.update(dt, camera, weather));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));

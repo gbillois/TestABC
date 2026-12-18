@@ -141,10 +141,10 @@ export function createViews(data) {
     {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 21, z: dc[1] - 6, heading: 104, pitch: -5, fov: 62},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
     // (la chapelle au premier plan, vue de trois quarts et d'un peu haut, le lac et Vaivre au loin — capture du propriétaire)
-    {id: 'motte', label: 'La chapelle de la Motte', mode: 'vol', x: 2695, z: 552, y: 177.6, heading: 305, pitch: -12.5, fov: 55},
-    // Sur le parvis de la chapelle Notre-Dame de la Motte (chapelle.js), au sud, face à l'arc qui regarde la vieille ville ;
+    {id: 'motte', label: 'La chapelle de la Motte', mode: 'vol', x: 2695, z: 552, y: 177.6, heading: 305, pitch: -9.5, fov: 57},
+    // Sur le parvis de la chapelle Notre-Dame de la Motte (chapelle.js), au débouché du belvédère, face à l'arc ;
     // soleil du matin sur cette face.
-    {id: 'chapelle', label: 'La chapelle de la Motte', mode: 'pied', x: 2663, z: 537.2, heading: 337, pitch: 16, fov: 66,
+    {id: 'chapelle', label: 'La chapelle de la Motte', mode: 'pied', x: 2667.54, z: 530.01, heading: 296.5, pitch: 24, fov: 68,
       ambiance: {date: '2026-06-20', h: 10.5, sky: 'cumulus', wind: 2, from: 270}},
   ];
 }

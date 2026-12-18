@@ -1,3 +1,4 @@
+import {surMotte} from './relief-motte.js';
 import {ombrageGLSL} from './ombrage.js';
 // Herbe en 3D autour du promeneur : des dizaines de milliers de brins posés sur le relief IGN,
 // plus denses à courte distance. Ils ondulent au vent du lac. Comme sur la photo n° 1
@@ -179,6 +180,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   };
 
   function grassy(x, z) {
+    if(surMotte(x,z))return data.motte.herbe?.(x,z)??null;
     if(x>995&&x<1056&&z>138&&z<204){
       const u=barrage.u(x,z),v=barrage.v(x,z);
       if((Math.abs(u)<16.23&&Math.abs(v)<1.02)||distanceMur(u,v)<.49)return null;
@@ -266,7 +268,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         const x = Math.fround((i + u) * taille), z = Math.fround((j + v) * taille);
         // Aux bordures le centre d'une case de 25 cm peut être sur la
         // pelouse alors que le pied réel du brin se trouve sur la dalle.
-        if (covered(x,z)) continue;
+        if (covered(x,z)||surMotte(x,z)&&!data.motte.herbe?.(x,z)) continue;
         const seed = hash(i, j, 1703 * (index+1) + k);
         const a = count++ * 4;
         B[a] = x; B[a+1] = z; B[a+2] = data.groundAt(x, z);

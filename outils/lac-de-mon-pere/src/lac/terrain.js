@@ -10,6 +10,8 @@ import {litGLSL,litRiviere} from './lit.js';
 import {carteAssises,ombrePiedGLSL} from './assises.js';
 import {aggregate,pavementGLSL} from './surfaces.js';
 import {dansBassin} from './ludolac-modele.js';
+import {reliefMotte} from './sol-motte.js';
+import {surMotte} from './relief-motte.js';
 import {raccordPlage} from './dock.js';
 
 const order = ['lake', 'near', 'far'];
@@ -150,6 +152,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     let ymin=Infinity,ymax=-Infinity;
     for(let j=z0;j<z1;j++)for(let i=x0;i<x1;i++){
       const a=i+j*w,b=a+1,c=a+w,d=c+1;
+      if(g.motte&&surMotte(pos[a*3],pos[a*3+2])&&surMotte(pos[d*3],pos[d*3+2]))continue;
       if(inner&&pos[a*3]>inner.x0+inner.cell&&pos[d*3]<inner.x1-inner.cell&&
         pos[a*3+2]>inner.z0+inner.cell&&pos[d*3+2]<inner.z1-inner.cell)continue;
       const A=pos[a*3+1],B=pos[b*3+1],C=pos[c*3+1],D=pos[d*3+1];
@@ -298,6 +301,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     const g = data.levels[name];
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
     const stride = name === 'far' ? (low ? 5 : 3) : name === 'near' ? (low ? 3 : 2) : 1;
+    g.motte?.raccorder(stride);
     const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low,true,0,name==='lake'?data.accotements:null);
     // Niveaux de détail du lac : la grève affinée (×16 triangles par case) près de la caméra, la grille simple au-delà de
     // 110 m (mêmes sommets sur les bords des cases : pas de fente). Le reflet du lac en profite aussi.
@@ -647,9 +651,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       paires.push({fin: mesh, loin, c: geo.boundingSphere.center, r: geo.boundingSphere.radius});
     });
   });
+  const sommet=reliefMotte(data,group,shared,orthoVoisine,low);
   group.add(shoreDetail(data,low,shore.at));
   // Choix du détail de chaque tuile du lac : la distance de la caméra au bord de la tuile (sa sphère englobante).
   function lod(camera) {
+    sommet(camera.position);
     const p = camera.position;
     for (const t of paires) {
       const near = Math.hypot(p.x - t.c.x, p.z - t.c.z) - t.r < 110;

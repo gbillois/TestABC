@@ -572,6 +572,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   bAction.onclick = e => {
     e.currentTarget.blur();
     if (!action) return;
+    if (action.sommet) {
+      stop();aller('chapelle');majAction();return;
+    }
     if (action.debarquer) {
       // Le bateau peut avoir avancé ou changé depuis le dernier relevé.
       // Refaire la mesure au clic pour garantir le retour à bord.
@@ -620,6 +623,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
         if (p) a = {type: p.type, texte: 'Prendre ' + p.nom};
       }
     }
+    if(c.mode==='vol' && $('view').value==='motte' && $('ecranSimple').hidden &&
+      Math.hypot(c.x-2658,c.z-524)<102) a={sommet:true,texte:'Visiter le sommet à pied'};
     action = a;
     bAction.hidden = !a || $('meteoBarre')?.hidden === false;   // (pas par-dessus la barre MÉTÉO)
     if (a && bAction.lastElementChild.textContent !== a.texte) bAction.lastElementChild.textContent = a.texte;

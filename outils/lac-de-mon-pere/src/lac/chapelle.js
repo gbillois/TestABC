@@ -8,13 +8,14 @@
 // oculus aveugle ; des pinacles coiffés d'ardoise aux quatre angles ; des toits en croix d'où monte une flèche octogonale
 // d'ardoise (boule de cuivre et croix de fer forgé, 28 m au-dessus du parvis). Dedans, sous un plafond à caissons ocre,
 // la Vierge de bronze peint en blanc (3,5 m, fonderies du Val d'Osne) sur un haut piédestal, derrière des grilles
-// gothiques. Le tout sur un emmarchement de pierre, au milieu d'un parvis gravillonné bordé d'une barrière de bois.
+// gothiques. Le tout sur un emmarchement de pierre, au milieu d'un parvis gravillonné bordé de garde-corps.
 // Mesures relevées sur l'élévation de 2013 à 0,0164 m par pixel : l'échelle tombe juste à la fois sur la largeur du
 // soubassement (9,3 m, comme l'emprise), sur la hauteur des murs (12,8 m, comme la BD TOPO) et sur la statue (3,5 m).
 // Enduit crème depuis la restauration (avant : gris), ardoise gris bleu, intérieur ocre jaune.
-// Coût : quatre appels de dessin (pierre et enduit, ardoise et zinc, fer, gravier), quelques milliers de triangles ;
+// Coût : trois appels de dessin (pierre et enduit, ardoise et zinc, fer), quelques milliers de triangles ;
 // matériaux standard, donc reflet dans le lac, neige et pluie (weatherizeScene) sans rien de plus.
 import * as T from 'three';
+import {PARVIS} from './relief-motte.js';
 
 // ---------------------------------------------------------------- mesures (m, repère local de l'édicule)
 // x : le long du petit côté de l'emprise (vers l'est-nord-est), z : le long du grand côté (vers le sud-sud-est),
@@ -31,7 +32,7 @@ export const CHAPELLE = {
   pinacle: [14.6, 15.3, 16.8],
   fleche: [14.5, 23.9, 2.0], // pied, pointe, rayon au pied (octogone)
   croix: 27.6,
-  marches: 5, contre: .17, giron: .4, palier: .6,
+  marches: 5, contre: .18, giron: .296, palier: .185,
 };
 const C = CHAPELLE;
 C.gx = C.B - C.ret - 1.55;   // demi-largeur des pignons des faces ±x (3,1 m : sommet à 17,2 m)
@@ -57,14 +58,9 @@ export function chapelleRepere(data) {
   const theta = Math.atan2(sz, sx) / 4;            // angle du côté x local (rad, depuis l'est vers le sud)
   const ux = Math.cos(theta), uz = Math.sin(theta); // axe x local dans le jeu
   const toWorld = (x, z) => [cx + x * ux - z * uz, cz + x * uz + z * ux];
-  // Parvis : 15 cm au-dessus du point le plus haut du relief sous l'emmarchement (le sommet est arrondi).
-  const R = C.palier + C.marches * C.giron;
-  let top = -Infinity;
-  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
-    const [x, z] = toWorld((C.A + R) * i / 4, (C.B + R) * j / 4);
-    top = Math.max(top, data.heightAt(x, z));
-  }
-  return {cx, cz, theta, ux, uz, y0: top + .15, toWorld, rotY: -theta};
+  // Six hauteurs de marche à partir du repère de la plateforme.
+  const top=PARVIS+(C.marches+1)*C.contre+.034;
+  return {cx, cz, theta, ux, uz, y0: top, toWorld, rotY: -theta};
 }
 
 // ---------------------------------------------------------------- géométrie
@@ -132,7 +128,7 @@ const extrude = (pts, depth, holes = []) => {
 // Prisme triangulaire (pignon, petit toit) : base de -g à g, hauteur h, épaisseur d le long de z.
 const triangle = (g, h, d) => extrude([[-g, 0], [g, 0], [0, h]], d);
 
-export function createChapelle(data, {low = false} = {}) {
+export function createChapelle(data, {low = false, shared} = {}) {
   const R = chapelleRepere(data);
   const group = new T.Group();
   group.name = 'chapelle';
@@ -145,10 +141,17 @@ export function createChapelle(data, {low = false} = {}) {
   const ENDUIT = srgb(.93, .89, .77), MOULURE = srgb(.95, .92, .81), OCRE = srgb(.82, .62, .36), CAISSON = srgb(.93, .85, .6);
   const TAILLE = srgb(.79, .77, .71), MARCHE = srgb(.69, .67, .62), STATUE = srgb(.9, .9, .87);
   const ARDOISE = srgb(.2, .215, .245), ZINC = srgb(.56, .59, .62), FER = srgb(.07, .072, .075), BRONZE = srgb(.24, .27, .22);
-  const BOIS = srgb(.33, .25, .18), GRAVIER = srgb(.76, .73, .66), OR = srgb(.83, .66, .3);
+  const OR = srgb(.83, .66, .3);
 
-  const pierre = new Lot(), ardoise = new Lot(), fer = new Lot(), sol = new Lot();
+  const pierre = new Lot(), ardoise = new Lot(), fer = new Lot();
   const {A, B, ret, socle, ox, oz, naissance, clef, mur, pente} = C;
+  data.motte.marche=(x,z)=>{
+    const dx=x-R.cx,dz=z-R.cz;
+    if(Math.abs(dx)>9||Math.abs(dz)>9)return null;
+    const d=Math.max(Math.abs(dx*R.ux+dz*R.uz)-A,Math.abs(dz*R.ux-dx*R.uz)-B);
+    const n=Math.max(0,Math.ceil((d-C.palier)/C.giron));
+    return n<=C.marches?R.y0-n*C.contre:null;
+  };
   const a = A - ret, b = B - ret;                    // demi-côtés de l'enduit
   const K = {enduit: 0, taille: 1, dedans: 2, statue: 3, bois: 4};
 
@@ -166,7 +169,7 @@ export function createChapelle(data, {low = false} = {}) {
     const x0 = ox, z0 = oz, w = A - x0, d = B - z0;
     for (let y = 0, i = 0; y < socle - .01; y += .5, i++) {
       const h = Math.min(.5, socle - y), inset = i % 2 ? .012 : 0;
-      const g = new T.BoxGeometry(w - inset * 2 + (i % 2 ? 0 : .0), h - .015, d - inset * 2);
+      const g = new T.BoxGeometry(w - inset * 2, h, d - inset * 2);
       const tone = TAILLE.clone().multiplyScalar(.95 + .08 * rnd());
       pierre.add(g, tone, {m: at(sx * (x0 + w / 2), y + h / 2, sz * (z0 + d / 2)), kind: K.taille});
     }
@@ -357,22 +360,23 @@ export function createChapelle(data, {low = false} = {}) {
   }
 
   // ---- grilles gothiques de fer forgé (2,2 m) entre les blocs du soubassement
-  if (!low) for (let f = 0; f < 4; f++) {
+  const PATINE=srgb(.52,.635,.582);
+  for (let f = 0; f < 4; f++) {
     const alongX = f % 2 === 0, half = alongX ? oz : ox, off = (alongX ? A : B) - .35;
     const base = M4().makeRotationY([Math.PI / 2, 0, -Math.PI / 2, Math.PI][f]);
-    for (const y of [.12, 1.75, 2.0]) fer.add(new T.BoxGeometry(2 * half, .05, .04), FER, {m: base.clone().multiply(at(0, y, off))});
+    for (const y of [.12, 1.75, 2.0]) fer.add(new T.BoxGeometry(2 * half, .05, .04), PATINE, {m: base.clone().multiply(at(0, y, off))});
     const n = Math.round(2 * half / .14);
     for (let i = 0; i <= n; i++) {
       const u = -half + 2 * half * i / n, tall = i % 3 === 0 ? 2.45 : 2.2;
-      fer.add(new T.BoxGeometry(.028, tall, .028), FER, {m: base.clone().multiply(at(u, tall / 2, off))});
-      const tip = new T.ConeGeometry(.045, .16, 4); fer.add(tip, FER, {m: base.clone().multiply(at(u, tall + .07, off))});
+      fer.add(new T.BoxGeometry(.028, tall, .028), PATINE, {m: base.clone().multiply(at(u, tall / 2, off))});
+      const tip = new T.ConeGeometry(.045, .16, 4); fer.add(tip, PATINE, {m: base.clone().multiply(at(u, tall + .07, off))});
     }
     // arceaux brisés entre les montants hauts (le dessin gothique de la grille)
-    for (let i = 0; i + 3 <= n; i += 3) {
+    if(!low) for (let i = 0; i + 3 <= n; i += 3) {
       const u0 = -half + 2 * half * i / n, u1 = -half + 2 * half * (i + 3) / n;
       const arc = ogive(u1 - u0, 1.8, .3).map(([x, y]) => new T.Vector3(x + (u0 + u1) / 2, y, 0));
       const tube = new T.TubeGeometry(new T.CatmullRomCurve3(arc), 8, .014, 3);
-      fer.add(tube, FER, {m: base.clone().multiply(at(0, 0, off))});
+      fer.add(tube, PATINE, {m: base.clone().multiply(at(0, 0, off))});
     }
   }
 
@@ -391,71 +395,17 @@ export function createChapelle(data, {low = false} = {}) {
     }
   }
 
-  // ---- parvis gravillonné drapé sur le relief (orthophoto : plage claire qui s'étire vers le sud-est, vers la
-  // table d'orientation et le belvédère au-dessus de la grotte)
-  {
-    const X0 = -9, X1 = 9, Z0 = -8, Z1 = 15, st = low ? 1.5 : .75;
-    const inside = (x, z) => {
-      const rx = x < 0 ? -x / -X0 : x / X1, rz = z < 0 ? -z / -Z0 : z / Z1;
-      return Math.pow(Math.abs(rx), 3) + Math.pow(Math.abs(rz), 3) < 1;
-    };
-    const nx = Math.round((X1 - X0) / st), nz = Math.round((Z1 - Z0) / st);
-    const pos = [], col = [], tmp = new T.Color();
-    const Rm = C.palier + C.marches * C.giron;
-    const vtx = (x, z) => {
-      const [wx, wz] = R.toWorld(x, z);
-      // (hors de l'emmarchement, le gravier épouse le relief à 6 cm au-dessus)
-      return [x, data.heightAt(wx, wz) - R.y0 + .06, z];
-    };
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const x = X0 + i * st, z = Z0 + j * st, xc = x + st / 2, zc = z + st / 2;
-      if (!inside(xc, zc) || (Math.abs(xc) < A + Rm - .1 && Math.abs(zc) < B + Rm - .1)) continue;
-      const q = [vtx(x, z), vtx(x, z + st), vtx(x + st, z + st), vtx(x + st, z)];
-      for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) {
-        pos.push(...v);
-        const n = Math.sin(v[0] * 3.1 + v[2] * 1.7) * Math.sin(v[2] * 2.3 - v[0] * .9);
-        tmp.copy(GRAVIER).multiplyScalar(.9 + .08 * n + .05 * rnd());
-        col.push(tmp.r, tmp.g, tmp.b);
-      }
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    sol.add(geo, (c) => GRAVIER, {flat: true});
-    // la couleur par sommet est plus riche que celle du Lot : on la remet
-    sol.c = col;
-    // barrière de bois (poteaux et deux lisses) au bord du parvis, ouverte au nord-ouest (chemin goudronné) et au sud
-    const fence = [];
-    for (let t = 0; t < 1; t += 1 / 64) {
-      const ang = t * Math.PI * 2, cs = Math.cos(ang), sn = Math.sin(ang);
-      const e = (u) => Math.sign(u) * Math.pow(Math.abs(u), 2 / 3);
-      fence.push([e(cs) * (cs < 0 ? -X0 : X1) * .97, e(sn) * (sn < 0 ? -Z0 : Z1) * .97]);
-    }
-    for (let i = 0; i < fence.length; i++) {
-      const [x1, z1] = fence[i], [x2, z2] = fence[(i + 1) % fence.length];
-      const ang = Math.atan2(z1 + z2, x1 + x2);
-      if (Math.abs(ang + 2.0) < .4 || Math.abs(ang - 1.86) < .25) continue;  // passages
-      const y1 = vtx(x1, z1)[1], y2 = vtx(x2, z2)[1], L = Math.hypot(x2 - x1, z2 - z1);
-      pierre.add(new T.BoxGeometry(.12, 1.2, .12), BOIS, {m: at(x1, y1 + .5, z1), kind: K.bois});
-      for (const hh of [.45, .95]) {
-        const m = at((x1 + x2) / 2, (y1 + y2) / 2 + hh, (z1 + z2) / 2).multiply(M4().makeRotationY(-Math.atan2(z2 - z1, x2 - x1)))
-          .multiply(M4().makeRotationZ(Math.atan2(y2 - y1, L)));
-        pierre.add(new T.BoxGeometry(L + .1, .09, .06), BOIS, {m, kind: K.bois});
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- matières
   const uni = {nuit: {value: 0}};
   const patch = (mat, frag) => {
     mat.onBeforeCompile = sh => {
       sh.uniforms.uNuit = uni.nuit;
+      sh.uniforms.gritMotte = shared.gritMap;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute float kind;\nvarying float vKind;\nvarying vec3 vLoc;\nvarying vec3 vNl;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind;\nvLoc = position;\nvNl = normal;');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNuit;\nvarying float vKind;\nvarying vec3 vLoc;\nvarying vec3 vNl;\n' +
+        .replace('#include <common>', '#include <common>\nuniform sampler2D gritMotte; uniform float uNuit;\nvarying float vKind;\nvarying vec3 vLoc;\nvarying vec3 vNl;\n' +
           'float hc(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + frag.color)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (frag.emissive || ''));
@@ -468,26 +418,34 @@ export function createChapelle(data, {low = false} = {}) {
       // coordonnées dans le plan de la face : (u, v) pour un mur, (x, z) pour un dessus
       vec3 an = abs(vNl);
       vec2 q = an.y > .7 ? vLoc.xz : vec2(an.x > an.z ? vLoc.z : vLoc.x, vLoc.y);
+      vec3 pores=texture2D(gritMotte,q*.446).rgb;
+      vec3 humidite=texture2D(gritMotte,q*.109+vec2(.417,.587)).rgb;
       float px = max(fwidth(q.x), fwidth(q.y));
       float far = 1. - smoothstep(.03, .09, px);
       vec3 c = diffuseColor.rgb;
       if (vKind > .5 && vKind < 1.5) {
         // pierre de taille : joints d'assise tous les 0,5 m, joints montants décalés d'une assise à l'autre
         float row = floor(q.y / .5);
-        float jx = abs(fract(q.x / .9 + .5 * mod(row, 2.)) - .5) * .9;
+        float jx = abs(fract(q.x / .9 + .5 * mod(row, 2.) + .5) - .5) * .9;
         float jy = abs(fract(q.y / .5) - .5) * .5;
         float j = 1. - smoothstep(.006, .006 + px, min(.25 - jy, jx));
         if (an.y > .7) j = 1. - smoothstep(.006, .006 + px, abs(fract(q.x / .6) - .5) * .6);
         c *= mix(1., .9 + .2 * hc(floor(vec2(q.x / .9 + .5 * mod(row, 2.), row))), far);
-        c = mix(c, c * .62, j * far);
+        c = mix(c, c * .74, j * far);
       } else if (vKind < .5) {
         // enduit : taches légères et coulures grises sous les saillies, salissure au pied
-        float n = hc(floor(q * 1.7)) * .5 + hc(floor(q * 4.3)) * .5;
+        float n = texture2D(gritMotte,q*vec2(.17,.032)).g;
         c *= mix(1., .96 + .06 * n, far);
         c *= .9 + .1 * smoothstep(3., 4.5, vLoc.y);
       } else if (vKind > 3.5) {
         // bois de la barrière : fil du bois
         c *= .85 + .3 * hc(vec2(floor(q.y * 9.), floor(q.x * 2.)));
+      }
+      if (vKind < 1.5) {
+        float patine = (1.-smoothstep(-.86,.42,vLoc.y+humidite.r*.53-.25));
+        float terre = smoothstep(.47,.67,humidite.g+.12*pores.r)*patine;
+        c *= .807 + .236*pores.b + .15*humidite.g;
+        c *= mix(vec3(1.),vec3(.69,.728,.556), terre);
       }
       diffuseColor.rgb = c;
     }`,
@@ -523,14 +481,11 @@ export function createChapelle(data, {low = false} = {}) {
   });
   const matFer = new T.MeshStandardMaterial({vertexColors: true, roughness: .42, metalness: .65, name: 'fer'});
   matFer.userData.gloss = .5;
-  const matSol = new T.MeshStandardMaterial({vertexColors: true, roughness: .97, name: 'gravier',
-    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2});
-
   for (const [lot, mat, name] of [[pierre, matPierre, 'chapelle-pierre'], [ardoise, matArdoise, 'chapelle-ardoise'],
-    [fer, matFer, 'chapelle-fer'], [sol, matSol, 'chapelle-parvis']]) {
+    [fer, matFer, 'chapelle-fer']]) {
     const mesh = new T.Mesh(lot.geometry(), mat);
     mesh.name = name;
-    mesh.castShadow = name !== 'chapelle-parvis';
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }

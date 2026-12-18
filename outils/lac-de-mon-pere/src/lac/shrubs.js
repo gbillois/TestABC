@@ -87,3 +87,31 @@ export function plantShrubs(group, list, low) {
     mesh.userData.sansContact=true;
   }
 }
+
+// Chaque instance pointe dans la direction de la pousse, pas vers la caméra.
+export function pousse(){
+  const pos=[],nrm=[],col=[];
+  function feuille(t,l,h,d){
+    const v=(x,y,z)=>new T.Vector3(x,y,z);
+    const pied=v(0,t,0),tip=v(l,t+h,d),mid=v(.46*l,t+h*.75,d*.48);
+    const droite=v(-d,0,l).normalize().multiplyScalar(.021);
+    const dir=v(3*l,.74,3*d).normalize();
+    for(const s of [-1,1]){
+      const bord=mid.clone().addScaledVector(droite,s);
+      bord.y-=.01;
+      const n=dir.clone().addScaledVector(droite,s*16).normalize();
+      for(const [p,k] of [[pied,.42+t*2],[bord,.83+t*2],[tip,1.2+t*2]]){
+        pos.push(...p.toArray());nrm.push(...n.toArray());col.push(k*.97,k,.89*k);
+      }
+    }
+  }
+  for(let i=0;i<4;i++){
+    const t=i*.035, a=i*1.72;
+    const dx=Math.cos(a)*(.085-t*.26), dz=Math.sin(a)*(.088-t*.28);
+    feuille(t,dx,.05,dz);feuille(t,-dx,.049,-dz);
+  }
+  const geo=new T.BufferGeometry();
+  for(const [key,arr] of [['position',pos],['normal',nrm],['color',col]])
+    geo.setAttribute(key,new T.Float32BufferAttribute(arr,3));
+  return geo;
+}

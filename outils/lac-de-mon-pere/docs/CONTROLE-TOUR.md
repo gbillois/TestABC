@@ -93,3 +93,13 @@ Le sens de refoulement du portail sur le côté sud est déduit de la place disp
 - [Base de voile](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/la-base-de-voile.html), [Ludolac](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/le-ludolac.html), [tour du lac](https://www.vesoul.fr/sortir-bouger-se-divertir/espace-de-loisirs-du-lac/le-lac.html) et maquettes fournies avec les références. Les photographies privées restent hors du dépôt.
 
 © IGN, Licence Ouverte 2.0. © contributeurs OpenStreetMap, ODbL.
+
+## La Motte à pied
+
+Dans **Aller à → La Motte**, la vue d'ensemble garde la chapelle et le lac dans le cadre. **Visiter le sommet à pied** place le joueur au débouché du belvédère. Les liens directs sont `?view=motte` et `?view=chapelle`.
+
+La [fiche du site classé](https://www.donnees.franche-comte.developpement-durable.gouv.fr/infos_geo/fiches_cartes/sites/sites_fiches/Fiche_SC0190.pdf#page=2), la [vue aérienne IGN](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:2154&BBOX=936580,6730058,936780,6730258&WIDTH=1000&HEIGHT=1000&FORMAT=image%2Fjpeg), la [visite du sommet](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=47.6291867,6.1524444&heading=321&pitch=7) et les [photos de Haute-Saône Tourisme](https://en.hautesaonetourisme.com/offers/la-motte-vesoul-en-4912361/) servent de références visuelles. Les gravures, l'intérieur de la grotte, les hauteurs du mobilier et le dessin des grilles sont des interprétations. L'ouverture de la grotte et le dessous du belvédère sont modélisés séparément car le relief ne peut représenter un surplomb.
+
+- `python3 tools/motte.py` produit `data/motte.bin` à partir des modèles de terrain et de hauteur du LiDAR HD IGN. Deux grilles emboîtées couvrent 288 m de côté au pas de 2 m et 120 m au pas de 50 cm. Le filtrage conserve 498 cimes, sans déduire une essence ou un nombre exact de troncs. Le relief fin et les matériaux de proximité ne sont activés qu'à l'approche du sommet.
+- Les tracés de `src/lac/motte-traces.json` reprennent les chemins et la clôture [© contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL, dont les objets [35234232](https://www.openstreetmap.org/way/35234232) et [1436387728](https://www.openstreetmap.org/way/1436387728). Les contours sont ajustés sur la BD ORTHO.
+- `node tools/controle-motte.cjs` et sa variante `--leger` testent le trajet d'accès, les hauteurs de marche de la chapelle et de la grotte, les contacts de la terrasse et le raccord des 79 106 sommets de la géométrie rapprochée. Les mailles grossières masquées sous la grille centrale sont exclues de la comparaison.

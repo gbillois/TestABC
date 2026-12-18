@@ -70,7 +70,8 @@ export function creerContacts(){
   }
   function triangle(a,b,c,nom){
     const bas=min(a.y,b.y,c.y),haut=max(a.y,b.y,c.y);
-    if(haut<.19||bas>11||haut-bas<.004)return;
+    // Le sommet de la Motte se trouve 162 m au-dessus du lac.
+    if(haut<.19||(bas>11&&a.x<2500)||haut-bas<.004)return;
     const u=b.x-a.x,v=b.y-a.y,w=b.z-a.z,x=c.x-a.x,y=c.y-a.y,z=c.z-a.z;
     // Faces pratiquement horizontales : déjà prises en compte par le
     // sol de marche. Garder les chants des plateaux et les dossiers.
@@ -124,8 +125,8 @@ export function creerContacts(){
     mat.makeScale(...taille).setPosition(...centre).premultiply(pose);
     maillage({geometry:cube},mat,id);
   }
-  function tronc(x,y,z,r,h) {
-    ranger(disques,{x,y,z,r,h},x-r,z-r,x+r,z+r);
+  function tronc(x,y,z,r,h,nom='arbre') {
+    ranger(disques,{x,y,z,r,h,nom},x-r,z-r,x+r,z+r);
     fixes++;
   }
   // Même mise à l'échelle et même rotation que le bois rendu. Le
@@ -210,7 +211,7 @@ export function creerContacts(){
     const troncs=disques.get(cell);
     if(troncs)for(const o of troncs){
       if(o.y+o.h<bas||o.y>haut)continue;
-      if(o.dx==null)segment(o.x,o.z,0,0,o.r,'arbre');
+      if(o.dx==null)segment(o.x,o.z,0,0,o.r,o.nom);
       else {
         const debut=o.h>1e-6?max(0,(bas-o.y)/o.h):0;
         const fin=o.h>1e-6?min(1,(haut-o.y)/o.h):1;
