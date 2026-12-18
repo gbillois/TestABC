@@ -12,26 +12,37 @@ export const BRAS = [
   [972,279,14],[982,287,14],[992,287,9],[1006,284,6],
 ];
 
-// Tronçon permanent étroit distinct du grand méandre (BD TOPO,
-// troncon_hydrographique). On s'arrête à la lisière du marais.
-// La largeur de 2,4 m sous les frondaisons est une estimation.
-const brasEtroit = [[792,306],[802,313.2],[813.2,315.6],[824.4,313.3],[837.6,307.5],
-  [850.1,298.3],[858.5,288.8],[865.9,271.1],[871.4,257.5],[880.2,243.2],
-  [890,231.7],[902.1,226.5],[915,223.1],[921,221],[930,218],[935,213],
-  [943,203],[952,190],[958,181],[967,178],[977,179],[977,176],[988,164],[997,153],[1001,150]];
-function rives(axe, rayon) {
-  function bord([x,z],i,sens) {
+// Profils transversaux rééchantillonnés tous les 2,55 m dans le MNT
+// LiDAR HD. Les deux nappes principales sont bordées par leurs polygones
+// BD TOPO d'origine. Le contour des petits rus est déduit de leurs coupes.
+import {DIGUE, MARAIS, DERIVATION, SUD, LIAISON_OUEST, LIAISON_EST, FOSSE_EST} from './rus-ign.js';
+
+function rives(axe) {
+  function bord([x,z,rayon],i,sens) {
     const [xa,za]=axe[Math.max(0,i-1)], [xb,zb]=axe[Math.min(axe.length-1,i+1)];
     const k=rayon*sens/Math.hypot(xb-xa,zb-za);
     return [x-k*(zb-za),z+k*(xb-xa)];
   }
   return axe.map((p,i)=>bord(p,i,1)).concat(axe.map((p,i)=>bord(p,i,-1)).reverse());
 }
-const filet = rives(brasEtroit,1.2);
 
-// Profil simplifié en mètres par rapport au plan d'eau du jeu. Pente
-// longitudinale d'après RGE ALTI, sans prétention de relevé bathymétrique.
-const aval = x => Math.max(-1.28, Math.min(.38, -.85 + (x+350)*.00091));
+function transition(x,a,b){
+  const u=Math.min(1,Math.max(0,(x-a)/(b-a)));
+  return u*u*(3-2*u);
+}
+// Altitudes relatives à 215,70 m. Médianes des surfaces du MNT dans
+// les biefs, entre 5 et 32 m de l'ouvrage. Ces cotes de rendu ne sont
+// ni une hauteur réglementaire du barrage ni une mesure de profondeur.
+function aval(x,z) {
+  return -3.28+Math.min(x+172,0)*.00047+Math.max(0,Math.min(x+172,966))*.00019
+    +.18*transition(x,768,927)+.16*transition(z,-15,105)+.29646*transition(z,137,163);
+}
+const derivation=(x,z)=>aval(x,z)+.48*transition(z,171,264);
+// La partie en sous-bois est située en contrebas du chemin de crête.
+// Estimation quand les cimes ou le couvert riverain masquent l'eau.
+const digue=(x,z)=>-.62-.33*(1-transition(x,460,872))
+  -2.13*(1-transition(z,-227,-203))-1.83*transition(x,964,977);
+const marais=(x,z)=>-.62-.29*(1-transition(x,750,916))-2.12*(1-transition(z,-90,-70));
 
 // Repère du barrage (axe BD TOPO, en mètres). u suit le tablier vers
 // l'ouest, v le courant vers l'aval. Les contours hydrographiques
@@ -39,7 +50,7 @@ const aval = x => Math.max(-1.28, Math.min(.38, -.85 + (x+350)*.00091));
 const angle = Math.atan2(197.2-186.4,1018.2-1040.7);
 const tx = Math.cos(angle), tz = Math.sin(angle), cx = 1029.45, cz = 191.8;
 export const barrage = {
-  cx, cz, angle, tablier: 1.72, amont: .94, aval: aval(cx),
+  cx, cz, angle, tablier: 1.72, amont: -.05, aval: aval(cx,cz),
   versMonde: (u,v) => [cx+tx*u-tz*v, cz+tz*u+tx*v],
   u: (x,z) => (x-cx)*tx + (z-cz)*tz,
   v: (x,z) => (z-cz)*tx - (x-cx)*tz,
@@ -51,10 +62,16 @@ function seuil(points, x, z) {
   return [...points.slice(0,i+1),ouest,est,...points.slice(i+2)];
 }
 export const biefs = [
-  {points:seuil(BIEF_AVAL,1018.3,192.7), niveau:aval},
-  {points:seuil(BIEF_AMONT,1020.6,198.6), niveau:()=>barrage.amont},
-  {points:PETIT_BASSIN, niveau:()=>0},
-  {points:filet, niveau:x=>Math.max(0,(x-792)*.00165)},
+  {points:seuil(BIEF_AVAL,1018.3,192.7), niveau:aval, nom:'Durgeon'},
+  {points:seuil(BIEF_AMONT,1020.6,198.6), niveau:()=>barrage.amont, nom:'amont', haut:true},
+  {points:PETIT_BASSIN, niveau:()=>-.025, nom:'bassin', haut:true},
+  {points:rives(LIAISON_OUEST), niveau:x=>-.025*transition(x,1006,1013), nom:'liaison-ouest', haut:true},
+  {points:rives(LIAISON_EST), niveau:x=>-.025-.025*transition(x,1040,1049), nom:'liaison-est', haut:true},
+  {points:rives(DIGUE), niveau:digue, nom:'digue'},
+  {points:rives(DERIVATION), niveau:derivation, nom:'dérivation'},
+  {points:rives(SUD), niveau:(x,z)=>-1.98+.73*transition(z,306,610), nom:'sud'},
+  {points:rives(MARAIS), niveau:marais, nom:'marais'},
+  {points:rives(FOSSE_EST), niveau:(x,z)=>-.05-1.13*transition(z,224,190), nom:'fossé'},
 ];
 
 // Tester l'emprise de chaque bief indépendamment de l'altitude zéro du
@@ -86,7 +103,7 @@ export function niveauRiviere(x,z) {
     let dedans=false;
     for (const [a,b,c,d] of cotes)
       if ((b>z)!==(d>z) && x<a+(c-a)*(z-b)/(d-b)) dedans=!dedans;
-    if (dedans) return niveau(x);
+    if (dedans) return niveau(x,z);
   }
   return null;
 }
@@ -106,12 +123,16 @@ function creuser(g, points, niveau, ouvert=false) {
   const x = i => g.x0 + (i+.5)*g.cell, z = j => g.z0 + (j+.5)*g.cell;
   const col = v => Math.floor((v-g.x0)/g.cell), ligne = v => Math.floor((v-g.z0)/g.cell);
   const lignes = new Map(), bord = new Map();
+  const fin=!!g.influence;
+  // Le levé fin se raccorde au terrain lointain sur les cinq premiers
+  // mètres secs. Le bord varie de quelques centimètres avec le talus.
+  const marge=fin?5:3;
   for(let t=0;t<points.length;t++) {
     const [ax,az]=points[t], [bx,bz]=points[(t+1)%points.length];
     const dx=bx-ax, dz=bz-az, l2=dx*dx+dz*dz;
     if (!l2) continue;
-    const j0=Math.max(0,ligne(Math.min(az,bz)-3)), j1=Math.min(g.h-1,ligne(Math.max(az,bz)+3));
-    const i0=Math.max(0,col(Math.min(ax,bx)-3)), i1=Math.min(g.w-1,col(Math.max(ax,bx)+3));
+    const j0=Math.max(0,ligne(Math.min(az,bz)-marge)), j1=Math.min(g.h-1,ligne(Math.max(az,bz)+marge));
+    const i0=Math.max(0,col(Math.min(ax,bx)-marge)), i1=Math.min(g.w-1,col(Math.max(ax,bx)+marge));
     for(let j=j0; j<=j1;j++) {
       if ((az>z(j)) !== (bz>z(j))) {
         if(!lignes.has(j)) lignes.set(j,[]);
@@ -121,7 +142,7 @@ function creuser(g, points, niveau, ouvert=false) {
       for(let i=i0;i<=i1;i++) {
         const u=Math.max(0,Math.min(1,((x(i)-ax)*dx+(z(j)-az)*dz)/l2));
         const dd=(x(i)-ax-u*dx)**2 + (z(j)-az-u*dz)**2, k=j*g.w+i;
-        if(dd<9 && dd<(bord.get(k)??Infinity)) bord.set(k,dd);
+        if(dd<marge*marge && dd<(bord.get(k)??Infinity)) bord.set(k,dd);
       }
     }
   }
@@ -130,21 +151,30 @@ function creuser(g, points, niveau, ouvert=false) {
     for(let n=1;n<l.length;n+=2) for(let i=Math.max(0,col(l[n-1]));i<=Math.min(g.w-1,col(l[n]));i++) {
       if(x(i)<l[n-1] || x(i)>l[n]) continue;
       const k=j*g.w+i, d=Math.sqrt(bord.get(k)??9);
-      g.y[k]=niveau(x(i))-Math.min(.83,.065+.31*d);
+      const h=niveau(x(i),z(j));
+      const lit=h-Math.min(.94,.052+.272*d);
+      if(fin)g.influence[k]=1;
+      g.y[k]=g.humide[k]?Math.min(g.y[k],lit):lit;
+      g.humide[k]=1;
       bord.delete(k);
     }
   }
   for(const [k,dd] of bord) {
-    const i=k%g.w, d=Math.sqrt(dd), h=niveau(x(i));
+    if(g.humide[k])continue;
+    const i=k%g.w,j=Math.floor(k/g.w),d=Math.sqrt(dd),h=niveau(x(i),z(j));
     if(ouvert && x(i)<777) continue;
-    const rive=h+.32*d;
-    g.y[k]=Math.max(h+Math.min(.14,.28*d), Math.min(g.y[k],rive+.15*d*d));
+    if(fin)g.influence[k]=Math.max(g.influence[k],1-transition(d,2,5));
+    const pente=fin?.235:.32;
+    const rive=h+pente*d+.13*d*d;
+    g.y[k]=Math.max(h+Math.min(.12,.22*d),Math.min(g.y[k],rive));
   }
 }
 
-export function creuserRives(g) {
+function beds(g) {
+  g.humide=new Uint8Array(g.y.length);
   for(const {points,niveau} of biefs) creuser(g,points,niveau);
   creuser(g,BRAS_EST,()=>0,true);
+  delete g.humide;
   // Ne pas remonter une berge sur le seuil commun des deux biefs.
   // Les deux culées rejoignent le chemin à hauteur du tablier.
   for (let j=0; j<g.h; j++) {
@@ -155,6 +185,7 @@ export function creuserRives(g) {
       if (Math.abs(x-cx)>24) continue;
       const u=barrage.u(x,z), v=barrage.v(x,z), k=j*g.w+i;
       if (u>-14.45 && u<10.85 && v>-3.5 && v<5.5) g.y[k]=Math.min(g.y[k],barrage.aval-.45);
+      if(g.influence&&Math.abs(v)<6 && Math.abs(u)<16)g.influence[k]=1;
       const d=Math.hypot(u-(u<0?-16:15),v);
       if(d<5 && (u<-14.3 || u>11)) g.y[k]+= (barrage.tablier-.04-g.y[k])*Math.min(1,(5-d)*.37);
     }
@@ -170,4 +201,36 @@ export function creuserRives(g) {
       g.y[k]=Math.min(g.y[k],-.8+.16*Math.abs(z-342));
     }
   }
+}
+
+// L'échantillonnage à 50 cm reste local aux berges. Tous les sommets
+// d'une arête commune avec une maille de 2 m restent sur cette arête.
+export function creuserRives(g,donnees,sample) {
+  beds(g);
+  const [x0,z0,w,h]=donnees;
+  if((w-1)%4||(h-1)%4||donnees.length!==4+w*h)throw Error('Grille de berges incomplète');
+  const y=Float32Array.from(donnees.subarray(4),v=>v*.01);
+  const fin={x0:x0-.25,z0:z0-.25,x1:x0+.5*w-.25,z1:z0+.5*h-.25,w,h,cell:.5,y,
+    influence:new Float32Array(w*h)};
+  beds(fin);
+  const masque=new Uint8Array(g.y.length);
+  const depart=(x0-g.x0)*.5-.5+((z0-g.z0)*.5-.5)*g.w;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const k=j*w+i, x=x0+i*.5,z=z0+j*.5;
+    const a=fin.influence[k]*transition(Math.min(x-x0,z-z0,fin.x1-x,fin.z1-z),1.5,9.5);
+    const base=sample(g,x,z,true);
+    const grain=.026*Math.sin(2.31*x+3.45*z)+.016*Math.cos(4*x-1.42*z)+.036*Math.sin(x*1.93-z*1.03);
+    y[k]=base+a*(y[k]-base+grain);
+    fin.influence[k]=a;
+  }
+  for(let j=0;j<h;j+=4)for(let i=0;i<w;i+=4){
+    const a=depart+i/4+j/4*g.w;
+    g.y[a]=y[j*w+i];
+    if(i===w-1||j===h-1)continue;
+    for(let dz=0;dz<=4;dz++)for(let dx=0;dx<=4;dx++){
+      if(fin.influence[(j+dz)*w+i+dx]>.0001)masque[a]=1;
+    }
+  }
+  delete fin.influence;
+  g.berges={fin,masque};
 }

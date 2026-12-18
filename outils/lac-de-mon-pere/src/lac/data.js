@@ -110,8 +110,12 @@ function aplanirLudolac(grilles, h0) {
 export async function loadData(progress) {
   const meta = await (await fetch(url('lake.json'))).json();
   progress?.(.1, 'Relief IGN du lac');
-  const [centre, near, far] = await Promise.all(['lake', 'near', 'far'].map(k =>
-    grid(`${k}_dem.bin`, meta.levels[k], meta)));
+  const berges=fetch(url('berges.bin')).then(async r=>{
+    if(!r.ok)throw Error('Relief des berges indisponible');
+    return new Int16Array(await r.arrayBuffer());
+  });
+  const [centre,near,far,lit]=await Promise.all([
+    ...['lake','near','far'].map(k=>grid(`${k}_dem.bin`,meta.levels[k],meta)),berges]);
   progress?.(.2, 'Bâtiments de la BD TOPO');
   const buildings = await (await fetch(url('buildings.json'))).json();
   const lake = prolonger(centre,near);
@@ -124,7 +128,7 @@ export async function loadData(progress) {
     const min = x===453 ? .22 : z<=40 ? .14 : z===42 ? .07 : -.075;
     lake.y[k] = Math.max(min, lake.y[k]);
   }
-  creuserRives(lake);
+  creuserRives(lake,lit,sampleGrid);
   const lacEtBras = baiePlage(lake,avecBras(meta.lake));
   calerPlage(lake);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
@@ -169,7 +173,13 @@ export async function loadData(progress) {
     }
   }
   const levels = {lake, near, far};
-  const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
-  const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);
+  const {fin,masque}=lake.berges;
+  function local(x,z) {
+    if(x<fin.x0||z<fin.z0||x>=fin.x1||z>=fin.z1)return lake;
+    const i=Math.floor((x-lake.x0)*.5-.5),j=Math.floor((z-lake.z0)*.5-.5);
+    return masque[i+j*lake.w]?fin:lake;
+  }
+  const heightAt = (x, z) => sampleGrid(local(x,z), x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
+  const groundAt = (x,z) => sampleGrid(local(x,z),x,z,true) ?? heightAt(x,z);
   return {meta, levels, lacEtBras, buildings, heightAt, groundAt, url, ludoSol, surDalle, dansBassin, niveauRiviere};
 }

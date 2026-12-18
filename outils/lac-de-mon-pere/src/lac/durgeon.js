@@ -63,7 +63,7 @@ export function createDurgeon(data, {low} = {}) {
     const shape = new T.Shape(points.map(([x,z])=>new T.Vector2(x,-z)));
     const geo = new T.ShapeGeometry(shape).rotateX(-Math.PI/2);
     const pos = geo.attributes.position;
-    for(let i=0;i<pos.count;i++) pos.setY(i,niveau(pos.getX(i)));
+    for(let i=0;i<pos.count;i++) pos.setY(i,niveau(pos.getX(i),pos.getZ(i)));
     geo.computeVertexNormals();
     const m = new T.Mesh(geo,eau);
     m.name='durgeon-bief';

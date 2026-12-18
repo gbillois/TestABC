@@ -49,6 +49,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
   if(stride===1&&fin)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
     const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
     if(accotements?.affiner(g.x0+(i+.5)*g.cell,g.z0+(j+.5)*g.cell)){shore[k]=2;talus++;}
+    else if(g.berges?.masque[k]){shore[k]=3;subdivide++;}
     else if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
   }
   const pas=accotements?.n ?? 1;
@@ -93,7 +94,11 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
         const y=(1-v)*(A+(B-A)*u)+v*(C+(D-C)*u);
         const noise=.037*Math.sin(6*x+4*z)+.028*Math.cos(11*x-8*z)+.02*Math.sin(3*x+z*2);
         pos[k*3]=x;
-        pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
+        if(shore[a]===3){
+          const lit=g.berges.fin;
+          pos[k*3+1]=lit.y[Math.round((z-lit.z0)*2-.5)*lit.w+Math.round((x-lit.x0)*2-.5)];
+          ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
+        } else pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
         pos[k*3+2]=z;
         uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
       }
