@@ -38,6 +38,7 @@ export function createViews(data) {
       ambiance:{date:'2026-09-02',h:7.2,sky:'aube',wind:0,from:225}},
     // (départ du jeu : au bout du ponton flottant, face à la Motte ; demande du propriétaire)
     {id:'depart',label:'Au bout du ponton de la base',mode:'pied',...pier.at(24.4,0),heading:105,pitch:-2,fov:60,ambiance:summer},
+    {id:'catamarans',label:'Préparatifs sur la grève des catamarans',mode:'pied',x:-663.57,z:-353.24,heading:304,pitch:-7.5,fov:65,ambiance:summer},
     {id:'passerelle',label:'La passerelle, côté plage',mode:'pied',...pier.at(berth,entrance+1),heading:34,pitch:-7,fov:59,ambiance:summer},
     ...vessels.map(v=>({id:v.id,label:'À bord · '+v.name,mode:'bateau',pitch:-6,fov:59,ambiance:summer})),
     {id:'large',label:'La Caravelle au large',mode:'bateau',vessel:'caravelle',x:-560,z:-300,heading:0,pitch:-5,fov:66,

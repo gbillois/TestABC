@@ -1,13 +1,14 @@
 // Abords de la base de voile Jean-Marie Savet, d'après OpenStreetMap (rive, ponton, cales, emprises) et les
 // descriptions des photos du club et de Wikimedia Commons (aucune image reprise) :
 //  - l'enrochement de blocs gris sombre sur toute la face de la pointe tournée vers le lac ;
-//  - la plage de gravier de la face nord, qui sert de parc à catamarans (8 coques, mâts dressés, perpendiculaires à l'eau) ;
+//  - la plage de gravier de la face nord, qui sert de parc à catamarans ;
 //  - les planches à voile blanches posées à plat sur la pelouse de l'anse, des dériveurs sur leur chariot ;
 //  - des tables de pique-nique en bois grisé sur la pelouse de la pointe ;
 //  - les petites bouées blanches de mouillage devant la plage et une bouée orange devant l'enrochement.
 import * as T from 'three';
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
-import {createCatamaran, createOptimist, createPedalo} from './props/bateaux.js';
+import {createOptimist, createPedalo} from './props/bateaux.js';
+import {parcVoile} from './parc-voile.js';
 import {deckAt} from './dock.js';
 import {waterMask} from './props/outils.js';
 import {buvette} from './buvette.js';
@@ -23,9 +24,6 @@ export function osm(x, y) {
 // (la face sud-est, de la cale sud au bout de la pointe, est une grève de gravier où sont les pédalos,
 // et la face nord est la plage de gravier du parc à catamarans : blocs seulement sur le bout de la pointe)
 const POINTE = [[25, -18], [30, -19], [37, -13], [43, -9], [44, -5], [35, 6]];
-// Les huit emplacements sont devant le hangar nord. À l'est du
-// dernier, la pointe est libre pour l'accès à la passerelle du ponton.
-const PARC_CATAMARANS = [[18,16],[-3,34]];
 // Plage de gravier de la face nord (cercles pour terrain.js : x, z, rayon, part de galets).
 export const GRAVIER_BASE = [[30, 8, 6], [15, 13, 7.3], [9, 18.5, 6.8], [2, 24, 7.3], [-4.6, 29, 6.9]].map(([x, y, r]) => { const [gx, gz] = osm(x, y); return {x: gx, z: gz, r, p: 2}; });
 
@@ -89,20 +87,8 @@ export function createBase(data, {low} = {}) {
     meshes.forEach((mesh, k) => { mesh.count = counts[k]; mesh.name = 'enrochement'; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); });
   }
 
-  // ---- parc à catamarans sur la plage de gravier : étraves vers l'eau, 3,4 m d'écart, sur leurs bers
-  {
-    const spots = along(PARC_CATAMARANS, 3.4).slice(0, low ? 4 : 8);
-    for (const [x, z, tx, tz] of spots) {
-      const [lx, lz] = landward(x, z, tx, tz);
-      let px = x + lx * 4.65, pz = z + lz * 4.65;
-      for (let k = 0; k < 8 && h(px, pz) < .25; k++) { px += lx; pz += lz; }
-      const cat = createCatamaran(rnd() < .5); cat.userData.obstacle = true;
-      cat.position.set(px, h(px, pz) + .12, pz);
-      // étraves (x local) vers l'eau, c'est-à-dire à l'opposé de la terre
-      cat.rotation.y = Math.atan2(lz, -lx) + (rnd() - .5) * .08;
-      group.add(cat);
-    }
-  }
+  const parc = parcVoile(data);
+  group.add(...parc);
 
   // ---- anse au nord-ouest : planches à voile posées à plat, voiles couchées, dériveurs sur chariots
   {

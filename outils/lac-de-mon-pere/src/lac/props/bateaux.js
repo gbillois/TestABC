@@ -484,7 +484,7 @@ export function createOptimist({trolley = false, hull = 0xf3f3ef} = {}) {
 
 // ---------------------------------------------------------------- catamaran de sport
 // Deux coques de 5 m à forte quête, poutres en aluminium, trampoline noir, mât profilé de 8 m, étai et haubans.
-export function createCatamaran(rigged=false) {
+export function createCatamaran(rigged=false, liston=0x2c5aa0) {
   const g = new T.Group();
   const L = 5.0, beam = 2.3;
   const white = new T.MeshStandardMaterial({color: 0xf4f4f1, roughness: .28});
@@ -500,16 +500,32 @@ export function createCatamaran(rigged=false) {
     // Coque asymétrique : un peu plus pleine côté extérieur, étrave droite.
     return V((uu - .5) * L, (y0 + y1) / 2 + (y1 - y0) / 2 * sp(Math.sin(phi), 2 / e), hw * sp(Math.cos(phi), 2 / e));
   }, 44, 24, [.5, .25, V(0, 1, 0)]);
+  // Fermer le tableau et l'étrave avec les points exacts de chaque
+  // couple terminal. Les arêtes gardent une normale franche.
+  const bouts = [];
+  const pos = hullGeo.attributes.position;
+  for (const i of [0,44]) {
+    const milieu = V().fromBufferAttribute(pos,i).lerp(V().fromBufferAttribute(pos,12*45+i),.5);
+    for (let j=0;j<24;j++) {
+      const a=V().fromBufferAttribute(pos,j*45+i), b=V().fromBufferAttribute(pos,(j+1)*45+i);
+      bouts.push(...milieu.toArray(),...(i?b:a).toArray(),...(i?a:b).toArray());
+    }
+  }
+  const fonds = new T.BufferGeometry();
+  fonds.setAttribute('position',new T.Float32BufferAttribute(bouts,3));
+  fonds.computeVertexNormals();
   const tillers = [];
   const alu0 = new T.MeshStandardMaterial({color: 0xc5c9cc, roughness: .3, metalness: .75});
   for (const z of [-beam / 2, beam / 2]) {
     const h = new T.Mesh(hullGeo, white);
     h.position.z = z;
-    g.add(h);
-    // Liston bleu le long du pont.
+    const fond = new T.Mesh(fonds,white);
+    fond.position.z = z;
+    g.add(h,fond);
+    // Liston le long du pont.
     const stripe = [];
     for (let i = 0; i <= 30; i++) { const u = .02 + .96 * i / 30; stripe.push(V((u - .5) * L, deck(u) - .06, z + Math.sign(z) * (half(u) + .003))); }
-    g.add(new T.Mesh(tube(stripe, .012, 4, false, 2), new T.MeshStandardMaterial({color: 0x2c5aa0, roughness: .4})));
+    g.add(new T.Mesh(tube(stripe, .012, 4, false, 2), new T.MeshStandardMaterial({color: liston, roughness: .4})));
     // Safran relevé (bateau à terre) : la mèche, une chape noire fixée au tableau par deux ferrures, porte la pale qui
     // pivote vers l'arrière ; la barre part du haut de la chape vers l'avant (vérificateur : pales qui semblaient flotter).
     const dark = new T.MeshStandardMaterial({color: 0x23262a, roughness: .45});
