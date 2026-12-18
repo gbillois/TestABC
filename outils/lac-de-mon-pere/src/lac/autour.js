@@ -15,7 +15,7 @@ export function createAutour({controls, camera, promeneurs}) {
     const p = promeneurs.plusProche(c.x, c.z), h = (c.heading || 0) * Math.PI / 180;
     // sens : celui du regard le long du chemin
     const dir = Math.sin(h) * p.tx - Math.cos(h) * p.tz >= 0 ? 1 : -1;
-    Object.assign(st, {actif: true, type, s: p.s, dir, v: 0, yaw: 0, pitch: -4, A: null, attente: 0});
+    Object.assign(st, {actif: true, type, s: p.s, dir, v: 0, vue: 'derriere', yaw: 0, pitch: -4, A: null, attente: 0});
     controls.stop?.();
     c.mode = 'autour';
     camera.near = .075; camera.fov = 62; camera.updateProjectionMatrix();

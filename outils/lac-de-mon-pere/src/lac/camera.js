@@ -185,8 +185,9 @@ export function createControls(camera, dom, data, water, boat) {
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') {
       boat.enter(view.vessel || view.id, view.x, view.z, view.heading);
-      // Vue à bord par défaut (assis à la barre, comme on y est vraiment) ; la caméra extérieure reste au bouton.
-      Object.assign(s,{x:boat.state.x,z:boat.state.z,heading:0,pitch:view.chase?view.pitch:-5,chase:view.chase ?? false});
+      // Vue de l'extérieur par défaut (juste derrière le bateau) ; la vue à bord reste au bouton Vue.
+      const chase=view.chase ?? true;
+      Object.assign(s,{x:boat.state.x,z:boat.state.z,heading:0,pitch:chase?(view.chase?view.pitch:-6):-5,chase});
     } else boat.moor();
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
     camera.near=view.mode==='bateau'?.075:.21;
