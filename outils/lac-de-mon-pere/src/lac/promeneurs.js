@@ -5,8 +5,8 @@
 //    sens ; chacun tient sa droite (à 0,55-0,75 m de l'axe d'un chemin de 3 m), double par la gauche quand la voie d'en
 //    face est libre, sinon ralentit derrière ; en croisant, on serre à droite ; le joueur à pied est contourné (on
 //    s'écarte du côté où il y a de la place, on ralentit, on attend s'il bouche tout le chemin).
-//  - Les gens : les deux héros des Voyageurs du temps (voyageurs/heros.js), habillés par zones (equipage.js : cheveux,
-//    haut, pantalon) et recolorés à chaque nouvelle sortie ; marche et course du fichier, à la cadence de la vitesse vraie
+//  - Les gens : les deux héros des Voyageurs du temps (voyageurs/heros.js), nouveaux patrons ajustés à leurs os
+//    (tenue, gabarit et coiffure à chaque nouvelle sortie), marche et course du fichier, à la cadence de la vitesse vraie
 //    (les pieds ne glissent pas). Promeneurs seuls, couples côte à côte, promeneur et son chien (chien en code, en laisse),
 //    parent et enfant, joggeurs, cyclistes (VTT ou vélo de ville à panier), enfants casqués en VTT, l'un derrière l'autre.
 //  - Les vélos sont en code et taillés pour chaque héros : la selle à la hauteur de ses jambes (genou à peine plié en bas
@@ -23,7 +23,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
-import {habiller, CHEVEUX, HAUTS, BAS} from './equipage.js';
+import {vestiaire, choisirTenue, tenueJoueur} from './vestiaire.js';
 import {TOUR, largeur} from './chemin.js';
 
 const DOSSIER = './personnages/';
@@ -320,15 +320,12 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // ---- un acteur : un héros (chargé une fois), son vélo, son casque, son chien ; réhabillé à chaque sortie
   function nouvelActeur(nom) {
     const A = {nom, rig: new T.Group(), H: null, velo: null, casque: null, chien: null, laisse: null, yaw: 0, proche: -1,
-      tenue: null, uni: null, taille: 1, role: 'marche', type: 'vtt', pose: null, manivelle: 0, roue: 0, pas: 0, phase: hasard() * 7,
+      vestiaire: null, taille: 1, role: 'marche', type: 'vtt', pose: null, manivelle: 0, roue: 0, pas: 0, phase: hasard() * 7,
       px: 0, pz: 0, py: 0, vis: false, couleur: '', meshes: []};
     A.rig.visible = false;
     group.add(A.rig);
     creerHeros(nom, {base: DOSSIER, mouvements: true, ombre: false}).then(H => {
-      // tenue par zones (equipage.js) ; on garde les uniformes du shader pour la changer à chaque sortie
-      habiller(H, {cheveux: '#2a1c12', haut: '#c8302a', bas: '#1d2433'});
-      const m = H.mesh.material, avant = m.onBeforeCompile;
-      m.onBeforeCompile = (sh, r) => { avant(sh, r); A.uni = sh.uniforms; if (A.tenue) vetir(A, A.tenue); };
+      A.vestiaire=vestiaire(H);
       // boîte englobante fixe (assis ou debout) : le maillage animé peut ainsi être écarté hors du champ
       H.mesh.frustumCulled = true; H.mesh.boundingSphere = new T.Sphere(V(0, .85, .15), 1.3);
       A.H = H; A.rig.add(H.groupe);
@@ -342,12 +339,6 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return A;
   }
   function majMeshes(A) { A.meshes.length = 0; A.rig.traverse(o => { if (o.isMesh) A.meshes.push(o); }); A.proche = -1; }
-  function vetir(A, t) {
-    A.tenue = t;
-    const u = A.uni; if (!u) return;
-    u.hairCol.value.set(t.cheveux || '#000000'); u.topCol.value.set(t.haut); u.legCol.value.set(t.bas);
-    u.use.value.set(t.cheveux ? 1 : 0, 1, 1);
-  }
   function equiperVelo(A, type) {
     if (!A.velo) {
       const v = {groupe: new T.Group(), cadre: new T.Mesh(GEO.roue.vtt, matVelo), av: new T.Mesh(GEO.roue.vtt, matVelo), ar: new T.Mesh(GEO.roue.vtt, matVelo), ped: new T.Mesh(GEO.pedalier, matVelo)};
@@ -380,6 +371,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     A.chien.groupe.scale.setScalar(t); A.chien.groupe.visible = A.laisse.visible = false;
   }
 
+  // Graine des apparences indépendante des trajectoires et des vélos.
+  let numero=142;
+  const variante=()=>((numero=numero*16807%2147483647)/2147483647);
   // ---- les sorties (une personne, un couple, un promeneur et son chien, deux enfants à vélo…)
   const sorties = [];
   for (let k = 0; k < MAX; k++) sorties.push({k, actif: false, genre: '', s: 0, dir: 1, v: 0, vBase: 1.3, lat: 0, latV: 0, voie: .7, demi: .3,
@@ -387,22 +381,13 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // préchargement des héros, sans tout faire à la fois (un par image après la mise en route)
   let aCharger = 0;
 
-  const TENUE_SPORT = ['#d62828', '#1d5fbf', '#f5c400', '#2a9d5c', '#ff7a1a', '#111111', '#e9e8e4', '#13a3b8', '#e5487f'];
-  const BAS_SPORT = ['#111111', '#1d2433', '#2b2b2b', '#3d5a80'];
-  function tenue(sport, age, hiver) {
-    const cheveux = age === 'vieux' ? pick(['#9a958e', '#c9c5be', '#7d7a76']) : pick(CHEVEUX);
-    if (sport) return {cheveux, haut: pick(TENUE_SPORT), bas: pick(BAS_SPORT)};
-    const hauts = hiver ? ['#1f3a63', '#3b3b3b', '#7a1f3d', '#2d5a3d', '#5a4a3a', '#14213d', '#8c2f39'] : HAUTS;
-    return {cheveux, haut: pick(hauts), bas: pick(BAS)};
-  }
-
   // composition de chaque genre de sortie : [acteur ('A' aventurier ou 'B' Arlen), rôle, taille, a (en avant), b (à droite)]
   function composer(e, genre, cond) {
     e.genre = genre;
     const unDe = () => hasard() < .55 ? 'A' : 'B';
     let m;
     switch (genre) {
-      case 'seul': m = [[unDe(), 'marche', hasard() < .12 ? .92 : 1, 0, 0]]; e.vBase = entre(1.2, 1.5); e.voie = .7; e.demi = .3; break;
+      case 'seul': m = [[unDe(), 'marche', 1, 0, 0]]; e.vBase = entre(1.2, 1.5); e.voie = .7; e.demi = .3; break;
       case 'vieux': m = [[unDe(), 'marche', .97, 0, 0]]; e.vBase = entre(.95, 1.15); e.voie = .75; e.demi = .3; break;
       case 'couple': m = [['A', 'marche', 1, 0, .36], ['B', 'marche', .97, 0, -.36]]; if (hasard() < .5) { m[0][4] = -.36; m[1][4] = .36; } e.vBase = entre(1.1, 1.35); e.voie = .75; e.demi = .7; break;
       case 'chien': m = [[unDe(), 'chien', 1, 0, -.15]]; e.vBase = entre(1.05, 1.3); e.voie = .55; e.demi = .65; break;
@@ -428,9 +413,11 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const casque = velo && (enfant || (role === 'vtt' ? hasard() < .6 : hasard() < .15));
       A.casque.visible = casque; if (casque) A.casque.material = pick(matCasques);
       const tete = A.H.os[A.H.J.Head]; tete.scale.setScalar(enfant ? 1 + (1 - taille) * .6 : 1);
-      vetir(A, tenue(velo && role === 'vtt' || role === 'course' || (enfant && velo), genre === 'vieux' ? 'vieux' : '', cond.hiver));
-      A.rig.scale.setScalar(taille);
-      if(!velo) A.H.demarrerPas(A.phase%2,e.vBase/taille,1,role!=='course');
+      const habit=choisirTenue(A.nom,role,{enfant,casque,age:genre==='vieux',hiver:cond.hiver,pluie:cond.pluie},variante);
+      A.vestiaire.changer(habit);
+      A.taille=taille*habit.taille;
+      A.rig.scale.setScalar(A.taille);
+      if(!velo)A.H.demarrerPas(A.phase%2,e.vBase/A.taille,1,role!=='course');
       e.membres.push(A);
     }
     // l'acteur qui ne sort pas cette fois-ci est rangé
@@ -617,7 +604,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     origineSol.set(x,y,z);
     avantSol.set(k*fx,k,k*fz);
     repere.x=x;repere.z=z;repere.sin=fx;repere.cos=fz;repere.k=k;
-    A.H.allure(dt,v/k,1,A.role!=='course',vis,hauteurPied,repere);
+    A.H.allure(dt,v/k,1,A.joueur?v<2:A.role!=='course',vis,hauteurPied,repere);
   }
   function placer(e, A, dt) {
     const H = A.H; if (!H) return 0;
@@ -756,7 +743,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     }
     if (!A.H) return null;                                   // modèle pas encore chargé : réessayer à l'image suivante
     if (!A.pret) {
-      vetir(A, {cheveux: null, haut: '#26406a', bas: '#3a5578'});
+      A.vestiaire.changer(tenueJoueur(type==='vtt'));
       if (type !== 'pied') equiperVelo(A, type === 'vtt' ? 'vtt' : 'ville');
       if (type === 'vtt') A.casque.visible = true;
       if (type === 'rosalie') { A.velo.cadre.visible = A.velo.av.visible = A.velo.ar.visible = false; A.rosalie = rosalie(A); A.rig.add(A.rosalie); }

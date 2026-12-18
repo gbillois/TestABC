@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {creerHeros} from '../src/lac/voyageurs/heros.js';
+import {vestiaire,choisirTenue} from '../src/lac/vestiaire.js';
+import {modeles} from '../src/lac/voyageurs/tenues.js';
 import {deriveNuages} from '../src/lac/clouds.js';
 
 const vent=new T.Vector2(14,-2);
@@ -110,7 +112,55 @@ try {
       }
     }
     assert.ok(derive<.003,'Décrochage dans un virage '+nom+' '+derive);
-    console.log(nom,{ecartMetres:erreur,maxParImage:+pointe.toFixed(5),deriveMm:+(derive*1000).toFixed(3)});
+    groupe.demarrerPas(.3,0);
+    for (const cot of ['LeftFoot','RightFoot']) {
+      const idx=groupe.J[cot];
+      for (const z of [-.04,.111]){
+        const p=new T.Vector3(0,-groupe.P[idx].y,z).applyMatrix4(groupe.os[idx].matrixWorld);
+        assert.ok(Math.abs(p.y)<.005,'Pied en l’air à l’arrêt');
+      }
+    }
+    for (const v of [3.6,8.6]) {
+      groupe.demarrerPas(.13,v);
+      assert.ok(groupe.pas.poids.course>.6);
+      let vole=0;
+      for(let j=0;j<90;j++){
+        groupe.allure(dt,v);
+        if(['LeftFoot','RightFoot'].every(c=>groupe.ou(c).y>groupe.P[groupe.J[c]].y+.048))vole++;
+      }
+      assert.ok(vole>5,'La course a perdu sa phase aérienne');
+    }
+    const source=seul.mesh.geometry, debut=source.index.array.slice();
+    const a=vestiaire(groupe),b=vestiaire(autres[0]);
+    const tenues=new Set();
+    const coiffes=['court','queue','chignon','bonnet','volume','barbe','casquette','aucune'];
+    const alea=T.MathUtils.seededRandom;
+    alea(1297);
+    for (const modele of modeles)for(let gabarit=0;gabarit<3;gabarit++){
+      const t=choisirTenue(nom,'marche',{},alea);
+      Object.assign(t,{gabarit,modele,coiffe:coiffes[tenues.size%coiffes.length],lunettes:gabarit>0});
+      a.changer(t);b.changer(t);
+      assert.equal(a.corps.geometry,b.corps.geometry);
+      assert.notEqual(a.corps.material,b.corps.material);
+      assert.notEqual(a.corps.skeleton,b.corps.skeleton);
+      tenues.add(a.corps.geometry);
+      for (const m of [a.tete,a.corps]) if(m.visible) {
+        assert.equal(m.skeleton,groupe.mesh.skeleton);
+        const {attributes:A,index}=m.geometry;
+        const n=A.position.count;
+        assert.ok(n>6&&index.array.every(i=>i<n));
+        for(const v of Object.values(A))assert.ok(v.array.every(Number.isFinite));
+        assert.ok(A.skinIndex.array.every(j=>j<groupe.os.length));
+        for(let i=0;i<n;i++){
+          const w=A.skinWeight;
+          assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<1e-5);
+          assert.ok(A.color.getX(i)>=0 && A.color.getX(i)<13);
+        }
+      }
+    }
+    assert.equal(tenues.size,modeles.length*3);
+    assert.equal(source,seul.mesh.geometry);assert.deepEqual(source.index.array,debut);
+    console.log(nom,{ecartMetres:erreur,maxParImage:+pointe.toFixed(5),deriveMm:+(derive*1000).toFixed(3),tenues:tenues.size});
   }
 } finally {
   globalThis.fetch=lire;

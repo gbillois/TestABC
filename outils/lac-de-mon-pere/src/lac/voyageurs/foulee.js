@@ -28,9 +28,9 @@ export function cadence({clips,fps}) {
     // En ralentissant, raccourcir aussi le pas : un pied presque à
     // l'arrêt ne doit pas parcourir une foulée complète au ralenti.
     const pas=Math.max(.56,Math.min(2.15,1.104*fps/nm*Math.pow(v/marche.vitesse,.53)),v/1.435);
-    const courseHz=Math.min(1.82,1.294+.155*(v-2));
+    const courseHz=Math.min(2.26,1.294+.155*(v-2));
     const hz=pas+transition*(courseHz-pas);
-    longueur=Math.min(2.85,v/hz);
+    longueur=Math.min(3.82,v/hz);
     cycle=modulo(depart??(cycle+sens*hz*dt*bouge),2);
     image.marche=modulo(cycle*nm-.64,marche.images);
     image.course=modulo(cycle*nc+appui,course.images);

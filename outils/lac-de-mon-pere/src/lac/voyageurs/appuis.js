@@ -107,20 +107,30 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const zz=envol?lerp(trajet,z,alignement):z;
     pied.z=lerp(pied.z,zz+recul*Math.cos(cap),suivi);
     pied.x=lerp(pied.x,x+recul*Math.sin(cap),suivi);
+    // Au repos aussi, les deux semelles reposent à plat. La pose
+    // empruntée par Arlen relevait ses orteils de plusieurs centimètres.
+    const reposPose=1-marche;
+    if(reposPose>.001) {
+      q.setFromAxisAngle(Y,s*.101);
+      Rg[f].slerp(q,reposPose);
+      Rg[J[i?'RightToeBase':'LeftToeBase']].slerp(q,reposPose);
+      pied.x=lerp(pied.x,.003+s*(long?.112:.084),reposPose);
+      pied.z=lerp(pied.z,-.047+s*.023,reposPose);
+    }
     const niveau=terrain?terrain(pied.x,pied.z):0;
     const semelle=(dz,dy)=>p.set(0,dy-P[f].y,dz).applyQuaternion(Rg[f]).y;
     const repos=-Math.min(semelle(-.042,.002),semelle(.111,0),semelle(long?.198:.175,.02));
     const sol=clamp(niveau,-.155,.155)+repos+.003;
     const levee=envol?Math.sin(Math.PI*u)**1.53*lerp(.078,.209,course)*(.52+.48*amplitude):0;
-    pied.y=lerp(pied.y,sol+levee,suivi);
-    pied.y=Math.max(pied.y,sol+levee-.002);
-    m.correction=marche;
+    pied.y=lerp(pied.y,sol+marche*levee,suivi+reposPose);
+    pied.y=Math.max(pied.y,sol+marche*levee-.002);
+    m.correction=1;
     // Le bassin s'abaisse juste assez pour atteindre l'appui lorsque
     // les deux jambes sont en extension et sur un dévers descendant.
     const hanche=Pg[h];
     const distance2=(hanche.x-pied.x)**2+(hanche.z-pied.z)**2;
     const hauteur=Math.sqrt(Math.max(.01,(m.cuisse+m.tibia-.004)**2-distance2));
-    return ancre*marche*(1-course*.92)*clamp(hanche.y-pied.y-hauteur,0,.098);
+    return (reposPose+ancre*marche*(1-course*.92))*clamp(hanche.y-pied.y-hauteur,0,.098);
   }
   function jambe(m) {
     const {h,k,f,s,cuisse:a,tibia:b,correction}=m;
@@ -138,7 +148,6 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
   }
   return function corriger(parcourir,terrain,temps,repere) {
     const marche=1-pas.poids.repos;
-    if(marche<.001){for(const m of membres)m.pose=false;return;}
     const course=smoothstep(pas.poids.course,0,long?.75:.61);
     jogging(course);
     const bassin=Pg[J.Hips];

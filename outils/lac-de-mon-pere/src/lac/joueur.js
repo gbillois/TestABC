@@ -3,7 +3,7 @@
 // glissent pas). La vue à la première personne reste celle des photos de référence ; la touche V passe de l'une à l'autre.
 import * as T from 'three';
 import {creerHeros} from './voyageurs/heros.js';
-import {habiller} from './equipage.js';
+import {vestiaire,tenueJoueur} from './vestiaire.js';
 import {deckAt} from './dock.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
@@ -16,7 +16,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   creerHeros(nom, {base: './personnages/', mouvements: true}).then(h => {
     H = h;
     // Tenue d'aujourd'hui (demande du propriétaire : « plus moderne ») : veste polaire bleu marine, jean ; ses cheveux roux.
-    habiller(h, {cheveux: null, haut: '#26406a', bas: '#3a5578'});
+    vestiaire(h).changer(tenueJoueur());
     h.groupe.visible = false;
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(h.groupe);
@@ -46,18 +46,23 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     // Vitesse mesurée sur le déplacement (clavier, glisser ou marche guidée de l'interface simple).
     const distance=px===null?Infinity:Math.hypot(c.x-px,c.z-pz);
     const arrivee=distance>2.5;
+    const recul=(c.speed??0)<-.05 && !arrivee;
+    const sens=recul?-1:1;
     if(arrivee) { vitesse=0; H.demarrerPas(0,0); }
     else if(dt>0) vitesse+=(distance/dt-vitesse)*(-Math.expm1(-dt*10));
-    px = c.x; pz = c.z;
-    // Le modèle regarde vers +z ; un cap h (0 = nord, -z) donne la rotation π - h.
+    // Orienter les appuis vers le déplacement réel (aussi en diagonale),
+    // sans faire pivoter le regard de la caméra ni se retourner en reculant.
     const h = c.heading * Math.PI / 180;
-    if (arrivee) lacet=Math.PI-h;
-    else lacet += (((Math.PI - h - lacet) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * (-Math.expm1(-dt*11));
+    const cap=!arrivee&&distance>.002 ? Math.atan2(sens*(c.x-px),sens*(c.z-pz)) : Math.PI-h;
+    if (arrivee) lacet=cap;
+    else lacet += Math.atan2(Math.sin(cap-lacet),Math.cos(cap-lacet)) * (-Math.expm1(-dt*14));
+    px = c.x; pz = c.z;
     H.groupe.position.set(c.x, sol, c.z);
     H.groupe.rotation.set(0, lacet, 0);
-    // Toujours une démarche de marche (demande du propriétaire), à reculons quand il recule (il ne court plus en arrière).
+    // Le stick, la promenade guidée et Maj utilisent le même fondu
+    // marche → jogging → sprint. Garder les petits pas en marche arrière.
     repere.x=c.x;repere.z=c.z;repere.sin=Math.sin(lacet);repere.cos=Math.cos(lacet);
-    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true,true,hauteurPied,repere);
+    H.allure(dt, Math.min(vitesse,recul?2.45:8.6),sens,recul,true,hauteurPied,repere);
     // Caméra : derrière et au-dessus, le tangage du regard fait monter ou descendre l'orbite.
     const pitch = THREE_clamp(c.pitch * Math.PI / 180, -.9, .5);
     const dx = Math.sin(h), dz = -Math.cos(h);
