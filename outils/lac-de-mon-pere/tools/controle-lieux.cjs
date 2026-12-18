@@ -74,6 +74,36 @@ function appuis() {
       assert.equal(lieu.visible,dos);
       assert.ok(dos?lieu.mode==='pied'&&lieu.recul>.65:lieu.mode==='vol');
     }
+    const allures=await p.evaluate(()=>{
+      const {controls:a,joueur:j}=lac,r=[];
+      const H=j.heros;
+      function mesurer(nom,keys,tactile=false){
+        a.stop();for(const k of keys)a.keys.add(k);
+        a.touch.forward=+tactile;
+        const x=a.state.x,z=a.state.z;
+        for(let i=0;i<42;i++){a.update(1/60);j.update(1/60);}
+        r.push({nom,...H.pas.poids,
+          deplacement:Math.hypot(a.state.x-x,a.state.z-z),
+          carrure:H.ou('LeftArm').distanceTo(H.ou('RightArm'))});
+      }
+      a.go({mode:'pied',x:-770,z:-219.66,heading:284,pitch:-9});
+      j.tiers=true;
+      mesurer('repos',[]);
+      mesurer('marche',['ArrowUp']);
+      mesurer('course',['KeyZ','ShiftLeft']);
+      mesurer('après la course',['KeyW']);
+      mesurer('tactile',[],true);
+      mesurer('diagonale',['KeyD','ArrowUp']);
+      mesurer('recul',['ShiftLeft','ArrowDown']);
+      a.stop();
+      return r;
+    });
+    console.table(allures);
+    for(const a of allures){
+      if(a.nom==='repos')assert.ok(a.repos>.98&&a.carrure<.34);
+      else if(a.nom==='course')assert.ok(a.course>.92&&a.deplacement>2.3);
+      else assert.ok(a.marche>.97&&a.course<.01&&a.deplacement<(a.nom==='après la course'?1.5:1.19)&&a.deplacement>.35,a.nom);
+    }
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -22,7 +22,7 @@ const coupes={
   bain:      {manche:0,short:.391,plage:true,taille:.904},
   nage:      {manche:0,short:.232,plage:true,taille:.913},
   surf:      {manche:.54,short:.588,plage:true,taille:.917,panneau:true},
-  polaire:   {manche:1.98,col:true,zip:true,taille:1.03},
+  polaire:   {manche:1.98,col:true,zip:true,taille:.947},
 };
 export const modeles=Object.keys(coupes);
 export function confection(H,modele,corpulence=1,flottaison=false) {
@@ -34,7 +34,7 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
   const legging=sport&&!short, velo=modele==='cycliste';
   const gabarit=[.91,1,1.135][corpulence];
   const k=(coupe.taille||1)*gabarit;
-  const pli=plage?.002:sport?.009:.019;
+  const pli=plage?.002:sport?.009:modele==='polaire'?.011:.019;
   const yEpaule=P[J.LeftArm].y, yCol=P[J.Neck].y;
   const largeur=homme?.192:.157;
   // Les ceintures de l'un et de l'autre se portent au même niveau
@@ -88,13 +88,14 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
     const volume=lerp(k,1,bord)+plis;
     const devant=max(c,0);
     const epaule=smoothstep(y,yEpaule-.16,yEpaule-.016)*smoothstep(abs(s),.52,.917);
-    const x=.003+s*large*largeur*(1-creux)*lerp(volume,1,aisselle*.84)*(1-.169*epaule);
+    const ajustement=homme?1-(polaire?.095:.068)*smoothstep(y,yBas,yEpaule-.12):1;
+    const x=.003+s*large*largeur*(1-creux)*lerp(volume,1,aisselle*.84)*(1-.169*epaule)*ajustement;
     const yy=y-bord*devant*devant*(degage?.023:col||capuche?.012:.049)+.003*cos(3*a)*(1-bord)-.002*epaule;
     const poitrine=homme?0:.027*smoothstep(y,yEpaule-.21,yEpaule-.105)*(1-smoothstep(y,yEpaule-.09,yEpaule+.017));
     // Élargir la découpe vers le haut du dos et le pectoral pour
     // répartir la rotation du bras sans pincer la couture latérale.
     const raccord=smoothstep(y,yEpaule-.18,yEpaule-.07)*(1-smoothstep(y,yEpaule,yCol+.01));
-    const zz=z+c*(r*volume+devant*poitrine)+.026*sin(2.74*c)*raccord*abs(s);
+    const zz=z+c*(r*volume+devant*poitrine)+.019*sin(2.74*c)*raccord*abs(s);
     const ancre=epaule>0?[J.Spine2,s>0?J.LeftShoulder:J.RightShoulder,.54*epaule]:dos(y);
     let fil=bain?PEAU:maillot?BAS:HAUT;
     if(maillot&&abs(s)>.838)fil=PAN;
@@ -255,7 +256,8 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
           1.32*pince*sin(t*53+2*st+.89*ct))*.94:0;
         const poignet=fil===PEAU?smoothstep(t,1.855,2.095):0;
         const deltoide=t<.44?1-.06*smoothstep(t,-.072,.17)*(1-smoothstep(t,.22,.44)):1;
-        const rayon=r*deltoide*(1+replis)*(1+(gabarit-1)*.62)*(homme?1:.856);
+        const mancheFine=homme?lerp(polaire?.715:.831,1,smoothstep(t,.69,2)):.819;
+        const rayon=r*deltoide*(1+replis)*(1+(gabarit-1)*.62)*mancheFine;
         const ry=rayon*(1-.246*poignet),rz=rayon*(1+.082*poignet);
         const teinte=fil===HAUT&&panneau&&t<.29?PAN:fil;
         const raccord=1-smoothstep(t,-.012,.36);

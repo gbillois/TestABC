@@ -226,8 +226,8 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin}) 
       const n=Math.ceil(l/.145), dx=(u-x)/n,dz=(v-z)/n;
       s.heading=Math.atan2(dx,-dz)*180/Math.PI;
       for(let j=1;j<=n;j++){
-        s.speed=3.6;
-        a.update(l/(3.6*n));
+        s.speed=1.65;
+        a.update(l/(1.65*n));
         const erreur=Math.hypot(x+j*dx-s.x,z+j*dz-s.z);
         verifier(erreur<.025,'Déviation sur '+nom+' de '+erreur.toFixed(3)+' m',s.x,s.z);
         const delta=Math.abs(camera.position.y-ancien);

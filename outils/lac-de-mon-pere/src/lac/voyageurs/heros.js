@@ -62,6 +62,14 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   const cote = s => s > 0 ? 'Left' : 'Right';
   const J = {}; for (const k of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) J[k] = I(k);
   for (const s of [1, -1]) for (const k of ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase']) J[cote(s) + k] = I(cote(s) + k);
+  // La capture masculine écarte les humérus de 38,5 cm au repos, avant
+  // même les deltoïdes et le tissu. Rapprocher les pivots de 24 mm de
+  // chaque côté, sans raccourcir les bras ni déplacer les poignées.
+  // Les matrices de liaison et le patron restent dans la pose source.
+  if(nom==='aventurier'){
+    os[J.LeftArm].position.x-=.024;
+    os[J.RightArm].position.x+=.024;
+  }
   const L = (a, b) => P[b].distanceTo(P[a]);
   // les doigts : l'axe des jointures (de l'auriculaire à l'index) et le sens qui referme la main vers la paume (vers le bas au repos : paumes au sol)
   const DOIGTS = {};
@@ -75,7 +83,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   const tmp = V(), tmp2 = V(), qa = new T.Quaternion(), qb = new T.Quaternion(), BAS = V(0, -1, 0), AVANT = V(0, 0, 1);
 
   // place un os (et tout ce qui le suit, sans rotation propre) d'après son parent
-  function suivre(m) { const p = X.parents[m]; if (p < 0) return; if (!fixe[m]) Rg[m].copy(Rg[p]); Pg[m].copy(P[m]).sub(P[p]).applyQuaternion(Rg[p]).add(Pg[p]); }
+  function suivre(m) { const p = X.parents[m]; if (p < 0) return; if (!fixe[m]) Rg[m].copy(Rg[p]); Pg[m].copy(os[m].position).applyQuaternion(Rg[p]).add(Pg[p]); }
   function tout() { for (let m = 1; m < n; m++) suivre(m); }
   function appliquer() {
     for (let m = 0; m < n; m++) { const p = X.parents[m]; if (p < 0) { os[m].quaternion.copy(Rg[m]); os[m].position.copy(Pg[m]); } else os[m].quaternion.copy(qa.copy(Rg[p]).invert().multiply(Rg[m])); }

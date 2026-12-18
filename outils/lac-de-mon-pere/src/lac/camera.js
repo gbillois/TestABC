@@ -270,14 +270,19 @@ export function createControls(camera, dom, data, water, boat) {
     boat.update(dt,null,camera.position);
     s.heading += turn * dt * 79;
     const fast = k('ShiftLeft') || k('ShiftRight') || touch.fast;
-    const max = s.mode === 'vol' ? (fast ? 160 : 45) : s.mode === 'eau' ? 2.2 : (fast ? 8.6 : 3.6);
-    // (à pied, on recule au petit pas : 40 % de la vitesse)
-    const target = fwd * max * (s.mode === 'pied' && fwd < 0 ? .4 : 1);
+    // L'allure est une commande. Ni la diagonale, ni une correction
+    // de collision, ni une pente ne doivent déclencher le jogging.
+    s.course=s.mode==='pied'&&fast&&fwd>0;
+    const max=s.mode==='vol'?(fast?160:45):s.mode==='eau'?2.2:s.course?4.8:1.65;
+    const longitudinal=s.mode==='pied'&&fwd<0?fwd*.62:fwd;
+    const norme=s.mode==='pied'?Math.max(1,Math.hypot(longitudinal,side*.84)):1;
+    const target=longitudinal*max/norme;
     s.speed += (target - s.speed) * Math.min(1, dt * (s.mode === 'eau' ? .8 : 9));
     const h = s.heading * Math.PI / 180;
     const dx = Math.sin(h), dz = -Math.cos(h);
-    const vx=(dx*s.speed - dz*side*max*.84)*dt;
-    const vz=(dz*s.speed + dx*side*max*.84)*dt;
+    const lateral=side*max*.84/norme;
+    const vx=(dx*s.speed - dz*lateral)*dt;
+    const vz=(dz*s.speed + dx*lateral)*dt;
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
     if (s.mode!=='pied') passerelle=0;
     else if (!passerelle && data.dansBassin(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));

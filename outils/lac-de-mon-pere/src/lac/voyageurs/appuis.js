@@ -4,7 +4,7 @@
 // le geste sans ralentir la cadence. Même squelette, mêmes longueurs d'os.
 import * as T from 'three';
 const {smoothstep,lerp,clamp}=T.MathUtils;
-const v=()=>new T.Vector3(), X=v().set(1,0,0), Y=v().set(0,1,0);
+const v=()=>new T.Vector3(), X=v().set(1,0,0), Y=v().set(0,1,0), Z=v().set(0,0,1);
 const tour=2*Math.PI;
 
 export function appuis(nom,noms,J,P,Pg,Rg,pas) {
@@ -166,6 +166,11 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     const marche=1-pas.poids.repos;
     const course=smoothstep(pas.poids.course,0,long?.75:.61);
     jogging(course);
+    // Au repos et au pas, détendre les coudes ouverts du clip de base.
+    // Tourner l'humérus seul pour conserver la direction de l'avant-bras.
+    if(long)for(const {a,s} of membres){
+      Rg[a].premultiply(q.setFromAxisAngle(Z,-s*(.051-.03*marche)*(1-course)));
+    }
     const bassin=Pg[J.Hips];
     // Centrer le bassin à l'appui et amortir le mouvement longitudinal
     // (le déplacement du personnage fait déjà avancer la hanche).

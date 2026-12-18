@@ -63,10 +63,11 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     px = c.x; pz = c.z;
     H.groupe.position.set(c.x, sol, c.z);
     H.groupe.rotation.set(0, lacet, 0);
-    // Le stick, la promenade guidée et Maj utilisent le même fondu
-    // marche → jogging → sprint. Garder les petits pas en marche arrière.
+    // Il faut à la fois demander la course et avancer réellement. La
+    // promenade guidée, le recul et les pas latéraux restent de la marche.
     repere.x=c.x;repere.z=c.z;repere.sin=Math.sin(lacet);repere.cos=Math.cos(lacet);
-    H.allure(dt, Math.min(vitesse,recul?2.45:8.6),sens,recul,true,hauteurPied,repere);
+    const course=c.course&&!recul;
+    H.allure(dt, Math.min(vitesse,course?4.8:1.68),sens,!course,true,hauteurPied,repere);
     // Caméra : derrière et au-dessus, le tangage du regard fait monter ou descendre l'orbite.
     const pitch = THREE_clamp(c.pitch * Math.PI / 180, -.9, .5);
     const dx = Math.sin(h), dz = -Math.cos(h);
