@@ -87,6 +87,22 @@ export function carteAssises(data,low){
         if(u!==a||v!==b)trait(u,v,a,b);
       }
     }
+    // Ombre plus large sous le châssis, concentrée au contact des quatre
+    // pneus. Les capots restent libres, même à la résolution de l'atlas bas.
+    for(const {x,z,angle,rear,front,w:demi,axes} of data.sousCaisses??[]){
+      const c=Math.cos(angle),s=Math.sin(angle);
+      const ix=(x-x0)*pas,iz=(z-z0)*pas,r=Math.ceil(4.7*pas);
+      for(let j=Math.max(0,Math.floor(iz-r));j<Math.min(P*pas,iz+r);j++)
+        for(let i=Math.max(0,Math.floor(ix-r));i<Math.min(L*pas,ix+r);i++){
+          const dx=(i+.5-ix)/pas,dz=(j+.5-iz)/pas;
+          const u=c*dx+s*dz, v=Math.abs(-s*dx+c*dz);
+          const d=Math.hypot(Math.max(0,rear+.48-u,u-front+.48),Math.max(v-demi+.49,0));
+          const roue=Math.min(Math.abs(u-axes[0]),Math.abs(u-axes[1]));
+          const t=155*Math.exp(-2.39*d*d)+189*Math.exp(-15*(roue*roue+(v-demi+.12)**2));
+          const k=(j+Z*e)*w+i+X*e;
+          pixels[k]=Math.max(pixels[k],Math.min(255,Math.round(t)));
+        }
+    }
     for(const [x,z,r] of data.piedsMobilier)trait(x,z,x,z,r);
   }
   const tex=new T.DataTexture(pixels,w,h,T.RedFormat);

@@ -134,16 +134,21 @@ export function coverMask(objects) {
   if (W * H > 4e7) return () => false;
   const m = new Uint8Array(W * H);
   for (let t = 0; t < tris.length; t += 6) {
-    const [ax, az, bx, bz, cx, cz] = tris.slice(t, t + 6);
-    const i0 = Math.floor((Math.min(ax, bx, cx) - x0) / cell), i1 = Math.ceil((Math.max(ax, bx, cx) - x0) / cell);
-    const j0 = Math.floor((Math.min(az, bz, cz) - z0) / cell), j1 = Math.ceil((Math.max(az, bz, cz) - z0) / cell);
+    const ax=tris[t],az=tris[t+1],bx=tris[t+2],bz=tris[t+3],cx=tris[t+4],cz=tris[t+5];
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(d) < 1e-9) continue;
+    // Intersection triangle / cellule complète. Un seuil barycentrique
+    // fixe débordait de plusieurs mètres sur un grand triangle et laissait
+    // repousser l'herbe au milieu d'une bordure étroite.
+    const i0 = Math.floor((Math.min(ax, bx, cx) - x0) / cell), i1 = Math.floor((Math.max(ax, bx, cx) - x0) / cell);
+    const j0 = Math.floor((Math.min(az, bz, cz) - z0) / cell), j1 = Math.floor((Math.max(az, bz, cz) - z0) / cell);
+    const k=cell*.5/Math.abs(d);
+    const u=k*(Math.abs(bz-cz)+Math.abs(cx-bx)),v=k*(Math.abs(cz-az)+Math.abs(ax-cx));
+    const w=k*(Math.abs(az-bz)+Math.abs(bx-ax));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const px = x0 + (i + .5) * cell, pz = z0 + (j + .5) * cell;
       const l1 = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d, l2 = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
-      // Marge d'une demi-cellule : pas de brin qui dépasse au bord de la bordure.
-      if (l1 > -.08 && l2 > -.08 && l1 + l2 < 1.08) m[i + j * W] = 1;
+      if (l1 >= -u && l2 >= -v && l1+l2 <= 1+w) m[i + j * W] = 1;
     }
   }
   return (x, z) => {

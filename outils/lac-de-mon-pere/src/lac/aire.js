@@ -3,7 +3,7 @@
 // La voie rejoint l'avenue à ses deux extrémités. Les cinq emplacements en épi
 // regardent vers le nord-est, le long d'une promenade séparée de la circulation.
 import * as T from 'three';
-import {van} from './vehicles.js';
+import {van,vehiculeGare} from './vehicles.js';
 import {seeded} from './props/outils.js';
 const rgb=hex=>new T.Color(hex);
 const stone=rgb(0xaca89e), asphalt=rgb(0x797471), white=rgb(0xefece0);
@@ -12,7 +12,7 @@ const mix=T.MathUtils.lerp;
 const stripLength=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 
 export function motorhomeArea(B,group,data,tools) {
-  const {roadHeight,roadEdge,signMesh,placeSign,cylAxis}=tools, rnd=seeded(916);
+  const {roadHeight,roadEdge,signMesh,placeSign,cylAxis}=tools, joint=seeded(916);
   function height(x,z) {
     const d=x+X-roadEdge(z+Z);
     const apron = data.groundAt(x+X,z+Z)+.067;
@@ -64,7 +64,7 @@ export function motorhomeArea(B,group,data,tools) {
           return a;
         });
         if(last){
-          const c=stone.clone().multiplyScalar(.77+rnd()*.29);
+          const c=stone.clone().multiplyScalar(.77+joint()*.29);
           for(let k=1;k<row.length;k++)B.quad(last[k-1],last[k],row[k],row[k-1],c,7);
         }
         last=row;
@@ -72,6 +72,9 @@ export function motorhomeArea(B,group,data,tools) {
     }
   }
   const edge=(z,inset=0)=>[roadEdge(z+Z)-X+inset,z];
+  // Un bord commun pour la voie et les cinq places. Les deux bandes
+  // ont exactement les mêmes sommets et cotes le long du raccord.
+  const ends=Array.from({length:6},(_,i)=>[[52.64-i*2.087,64.25+i*4.238],[60.69-i*2.01,61.36+i*4.201]]);
   const exit=[
     [edge(44.1,-.38),edge(54.9,-.38)],
     [[39.8,45.68],[37.02,52.74]],
@@ -83,11 +86,8 @@ export function motorhomeArea(B,group,data,tools) {
     [[52.43,55.55],[47.61,62.12]],
     [[52.95,58.28],[47.08,64.78]],
     [[52.82,61.1],[46.06,67.1]],
-    [[52.06,64.22],[44.84,69.78]],
-    [[49.69,69.28],[42.45,74.9]],
-    [[46.93,74.72],[39.88,80.34]],
-    [[44.04,80.6],[37.18,86.2]],
-    [[41.1,86.56],[34.34,92.01]],
+    ...[[44.84,69.78],[42.89,73.94],[40.97,77.92],[38.93,82.08],[36.91,86.18],[34.6,90.68]]
+      .map((bord,i)=>[ends[i][0],bord]),
     [[37.98,92.48],[30.8,97.32]],
     [[34.67,97.71],[27.49,100.02]],
     [[31.59,101.95],[25.58,100.04]],
@@ -96,17 +96,16 @@ export function motorhomeArea(B,group,data,tools) {
   patch(exit,asphalt);
   curb(exit.slice(1,11).map(r=>r[0]));
   curb(exit.slice(1,-1).map(r=>r[1]),.086);
-  curb(exit.slice(14,-1).map(r=>r[0]));
+  curb(exit.slice(15,-1).map(r=>r[0]));
   // Trottoir accessible et traversées piétonnes aux deux accès.
   patch([[[38.49,53.34],[41.78,54.27]],[[36.67,60.21],[39.81,60.9]],[[33.83,72.05],[36.32,72.7]],
     [[31.02,83.5],[33.05,84.34]],[[29.22,92.65],[31.03,93.29]]],rgb(0x726d68),.055);
   for(let i=0;i<6;i++)line([41.05-.26*i,46.93+1.14*i],[43.04-.26*i,47.42+1.14*i],.49);
   for(let i=0;i<9;i++)line([30.95-.19*i,93.97+1.05*i],[32.94-.19*i,94.38+1.05*i],.48);
   // Marquage au sol des cinq places. Les roues avant et arrière suivent la pente.
-  const ends=Array.from({length:6},(_,i)=>[[52.64-i*2.087,64.25+i*4.238],[60.69-i*2.01,61.36+i*4.201]]);
-  patch(ends,rgb(0x7d7775),.004);
+  patch(ends,rgb(0x7c7774));
   for(const [a,b] of ends)line(a,b,.097);
-  line(ends[0][0],ends[5][0],.094);
+  line(ends[0][0],ends[5][0],.078,rgb(0xd0cec5),.012);
   curb(ends.map(r=>r[1]),.051,.15);
   // À chaque lancement, l'aire change : aucun camping-car, un seul (sur l'une des cinq places) ou deux, voire trois,
   // de modèles tirés au sort (demande du propriétaire). ?campings=0..3 le fixe.
@@ -125,6 +124,7 @@ export function motorhomeArea(B,group,data,tools) {
     vehicle.position.set(p[0]+X,.014+(elevation(2.4,0)+elevation(-1.8,0))/2-.3*slope,p[1]+Z);
     vehicle.rotation.set(-Math.atan(camber),-tilt,Math.atan(slope),'YXZ');
     vehicle.name='camping-car-'+(index+1);
+    vehiculeGare(data,vehicle);
     group.add(vehicle);
   }
   // Un seul contour du passage piéton au bord du lac. Les deux rives de
@@ -194,6 +194,7 @@ export function motorhomeArea(B,group,data,tools) {
     (data.reverberes??=[]).push({x,y:y+4.99,z,hauteur:4.99});
   }
   // Plants de tailles et de ports différents, vides aux passages piétons.
+  const rnd=seeded(2169);
   const herb=[0x63743a,0x79783f,0x52612a,0x505c39,0x4c6235,0x718051,0x95a052];
   const beds=[
     [[42.1,55.8,.56],[44.23,60.1,2.77],[43.46,65.2,2.87],[40.12,71.9,2.71],[36.32,81.29,1.56],[32.49,90.18,.39]],
@@ -206,6 +207,10 @@ export function motorhomeArea(B,group,data,tools) {
       for(let j=0;j<n;j++){
         const t=(j+rnd())/n, span=mix(a[2],b[2],t);
         const x=mix(a[0],b[0],t)+(rnd()*2-1)*span*.86,z=mix(a[1],b[1],t);
+        // Les touffes restent dans l'îlot, à bonne distance du trottoir
+        // et de la liaison de la maison au passage de l'aire.
+        if(z>54&&z<91&&x<42.45-.306*(z-54))continue;
+        if(z<45&&Math.abs(x-(41.47+(44-z)*.455))<1.57)continue;
         const p=point([x,z],.005), hue=rgb(herb[Math.floor(rnd()*herb.length)]);
         if(j%4===0){
           const r=.42+Math.min(span,1.21)*rnd()*.46,h=.31+.4*rnd();
@@ -219,7 +224,7 @@ export function motorhomeArea(B,group,data,tools) {
     }
   }
   // Petits arbres sur tige au droit des massifs et de la traversée.
-  for(const [x,z,r] of [[39.05,54.44,1.6],[35.3,78.54,1.46],[32.52,88.27,1.14]]){
+  for(const [x,z,r] of [[43.42,60.84,1.6],[37.18,78.54,1.46],[33.66,88.27,1.14]]){
     const p=point([x,z],-.14);
     B.cyl(p.x,p.y,p.z,.105,.069,2.57,rgb(0x534031),4,10);
     for(let i=0;i<13;i++){

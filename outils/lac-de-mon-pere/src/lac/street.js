@@ -1,3 +1,4 @@
+import {ombrePiedGLSL} from './assises.js';
 // L'avenue du bord du lac et les maisons en face de l'aire de camping-cars (rive ouest).
 // Tout est fait en code : aucune image, aucun modèle téléchargé.
 //
@@ -18,7 +19,7 @@
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
 import {veille,eclairement,interieurGLSL,cheminNuitGLSL,vitrage} from './eclairage.js';
-import {passengerCar, van} from './vehicles.js';
+import {passengerCar, van, vehiculeGare} from './vehicles.js';
 import {localAire,bardageGLSL} from './kiosque.js';
 import {maisonBleue,monde} from './maison-bleue.js';
 import {abords} from './jardin.js';
@@ -209,8 +210,9 @@ function placeSign(m, x, y, z, nx, nz) {
 }
 
 // Motifs procéduraux, calculés au pixel dans le matériau standard (éclairé par le soleil et le ciel de la scène).
-function patterned(material) {
+function patterned(material,data) {
   material.onBeforeCompile = shader => {
+    shader.uniforms.assises={value:data.ombrePied};
     shader.uniforms.gritMap = {value: aggregate()};
     shader.uniforms.veille=veille;
     shader.uniforms.eclairement=eclairement;
@@ -221,6 +223,7 @@ function patterned(material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 ${pavementGLSL}
+${ombrePiedGLSL}
 ${interieurGLSL}
 ${cheminNuitGLSL}
 varying float vPat;
@@ -242,6 +245,7 @@ uniform vec4 saison;
     float dust = sfbm(p*.75+21.)*sfbm(p*.127);
     diffuseColor.rgb *= aggregate(p) * (.619 + .578 * plaque + .479*dust);
     diffuseColor.rgb += vec3(.069,.051,.035)*smoothstep(.26,.64,dust);
+    diffuseColor.rgb*=1.-.78*ombrePied(vWp.xz);
     roughAdd = -.14;
   } else if (pt == 14.) {
     // Béton désactivé du parvis et du chemin blanc.
@@ -992,14 +996,16 @@ export function createStreet(data, {low, orthoColor} = {}) {
       const c=Math.cos(angle), s=Math.sin(angle);
       const y=(u,v)=>ground(x+u*c-v*s,z+u*s+v*c);
       o.rotation.set(-Math.atan((y(0,.82)-y(0,-.82))/1.64),-angle,Math.atan((y(1.63,0)-y(-1.63,0))/3.26),'YXZ');
-      o.userData.obstacle=true;
     }
+    vehiculeGare(data,o);
     group.add(o);
   }
   park(van('atelier'),-694.97,-331.94,-.805,true);
-  park(passengerCar(0x3f454e,4.35),-702.6,-317.7,-.86,true);
+  park(passengerCar(0x3f454e,4.35),-702.36,-316.31,-.877,true);
+  park(passengerCar(0x7d3027,4.24),-706.47,-331.22,-.91,true);
+  park(passengerCar(0x8c9499,3.96),-704.33,-329.79,2.237,true);
   park(passengerCar(0x743c38,4.13),-722.55,-342.16,-.21,true);
-  park(passengerCar(0xb7b9b4,4.06),-721.44,-336.98,2.93,true);
+  park(passengerCar(0xb7b9b4,4.06),-722.31,-336.95,2.93,true);
   park(passengerCar(0x464d55),-759.32,-307.43,-.234,true);
 
   // Au virage, l'IGN réunit plusieurs pans et garages en une seule emprise.
@@ -1192,7 +1198,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   maisonBleue(maison,cylAxis);
   const {solPortillon,bloque}=abords(maison,group,data,{cylAxis,van,portes,rnd,low});
   const ventJardin=fruitiers(maison,group,data,{cylAxis,low});
-  const enduit=patterned(new T.MeshStandardMaterial({vertexColors:true,roughness:.884,side:T.DoubleSide}));
+  const enduit=patterned(new T.MeshStandardMaterial({vertexColors:true,roughness:.884,side:T.DoubleSide}),data);
   // Les faces des boîtes du constructeur regardent vers l'intérieur.
   // Le dos des volumes ne projette pas sa propre ombre sur la façade.
   enduit.shadowSide=T.FrontSide;
@@ -1288,7 +1294,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   const sheds = clubAccess(B,group,data,{cylAxis,signMesh,placeSign,rnd,flags,portes});
   for (const b of sheds) replacedObjs.add(b);
   plantShrubs(group, B.shrubs, low);
-  const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}));
+  const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}),data);
   material.shadowSide=T.FrontSide;
   const mesh = new T.Mesh(B.geometry(), material);
   // Seul le mobilier porte ombre. Le marquage sur la route est une couche de peinture.

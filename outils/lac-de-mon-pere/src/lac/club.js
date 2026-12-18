@@ -96,9 +96,9 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
     c.beginPath();c.arc(w*.5,h*.5,w*.439,0,Math.PI*2);c.fill();c.stroke();
     for(const a of [-.29,.29]){c.beginPath();c.moveTo(w*(.5-a),h*.21);c.lineTo(w*(.5+a),h*.79);c.stroke();}
   }});
-  const stopH=h(-695.9,-325.85);
-  post(V(-695.9,stopH,-325.85),V(-695.9,stopH+1.343,-325.85),.026,alu);
-  group.add(placeSign(key,-695.93,stopH+1.14,-325.84,-.91,.413));
+  const stopH=h(-696.38,-325.3);
+  post(V(-696.38,stopH,-325.3),V(-696.38,stopH+1.49,-325.3),.026,alu);
+  group.add(placeSign(key,-696.42,stopH+1.28,-325.28,-.91,.413));
   for (let i=0;i<15;i++) {
     const x=-696.3+2.4*rnd(),z=-320.03+.86*rnd();
     B.blob(x,h(x,z)+1.22,z,.538,1.228+.24*rnd(),.513,C(0x54652c),rnd);

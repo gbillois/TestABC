@@ -71,7 +71,9 @@ function body(m, xs, ws, heights, axles, r, color, wheelWidth) {
     m.box([(axles[0]+axles[1])/2,.239,s*(wheelWidth-.03)],
       [axles[1]-axles[0]-.68,.083,.06],surround,'trim',.02);
     for(const axle of axles) {
-      wheel(m,axle,s,wheelWidth,r,r>.343);
+      // La cabine du porteur est plus étroite que la cellule habitable.
+      const voie=Math.min(wheelWidth,profile(ws,axle)-.008);
+      wheel(m,axle,s,voie,r,r>.343);
       const points = [];
       for(let j=0;j<=18;j++) {
         const a = pi*j/18;
@@ -79,7 +81,7 @@ function body(m, xs, ws, heights, axles, r, color, wheelWidth) {
         points.push([x,y,(side(x,y)+.006)*s]);
       }
       m.line(points,.016,color,'body');
-      m.cylinder([axle,r,(wheelWidth-.18)*s],[axle,r,(wheelWidth-.028)*s],r+.045,black,'rubber',24);
+      m.cylinder([axle,r,(voie-.18)*s],[axle,r,(voie-.028)*s],r+.045,black,'rubber',24);
     }
   }
   for(const x of xs) {
@@ -175,7 +177,9 @@ export function passengerCar(color, length = 4.28) {
   m.cylinder([rear-.091,.244,-.436],[rear+.12,.244,-.436],.048,silver,'chrome');
   m.box([roof0+.143,1.495,0],[.139,.043,.066],black,'trim',.02);
   m.cylinder([roof0+.15,1.51,0],[roof0-.083,1.669,0],.006,black,'trim');
-  return m.finish('voiture');
+  const groupe=m.finish('voiture');
+  groupe.userData.appuis={rear,front,w:.864,axes:[X(-.632),X(.606)]};
+  return groupe;
 }
 
 // Fourgon des ateliers, profilé à toit bas et camping-car à capucine.
@@ -189,38 +193,74 @@ export function van(type, color=white, stripe=0x465269) {
   const end = cab+.15, length = end-rear, center = (end+rear)/2;
   const R = work ? .32 : .353;
   const rearAxle = rear+(work ? .8 : 1.59);
-  body(m,[rear,front],[[rear,w-.04],[rear+.166,w-.012],[cab,w-.012],[cab+.22,.954],[front-.24,.952],[front,.805]],
-    [[rear,1.04],[cab,1.04],[front-.76,1.13],[front,.986]],[rearAxle,front-.716],R,
+  const {top,side}=body(m,[rear,front],[[rear,w-.04],[rear+.166,w-.012],[cab,w-.012],[cab+.22,.954],[front-.24,.952],[front,.805]],
+    [[rear,1.04],[cab,1.06],[cab+.22,1.173],[front-.694,1.193],[front-.29,1.09],[front,1.002]],[rearAxle,front-.716],R,
     color, w-.011);
   m.box([center,(roof+1.005)/2,0],[length,roof-1.005,2*w],color,'body',.111);
   m.box([center,(roof+.863)/2,0],[length-.026,roof-.863,2*w-.029],color,'body',.058);
-  // Capot, arche, vitrage et pavillon.
-  const windshield = (u,v) => {
-    const p = 2*u-1;
-    return V(front-.568-.694*v+.066*(1-p*p),1.095+1.042*v+.048*(1-p*p),p*(.93-.084*v));
+  // Baie avant du porteur. Le capot, les montants, la baie et le
+  // pavillon partagent leurs arêtes. Les balais épousent le bombé du verre.
+  const vitre=(u,v)=>{
+    const p=2*u-1, courbe=1-p*p;
+    return V(front-.672-.59*v+(.058-.024*v)*courbe,
+      1.261+.781*v+.021*courbe,p*(.905-.073*v));
   };
-  m.grid(windshield,18,8,[1,1,0],glass,'glass');
-  m.grid((u,v)=>V(front-u*.596,.98+.149*u+.038*Math.sin(pi*v),(.838+.115*u)*(v*2-1)),
-    10,10,[0,1,0],color,'body');
-  m.box([cab+.366,2.218,0],[.846,.176,1.847],color,'body',.083);
-  for(const s of [-1,1]) {
-    const a=windshield((s+1)/2,0),b=windshield((s+1)/2,1);
-    m.cylinder(a,b,.055,color,'body');
-    m.line([[cab,1.095,s*.964],[cab+.18,1.095,s*.957],a,b,[cab+.126,2.15,s*.845],[cab,1.095,s*.964]],
-      .023,black,'trim');
-    m.grid((u,v)=>V(mix(cab+.098,front-.573-.69*v,u),mix(1.051,2.15,v),s*(.949-.096*v)),
-      5,6,[0,0,s],glass,'glass');
-    m.line([[cab+.18,.363,s*.987],[cab+.18,1.07,s*.966],[cab+.236,2.11,s*.851]],.014,surround,'trim');
-    m.box([cab+.345,.942,.988*s],[.159,.042,.04],black,'trim',.013);
-    mirror(m,front-.95,1.188,.976,s,black);
-    m.box([front-.023,.881,s*.724],[.207,.186,.399],0xcdd4da,'lens',.054,[0,s*.51,0]);
-    m.box([front-.019,.501,s*.716],[.165,.213,.308],0x383c3d,'trim',.041,[0,s*.28,0]);
-    m.cylinder([front+.023,.487,s*.7],[front+.097,.487,s*.7],.064,silver,'lens');
+  const serie=f=>Array.from({length:13},(_,i)=>f(i/12));
+  m.grid(vitre,18,8,[1,1,0],0x384651,'glass');
+  const proue=u=>V(front+.085*4*u*(1-u),top(front),side(front,top(front))*(2*u-1));
+  const capot=(u,v)=>{
+    const p=proue(u).lerp(vitre(u,0),v);
+    p.y+=Math.sin(pi*v)*(.016+.027*Math.sin(pi*u));
+    return p;
+  };
+  m.grid(capot,16,8,[.4,1,0],color,'body');
+  m.grid((u,v)=>vitre(u,1).lerp(V(cab+.548,2.218,(2*u-1)*.872),v),16,3,[1,.73,0],color,'body');
+  m.box([cab+.29,2.209,0],[.624,.169,1.793],color,'body',.072);
+  for(const [bord,r] of [[0,.032],[1,.022]])m.line(serie(u=>vitre(u,bord)),r,black,'trim',7);
+  for(const s of [-1,1]){
+    const bord=(s+1)/2;
+    const vitrePorte=(u,v)=>{
+      const p=vitre(bord,v);
+      return V(mix(cab+.212,p.x,u),mix(1.162+.895*v,p.y,u),
+        s*mix(.963-.098*v,Math.abs(p.z),u**5));
+    };
+    m.grid(vitrePorte,7,5,[0,0,s],0x394751,'glass');
+    const aile=x=>V(x,top(x),s*side(x,top(x)));
+    m.grid((u,v)=>aile(mix(cab+.212,front-.672,u)).lerp(vitrePorte(u,0),v),12,2,[0,0,s],color,'body');
+    m.grid((u,v)=>aile(mix(front,front-.672,u)).lerp(capot(bord,u),v),10,2,[0,0,s],color,'body');
+    m.grid((u,v)=>vitrePorte(u,1).lerp(V(cab+.177+.371*u,2.218,s*(.901-.029*u)),v),8,3,[0,0,s],color,'body');
+    m.grid((u,v)=>V(cab+.038+.174*u,1.05+v*1.173,s*mix(.968,.861,v)),2,5,[0,0,s],color,'body');
+    m.line(serie(v=>vitre(bord,v)),.057,color,'body',8);
+    for(const v of [0,1])m.line(serie(u=>vitrePorte(u,v)),.02,black,'trim');
+    for(const u of [0,.715])m.line([vitrePorte(u,0),vitrePorte(u,1)],.014,black,'trim');
+    m.line([[cab+.18,.363,s*.981],[cab+.18,1.07,s*.966],[cab+.183,2.148,s*.866]],.011,surround,'trim');
+    m.box([cab+.345,.987,.978*s],[.159,.042,.044],black,'trim',.013);
+    mirror(m,front-.979,1.22,.95,s,black);
+    m.line(serie(t=>capot(.5+s*(.364+.029*t),.04+t*.88)),.005,surround,'trim');
+    const essuie=(t,h=0)=>vitre(.5+s*(.045+t*.377),.091-.042*t+.007*Math.cos(t*4)+h).add(V(.011,0,0));
+    m.line(serie(t=>essuie(t)),.011,black,'rubber',5);
+    m.line([essuie(.82,-.068),essuie(.7,-.015),essuie(.48)],.009,black,'trim');
+    // Blocs optiques trapézoïdaux, rappel ambre, deux réflecteurs et anti-brouillard.
+    const phare=(u,v)=>V(front+.109-.039*u-.251*u**3+.014*v,
+      .786+.087*u+.188*v,s*(.478+.52*u-.008*v));
+    m.grid(phare,13,3,[1,0,s],0x758493,'lens');
+    for(const bord of [0,1])m.grid((u,v)=>phare(bord,u).addScaledVector(V(-.125,.002,s*-.076),v),4,2,[0,0,s],surround,'trim');
+    for(const bord of [0,1])m.grid((u,v)=>phare(u,bord).addScaledVector(V(-.109,.002,s*-.08),v),12,2,[0,1,0],color,'body');
+    m.line(serie(t=>phare(.06+.86*t,.83)),.013,0xe8ecf1,'lens',6);
+    for(const v of [0,1])m.line(serie(u=>phare(u,v)),.011,surround,'trim');
+    for(const u of [.243,.603]){
+      const p=phare(u,.51), d=V(1,.08,u*s).normalize();
+      m.cylinder(p.clone().addScaledVector(d,-.048),p.clone().addScaledVector(d,.019),.061,silver,'chrome',14);
+      m.cylinder(p,p.clone().addScaledVector(d,.022),.041,0xe3e6dc,'lens',12);
+    }
+    m.line(serie(t=>phare(.841+.129*t,.53)),.019,0xd78d3c,'lens');
+    m.box([front-.012,.512,s*.711],[.151,.179,.275],0x383c3d,'trim',.044,[0,s*.28,0]);
+    m.cylinder([front+.023,.507,s*.699],[front+.097,.507,s*.699],.054,silver,'lens');
   }
-  for (let j=0;j<5;j++) m.box([front+.087,.62+.062*j,0],[.045,.055,1.18-.056*j],j===3 ? silver : black,j===3?'chrome':'trim');
-  m.box([front+.121,.79,0],[.023,.133,.138],0x8c939a,'chrome',.011);
-  for(const s of [-1,1]) m.line([[front-.544,1.174,s*.643],[front-.529,1.177,s*.439],
-    [front-.532,1.213,s*.111]],.013,black,'trim');
+  m.box([front+.061,.755,0],[.079,.352,1.009],black,'trim',.036);
+  for(let j=0;j<4;j++)m.box([front+.105,.634+.071*j,0],[.02,.022,1.008-.023*j],j===3?silver:surround,j===3?'chrome':'trim');
+  m.box([front+.123,.799,0],[.031,.127,.119],0x798188,'chrome',.015);
+  m.box([front+.145,.798,0],[.017,.09,.078],0x283641,'trim',.008);
   if (bunk) {
     m.box([cab+.662,2.621,0],[1.55,.717,2.218],color,'body',.246);
     for(const s of [-1,1]) m.box([cab+.724,2.629,s*1.11],[.618,.26,.019],glass,'glass',.009);
@@ -300,5 +340,16 @@ export function van(type, color=white, stripe=0x465269) {
     }
     m.cylinder([cab-.4,roof,.556],[cab-.6,roof+.497,.514],.006,black,'trim');
   }
-  return m.finish(type);
+  const groupe=m.finish(type);
+  groupe.userData.appuis={rear,front,w,axes:[rearAxle,front-.716]};
+  return groupe;
+}
+
+// L'empreinte est horizontale dans l'atlas d'occultation du sol.
+// Elle sert aussi sur le profil sans ombres dynamiques.
+export function vehiculeGare(data,o){
+  const {rear,front,w,axes}=o.userData.appuis;
+  const {x,z}=o.position,angle=-o.rotation.y;
+  (data.sousCaisses??=[]).push({x,z,angle,rear,front,w,axes});
+  o.userData.obstacle=true;
 }

@@ -55,6 +55,15 @@ export function carteOuest(parvis) {
     [-725.25,-282.39],[-725.56,-284.83]],'#00ff00',false);
   tracer([...bordCour,[-718.35,-278.7],[-721.64,-274.35],[-724.06,-271.61],
     [-727.55,-272.35],...bordAllee.slice(1).reverse()],'#0000ff',false);
+  // Sortie nord. La rive opposée à la grille est un élargissement
+  // en grave claire (pas de lignes peintes sur cette partie).
+  tracer([[-724.96,-335.1],[-726.33,-342.8],[-725.8,-344.3],[-721.4,-345.6],
+    [-718.2,-346.5],[-717.1,-342.45],[-715.45,-336.9],[-719.1,-335.1]],'#0000ff',false);
+  tracer([[-720,-347.43],[-719.5,-350.4],[-717.05,-351.85],[-709,-351.35],
+    [-707.18,-349.9],[-702.6,-346.65],[-706.1,-343.1],[-717.57,-344.36]],'#00ff00',false);
+  // Même niveau entre les places, la haie et la sortie des ateliers.
+  tracer([[-705.1,-312.5],[-700.1,-318.3],[-695.48,-317.24],
+    [-692.96,-315.53],[-698.8,-307.7],[-704.46,-310.7]],'#00ff00',false);
   // Îlot de végétation et raccord du portail des ateliers.
   c.globalCompositeOperation='destination-out';
   tracer([[-695.15,-329.19],[-693.16,-327.1],[-693.84,-325.2],[-696.21,-326.73],[-696.65,-328.1]],'#000',false);
@@ -78,7 +87,7 @@ export function carteOuest(parvis) {
 // Réserver la définition fine (4 cm) aux traits de peinture. Les lignes
 // ne nécessitent plus de faces surélevées au-dessus du bitume.
 function marquages() {
-  const x=-742,z=-340,w=52,h=60,e=25;
+  const x=-742,z=-355,w=56,h=75,e=25;
   const cv=document.createElement('canvas');
   cv.width=w*e;cv.height=h*e;
   const c=cv.getContext('2d',{willReadFrequently:true});
@@ -113,6 +122,28 @@ function marquages() {
     trait(.13,A(u-.24,3.55),A(u-.08,2.62),A(u+.58,2.62),A(u+.83,2.16));
     c.beginPath(); c.arc(...A(u-.24,3.71),.16,0,Math.PI*2); c.fill();
     for(let i=0;i<3;i++)trait(.125,A(u-1.5+i,0),A(u-1+i,0));
+  }
+  // Desserte du sentier le long des garages jusqu'au chemin blanc.
+  trait(.101,[-712.46,-313.17],[-712.8,-319.1],[-714.57,-327.53],
+    [-715.65,-331.52],[-716.11,-335.42],[-717.65,-342.7],[-718.28,-346.28]);
+  // Au droit de la haie, voiture en travers de la façade. Garder libre
+  // le rectangle à croix blanche et le seuil du portail des ateliers.
+  const haie=(u,v)=>[-705.1+.61*u+.793*v,-316.85-.793*u+.61*v];
+  for(const u of [0,2.52])trait(.107,haie(u,0),haie(u,5.04));
+  const libre=(u,v)=>versJeu(30.92+u,14.06+v);
+  trait(.101,libre(0,0),libre(5.25,0),libre(5.25,2.64),libre(0,2.64),libre(0,0));
+  for(const k of [0,1])trait(.11,libre(0,2.64*k),libre(5.25,2.64*(1-k)));
+  // Une petite croix repère le milieu de la cour. La peinture se fond
+  // dans le bitume et n'a ni ombre propre ni différence de niveau.
+  for(const s of [-1,1])trait(.075,[-711.56,-316.05-s*.53],[-710.45,-316.05+s*.53]);
+  for(const u of [1.275,3.825,6.375]){
+    c.save();
+    c.translate(...A(u,-.28));
+    c.rotate(Math.atan2(.61,.793));
+    c.scale(.01,.01);
+    c.font='bold 34px sans-serif';c.textAlign='center';c.textBaseline='middle';
+    c.fillText('RÉSERVÉ',0,0,196);
+    c.restore();
   }
   const a=c.getImageData(0,0,w*e,h*e).data;
   const r=new Uint8Array(w*e*h*e);
