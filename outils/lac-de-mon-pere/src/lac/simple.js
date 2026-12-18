@@ -109,7 +109,7 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
     dire('Naviguer : choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
-  function basculer(def) { if (!ec.hidden && pile[0] === def) { fermer(); return; } fermer(); ouvrirEcran(def); }
+  function basculer(def) { if (!ec.hidden && pile[0] === def) { fermer(); return; } fermer(); ouvrirEcran(def); const d = typeof def === 'function' ? def() : def; dire(d.phrase || d.titre); }
   function fermer() { fermerEcran?.(); $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; }
   function autourDuLac() {
     stop();
@@ -194,51 +194,7 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   const close3 = close.cloneNode(true);
   close3.onclick = fermer;
   tour.append(close3);
-  // MÉTÉO : une ligne par réglage (saison, temps, vent, heure), de gros boutons ; le choix en cours est surligné en jaune
-  const meteo = $('simpleMeteo');
-  const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
-  const LIGNES = [
-    ['Saison', 'date', [['Printemps', '2026-04-25'], ['Été', '2026-07-15'], ['Automne', '2026-10-18'], ['Hiver', '2026-01-20']], v => +v.slice(5, 7)],
-    ['Temps', 'sky', [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']], v => v],
-    // force en Beaufort (noms officiels de l'échelle) ; au lac de Vaivre le vent moyen est d'environ 6 nœuds, force 2
-    ['Force', 'wind', [['Calme · 0', '0'], ['Légère brise · 2', '2'], ['Petite brise · 3', '3'], ['Jolie brise · 4', '4'], ['Vent frais · 6', '6']], v => +v],
-    // d'où vient le vent : sud-ouest, le vent dominant du lac ; nord-est, la bise
-    ['Direction', 'windFrom', [['Nord', '0'], ['Nord-est · bise', '45'], ['Est', '90'], ['Sud-est', '135'], ['Sud', '180'], ['Sud-ouest · dominant', '225'], ['Ouest', '270'], ['Nord-ouest', '315']], v => +v],
-    // comme on le dit en voile : établi (régulier), à risées (plaques de vent plus fort), rafaleux, oscillant (bascules)
-    ['Type de vent', 'windType', [['Établi', 'etabli'], ['À risées', 'risees'], ['Rafaleux', 'rafaleux'], ['Oscillant', 'oscillant']], v => v],
-    ['Heure', 'hour', [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']], v => +v],
-  ];
-  const lignesMeteo = LIGNES.map(([nom, id, choix, lire]) => {
-    const l = document.createElement('div'); l.className = 'ligne';
-    const t = document.createElement('div'); t.className = 'titre'; t.textContent = nom; l.append(t);
-    const bs = choix.map(([lib, val]) => {
-      const b = document.createElement('button'); b.className = 'gros'; b.textContent = lib;
-      b.onclick = () => { regle(id, val); dire(nom + ' : ' + lib + '.'); marquer(); };
-      l.append(b); return [b, val];
-    });
-    meteo.append(l);
-    return {id, bs, lire};
-  });
-  function marquer() {
-    for (const {id, bs, lire} of lignesMeteo) {
-      const cur = lire($(id).value);
-      // le plus proche : la saison par le mois, l'heure et le vent par la valeur
-      let best = null, d = 1e9;
-      for (const [b, val] of bs) {
-        const x = lire(val), dd = id === 'sky' || id === 'windType' ? (x === cur ? 0 : 1e6) : id === 'windFrom' ? Math.min(Math.abs(x - cur), 360 - Math.abs(x - cur)) : id === 'date' ? Math.min(Math.abs(x - cur), 12 - Math.abs(x - cur)) : Math.abs(x - cur);
-        if (dd < d) { d = dd; best = b; }
-      }
-      for (const [b] of bs) b.setAttribute('aria-pressed', String(b === best));
-    }
-  }
-  const finM = document.createElement('button'); finM.className = 'gros retour'; finM.textContent = 'Fermer'; finM.onclick = fermer;
-  meteo.append(finM);
-  function meteoPanneau() {
-    stop();
-    if (!meteo.hidden) { fermer(); return; }
-    fermer(); marquer(); meteo.hidden = false;
-    dire('Météo : choisissez la saison, le temps, le vent et l\'heure.');
-  }
+
   // les listes sur deux lignes (celle du tour du lac sur une seule)
   for (const d of [box, lieux]) d.style.setProperty('--colonnes', Math.ceil(d.children.length / 2));
   tour.style.setProperty('--colonnes', tour.children.length);
@@ -298,102 +254,97 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   document.body.append(ec);
   let pile = [];
   const valeurDe = id => $(id)?.value;
-  function ouvrirEcran(def, page = 0, empiler = true) {
+  // Un écran : soit des tuiles (d.choix, avec une image facultative au-dessus du nom), soit des lignes de choix (d.lignes :
+  // un titre de ligne et ses boutons) ; un seul niveau, un clic suffit. Un choix de ligne s'applique tout de suite, l'écran
+  // reste ouvert et se redessine (on voit le résultat) ; un choix de tuile ferme l'écran.
+  function ouvrirEcran(def) {
     stop();
-    if (empiler) pile.push(def);
+    pile = [def];
     const d = typeof def === 'function' ? def() : def;
     ec.innerHTML = '';
-    const h = document.createElement('h2'); h.textContent = d.titre; ec.append(h);
     ec.classList.toggle('moitie', !!d.moitie);
-    const grille = document.createElement('div'); grille.className = 'tuiles' + (d.boussole ? ' boussole' : '');
-    let choix = d.choix, suite = false;
-    if (!d.boussole && choix.length > 6) { choix = choix.slice(page * 5, page * 5 + 5); suite = true; }
-    for (const c of choix) {
-      const b = document.createElement('button'); b.className = 'tuile' + (c.actif ? ' actif' : '') + (c.vide ? ' vide' : '');
-      if (c.vide) { grille.append(b); b.disabled = true; continue; }
-      b.innerHTML = `<span class="ic">${c.icone || ''}</span><span class="mot">${c.label}</span>${c.sous ? `<span class="sous">${c.sous}</span>` : ''}${c.actif ? '<span class="ok">✓</span>' : ''}`;
-      b.dataset.dire = c.dire || (c.label + (c.sous ? ', ' + c.sous : '') + (c.actif ? ', choisi' : ''));
-      b.onclick = () => {
-        if (c.ouvre) { ouvrirEcran(c.ouvre); return; }
-        c.action?.();
-        if (c.phrase !== false) dire(c.phrase || c.label + '.');
-        if (c.reste) { setTimeout(() => ouvrirEcran(pile[pile.length - 1], 0, false), 60); return; }
-        if (c.fermer) fermer(); else { pile.pop(); const prec = pile[pile.length - 1]; if (prec) ouvrirEcran(prec, 0, false); else fermer(); }
-      };
-      grille.append(b);
+    const h = document.createElement('h2'); h.textContent = d.titre; ec.append(h);
+    if (d.lignes) {
+      const zone = document.createElement('div'); zone.className = 'lignes';
+      for (const L of d.lignes) {
+        const l = document.createElement('div'); l.className = 'ligneE';
+        const t = document.createElement('div'); t.className = 'titreL'; t.textContent = L.titre; l.append(t);
+        const bs = document.createElement('div'); bs.className = 'choixL' + (L.colonnes ? ' c' + L.colonnes : '');
+        for (const c of L.choix) {
+          const b = document.createElement('button'); b.className = 'bL' + (c.actif ? ' actif' : '');
+          b.innerHTML = `<span class="mot">${c.label}</span>${c.sous ? `<span class="sous">${c.sous}</span>` : ''}`;
+          b.dataset.dire = L.titre + ' : ' + c.label + (c.sous ? ', ' + c.sous : '') + (c.actif ? ', choisi' : '');
+          b.onclick = () => { c.action(); dire(c.phrase || L.titre + ' : ' + c.label + '.'); setTimeout(() => ouvrirEcran(def), 60); };
+          bs.append(b);
+        }
+        l.append(bs); zone.append(l);
+      }
+      ec.append(zone);
+    } else {
+      const grille = document.createElement('div'); grille.className = 'tuiles' + (d.images ? ' images' : '');
+      for (const c of d.choix) {
+        const b = document.createElement('button'); b.className = 'tuile' + (c.actif ? ' actif' : '');
+        b.innerHTML = `${c.image ? `<img src="${c.image}" alt="">` : ''}<span class="mot">${c.label}</span>${c.sous ? `<span class="sous">${c.sous}</span>` : ''}`;
+        b.dataset.dire = c.label + (c.sous ? ', ' + c.sous : '');
+        b.onclick = () => { c.action?.(); if (c.phrase !== false) dire(c.phrase || c.label + '.'); fermer(); };
+        grille.append(b);
+      }
+      ec.append(grille);
     }
-    if (suite) {
-      const n = Math.ceil(d.choix.length / 5), b = document.createElement('button'); b.className = 'tuile autres';
-      b.innerHTML = `<span class="ic">➜</span><span class="mot">Autres</span><span class="sous">page ${(page + 1) % n + 1} sur ${n}</span>`;
-      b.dataset.dire = 'Autres choix';
-      b.onclick = () => ouvrirEcran(def, (page + 1) % n, false);
-      grille.append(b);
-    }
-    ec.append(grille);
     const bas = document.createElement('div'); bas.className = 'basEcran';
-    if (pile.length > 1) { const r = document.createElement('button'); r.className = 'retour'; r.textContent = '◀ Retour'; r.dataset.dire = 'Retour';
-      r.onclick = () => { pile.pop(); ouvrirEcran(pile[pile.length - 1], 0, false); }; bas.append(r); }
-    const f = document.createElement('button'); f.className = 'fermerE'; f.textContent = 'Fermer ✕'; f.dataset.dire = 'Fermer'; f.onclick = fermer; bas.append(f);
+    const f = document.createElement('button'); f.className = 'fermerE'; f.textContent = 'Fermer'; f.dataset.dire = 'Fermer'; f.onclick = fermer; bas.append(f);
     ec.append(bas);
     ec.hidden = false;
-    if (page === 0) dire(d.phrase || d.titre);
   }
   function fermerEcran() { ec.hidden = true; pile = []; }
 
-  // ---- NAVIGUER
-  const ICONE_BATEAU = {caravelle: '⛵', dart: '⛵', optimist: '⛵', kayak: '🛶', zodiac: '🚤', pedales: '🚲', barque: '🚣', lou: '🚣', 'pedalo-greve': '🚲'};
+  // ---- NAVIGUER : un bateau par tuile
   const ecranNaviguer = () => ({titre: 'Naviguer', phrase: 'Naviguer. Choisissez un bateau.',
-    choix: vessels.map(v => ({icone: ICONE_BATEAU[v.id] || '⛵', label: NOMS[v.id] || v.name, fermer: true, phrase: false, action: () => monter(v.id)}))});
-  // ---- LIEUX
-  const ICONE_LIEU = {papa: '🏠', bord: '🌅', maison: '🌳', fenetre: '🪟', depart: '⚓', basevoile: '⛵', plage: '🏖️', barrage: '🌊', coucher: '🌇', motte: '⛰️', ludolac: '🏊', jeux: '🛝', pont: '🌉', survol: '🦅'};
-  const ecranLieux = () => ({titre: 'Aller à…', phrase: 'Aller à. Où voulez-vous aller ?',
-    choix: LIEUX.map(([nom, vue, phrase]) => ({icone: ICONE_LIEU[vue] || '📍', label: nom, fermer: true, phrase,
-      action: () => { if (boat.current) instruments.home(); if (vue === 'depart') ponton(); else aller(vue); }}))});
-  // ---- SE BALADER
+    choix: vessels.map(v => ({label: NOMS[v.id] || v.name, phrase: false, action: () => monter(v.id)}))});
+  // ---- ALLER À : neuf lieux, une vue miniature au-dessus du nom (grille de 3 x 3)
+  const LIEUX9 = [['bord', 'Devant la maison', 'Au bord du lac, devant la maison bleue, face à la Motte.'], ['fenetre', 'Depuis la fenêtre', 'À la fenêtre de l\'étage.'],
+    ['basevoile', 'La base de voile', 'À la base de voile.'], ['barrage', 'Le barrage', 'Au barrage du Durgeon.'], ['plage', 'La plage', 'À la plage.'],
+    ['ludolac', 'Le Ludolac', 'Devant le Ludolac.'], ['coucher', 'Le coucher du soleil', 'Le coucher du soleil, au ponton de la plage.'],
+    ['motte', 'La Motte', 'La chapelle de la Motte.'], ['survol', 'Vue aérienne', 'Le lac vu du ciel.']];
+  const ecranLieux = () => ({titre: 'Aller à', phrase: 'Aller à. Où voulez-vous aller ?', images: true,
+    choix: LIEUX9.map(([vue, label, phrase]) => ({label, image: 'miniatures/' + vue + '.jpg', phrase,
+      action: () => { if (boat.current) instruments.home(); aller(vue); }}))});
+  // ---- SE PROMENER
   const ecranBalade = () => ({titre: 'Se promener', phrase: 'Se promener autour du lac. À pied, à vélo ou en Rosalie ?',
-    choix: [['🚶', 'À pied', 'pied'], ['🚲', 'À vélo', 'vtt'], ['🚗', 'En Rosalie', 'rosalie']].map(([icone, label, type]) => ({icone, label, fermer: true,
+    choix: [['À pied', 'pied'], ['À vélo', 'vtt'], ['En Rosalie', 'rosalie']].map(([label, type]) => ({label,
       phrase: label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
       action: () => { if (boat.current) instruments.home(); autour?.demarrer(type); }}))});
-  // ---- MÉTÉO : quatre tuiles avec la valeur actuelle, puis une question à la fois
-  const SAISONS = [['🌸', 'Printemps', '2026-04-25', [3, 4, 5]], ['☀️', 'Été', '2026-07-15', [6, 7, 8]], ['🍂', 'Automne', '2026-10-18', [9, 10, 11]], ['❄️', 'Hiver', '2026-01-20', [12, 1, 2]]];
-  const TEMPS = [['☀️', 'Grand beau', 'beau'], ['⛅', 'Nuageux', 'nuageux'], ['🌧️', 'Pluie', 'pluie'], ['🌨️', 'Neige', 'neige'], ['🌫️', 'Brume', 'brume']];
-  const FORCES = [['🍃', 'Pas de vent', '0', 'calme'], ['🍃', 'Un peu de vent', '2', 'force 2'], ['🌬️', 'Du vent', '3', 'force 3'], ['🌬️', 'Bon vent', '4', 'force 4'], ['💨', 'Vent fort', '6', 'force 6']];
-  const TYPES = [['➖', 'Régulier', 'etabli', 'vent établi'], ['〰️', 'Par moments plus fort', 'risees', 'à risées'], ['💨', 'En rafales', 'rafaleux', 'rafaleux'], ['↔️', 'Qui tourne', 'oscillant', 'oscillant']];
-  const HEURES = [['🌅', 'Matin', '8.5'], ['☀️', 'Midi', '12.5'], ['🌤️', 'Après-midi', '16'], ['🌇', 'Soir', '20.5'], ['🌙', 'Nuit', '23']];
-  const DIRS = [['Nord-ouest', 315], ['Nord', 0], ['Nord-est', 45], ['Ouest', 270], null, ['Est', 90], ['Sud-ouest', 225], ['Sud', 180], ['Sud-est', 135]];
+  // ---- MÉTÉO et VENT : des lignes de choix, sur la moitié droite de l'écran (le paysage change à gauche)
+  const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+  const SAISONS = [['Printemps', '2026-04-25', [3, 4, 5]], ['Été', '2026-07-15', [6, 7, 8]], ['Automne', '2026-10-18', [9, 10, 11]], ['Hiver', '2026-01-20', [12, 1, 2]]];
+  const TEMPS = [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']];
+  const HEURES = [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']];
+  const FORCES = [['Pas de vent', '0', 'force 0'], ['Un peu', '2', 'force 2'], ['Moyen', '3', 'force 3'], ['Bon vent', '4', 'force 4'], ['Fort', '6', 'force 6']];
+  const DIRS = [['Nord', 0], ['Nord-est', 45, 'la bise'], ['Est', 90], ['Sud-est', 135], ['Sud', 180], ['Sud-ouest', 225, 'le plus fréquent'], ['Ouest', 270], ['Nord-ouest', 315]];
+  const TYPES = [['Régulier', 'etabli'], ['Par moments plus fort', 'risees'], ['En rafales', 'rafaleux'], ['Qui tourne', 'oscillant']];
   const proche = (liste, v, f) => liste.reduce((a, x) => Math.abs(f(x) - v) < Math.abs(f(a) - v) ? x : a);
-  const saisonAct = () => SAISONS.find(x => x[3].includes(+valeurDe('date').slice(5, 7)));
-  const tempsAct = () => TEMPS.find(x => x[2] === valeurDe('sky'));
-  const forceAct = () => proche(FORCES, +valeurDe('wind'), x => +x[2]);
-  const typeAct = () => TYPES.find(x => x[2] === valeurDe('windType'));
-  const heureAct = () => proche(HEURES, +valeurDe('hour'), x => +x[2]);
-  const dirAct = () => DIRS.filter(Boolean).find(x => x[1] === +valeurDe('windFrom'));
-  const ecranSaison = () => ({titre: 'Saison', moitie: true, choix: SAISONS.map(([icone, label, v]) => ({icone, label, actif: saisonAct() === SAISONS.find(x => x[1] === label), action: () => regle('date', v), phrase: 'Saison : ' + label}))});
-  const ecranTemps = () => ({titre: 'Le temps qu\'il fait', moitie: true, choix: TEMPS.map(([icone, label, v]) => ({icone, label, actif: valeurDe('sky') === v, action: () => regle('sky', v), phrase: 'Temps : ' + label}))});
-  const ecranHeure = () => ({titre: 'Heure de la journée', moitie: true, choix: HEURES.map(x => ({icone: x[0], label: x[1], actif: heureAct() === x, action: () => regle('hour', x[2]), phrase: 'Heure : ' + x[1]}))});
-  const ecranForce = () => ({titre: 'Force du vent', moitie: true, choix: FORCES.map(x => ({icone: x[0], label: x[1], sous: x[3], actif: forceAct() === x, action: () => regle('wind', x[2]), phrase: x[1] + ', ' + x[3]}))});
-  const ecranType = () => ({titre: 'Comment souffle le vent', moitie: true, choix: TYPES.map(x => ({icone: x[0], label: x[1], sous: x[3], actif: valeurDe('windType') === x[2], action: () => regle('windType', x[2]), phrase: 'Vent ' + x[1].toLowerCase()}))});
-  const ecranDirection = () => ({titre: 'D\'où vient le vent', boussole: true, moitie: true, phrase: 'D\'où vient le vent ? Les boutons sont placés comme sur une boussole, le nord en haut.',
-    choix: DIRS.map(x => x ? {icone: '', label: x[0], sous: x[1] === 225 ? 'le plus fréquent' : x[1] === 45 ? 'la bise' : '', actif: +valeurDe('windFrom') === x[1],
-      action: () => regle('windFrom', x[1]), phrase: 'Vent du ' + x[0].toLowerCase()} : {vide: true})});
-  const ecranVent = () => ({titre: 'Vent', moitie: true, phrase: 'Vent. Sa force, sa direction, sa régularité.', choix: [
-    {icone: '🌬️', label: 'Force', sous: forceAct()[1], ouvre: ecranForce},
-    {icone: '🧭', label: 'Direction', sous: 'du ' + (dirAct()?.[0] || '').toLowerCase(), ouvre: ecranDirection},
-    {icone: '〰️', label: 'Régularité', sous: typeAct()?.[1] || '', ouvre: ecranType}]});
-  const ecranMeteo = () => ({titre: 'Météo', moitie: true, phrase: 'Météo. Choisissez ce que vous voulez changer. Le paysage change à gauche.', choix: [
-    {icone: saisonAct()[0], label: 'Saison', sous: saisonAct()[1], ouvre: ecranSaison},
-    {icone: tempsAct()?.[0] || '☀️', label: 'Temps', sous: tempsAct()?.[1] || '', ouvre: ecranTemps},
-    {icone: heureAct()[0], label: 'Heure', sous: heureAct()[1], ouvre: ecranHeure}]});
-  // ---- RÉGLAGES
-  const QUALITES = [['⚙️', 'Automatique', 'auto'], ['🐢', 'Légère', '1'], ['🙂', 'Moyenne', '2'], ['✨', 'Belle', '4'], ['🌟', 'Superbe', '5']];
+  const ecranMeteo = () => {
+    const mois = +valeurDe('date').slice(5, 7), h = proche(HEURES, +valeurDe('hour'), x => +x[1]);
+    return {titre: 'Météo', moitie: true, phrase: 'Météo. La saison, le temps, l\'heure. Le paysage change à gauche.', lignes: [
+      {titre: 'Saison', choix: SAISONS.map(([label, v, m]) => ({label, actif: m.includes(mois), action: () => regle('date', v)}))},
+      {titre: 'Temps', choix: TEMPS.map(([label, v]) => ({label, actif: valeurDe('sky') === v, action: () => regle('sky', v)}))},
+      {titre: 'Heure', choix: HEURES.map(x => ({label: x[0], actif: x === h, action: () => regle('hour', x[1])}))}]};
+  };
+  const ecranVent = () => {
+    const f = proche(FORCES, +valeurDe('wind'), x => +x[1]);
+    return {titre: 'Vent', moitie: true, phrase: 'Vent. Sa force, d\'où il vient, et s\'il est régulier.', lignes: [
+      {titre: 'Force', choix: FORCES.map(x => ({label: x[0], sous: x[2], actif: x === f, action: () => regle('wind', x[1])}))},
+      {titre: 'Vient du', colonnes: 4, choix: DIRS.map(x => ({label: x[0], sous: x[2] || '', actif: +valeurDe('windFrom') === x[1], action: () => regle('windFrom', x[1]), phrase: 'Vent du ' + x[0].toLowerCase() + '.'}))},
+      {titre: 'Régularité', colonnes: 2, choix: TYPES.map(x => ({label: x[0], actif: valeurDe('windType') === x[1], action: () => regle('windType', x[1])}))}]};
+  };
+  // ---- RÉGLAGES : son, voix, qualité, sur une seule page
+  const QUALITES = [['Automatique', 'auto'], ['Légère', '1'], ['Moyenne', '2'], ['Belle', '4'], ['Superbe', '5']];
   const sonOn = () => !$('bSon')?.classList.contains('coupe'), voixOn = () => $('simple').dataset.voix !== 'non';
-  const ecranQualite = () => ({titre: 'Qualité de l\'image', choix: QUALITES.map(([icone, label, v]) => ({icone, label, actif: valeurDe('qualite') === v,
-    action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }, phrase: 'Qualité : ' + label}))});
-  const ecranReglages = () => ({titre: 'Réglages', choix: [
-    {icone: sonOn() ? '🔊' : '🔇', label: 'Son', sous: sonOn() ? 'activé — toucher pour couper' : 'coupé — toucher pour activer', phrase: sonOn() ? 'Son coupé.' : 'Son activé.', reste: true, action: () => $('bSon').click()},
-    {icone: voixOn() ? '🗣️' : '🤐', label: 'Voix', sous: voixOn() ? 'activée — toucher pour couper' : 'coupée — toucher pour activer', phrase: false, reste: true, action: () => $('sVoix').click()},
-    {icone: '🖥️', label: 'Qualité de l\'image', sous: QUALITES.find(x => x[2] === valeurDe('qualite'))?.[1] || '', ouvre: ecranQualite},
-    {icone: '🔧', label: 'Réglages avancés', fermer: true, phrase: 'Réglages avancés.', action: () => { panneau.classList.remove('ferme'); panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }}]});
+  const ecranReglages = () => ({titre: 'Réglages', phrase: 'Réglages. Le son, la voix, la qualité de l\'image.', lignes: [
+    {titre: 'Son', choix: [['Activé', true], ['Coupé', false]].map(([label, v]) => ({label, actif: sonOn() === v, action: () => { if (sonOn() !== v) $('bSon').click(); }}))},
+    {titre: 'Voix', choix: [['Activée', true], ['Coupée', false]].map(([label, v]) => ({label, actif: voixOn() === v, action: () => { if (voixOn() !== v) $('sVoix').click(); }}))},
+    {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))},
+    {titre: 'Plus', choix: [{label: 'Réglages avancés', action: () => { fermer(); panneau.classList.remove('ferme'); panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }}]}]});
   // (on reste sur l'écran des réglages après avoir touché Son ou Voix : il se redessine avec la nouvelle valeur)
   for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton,
     sBateaux: () => basculer(ecranNaviguer), sLieux: () => basculer(ecranLieux), sAutour: () => basculer(ecranBalade),
