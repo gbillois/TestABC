@@ -58,8 +58,8 @@ export function ligneBaignade(data, water) {
 
 // Origine et angle du groupe, décalage longitudinal de la serviette.
 // Les fibres et les bandes du tissage sont colorées aux sommets, sans texture.
-export function serviette(data, x, z, y, angle, decalage, couleur) {
-  const geo = new T.PlaneGeometry(.92, 1.91, 12, 32).rotateX(-Math.PI / 2);
+export function serviette(data, x, z, y, angle, decalage, couleur, kind) {
+  const geo = new T.PlaneGeometry(.92, 1.91, 24, 64).rotateX(-Math.PI / 2);
   const p = geo.attributes.position, couleurs = [];
   const base = new T.Color(couleur), ecru = new T.Color(0xfaf4e5);
   const ca = Math.cos(angle), sa = Math.sin(angle);
@@ -70,8 +70,13 @@ export function serviette(data, x, z, y, angle, decalage, couleur) {
     const ourlet = Math.abs(a) > .43 || Math.abs(b - decalage) > .93;
     const pli = .0028 * Math.sin(25 * a + 8 * b) + .002 * Math.sin(41 * a - 13 * b);
     p.setXYZ(i, a, sol - y + .012 + pli + (ourlet ? .003 : 0), b);
-    const bande = Math.abs(Math.floor(i / 13) - 16);
+    const bande = Math.abs(Math.floor(i / 25) - 32)/2;
     const c = base.clone().lerp(ecru, bande === 12 || bande === 14 ? .86 : ourlet ? .25 : .075);
+    const contact=(u,v,w,h)=>Math.exp(-(((a-u)/w)**2+((b-decalage-v)/h)**2));
+    const ombre=kind==='allonge'?contact(0,-.214,.239,.55)+.65*contact(0,-.697,.147,.165)+
+      .34*(contact(-.11,.446,.09,.38)+contact(.11,.446,.09,.38)):
+      contact(0,-.215,.26,.237)+.52*contact(0,.086,.36,.19);
+    c.multiplyScalar(1-.48*ombre);
     couleurs.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new T.Float32BufferAttribute(couleurs, 3));

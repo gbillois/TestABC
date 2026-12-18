@@ -134,7 +134,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     for (const s of [1, -1]) {
       const c = cote(s), hu = J[c + 'UpLeg'], kn = J[c + 'Leg'], ft = J[c + 'Foot'];
       const cuisse = jambes === 'kayak' ? V(.10 * s, .18, 1).normalize() : jambes === 'tailleur' ? V(.75 * s, .05, .66).normalize() : V(.05 * s, .02, 1).normalize();
-      const tibia = jambes === 'kayak' ? V(.02 * s, -.33, 1).normalize() : jambes === 'tailleur' ? V(-.6 * s, -.08, .8).normalize() : V(0, -1, .12).normalize();
+      const tibia = jambes === 'kayak' ? V(.02 * s, -.33, 1).normalize() : jambes === 'tailleur' ? V(-.768 * s, -.202, .65).normalize() : V(0, -1, .12).normalize();
       const d0 = P[kn].clone().sub(P[hu]).normalize(), e0 = P[ft].clone().sub(P[kn]).normalize();
       Rg[hu].copy(viser(d0, AVANT, cuisse, V(0, 1, 0).addScaledVector(cuisse, -cuisse.y))); fixe[hu] = 1;
       Rg[kn].copy(viser(e0, AVANT, tibia, jambes === 'banc' ? V(0, 0, 1) : V(0, 1, 0).addScaledVector(tibia, -tibia.y))); fixe[kn] = 1;

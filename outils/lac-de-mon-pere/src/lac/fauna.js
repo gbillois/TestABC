@@ -189,6 +189,10 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   // Un vol (ou une troupe) : l'état de chaque oiseau (matrice, battement, pose de la tête et de la queue) ; à chaque image,
   // les plus proches (moins de `lod` m, `cap` au plus) sont dessinés avec le modèle de près, les autres avec celui de loin.
   const camPos = new T.Vector3(1e9, 0, 0);
+  // Celui qui dérange les oiseaux : le personnage (ou son bateau), pas la caméra, 3,6 m derrière lui (ou 11 m derrière le
+  // bateau) ; rien en vue aérienne. Les oiseaux ne réagissent qu'une fois qu'il a bougé (les vues de référence restent
+  // telles quelles).
+  const gene = {x: 1e9, z: 0, actif: false, x0: null, z0: null};
   function instanced(geo, n, name) {
     const g = geo.clone();
     const anim = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4), pose = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
@@ -244,9 +248,10 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       list.forEach((b, i) => {
         // Envol : un canard dérangé (promeneur ou bateau à moins de 9 m) s'enfuit en volant, monte à 9-15 m, file une
         // quinzaine de secondes, puis plane et se repose sur l'eau plus loin (demande du propriétaire).
-        if (opts.fly && !b.fix) {
-          const dx = b.x - camPos.x, dz = b.z - camPos.z;
-          if (!b.vol && dx * dx + dz * dz < 81 && camPos.y - waterY(b.x, b.z) < 20) {
+        if (opts.fly && (!b.fix || gene.actif)) {
+          const dx = b.x - gene.x, dz = b.z - gene.z;
+          if (!b.vol && gene.actif && dx * dx + dz * dz < 81) {
+            b.fix = null;   // (un oiseau posé pour une vue, une fois dérangé, vit sa vie)
             b.vol = {t: 0, y: 0, a: Math.atan2(dz, dx) + (r() - .5) * .6, h: 9 + 6 * r(), v: 8 + 3 * r()};
           }
           if (b.vol) {
@@ -270,7 +275,22 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         const jerk = opts.jerky ? .55 + .45 * Math.sin(time.value * 9 + b.ph) : 1;
         const pause = opts.pause ? (Math.sin(time.value * .05 + b.ph) > .3 ? .05 : 1) : 1;
         let velocity = b.v * jerk * pause;
-        if (b.fix && opts.kind === 'cygne') {
+        // Dérangé à pied ou en bateau (sans s'envoler) : le cygne s'éloigne en nageant, la poule d'eau file en battant
+        // l'eau vers la rive, quelques secondes, puis reprend sa nage.
+        if (opts.fuir && gene.actif) {
+          const fx = b.x - gene.x, fz = b.z - gene.z;
+          if (!b.fuite && fx * fx + fz * fz < opts.fuir.r ** 2) { b.fuite = {t: opts.fuir.t * (.8 + .4 * r())}; b.fix = null; }
+        }
+        if (b.fuite) {
+          const f = b.fuite; f.t -= dt;
+          const loin = Math.atan2(b.z - gene.z, b.x - gene.x);
+          let da = loin - b.a; da = Math.atan2(Math.sin(da), Math.cos(da)); b.a += Math.sign(da) * Math.min(Math.abs(da), dt * 3.5);
+          const v = opts.fuir.v * Math.min(1, f.t + .3);
+          const nx = b.x + Math.cos(b.a) * v * dt, nz = b.z + Math.sin(b.a) * v * dt;
+          if (waterDist(nx, nz) > .5) { b.x = nx; b.z = nz; } else b.a += dt * 4;
+          velocity = v;
+          if (f.t <= 0) b.fuite = null;
+        } else if (b.fix && opts.kind === 'cygne') {
           // Boucle elliptique, avec le cap tangent à la trajectoire : pas de marche arrière.
           const f=b.fix,t=time.value*.083+(f.still?0:b.ph);
           const along=f.drift*Math.sin(t), across=.31*f.drift*(1-Math.cos(t));
@@ -347,7 +367,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   swanList.push(at(-557.4, 261.1, 344, 120, 80, 1.5), at(-557.4, 261.1, 345.5, 124, 85, 1.5));
   for (let k = 0; k < 3; k++) { const [x, z] = pick(shoreCells); swanList.push({x, z}, {x: x + 3, z: z + 2}); }
   const swans = flock(swan(0), swanList.length, 'cygnes', low ? null : swan(1), {cap: 4});
-  const swanStep = swimmers(swanList, swans, [6, 400], .17, {kind: 'cygne', len: 1.05, sink: .039});
+  const swanStep = swimmers(swanList, swans, [6, 400], .17, {kind: 'cygne', len: 1.05, sink: .039, fuir: {r: 8, v: .9, t: 9}});
 
   // Canards colverts : couples et petits groupes près des rives (mâles et femelles).
   const duckM = [], duckF = [];
@@ -369,7 +389,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   const hens = [];
   for (let k = 0; k < (low ? 8 : 18); k++) { const [x, z] = pick(edgeCells); hens.push({x, z}); }
   const henMesh = flock(moorhen(0), hens.length, 'poules-d-eau', low ? null : moorhen(1), {cap: 4, far: 200});
-  const henStep = swimmers(hens, henMesh, [3, 9], .3, {jerky: true, pause: true, kind: 'poule', len: .27});
+  const henStep = swimmers(hens, henMesh, [3, 9], .3, {jerky: true, pause: true, kind: 'poule', len: .27, fuir: {r: 9, v: 2.4, t: 3.5}});
 
   // ---- Hérons cendrés : colonie sur l'île aux oiseaux (perchés sur les arbres, nids), pêcheurs à l'affût au bord
   // de l'eau, et quelques-uns en vol lent entre l'île et les rives.
@@ -410,9 +430,13 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         heronStand.set(i, h.at.x, y, h.at.z, h.yaw);
         heronStand.pose(i, .3 * Math.sin(time.value * .09 + h.ph), .15 + 1.0 * strike, 0);
         heronFly.hide(i);
-        if (h.wait < 0 && active) {
+        // un héron pêcheur au bord s'envole quand on approche à moins de 15 m (ceux de l'île, perchés, restent)
+        const dg = !h.perched && gene.actif && Math.hypot(h.at.x - gene.x, h.at.z - gene.z) < 15;
+        if (dg || h.wait < 0 && active) {
           // départ : de l'île vers un poste de pêche, ou l'inverse
-          const to = h.perched ? fishSpots[Math.floor(r() * fishSpots.length)] : perches.length ? perches[Math.floor(r() * perches.length)] : fishSpots[0];
+          let to = h.perched ? fishSpots[Math.floor(r() * fishSpots.length)] : perches.length ? perches[Math.floor(r() * perches.length)] : fishSpots[0];
+          // (dérangé : il va vers l'île, ou un poste de pêche loin de nous)
+          if (dg && !perches.length) to = fishSpots.reduce((a, s) => Math.hypot(s.x - gene.x, s.z - gene.z) > Math.hypot(a.x - gene.x, a.z - gene.z) ? s : a);
           const from = {x: h.at.x, y, z: h.at.z}, ty = to.y ?? waterY(to.x, to.z) - .25;
           const d = Math.hypot(to.x - from.x, to.z - from.z);
           h.mode = 'fly'; h.from = from; h.to = {x: to.x, y: ty, z: to.z}; h.t = 0; h.dur = Math.max(6, d / 8.5); h.top = Math.min(35, 8 + d * .06);
@@ -466,7 +490,9 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     for (let s = 0; s < 200 && anchor.crow.length < 6; s++) {
       const a = r() * TAU, d = 25 + r() * 95, x = cam.position.x + Math.cos(a) * d, z = cam.position.z + Math.sin(a) * d;
       const y = data.heightAt(x, z);
-      if (y > .5 && y < 8 && (!shoreAt || shoreAt(x, z) > 8)) anchor.crow.push({x, y, z, yaw: r() * TAU, ph: r() * 50});
+      if (y > .5 && y < 8 && (!shoreAt || shoreAt(x, z) > 8) &&
+          !data.surDalle(x,z,.65) && !data.inBuilding(x,z) && !data.surRoute(x,z) && !data.surChemin(x,z,.63))
+        anchor.crow.push({x, y, z, yaw: r() * TAU, ph: r() * 50});
     }
     // martin-pêcheur et libellules : le bord d'eau le plus proche
     anchor.edge = nearestWater(cam.position.x, cam.position.z, edgeCells);
@@ -498,7 +524,8 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     for (let i = 0; i < NS; i++) {
       if (!swOn) { swallows.hide(i); continue; }
       const o = swA[i], [x, y, z] = orbit(o, t, 70 + 40 * o.k, .6, 3);
-      moveFlyer(swallows, i, 'sw' + i, anchor.swallow[0] + x, waterY(anchor.swallow[0] + x, anchor.swallow[1] + z) + y, anchor.swallow[1] + z);
+      const u=anchor.swallow[0]+x,v=anchor.swallow[1]+z;
+      moveFlyer(swallows, i, 'sw' + i, u, Math.max(waterY(u,v)+y,data.heightAt(u,v)+.96), v);
       swallows.flap(i, 55, .75 * (Math.sin(t * 1.3 + o.p[0]) > -.3 ? 1 : .05), o.p[1], 0);
     }
     swallows.done();
@@ -530,7 +557,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       let ampl = .6;
       if (cyc > .8 && cyc < .9) { ampl = .8; }                                       // vol sur place
       if (cyc >= .9) { const u = (cyc - .9) / .1; y = 7 * (1 - Math.sin(u * Math.PI)) + .1; ampl = .1; }   // plongeon
-      moveFlyer(terns, i, 't' + i, bx, waterY(bx, bz) + y, bz);
+      moveFlyer(terns, i, 't' + i, bx, Math.max(waterY(bx,bz)+y,data.heightAt(bx,bz)+.64), bz);
       terns.flap(i, 20, ampl, o.ph, .1);
     });
     terns.done();
@@ -538,7 +565,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const cycle = (t % 97) / 97;
     if (day && anchor.edge && cycle < .06) {
       const u = cycle / .06, a = 1.1, x = anchor.edge[0] + Math.cos(a) * (u - .5) * 80, z = anchor.edge[1] + Math.sin(a) * (u - .5) * 80;
-      moveFlyer(kf, 0, 'kf', x, waterY(x, z) + .9, z);
+      moveFlyer(kf, 0, 'kf', x, Math.max(waterY(x,z)+.9,data.heightAt(x,z)+.89), z);
       kf.flap(0, 70, .7, 0, 0);
     } else kf.hide(0);
     kf.done();
@@ -546,8 +573,11 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     for (let i = 0; i < 6; i++) {
       const c = anchor.crow[i];
       if (!day || !c) { crows.hide(i); continue; }
-      c.x += Math.cos(c.yaw) * .15 * dt * (Math.sin(t * .4 + c.ph) > .5 ? 1 : 0);
-      c.z += Math.sin(c.yaw) * .15 * dt * (Math.sin(t * .4 + c.ph) > .5 ? 1 : 0);
+      if(Math.sin(t*.4+c.ph)>.5){
+        const x=c.x+Math.cos(c.yaw)*.15*dt,z=c.z+Math.sin(c.yaw)*.15*dt;
+        if(data.surDalle(x,z,.65)||data.heightAt(x,z)<.06||data.inBuilding(x,z))c.yaw+=Math.PI;
+        else {c.x=x;c.z=z;}
+      }
       c.yaw += Math.sin(t * .2 + c.ph) * dt * .4;
       crows.set(i, c.x, data.heightAt(c.x, c.z), c.z, yawOf(Math.cos(c.yaw), Math.sin(c.yaw)), Math.sin(t * 2.1 + c.ph) > .6 ? -.6 : 0);
     }
@@ -597,13 +627,20 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   function update(dt, t, env, state, camera) {
     time.value = t;
     if (camera) camPos.copy(camera.position);
+    const g = api.derangeur?.();
+    if (g) {
+      if (gene.x0 === null) { gene.x0 = g.x; gene.z0 = g.z; }
+      if (!gene.actif && Math.hypot(g.x - gene.x0, g.z - gene.z0) > 1) gene.actif = true;
+      gene.x = g.x; gene.z = g.z;
+    } else { gene.x = 1e9; gene.z = 0; }
     const doy = dayOfYear(state.month ?? 5, state.day ?? 20);
     const day = (state.night || 0) < .5 && (env?.sunDir ? env.sunDir.y > -.05 : true);
     swanStep(dt); duckStepM(dt); duckStepF(dt); henStep(dt);
     heronStep(dt, day);
     airStep(dt, t, camera, doy, day);
   }
-  return {group, update};
+  const api = {group, update, derangeur: null};
+  return api;
 }
 
 // Pour le banc d'essai : toutes les formes, et la matière.

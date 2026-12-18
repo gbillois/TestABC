@@ -6,6 +6,9 @@
 // planches grises sur pieux).
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {versEau,appuiServiette,tenueBain,vacancier} from './vacanciers.js';
+import {emplacementRosalie} from './garage.js';
+import {capBassin,obstaclePiscine,sousPasserelle} from './circulation-ludolac.js';
 import {OSM} from './loisirs-osm.js';
 import {ligneBaignade, serviette} from './baignade.js';
 import {parasol as toileParasol} from './parasols.js';
@@ -318,58 +321,72 @@ export function createLoisirs(data, {low, water} = {}) {
   }
 
   // ---------------------------------------------------------------- du monde l'été (plage et Ludolac)
-  // Photos du propriétaire : la plage pleine en juillet (allongés sur les serviettes, assis, baigneurs dans la zone de
-  // baignade), les pelouses et les bassins du Ludolac. Les deux héros des Voyageurs du temps en maillot (tenue recolorée),
-  // posés une fois pour toutes (allongés, assis en tailleur, debout) ; les baigneurs ont de l'eau jusqu'à la poitrine.
-  // Visibles de juin à août, de 10 h à 19 h, par beau temps ; dessinés seulement à moins de 300 m.
+  // Les places sur le sable et sur la dalle ont pour origine le milieu
+  // de la serviette. Le regard des personnes assises et les pieds des
+  // personnes allongées sont dirigés vers la rive la plus proche.
   const gens = [];
   {
-    const sable = OSM.plage, bassins = Object.values(BASSINS);
-    const maillots = ['#d8342c', '#1f3fbf', '#111111', '#f2c418', '#2e9e5b', '#f28ab0', '#4a2a7a'];
-    const peaux = ['#e9c4a8', '#c99877', '#8d5a3c'];
-    const places = [];
-    const tire = (cx, cz, rr, ok, n, kinds) => {
-      for (let k = 0, m = 0; k < 600 && m < n; k++) {
-        const x = cx + (rnd() - .5) * 2 * rr, z = cz + (rnd() - .5) * 2 * rr;
-        if (!ok(x, z) || places.some(p => Math.hypot(p.x - x, p.z - z) < 2.2)) continue;
-        const kind = kinds[m % kinds.length], angle = rnd() * 2 * Math.PI;
-        const dz = kind === 'allonge' ? -1.35 : .1;
-        if (kind === 'allonge' || kind === 'assis') {
-          if (!placeLibre(x + dz * Math.sin(angle), z + dz * Math.cos(angle), x < 700)) continue;
-        }
-        places.push({x, z, kind, angle, dz}); m++;
+    const bassins = Object.values(BASSINS);
+    const lieux = [data.lacEtBras.outline];
+    const rosalie=emplacementRosalie(data);
+    const couleurs = ['#d24939', '#305688', '#d2ad54', '#328781', '#db7592', '#514778'];
+    const places = [], style = seeded(937567);
+    function tire(cx,cz,rr,ok,n,kinds,piscine=false) {
+      for (let k=0,m=0;k<1100&&m<n;k++) {
+        const x=cx+(rnd()-.5)*2*rr, z=cz+(rnd()-.5)*2*rr;
+        if(!ok(x,z)||Math.hypot(x-rosalie.x,z-rosalie.z)<3.05||
+           places.some(p=>Math.hypot(p.x-x,p.z-z)<(p.couche?3.04:2.33)))continue;
+        if(piscine&&(obstaclePiscine(x,z,1.26)||sousPasserelle(x,z,1.29)))continue;
+        const kind=kinds[m%kinds.length];
+        const eau=kind==='nage'||kind==='bassin';
+        const couche=kind==='allonge'||kind==='assis';
+        if(couche&&!placeLibre(x,z,piscine))continue;
+        const angle=eau?rnd()*Math.PI*2:versEau(x,z,piscine?bassins:lieux)+(rnd()-.5)*.24;
+        const nom=style()<.53?'arlen':'aventurier';
+        places.push({x,z,kind,angle,piscine,eau,couche,nom,ph:style()*6.28,tenue:tenueBain(nom,kind,style)});
+        m++;
       }
-    };
-    const [px, pz] = centre(sable);
-    tire(px, pz, 57, (x, z) => data.plage.surSable(x,z) && !data.surChemin(x,z,.65) && h(x, z) > .3, low ? 6 : 18, ['allonge', 'assis', 'allonge', 'debout']);
-    tire(px, pz, 70, (x, z) => inPoly(x, z, OSM.baignade) && h(x, z) < -.4 && h(x, z) > -1.4, low ? 3 : 7, ['nage']);
-    for (const b of bassins) { const [bx, bz] = centre(b); tire(bx, bz, 30, (x, z) => inPoly(x, z, b) && data.dansBassin(x, z, -.54), low ? 2 : 6, ['bassin']); }
-    const [lx, lz] = centre(OSM.bassin2);
-    tire(lx, lz, 45, (x, z) => data.surDalle(x, z) && !data.dansBassin(x, z, 1.1) && !data.inBuilding(x, z) && Math.hypot(x - lx, z - lz) > 18, low ? 3 : 12, ['allonge', 'assis', 'debout']);
-    places.forEach((pl, i) => {
-      const g = new T.Group(); g.visible = false; group.add(g);
-      const y0 = pl.kind === 'nage' ? -1.15 : pl.kind === 'bassin' ? ludoSol - 1.21 :
-        data.surDalle(pl.x, pl.z) ? ludoSol : data.groundAt(pl.x, pl.z);
-      g.position.set(pl.x, y0, pl.z); g.rotation.y = pl.angle;
-      if (pl.kind === 'allonge' || pl.kind === 'assis') {
-        g.add(serviette(data, pl.x, pl.z, y0, pl.angle, pl.dz, maillots[(i + 3) % maillots.length]));
-        if (pl.x > 700 && i % 2 === 0) parasol(g, maillots[(i + 5) % maillots.length], pl.x, pl.z, y0, pl.angle, pl.dz);
-      }
-      creerHeros(i % 2 ? 'arlen' : 'aventurier', {base: './personnages/', mouvements: true, ombre: false}).then(H => {
-        // en maillot : haut et bas de la couleur du maillot, ou torse « peau » pour les hommes
-        const m = maillots[i % maillots.length], peau = peaux[i % peaux.length];
-        // femmes (Arlen) : maillot en haut, jambes nues ; hommes : torse nu, short de bain
-        habiller(H, {cheveux: ['#2a1c12', '#4a2f1b', '#c9a860', '#141414', null][i % 5], haut: i % 2 ? m : peau, bas: i % 2 ? peau : m});
-        const q = H.groupe;
-        H.allure(.016, 0);
-        if (pl.kind === 'allonge') { q.rotation.x = -Math.PI / 2; q.position.set(0, .14, -.5); }
-        if (pl.kind === 'assis') {
-          H.asseoir({bassin: V(0, H.hanche.y * .14, 0), dos: new T.Euler(.15, 0, 0, 'YXZ'), tete: new T.Euler(-.1, 0, 0, 'YXZ'), jambes: 'tailleur',
-            mainG: V(.25, H.hanche.y * .3, .3), mainD: V(-.25, H.hanche.y * .3, .3), poleG: V(1, -1, 0), poleD: V(-1, -1, 0), serre: .3});
+    }
+    const [px,pz]=centre(OSM.plage);
+    tire(px,pz,57,(x,z)=>data.plage.surSable(x,z)&&!data.surChemin(x,z,.65)&&!data.inBuilding(x,z)&&h(x,z)>.3,
+      low?6:18,['allonge','assis','allonge','debout']);
+    tire(px,pz,70,(x,z)=>inPoly(x,z,OSM.baignade)&&h(x,z)<-1.08&&h(x,z)>-2.1,low?3:7,['nage']);
+    // Rester entre les lignes de nage et réserver l'arrivée des toboggans
+    // et la pataugeoire. Pas de nageur debout dans un rideau d'eau.
+    for(const b of [BASSINS.N,BASSINS.R]) {
+      const [x0,z0]=centre(b);
+      tire(x0,z0,30,(x,z)=>{
+        if(!inPoly(x,z,b)||!data.dansBassin(x,z,-.92))return false;
+        if(b===BASSINS.N) {
+          const v=(z-487.991)*Math.cos(capBassin)-(x-599.546)*Math.sin(capBassin);
+          return Math.abs(v%3-1.5)<.59;
         }
-        g.add(q);
-        gens.push({g, H, kind: pl.kind, ph: rnd() * 6});
-      }).catch(() => {});
+        return Math.hypot(x-597.8,z-523.2)>2.35;
+      },low?3:8,['bassin'],true);
+    }
+    const [lx,lz]=centre(OSM.bassin2);
+    tire(lx,lz,45,(x,z)=>data.surDalle(x,z)&&!data.dansBassin(x,z,1.1)&&!data.inBuilding(x,z)&&Math.hypot(x-lx,z-lz)>18,
+      low?3:12,['allonge','assis','debout'],true);
+    places.forEach((pl,i)=>{
+      const {x,z,angle,piscine,kind,nom,eau,couche,tenue}=pl;
+      const g=new T.Group();
+      g.visible=false;
+      g.name=(piscine?'ludolac-':'plage-')+kind;
+      const y0=eau?(piscine?ludoSol-.074:0):piscine?ludoSol:data.groundAt(x,z);
+      g.position.set(x,y0,z);
+      g.rotation.y=angle;
+      const cadre=couche?appuiServiette(data,x,z,angle,piscine):g;
+      if(couche){
+        g.add(cadre,serviette(data,x,z,y0,angle,0,couleurs[(i+3)%couleurs.length],kind));
+        if(!piscine&&style()<.58)parasol(g,couleurs[(i+5)%couleurs.length],x,z,y0,angle,-.36);
+      }
+      group.add(g);
+      creerHeros(nom,{base:'./personnages/',mouvements:kind==='debout',ombre:!eau}).then(H=>{
+        const animer=vacancier(H,pl);
+        cadre.add(H.groupe);
+        const immersion=(nom==='aventurier'?1.29:1.259)*tenue.taille;
+        gens.push({...pl,g,animer,base:y0-immersion});
+      }).catch(e=>console.warn('Vacancier',e));
     });
   }
 
@@ -384,10 +401,15 @@ export function createLoisirs(data, {low, water} = {}) {
     const st = weather?.state, mois = st ? st.month : 6, heure = st ? st.hours : 15;
     const ete = mois >= 5 && mois <= 7 && heure > 10 && heure < 19 && !['pluie', 'neige', 'orage', 'brume', 'couvert', 'sombre'].includes(st?.sky);
     for (const p of gens) {
-      const proche = camera && camera.position.distanceTo(p.g.position) < 300;
-      p.g.visible = ete && proche;
-      // les baigneurs bougent un peu (la tête dodeline, le corps tangue)
-      if (p.g.visible && (p.kind === 'nage' || p.kind === 'bassin')) { p.g.position.y += Math.sin(t * 1.3 + p.ph) * .002; p.g.rotation.y += Math.sin(t * .3 + p.ph) * .002; }
+      const d2=ete&&camera?camera.position.distanceToSquared(p.g.position):Infinity;
+      p.g.visible=d2<300*300;
+      if(!p.g.visible)continue;
+      if(p.eau) {
+        const clapot=p.piscine||!water?0:T.MathUtils.clamp(water.heightAt(p.x,p.z),-.085,.085);
+        p.g.position.y=p.base+clapot+.034*Math.sin(t*1.74+p.ph);
+        p.g.rotation.y=p.angle+.234*Math.sin(t*.41+p.ph);
+      }
+      if(d2<104*104)p.animer(t,dt);
     }
     for (const f of anim) f(t,ete);
     for (const p of pecheurs) {

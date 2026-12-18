@@ -228,7 +228,7 @@ export function confection(H,modele,corpulence=1) {
         [y+.007,.032,.039,0]],([h,w,l,d],st,ct)=>{
         const v=(d+l*ct)*f;
         point(x+f*w*st*(1-.161*(1-ct*ct))+s*v*.065,h,z+v,PEAU,pied,.8+Math.min(.2,3*h));
-      });
+      },null,true);
       for(let j=0;j<5;j++){
         const d=.014-.0016*j;
         ovale(x+s*(j*.019-.029)*f,.023,z+(.168-.0025*j*j)*f,d,d,.032-.003*j,PEAU,pied,1,7,5);
@@ -249,7 +249,7 @@ export function confection(H,modele,corpulence=1) {
         const bombe=.021*smoothstep(dz,.128*l,.213*l)+.005*smoothstep(-dz,.031,.067);
         const ex=Math.sign(st)*abs(st)**.763, r=rx*(1+.087*ct-.122*(1-ct*ct));
         point(x+ex*r*l+dz*s*sens,h+bombe,z+dz,fil,pied,ombre);
-      });
+      },null,fil===ANTHRACITE);
     }
     basket([[.001,.005,.029,.035],[0,.054,.138,.074],[.011,.055,.139,.074]],ANTHRACITE);
     basket([[.009,.055,.139,.074,.85],[.026,.056,.139,.074],[.038,.052,.13,.071]],SEMELLE);

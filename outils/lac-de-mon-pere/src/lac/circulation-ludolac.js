@@ -79,6 +79,17 @@ export const nage=(u,v)=>[599.546+u*co-v*si,487.991+u*si+v*co];
 export const echelles=[[6,0],[44,0],[9,15],[41,15]];
 export const chaise=[641.48,509.92];
 
+// Sous les rampes hautes, on peut marcher mais on évite d'installer
+// une serviette sur un pied de passerelle ou au milieu de l'escalier.
+export function sousPasserelle(x,z,m=0) {
+  for(const {largeur,axe} of passerelles)for(let i=1;i<axe.length;i++) {
+    const [a,b]=axe[i-1],[c,d]=axe[i],u=c-a,v=d-b;
+    const t=Math.max(0,Math.min(1,((x-a)*u+(z-b)*v)/(u*u+v*v)));
+    if((x-a-t*u)**2+(z-b-t*v)**2<(largeur/2+m)**2)return true;
+  }
+  return false;
+}
+
 export function obstaclePiscine(x,z,m=.22) {
   if(x>594-m && x<651+m && z>485-m && z<544+m) {
     const u=(x-599.546)*co+(z-487.991)*si, v=(z-487.991)*co-(x-599.546)*si;

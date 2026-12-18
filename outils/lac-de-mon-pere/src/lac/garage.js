@@ -76,6 +76,13 @@ function bordDuChemin(x, z, cote = 1) {
   return {x: TOUR[2 * best] - uz * d * cote, z: TOUR[2 * best + 1] + ux * d * cote, yaw: Math.atan2(ux, uz)};
 }
 
+// Réserver la place et le dégagement de la voiturette sur le sable,
+// même lorsqu'elle est en promenade.
+export function emplacementRosalie(data) {
+  const p=bordDuChemin(783,452,1);
+  return data.heightAt(p.x,p.z)<0?bordDuChemin(783,452,-1):p;
+}
+
 export function createGarage(data) {
   const group = new T.Group(); group.name = 'montures-garees';
   const places = [];
@@ -90,7 +97,7 @@ export function createGarage(data) {
   poser(velo(), 'vtt', 'le vélo', portillon[0] + 2.2, portillon[1] + 2.4, 0);
   // la Rosalie : au bord du chemin, à l'entrée de la plage, côté terre
   {
-    const p = bordDuChemin(783, 452, 1), q = data.heightAt(p.x, p.z) < 0 ? bordDuChemin(783, 452, -1) : p;
+    const q = emplacementRosalie(data);
     poser(rosalie(), 'rosalie', 'la Rosalie', q.x, q.z, q.yaw);
   }
   return {

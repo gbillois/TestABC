@@ -247,6 +247,33 @@ async function vegetation() {
   const herbe=scene.getObjectByName('herbe'), flore=scene.getObjectByName('flore');
   const cadre=()=>new Promise(r=>requestAnimationFrame(r));
   const stats={brins:0,fleurs:0,racinesStables:0,arbresDetail:0};
+  // Mesurer la pose finale et non le seul angle du groupe, pour
+  // détecter aussi une inversion du modèle sur la serviette.
+  stats.serviettes=0;stats.nageurs=0;
+  const montures=scene.getObjectByName('montures-garees');
+  for(const g of scene.getObjectByName('loisirs').children){
+    if(/^(plage-nage|ludolac-bassin)$/.test(g.name)){
+      if(!g.getObjectByName('Tenue'))throw new Error('Nageur sans maillot');
+      stats.nageurs++;
+    }
+    if(!g.getObjectByName('serviette'))continue;
+    const {x,z}=g.position;
+    g.updateMatrixWorld(true);
+    if(!g.getObjectByName('Tenue')||montures.children.some(o=>o.position.distanceTo(g.position)<3))
+      throw new Error('Serviette occupée par une monture ou tenue absente');
+    const axe=o=>{const a=g.getObjectByName(o).matrixWorld.elements;
+      return (a[12]-x)*Math.sin(g.rotation.y)+(a[14]-z)*Math.cos(g.rotation.y);};
+    const pieds=(axe('LeftFoot')+axe('RightFoot'))/2,tete=axe('Head');
+    if(pieds-tete<(g.name.endsWith('allonge')?1.12:.17))
+      throw new Error('Pose de plage inversée à '+x+' / '+z);
+    let eau=false;
+    for(let i=0;i<64;i+=.25) {
+      const u=x+i*Math.sin(g.rotation.y),v=z+i*Math.cos(g.rotation.y);
+      if(g.name.startsWith('plage-')?d.groundAt(u,v)<0:d.dansBassin(u,v)){eau=true;break;}
+    }
+    if(!eau)throw new Error('Serviette tournée vers la terre à '+x+' / '+z);
+    stats.serviettes++;
+  }
   stats.arbustes=0;
   const m=camera.matrix.clone();
   scene.traverse(o=>{

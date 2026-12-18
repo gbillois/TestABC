@@ -26,7 +26,7 @@ export function patron() {
     }
   }
   // Suite de sections, enroulée suivant l'axe croissant du membre.
-  function serie(n,liste,evaluer,omettre) {
+  function serie(n,liste,evaluer,omettre,fond=false) {
     let debut;
     for(const [k,ligne] of liste.entries()) {
       const base=pos.length/3;
@@ -35,6 +35,7 @@ export function patron() {
         evaluer(ligne,sin(a),cos(a),a,j);
       }
       if(debut!==undefined)joindre(debut,base,n,omettre?j=>omettre(k,j):null);
+      else if(fond)for(let j=1;j<n-1;j++)indices.push(base,base+j+1,base+j);
       debut=base;
     }
   }
