@@ -6,9 +6,24 @@ import * as T from 'three';
 
 const ANGLES = 6, CASES = ANGLES + 1, COLS = 8;
 const LARGEUR = 2.12, HAUTEUR = 1.12, BASE = .035;
+// Le même mouvement à grande échelle pour la silhouette, les branches,
+// le reflet et les ombres. Le pied reste fixe même par forte rafale.
+export const ventCimes = /* glsl */ `
+  uniform float time, wind;
+  uniform vec2 brise;
+  vec3 balancement(vec2 pied, float hauteur, float graine) {
+    float ph = graine * 6.283;
+    float front = sin(dot(pied,brise)*.083 - time*.55);
+    float rafale = smoothstep(.1,.94,front) * smoothstep(.6,1.9,wind);
+    float onde = sin(time*.7 + ph)*.6 + sin(time*1.3 + ph*2.)*.4;
+    float angle = (.0038*onde + .0021 + (.0042+.002*onde)*rafale)*wind;
+    return vec3(brise.x,0.,brise.y)*max(hauteur,0.)*angle;
+  }
+`;
 export function atlasArbres(n, low) {
   const size = low ? 112 : 208, rows = Math.ceil(n*CASES/COLS);
   const W = COLS*size, H = rows*size, pixels = new Uint8Array(W*H*4);
+  const relief = new Float32Array(size*size);
   const tex = new T.DataTexture(pixels, W, H);
   tex.magFilter = T.LinearFilter;
   tex.minFilter = T.LinearMipmapLinearFilter;
@@ -24,6 +39,8 @@ export function atlasArbres(n, low) {
       const pos = (id%COLS*size + Math.floor(id/COLS)*size*W)*4;
       const X = p => (cos*p.x + sin*p.z)*sx;
       const Y = p => (haut ? p.z : -p.y)*sy;
+      const Z = p => haut ? p.y/hauteur : (cos*p.z - sin*p.x)/rayon;
+      relief.fill(0);
       // Bord antialiasé. L'opacité d'un rameau qui fait moins d'un pixel
       // reste proportionnelle à son épaisseur, même en hiver.
       function trait(x, y, u, v, r, canal) {
@@ -60,6 +77,7 @@ export function atlasArbres(n, low) {
       for(const {b, ax, side, L} of sprays) {
         const x = dx+X(b), y = dy+Y(b), u = X(ax)*L, v = Y(ax)*L;
         const w = X(side)*L, h = Y(side)*L;
+        const z = Z(b), dz = Z(ax)*L, dw = Z(side)*L;
         trait(x, y, u*.94, v*.94, .18, 3);
         const lumiere = .12+.45*hasard() + .2*b.y/hauteur + .14*Math.sin(b.x*2.7 + b.z*3.1);
         for(let m=0; m<nombre; ++m) {
@@ -70,12 +88,30 @@ export function atlasArbres(n, low) {
           const p = pos+(iy*W+ix)*4;
           // Deux à quatre texels pour la nervure et le limbe.
           const largeur = m%3 === 0 ? 2 : 1;
+          // La vue opposée réutilise la même case en miroir. Les feuilles
+          // externes des deux côtés reçoivent davantage de lumière.
+          const profondeur = Math.abs(z+t*dz+f*dw);
           for(let l=0; l<largeur; l++) for(let j=0; j<2; j++) {
             const q = p+4*(l*W+j);
+            const r = (iy+l)*size+ix+j;
+            relief[r] = Math.max(relief[r],profondeur);
             pixels[q] = pixels[q]*.38 + clair*158;
             pixels[q+1] = pixels[q+1]*.38 + 158;
           }
         }
+      }
+      // Relief à l'échelle d'un bouquet, avant la génération des mipmaps.
+      // Un lobe en saillie éclaire son sommet et ombre ce qui est dessous.
+      // Aucune lecture de texture supplémentaire pour les milliers de cimes.
+      const pas = Math.round(size*.039);
+      for (let j=2; j<size-1; j++) for(let i=2; i<size-1; i++) {
+        const p = pos+(j*W+i)*4;
+        if (!pixels[p+1]) continue;
+        const r = j*size+i, toit = Math.max(0,j-pas)*size+i;
+        const dessus = (relief[toit-2]+relief[toit]+relief[toit+1])*.333;
+        const bord = .65*relief[r]+.175*(relief[r-1]+relief[r+1]);
+        const valeur = (.45*bord-.16)+.37*(bord-dessus);
+        pixels[p] = Math.round(Math.max(0,Math.min(pixels[p+1], pixels[p]+valeur*pixels[p+1])));
       }
     }
   }
@@ -95,20 +131,22 @@ export function distantTrees(trees, uniforms, atlas, species) {
     const a = new T.InstancedBufferAttribute(new Float32Array(trees.length * n), n);
     geo.setAttribute(name, a); return a;
   };
-  const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 3);
+  const origin = attr('origin', 4), shade = attr('shade', 4), shape = attr('shape', 4);
   trees.forEach(({x, y, z, h, k, seed, col, sx, rot}, i) => {
     origin.setXYZW(i, x, y, z, h);
     shade.setXYZW(i, col.r, col.g, col.b, seed);
-    shape.setXYZ(i, sx*species[k].rayonBas(Infinity)*LARGEUR, k*CASES, rot);
+    shape.setXYZW(i, sx*species[k].rayonBas(Infinity)*LARGEUR, k*CASES, rot, species[k].sp.fleurs ?? -1);
   });
   const mat = new T.ShaderMaterial({
     uniforms: {...uniforms, crowns: {value: atlas.tex}},
     defines: {ANGLES: ANGLES+'.0', ROWS: atlas.rows+'.0', COLS: COLS+'.0', HAUTEUR: HAUTEUR.toFixed(3), BASE: BASE.toFixed(3)},
     side: T.DoubleSide, fog: true, alphaToCoverage: true,
     vertexShader: `
+      ${ventCimes}
       attribute vec4 origin, shade;
-      attribute vec3 shape;
+      attribute vec4 shape;
       varying vec2 patchUV;
+      varying float fleurs;
       varying vec4 pigment, masques;
       varying vec3 right;
       varying vec3 fondu;
@@ -148,8 +186,10 @@ export function distantTrees(trees, uniforms, atlas, species) {
           fraction = smoothstep(.2,.8,fract(az));
           masques = vec4(proj(floor(az)), proj(mod(floor(az)+1.,2.*ANGLES)));
         }
+        world += balancement(origin.xz,world.y-origin.y,shade.w);
         patchUV = vec2(.5 + position.x, haut ? .28 : .5 - position.y);
         pigment = shade;
+        fleurs = shape.w;
         fondu.z = fraction;
         vec4 mvPosition = viewMatrix * vec4(world, 1.);
         gl_Position = projectionMatrix * mvPosition;
@@ -162,6 +202,7 @@ export function distantTrees(trees, uniforms, atlas, species) {
       uniform float leafAmount, autumn, snowCover;
       uniform vec4 saison;
       varying vec2 patchUV;
+      varying float fleurs;
       varying vec4 pigment, masques;
       varying vec3 right, fondu;
       #include <common>
@@ -190,17 +231,19 @@ export function distantTrees(trees, uniforms, atlas, species) {
         float turnA = min(1.,autumn*(.6+.8*fract(seed*7.3)));
         vec3 base = mix(pigment.rgb,fall,turnA);
         base = mix(base, base * vec3(1.08,1.28,.68)+vec3(.01,.02,0.), saison.x*(1.-turnA));
-        base = mix(base,vec3(.92,.84,.86),saison.x * step(fract(seed*5.17),.17) * .32);
+        base = mix(base,vec3(.92,.84,.86),saison.x * step(fract(seed*5.17),fleurs) * .32);
         float mid = patchUV.x * 2. - 1.;
         float top = 1. - patchUV.y;
-        vec3 N = normalize(right * mid * 1.7 + vec3(0.,top*2.-.75,0.) - cross(right,vec3(0.,1.,0.))*.65);
+        vec3 face = cross(right,vec3(0.,1.,0.));
+        vec3 N = normalize(right*mid*1.48 + vec3(0.,top*2.-.94+.55*(local-.5),0.) + face*.78);
         float lobe = smoothstep(-.4,.95,dot(N,sunDir));
-        float detail = (.26+1.07*local)*(.45+.73*top);
+        float detail = (.28+1.02*local)*(.52+.61*top);
         float feuilles = smoothstep(.02,.62,canopy);
         detail = mix(1.05,detail,feuilles);
         vec3 col = mix(bark,base,feuilles);
         col = mix(col,vec3(.79,.83,.9),snowCover*smoothstep(.0,.64,N.y));
-        vec3 lit = skyLight*(.23+.46*top) + sunColor*(.031+.37*lobe)*(.23+.77*top);
+        float transmission = pow(max(0.,dot(-face,sunDir)),3.)*.085*feuilles;
+        vec3 lit = skyLight*(.23+.46*top) + sunColor*(.041+.35*lobe+transmission)*(.23+.77*top);
         lit += (1.-feuilles) * (.046*sunColor + .12*skyLight);
         gl_FragColor = vec4(col * lit * detail, cover);
         #include <tonemapping_fragment>

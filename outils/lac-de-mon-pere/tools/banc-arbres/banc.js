@@ -1,4 +1,4 @@
-// Banc d'essai des arbres : les six espèces en rang, puis un bois au loin. ?saison=juin|oct|nov|jan  ?cam=x,y,z,tx,ty,tz
+// Banc d'essai des arbres : les douze silhouettes en rang, puis un bois au loin. ?saison=juin|oct|nov|jan  ?cam=x,y,z,tx,ty,tz
 import * as T from 'three';
 import {createTrees} from '../../src/lac/trees.js';
 const q = new URLSearchParams(location.search);
@@ -16,10 +16,10 @@ const ground = new T.Mesh(new T.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2),
 scene.add(ground, new T.HemisphereLight(0xb8cce0, 0x334422, 1.2));
 const sun = new T.DirectionalLight(0xffffff, 2.5); sun.position.set(-30, 40, 60); scene.add(sun);
 const list = [];
-// rond, grand, aulne, saule, peuplier, peuplier noir, frêne, érable negundo
-[0, 1, 2, 3, 4, 5, 6, 7].forEach((k, i) => {
-  const kind = k === 4 || k === 5 ? 1 : 0, h = [8, 16, 11, 12, 25, 25, 18, 10][k], r = [3.8, 5.6, 3.6, 5.2, 3.4, 4.2, 5, 4.6][k];
-  list.push([-38 + i * 11, 18, h, r, kind, k]);
+// rond, grand, aulne, saule, peuplier, peuplier noir, frêne, érable negundo, cerisier, tilleul, saule retombant, aulne de cépée
+[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].forEach((k, i) => {
+  const kind = k === 4 || k === 5 ? 1 : 0, h = [8, 16, 11, 12, 25, 25, 18, 10, 6.8, 13, 11, 14][k], r = [3.8, 5.6, 3.6, 5.2, 3.4, 4.2, 5, 4.6, 3.9, 5.3, 5.8, 4.1][k];
+  list.push([-60.5 + i * 11, 18, h, r, kind, k]);
 });
 const rr = (() => { let s = 5; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
 for (let i = 0; i < 1500; i++) list.push([(rr() - .5) * 1600, 120 + rr() * 900, 6 + rr() * 14, 3 + rr() * 3, rr() < .08 ? 1 : 0]);

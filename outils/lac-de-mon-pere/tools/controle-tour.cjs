@@ -22,7 +22,34 @@ async function modele() {
   const {monde} = await src('maison-bleue');
   const {appentis} = await src('fond-jardin');
   const {carteAssises} = await src('assises');
+  // La silhouette doit garder un pied, une cime et des trouées. Les
+  // peupliers ne doivent plus finir en plateau dans les vues lointaines.
+  const {atlasArbres} = await src('canopy');
+  const {buildSpecies} = await src('trees');
+  const essences=buildSpecies(false);
+  const peuplier=essences.find(o=>o.sp.name==='peuplier');
+  const pos=peuplier.leaves.geometry.attributes.position;
+  let sommet=0;
+  for(let i=0;i<pos.count;i++) if(pos.getY(i)>peuplier.top*.9)
+    sommet=Math.max(sommet,Math.hypot(pos.getX(i),pos.getZ(i)));
+  assert.ok(sommet<.67*peuplier.rayonBas(Infinity),'Sommet du peuplier trop carré');
   for(const low of [false,true]){
+    const atlas=atlasArbres(essences.length,low);
+    buildSpecies(low,atlas);
+    const {width,data}=atlas.tex.image;
+    const taille=width/8;
+    for(let i=0;i<essences.length*7;i++){
+      const base=4*taille*((i%8)+width*Math.floor(i/8));
+      let bois=0, feuilles=0;
+      for(let y=0;y<taille;y++) for(let x=0;x<taille;x++){
+        const index=base+4*(y*width+x);
+        bois+=data[index+2];
+        feuilles+=data[index+1];
+        if(data[index]>data[index+1])assert.fail('Lumière hors du feuillage');
+      }
+      assert.ok(bois>255 && feuilles>255*taille && feuilles<255*taille*taille*.9,
+        'Silhouette illisible dans la case '+i);
+    }
     // Deux façades qui se rejoignent, un point dégagé et le retour
     // d'un appentis de la maison. Vérifier la décroissance au sol.
     const r=[[-735,-252],[-735,-255],[-733,-255],[-733,-252]];
