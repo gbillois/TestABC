@@ -17,7 +17,7 @@
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {passengerCar, van} from './vehicles.js';
-import {maisonBleue} from './maison-bleue.js';
+import {maisonBleue,monde} from './maison-bleue.js';
 import {abords} from './jardin.js';
 import {fruitiers} from './cerisier.js';
 import {impasse, jardin, angleSud, mursImpasse} from './impasse.js';
@@ -1172,7 +1172,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
 
   const maison = new Builder(data);
   maisonBleue(maison,cylAxis);
-  const {solPortillon,bloque}=abords(maison,group,data,{cylAxis,van,portes,rnd});
+  const {solPortillon,bloque}=abords(maison,group,data,{cylAxis,van,portes,rnd,low});
   const ventJardin=fruitiers(maison,group,data,{cylAxis,low});
   const enduit=patterned(new T.MeshStandardMaterial({vertexColors:true,roughness:.884,side:T.DoubleSide}));
   // Les faces des boîtes du constructeur regardent vers l'intérieur.
@@ -1246,7 +1246,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   hedge([[-745.3,-323.3],[-747.68,-323.2]],1.86,1.45,srgb(.343,.439,.161));
   hedge([[-753.2,-328.45],[-753.7,-333.2]],1.59,1.33,srgb(.515,.56,.243));
   hedge([[-765.45,-319.34],[-760.67,-320.4]],1.41,1.05,srgb(.451,.56,.165));
-  hedge([[-778.5, -253.2], [-766, -252.6]], 2.75, .9, darkGreen);                 // haie haute entre les deux jardins
+  // Rejets bas sur la face nord de la haie, à l'écart de l'escalier.
+  hedge([monde(2,-9.07),monde(14.5,-9.16)],.81,.558,darkGreen);
   hedge([[-763.25,-250.6],[-764.16,-248.56]],2.03,.944,green);
   hedge([[-764.25,-248.96],[-766.37,-249.62]],1.73,.947,darkGreen);
   hedge([[-799.73,-244.7],[-800.15,-236.44],[-800.6,-232.09],[-798.7,-231.07]],2.48,1.13,green);

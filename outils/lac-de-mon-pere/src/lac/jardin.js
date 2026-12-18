@@ -3,6 +3,7 @@
 import * as T from 'three';
 import {angle, monde, local, point, marche, numero, fin} from './maison-bleue.js';
 import {portillon, jardin, coinEst, coinOuest, fondMuret} from './impasse.js';
+import {fondJardin} from './fond-jardin.js';
 
 const couleur=h=>new T.Color(h);
 const blanc=couleur(0xecebe4), inox=couleur(0xa6a7a0), metal=couleur(0x515047);
@@ -17,7 +18,7 @@ const dansCour=(u,v)=>v>=4.15 && (v<vPortail ? entree(u,v) :
 const terrasse=(u,v)=> (u> -3.58 && u<8.57 && v>4.13 && v<6.36 && u+v<13.36)
   || (u>6.97 && u<8.57 && v> -4.18 && v<=4.13);
 
-export function abords(B,group,data,{cylAxis,van,portes,rnd}){
+export function abords(B,group,data,{cylAxis,van,portes,rnd,low}){
   const g=(u,v)=>data.groundAt(...monde(u,v));
   const sol=(x,z)=>data.accotements.niveau(x,z)??data.groundAt(x,z);
   const tube=(a,b,R,co=metal,pat=0,n=8)=>cylAxis(B,point(...a),point(...b),R,co,pat,n);
@@ -29,7 +30,7 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
     obstacle.push({x:a[0],z:a[1],dx,dz,inv,r2:r*r});
   }
   function bloque(x,z){
-    if(x<-805||x> -761||z< -257||z> -223)return false;
+    if(x<-805||x> -761||z< -262||z> -223)return false;
     for(const o of obstacle){
       const a=x-o.x,b=z-o.z;
       const t=T.MathUtils.clamp((a*o.dx+b*o.dz)*o.inv,0,1);
@@ -327,5 +328,6 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd}){
     const x=-767.47+.217*Math.cos(i*2.39),z=-241.35+.221*Math.sin(i*2.39);
     B.tuft(x,data.groundAt(x,z),z,.652+.425*rnd(),.35,couleur(i%2?0x798335:0x506323),rnd,54);
   }
+  fondJardin(B,group,{g,barrer,tube,bloc,low});
   return {solPortillon,bloque};
 }

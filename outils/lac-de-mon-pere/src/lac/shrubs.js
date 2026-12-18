@@ -42,9 +42,7 @@ function foliage(n) {
   return geo;
 }
 
-export function plantShrubs(group, list, low) {
-  // (390 feuilles par buisson faisaient 2,7 millions de triangles, dessinés trois fois : image, reflet, ombres)
-  const geo=foliage(low ? 90 : 170);
+export function feuillesArbustes() {
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.8});
   material.onBeforeCompile=s=>{
     s.uniforms.saison=weatherUniforms.saison;
@@ -55,6 +53,13 @@ export function plantShrubs(group, list, low) {
       normal *= faceDirection;
     `);
   };
+  return material;
+}
+
+export function plantShrubs(group, list, low) {
+  // (390 feuilles par buisson faisaient 2,7 millions de triangles, dessinés trois fois : image, reflet, ombres)
+  const geo=foliage(low ? 90 : 170);
+  const material=feuillesArbustes();
   const cells=new Map();
   for(const plant of list) {
     const id=Math.floor(plant.x/16)+':'+Math.floor(plant.z/16);

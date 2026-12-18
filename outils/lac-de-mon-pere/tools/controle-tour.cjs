@@ -19,6 +19,8 @@ async function modele() {
   const {pier, berth} = await src('dock');
   const {portillon} = await src('impasse');
   const {axePasserelle} = await src('hydrologie');
+  const {monde} = await src('maison-bleue');
+  const {appentis} = await src('fond-jardin');
 
   // Deux faces et seulement deux par arête, y compris au raccord des UV.
   for (const n of [3,7]) for (let i=0; i<6; i++) {
@@ -105,16 +107,19 @@ async function modele() {
       [-734.7,-259],[-731.2,-266],[-728,-271],[-725,-278],[-723.6,-284],[-725,-290.5],
       [-717,-288.5],...accesClub,...accesPonton.slice(1),ponton(berth,7.8),ponton(berth,.1),ponton(1.2,0)],
     barrage:[[1013.22,199.59],[1045.67,184.01]],
+    jardin:[monde(-8.09,4.78),monde(-8.09,-6.14),monde(2.84,-6.33),
+      monde(11,-6.45),monde(13.13,-5.17),monde(14.47,-3.18)],
     miseAEau:[[-682.15,-357.43],[-675.96,-364.90]],
     impasse:[[-758,-216.7],[-773,-220.4],[-793.5,-225.5],[-804,-226.7],[-825,-227.9],
       [-840,-229],[-854,-231.5],[-865,-232.4],[-871,-233],[-879,-234.5],[-891,-239.2]],
   };
-  return {itineraires,testsEau,passerelles:passerelles.slice(0,3),axePasserelle};
+  const fondJardin=[...appentis.map(({u,saillie})=>monde(u,-4.2-saillie)),monde(-5,-8.56),monde(6,-8.36)];
+  return {itineraires,testsEau,passerelles:passerelles.slice(0,3),axePasserelle,fondJardin};
 }
 
 // Les commandes de marche sont celles du jeu. Aucun déplacement imposé
 // entre deux points, de façon à détecter une glissade contre un obstacle.
-function promenade({itineraires,testsEau,passerelles,axePasserelle}) {
+function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin}) {
   const {controls:a,data:d,trees,scene,camera,joueur,promeneurs:{chemin:c}}=window.lac;
   const s=a.state;
   // Tous les pas de ce test défilent dans une même image. Les passants
@@ -205,6 +210,8 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle}) {
     'Arbre manquant dans le lointain',0,0);
   pas('tour',tour.concat([tour[0]]));
   for (const [nom,r] of Object.entries(itineraires)) pas(nom,r);
+  pas('retourJardin',itineraires.jardin.slice().reverse());
+  for(const [x,z] of fondJardin)verifier(d.inBuilding(x,z),'Haie ou appentis traversable',x,z);
   passerelles.forEach(({axe},i)=>{
     // La spirale débouche en hauteur, elle se redescend par le même escalier.
     if(i===1)pas('spirale',axe.slice(0,-1).concat(axe.slice(0,-2).reverse()));
