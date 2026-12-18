@@ -13,6 +13,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   const c = controls.state;
   let H = null, tiers = false, vitesse = 0, px = null, pz = null, lacet = 0;
   const orbite = {d: 3.6, h: 1.05};
+  let bras=1;
   creerHeros(nom, {base: './personnages/', mouvements: true}).then(h => {
     H = h;
     // Tenue d'aujourd'hui (demande du propriétaire : « plus moderne ») : veste polaire bleu marine, jean ; ses cheveux roux.
@@ -70,7 +71,15 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     const x = c.x - dx * d, z = c.z - dz * d;
     let y = sol + 1.6 + orbite.h - Math.sin(pitch * .7) * orbite.d;
     y = Math.max(y, data.heightAt(x, z) + .6);
-    camera.position.set(x, y, z);
+    if(data.contacts) {
+      // L'épaule reste du bon côté du mur. Retour amorti pour ne
+      // pas faire tressaillir le cadre à chaque poteau d'une grille.
+      data.contacts.preparer(c,false);
+      const libre=data.contacts.recul(c.x,sol+1.6,c.z,x,y,z,data.mur);
+      bras=arrivee?libre:Math.min(libre,bras+(libre-bras)*(-Math.expm1(-dt*5.7)));
+      H.groupe.visible=bras*d>.65;
+    }
+    camera.position.set(c.x-dx*d*bras,sol+1.6+(y-sol-1.6)*bras,c.z-dz*d*bras);
     cible.set(c.x + dx * 1.2, sol + 1.45 + Math.sin(pitch) * 1.2, c.z + dz * 1.2);
     camera.lookAt(cible);
   }

@@ -120,6 +120,7 @@ async function start() {
   // et le sol refait y suit le relief aplani, sans marche : le personnage marchait de travers contre des murs invisibles)
   { const bd = buildingMap(data), sf = data.surfaceAt;
     data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || dansPlage(x, z, .35) || bd(x, z); };
+    data.mur=(x,z)=>bd(x,z)&&distBase(x,z)>=12;
     data.surfaceAt = (x, z) => {
       const marche = street.solPortillon(x,z);
       if (marche != null) return marche;
@@ -242,19 +243,22 @@ async function start() {
         for (let i = 0; i < pos.count; i += 3) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m)); });
       if (!box.isEmpty()) { box.expandByScalar(.15); obst.push({objet:o,inv: inv.clone(), box, c: o.getWorldPosition(new T.Vector3()), r: box.getSize(v).length() / 2 + .3}); }
     });
-    const inBuilding0 = data.inBuilding;
-    data.inBuilding = (x, z) => {
-      if (inBuilding0(x, z)) return true;
+    const inBuilding0 = data.inBuilding, maison=data.mur;
+    function objet(x,z,y) {
       for (const o of obst) {
         if(!o.objet.visible)continue;
         if (Math.abs(x - o.c.x) > o.r || Math.abs(z - o.c.z) > o.r) continue;
-        v.set(x, o.c.y + .3, z).applyMatrix4(o.inv);
-        if (v.x > o.box.min.x && v.x < o.box.max.x && v.z > o.box.min.z && v.z < o.box.max.z) return true;
+        if(y!=null&&y>o.c.y+3.22)continue;
+        v.set(x, y??o.c.y + .3, z).applyMatrix4(o.inv);
+        if (v.x > o.box.min.x && v.x < o.box.max.x && v.z > o.box.min.z && v.z < o.box.max.z &&
+            (y==null||v.y<o.box.max.y&&v.y>o.box.min.y)) return true;
       }
       return false;
     };
+    data.inBuilding=(x,z)=>inBuilding0(x,z)||objet(x,z);
+    data.mur=(x,z,y)=>maison(x,z)||objet(x,z,y);
   }
-  contacts.decor(street.group,locaux,plage,base.group,loisirs.group,props.group,durgeon.group);
+  contacts.decor(street.group,locaux,enceinte.group,places.group,plage,base.group,loisirs.group,props.group,durgeon.group);
   for(const t of trees.trees)contacts.tronc(t.x,t.y,t.z,t.rayonTronc,t.h);
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);

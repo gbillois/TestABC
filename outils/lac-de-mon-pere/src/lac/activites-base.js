@@ -2,6 +2,7 @@
 // rendez-vous à côté des cales. Les cheminements empruntent les allées
 // ouvertes, ils restent à l'intérieur de la clôture du club.
 import * as T from 'three';
+import {ecartJoueur} from './contacts.js';
 import {versJeu} from './basevoile.js';
 import {parcours} from './table-club.js';
 import {model,V} from './models.js';
@@ -33,19 +34,31 @@ function circulation(data,H,g,k,points,phase,vitesse) {
     const x=p.x+k*(u*repere.cos+v*repere.sin),z=p.z+k*(v*repere.cos-u*repere.sin);
     return (data.groundAt(x,z)-g.position.y)/k;
   };
-  let s=L*phase;
+  let s=L*phase,allure=vitesse;
   H.demarrerPas(phase*2,vitesse/k,1,true);
   function position(t,dt) {
+    const joueur=data.contacts?.joueur;
     const v=vitesse*(1+.064*sin(t*.71+phase*6)-.071*cos(t*.317));
-    s=(s+dt*v)%L;
-    trajet.getPointAt(s/L,p);
-    trajet.getPointAt(((s+L-.32)%L)/L,a);
-    trajet.getPointAt(((s+.32)%L)/L,b);
-    b.sub(a).normalize();
+    const evaluer=u=>{
+      trajet.getPointAt(u/L,p);
+      trajet.getPointAt(((u+L-.32)%L)/L,a);
+      trajet.getPointAt(((u+.32)%L)/L,b);
+      b.sub(a).normalize();
+      return ecartJoueur(joueur,p.x-.07*b.x,p.z-.07*b.z,.31*k,.185*b.x,.185*b.z);
+    };
+    const libre=evaluer(s);
+    // Ralentir seulement si l'on se dirige vers le visiteur. Si le
+    // trajet diverge, repartir aussitôt, même épaule contre épaule.
+    const approche=libre<.87&&evaluer((s+.05)%L)<libre;
+    const cible=approche?Math.min(v,Math.max(0,libre*2.35-.043)):v;
+    allure+=T.MathUtils.clamp(cible-allure,-dt*3.1,dt*1.65);
+    const suivant=(s+dt*allure)%L;
+    if(evaluer(suivant)<Math.min(0,libre)-1e-6){allure=0;evaluer(s);}
+    else s=suivant;
     g.position.set(p.x,data.groundAt(p.x,p.z),p.z);
     g.rotation.y=Math.atan2(b.x,b.z);
     repere.x=p.x; repere.z=p.z; repere.sin=b.x; repere.cos=b.z;
-    H.allure(dt,v/k,1,true,true,sol,repere);
+    H.allure(dt,allure/k,1,true,true,sol,repere);
     H.os[H.J.Head].rotation.y+=.19*sin(t*.71)*lisse(cos(t*.22),-.38,.88);
   }
   g.userData.trajet=trajet;

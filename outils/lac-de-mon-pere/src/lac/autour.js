@@ -45,11 +45,11 @@ export function createAutour({controls, camera, promeneurs}) {
     else if (frein > 0) st.v = Math.max(0, st.v - 3 * dt);
     else st.v = Math.max(0, st.v - .25 * dt);                                    // roue libre : on ralentit doucement
     // on ne traverse pas les promeneurs : on ralentit derrière eux (ils s'écartent de leur côté, promeneurs.js)
-    const lat0 = st.type === 'rosalie' ? 0 : st.dir * .6, larg = st.type === 'rosalie' ? .8 : .4;
-    c.largeur = larg;
-    const p = promeneurs.devant(st.s, st.dir, lat0, larg);
+    const p = promeneurs.devant(st.s, st.dir, c.voie??st.dir*.6, c.largeur??.4);
     if (p.d < 12) { const lim = Math.max(0, Math.min(p.d - 1.6, Math.max(0, p.v) + (p.d - 3) * .6)); if (st.v > lim) st.v = Math.max(lim, st.v - 4 * dt); }
-    st.s += st.dir * st.v * dt;
+    const pas=promeneurs.franchir(st.A,st.s,st.dir,st.v*dt,dt,c);
+    if(dt>0)st.v=pas/dt;
+    st.s=promeneurs.chemin.wrap(st.s+st.dir*pas);
     // la vue tourne avec les flèches (jusqu'à se retourner) ; lâchée, elle revient doucement dans l'axe
     if (tourne) st.yaw = T.MathUtils.clamp(st.yaw + tourne * dt * 1.6, -Math.PI, Math.PI);
     else st.yaw *= 1 - Math.min(1, dt * .6);
@@ -66,6 +66,7 @@ export function createAutour({controls, camera, promeneurs}) {
     }
     camera.lookAt(cible);
     c.x = pos.x; c.z = pos.z;
+    c.fx=Math.sin(pos.yaw);c.fz=Math.cos(pos.yaw);
   }
   return {demarrer, arreter, basculerVue, update, get actif() { return st.actif; }, get etat() { return st; }};
 }

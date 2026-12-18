@@ -34,6 +34,8 @@ for(const sens of [-1,1]) {
 }
 c.tronc(0,1,6,.22,6);
 proche(marche(0,3,0,.13).z,6-.502);
+assert(c.recul(0,2.4,3,0,3.8,7)<.68);
+proche(c.recul(1,2.4,1,5,3.8,1),1);
 const passager=new T.Group();
 passager.name='allongé';
 passager.position.set(0,1,12);

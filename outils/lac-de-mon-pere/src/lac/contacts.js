@@ -102,7 +102,7 @@ export function creerContacts(){
     if(o.name)nom=o.name;
     if(o.isMesh&&!indexes.has(o)&&!o.material.transparent&&o.material.colorWrite){
       indexes.add(o);
-      const id=noms.length;noms.push(nom);
+      const id=noms.length;noms.push(nom||'décor');
       if(o.isInstancedMesh) {
         for(let i=0;i<o.count;i++){
           o.getMatrixAt(i,mat);mat.premultiply(o.matrixWorld);
@@ -206,6 +206,20 @@ export function creerContacts(){
     }
   }
   const pas={x:0,z:0,objet:null};
+  // Bras de caméra : sonder un tube fin entre l'épaule et la caméra,
+  // à la hauteur du regard à chaque pas. Pas de zoom pour un banc bas.
+  function recul(px,py,pz,X,Y,Z,mur) {
+    const n=Math.max(1,Math.ceil(Math.hypot(X-px,Y-py,Z-pz)/.144));
+    ux=(X-px)/n;uz=(Z-pz)/n;rayon=.197;
+    for(let i=0;i<n;i++) {
+      x=px+i*ux;z=pz+i*uz;
+      const y=py+(Y-py)*(i+.5)/n;
+      if(mur?.(x+ux,z+uz,y))return i/n;
+      chercher(y-.217,y+.217,false);
+      if(blocage>1e-7)return i/n;
+    }
+    return 1;
+  }
   // Pas d'au plus 15 cm (camera.js). Contraindre les deux directions
   // indépendantes d'un angle, puis arrêter si l'espace est fermé.
   function avancer(px,py,pz,dx,dz,r=R,fixe=false,seuil=.239) {
@@ -219,6 +233,6 @@ export function creerContacts(){
     pas.x=ux;pas.z=uz;pas.objet=objet;
     return pas;
   }
-  return {avancer,decor,tronc,personne,preparer,suivre,ecartMobile,
+  return {avancer,decor,tronc,personne,preparer,suivre,ecartMobile,recul,
     etat:()=>({faces,troncs:fixes,cases:cases.size,mobiles:nbMobiles})};
 }

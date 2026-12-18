@@ -12,14 +12,24 @@ Puis lancer les vérifications dans le second terminal
 ```sh
 cd outils/lac-de-mon-pere
 node tools/controle-tour.cjs --geometrie
+node tools/contacts.mjs
+node tools/controle-mouvements.mjs
 # Les étapes suivantes nécessitent Playwright avec Chromium disponible dans le chemin de modules de Node.
 # LAC_URL peut désigner une autre instance locale du jeu compilé.
 node tools/controle-tour.cjs
 node tools/controle-tour.cjs --leger
+node tools/controle-contacts.cjs
+node tools/controle-contacts.cjs --leger
+node tools/controle-demarrage.cjs
+node tools/controle-embarquement.cjs
 export LAC_OUT=/tmp/lactour
 node tools/tour-aerien.cjs --pied
 python3 tools/comparer-tour.py
 ```
+
+Le parcours à pied est accéléré dans une seule image du navigateur. Les passants en mouvement y sont écartés pour ne pas tester un coureur figé au milieu du chemin. Les portes, personnes au repos, obstacles et aménagements restent présents.
+
+`controle-contacts.cjs` fait ensuite avancer les passants. Il teste les croisements dans les deux sens, y compris au sprint et à 10 images par seconde, les roues, la place du chien et les groupes. Les marches, vélos et rosalies guidés parcourent aussi les deux sens de la boucle entière devant les décors fixes. `contacts.mjs` isole les angles, les objets instanciés, les différences de niveau et le recul de la caméra.
 
 Les deux derniers scripts partagent le même dossier de sortie. Le premier exporte les 981 stations du jeu chargé, 40 vues aériennes et, avec `--pied`, 99 vues au sol. Le second utilise les dépendances Python de `tools/bake.py`, conserve les tuiles dans `tools/.cache` et produit les planches de comparaison et `calage.csv`. Il ne réécrit aucune donnée du jeu. Le nord est en haut sur les vues aériennes. Le cadrage du rendu couvre **178 m** au niveau du lac. Les toits et les arbres, en perspective, peuvent paraître décalés vers les bords.
 

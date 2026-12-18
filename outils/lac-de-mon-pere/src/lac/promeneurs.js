@@ -21,6 +21,7 @@
 //    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
 import * as T from 'three';
+import {ecartJoueur} from './contacts.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {vestiaire, choisirTenue, tenueJoueur} from './vestiaire.js';
@@ -384,10 +385,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const {x,y,z}=A.rig.position;
       if(Math.abs(x-joueur.x)>6||Math.abs(z-joueur.z)>6)continue;
       const fx=Math.sin(A.yaw),fz=Math.cos(A.yaw),k=A.taille;
-      const debut=e.velo?(A.f.Ar.z-.116)*k:-.127*k;
-      const fin=e.velo?(A.f.Av.z+.116)*k:.147*k;
-      deposer(x+debut*fx,y,z+debut*fz,(e.velo?.338:.28)*k,A.role,
-        (fin-debut)*fx,(fin-debut)*fz,1.79*k);
+      deposer(x+A.ar*fx,y,z+A.ar*fz,A.rayon,A.role,
+        A.axe*fx,A.axe*fz,1.79*k);
       if(A.role==='chien'){
         const c=A.chien.groupe;
         const k=c.scale.x;
@@ -403,6 +402,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // composition de chaque genre de sortie : [acteur ('A' aventurier ou 'B' Arlen), rôle, taille, a (en avant), b (à droite)]
   function composer(e, genre, cond) {
     e.genre = genre;
+    e.file=0;
+    e.cote=0;
     const unDe = () => hasard() < .55 ? 'A' : 'B';
     let m;
     switch (genre) {
@@ -435,6 +436,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const habit=choisirTenue(A.nom,role,{enfant,casque,age:genre==='vieux',hiver:cond.hiver,pluie:cond.pluie},variante);
       A.vestiaire.changer(habit);
       A.taille=taille*habit.taille;
+      A.ar=(velo?A.f.Ar.z-.116:-.127)*A.taille;
+      A.axe=(velo?A.f.Av.z+.116:.147)*A.taille-A.ar;
+      A.rayon=(velo?.338:.28)*A.taille;
       A.rig.scale.setScalar(A.taille);
       if(!velo)A.H.demarrerPas(A.phase%2,e.vBase/A.taille,1,role!=='course');
       e.membres.push(A);
@@ -489,7 +493,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     let best = -1;
     for (let essai = 0; essai < 14; essai++) {
       const i = zone[Math.floor(hasard() * nZone)], d = Math.sqrt(zd[i]);
-      if (d < 6) continue;
+      // Jusqu'à 4 m d'aléa sur la trace, 3 m pour le second cycliste,
+      // puis le recul de la caméra en vue extérieure.
+      if (d < 14) continue;
       if (!partout && d < R * .6) continue;
       if (!partout && essai < 9 && dansChamp(chemin.X[i], chemin.Y[i], chemin.Z[i]) && d < R * .85) continue;
       // pas sur quelqu'un d'autre
@@ -535,7 +541,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       chemin.en(e.s, P0);
       const dist = Math.hypot(P0.x - cam.x, P0.z - cam.z);
       // sortie de la zone, ou trop de monde pour le temps qu'il fait (on retire d'abord ceux qu'on ne voit pas)
-      if (dist > R * 1.08 || (e.k >= cible && (dist > R * .6 || !dansChamp(P0.x, sol(P0.x, P0.z, e.s), P0.z)))) { eteindre(e); continue; }
+      if (dist > R * 1.08 || (e.k >= cible && dist>12 && (dist > R * .6 || !dansChamp(P0.x, sol(P0.x, P0.z, e.s), P0.z)))) { eteindre(e); continue; }
       if (cible === 0) { eteindre(e); continue; }
       actives++;
     }
@@ -554,7 +560,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   function deplacer(e, dt, joueur) {
     chemin.en(e.s, Pe);
     let vT = e.vBase, latT = e.dir * e.voie;
-    const bord = Pe.largeur / 2 - e.demi * .5;
+    const bord = Math.max(.28,Pe.largeur/2-e.demi-.05);
+    let file=0,proche=false;
     for (const o of sorties) {
       if (o === e || !o.actif) continue;
       const ds = diff(o.s, e.s) * e.dir;               // devant moi (en mètres le long du chemin)
@@ -569,6 +576,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       } else if (ds > 0 && ds < (e.velo || o.velo ? 24 : 8)) {
         // croiser : chacun serre à droite ; un vélo ralentit en croisant des piétons
         if (Math.abs(o.lat - e.lat) < sep + .3) latT = e.dir * Math.max(e.voie, bord);
+        if(Pe.largeur<sep*2+.1)file=1;
         if (e.velo && !o.velo && ds < 10) vT = Math.min(vT, 3.4);
       }
     }
@@ -577,26 +585,53 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     if (joueur && (joueur.mode === 'pied' || joueur.mode === 'autour')) {
       const dx = joueur.x - Pe.x, dz = joueur.z - Pe.z;
       const devant = (dx * Pe.tx + dz * Pe.tz) * e.dir, travers = dx * Pe.nx + dz * Pe.nz;
-      if (devant > -.8 && devant < (e.velo ? 16 : 6) && Math.abs(travers) < 3) {
-        const sep = e.demi + .5 + (joueur.mode === 'autour' ? (joueur.largeur ?? .4) : 0);
-        if (Math.abs(travers - latT) < sep) {
-          const lim = 1.85 - e.demi, g = travers - sep, d = travers + sep;
-          const ok = c => Math.abs(c) <= lim;
-          const pref = e.dir * e.voie;
-          latT = ok(g) && ok(d) ? (Math.abs(g - pref) < Math.abs(d - pref) ? g : d) : ok(g) ? g : ok(d) ? d : latT;
-          if (devant < (e.velo ? 8 : 3)) vT = Math.min(vT, e.velo ? 2.2 : .6);
-          if (!ok(g) && !ok(d) && devant < 1.6) vT = 0;
+      proche=dx*dx+dz*dz<64;
+      if(devant > -e.lg-2 && devant < (e.velo||joueur.mode==='autour'?18:8) && Math.abs(travers)<3) {
+        const r=joueur.mode==='autour'?(joueur.largeur??.4):.282;
+        if(Math.abs(travers-latT)<e.demi+r+.23 || e.cote){
+          // Choisir une seule fois le côté du croisement et l'honorer
+          // jusqu'au passage du dernier membre (ou de la roue arrière).
+          if(!e.cote || e.cote*travers+r+.71>Pe.largeur*.5 && Math.abs(travers)>.23 && devant>2)
+            e.cote=Math.abs(travers)<.18?e.dir:-Math.sign(travers);
+          const place=Pe.largeur/2-e.cote*travers-r;
+          if(place<2*e.demi+.36)file=1;
+          const demi=file&&e.membres.length===2&&!e.velo?.31:e.demi;
+          const cible=travers+e.cote*(demi+r+.204);
+          const limite=Pe.largeur/2-demi-.036;
+          latT=e.cote*Math.min(limite,Math.max(e.cote*latT,e.cote*cible));
+          if(devant>-.5&&devant<(e.velo?10:4.7) && Math.abs(e.lat-travers)<demi+r+.164) {
+            vT=Math.min(vT,e.velo?2.45:.86);
+            if(place<demi*2+.045 && devant<(e.velo?3.2:1.55))vT=0;
+          }
         }
+      } else e.cote=0;
+    }
+    const acc = e.velo ? 1.2 : 1.1, frein = e.velo ? 3.5 : 3;
+    e.v += clamp(vT - e.v, -frein * dt, acc * dt);
+    const vl = e.velo ? 1.22 : .78;
+    e.latV += (clamp((latT - e.lat) * 2.4, -vl, vl) - e.latV) * -Math.expm1(-dt * 6);
+    const enPaire=e.membres.length>1&&!e.velo;
+    const fileV=enPaire?clamp((file-e.file)*2,-.68,.78):0;
+    const pas=e.dir*e.v*dt, lateral=e.latV*dt, rang=fileV*dt;
+    e.derive=clamp(e.latV/Math.max(.6,e.v),-.25,.25);
+    let avance=1,ecart=1;
+    if(proche&&dt>0&&Number.isFinite(e.membres[0].yaw)){
+      // Si le joueur change de direction au dernier instant, tester
+      // les positions réelles, roues et chien compris, tous les 11 cm.
+      // Même à l'arrêt, laisser la place à un pas de côté.
+      const n=Math.max(1,Math.ceil((Math.abs(pas)+Math.abs(lateral)+Math.abs(rang))/.11));
+      for(let j=1;j<=n;j++){
+        if(passageLibre(e,j/n,j/n,dt,pas,lateral,rang,joueur))continue;
+        avance=(j-1)/n;
+        if(!passageLibre(e,avance,1,dt,pas,lateral,rang,joueur))ecart=avance;
+        break;
       }
     }
-    // pas de vélo à l'arrêt (il faudrait poser un pied) : au plus lent, 1,6 m/s
-    if (e.velo) vT = Math.max(1.6, vT);
-    const acc = e.velo ? 1.2 : 1.1, frein = e.velo ? 2.5 : 3;
-    e.v += clamp(vT - e.v, -frein * dt, acc * dt);
-    const vl = e.velo ? .9 : .55;
-    e.latV += (clamp((latT - e.lat) * 1.6, -vl, vl) - e.latV) * Math.min(1, dt * 4);
-    e.lat += e.latV * dt;
-    e.s = chemin.wrap(e.s + e.dir * e.v * dt);
+    e.file+=rang*ecart;
+    e.lat+=lateral*ecart;
+    e.s=chemin.wrap(e.s+pas*avance);
+    if(avance<1)e.v=0;
+    e.rotation=ecart;
   }
   function voieLibre(e) {
     for (const o of sorties) {
@@ -625,21 +660,44 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     repere.x=x;repere.z=z;repere.sin=fx;repere.cos=fz;repere.k=k;
     A.H.allure(dt,v/k,1,A.joueur?v<2:A.role!=='course',vis,hauteurPied,repere);
   }
-  function placer(e, A, dt) {
-    const H = A.H; if (!H) return 0;
-    const sm = e.s + e.dir * A.a;
-    chemin.en(sm, Pm);
+  // Même repère pour tester un pas et le représenter. Le second
+  // marcheur se met en retrait dans les passages étroits.
+  function pose(e,A,s,deport,file,dt) {
+    const sm=s+e.dir*(A.a-(A.b<0?file*1.04:0));
+    chemin.en(sm,Pm);
     const limite = Pm.largeur / 2 - .38;
-    const lat = clamp(e.lat + e.dir * A.b, -limite, limite);
-    const x = Pm.x + Pm.nx * lat, z = Pm.z + Pm.nz * lat;
+    const b=A.b*(1-file);
+    const rayon=e.membres.length===2&&!e.velo?Math.abs(b):0;
+    const bord=Math.max(0,limite-rayon);
+    const lat=clamp(deport,-bord,bord)+e.dir*b;
+    Pm.x+=Pm.nx*lat;Pm.z+=Pm.nz*lat;Pm.s=sm;
     // direction de marche : le long du chemin, plus l'écart en cours ; on tourne en douceur
     // (le corps suit le chemin ; l'écart latéral en cours ne le tourne qu'un peu, lissé : avant, la correction de voie le
     // faisait tanguer de ±6° à chaque pas — « plein de petits mouvements secs », le propriétaire)
-    const ecart = clamp(e.latV / Math.max(.6, e.v), -.25, .25);
+    const ecart = e.derive;
     const mx = e.dir * Pm.tx + Pm.nx * ecart, mz = e.dir * Pm.tz + Pm.nz * ecart;
     const yawT = Math.atan2(mx, mz);
-    if (Number.isNaN(A.yaw)) A.yaw = yawT;
-    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * (-Math.expm1(-dt * 3.2));
+    Pm.yaw=Number.isFinite(A.yaw)?A.yaw+Math.atan2(Math.sin(yawT-A.yaw),Math.cos(yawT-A.yaw))*(-Math.expm1(-dt*3.2)):yawT;
+  }
+  function passageLibre(e,u,v,dt,pas,lateral,rang,joueur) {
+    for(const A of e.membres){
+      pose(e,A,e.s+pas*u,e.lat+lateral*v,e.file+rang*v,dt*v);
+      const {x,z,yaw}=Pm,fx=Math.sin(yaw),fz=Math.cos(yaw);
+      if(ecartJoueur(joueur,x+fx*A.ar,z+fz*A.ar,A.rayon,fx*A.axe,fz*A.axe)<-1e-6)return false;
+      if(A.role==='chien'){
+        const k=A.chien.groupe.scale.x,d=1.15-.21*k;
+        if(ecartJoueur(joueur,x+fx*d-fz*.5,z+fz*d+fx*.5,.186*k,.54*k*fx,.54*k*fz)<-1e-6)return false;
+      }
+    }
+    return true;
+  }
+  function placer(e, A, dt) {
+    const H = A.H; if (!H) return 0;
+    pose(e,A,e.s,e.lat,e.file,dt*e.rotation);
+    const {x,z,s:sm,yaw}=Pm;
+    const vitesse=dt>0&&Number.isFinite(A.yaw)
+      ?Math.hypot(x-A.rig.position.x,z-A.rig.position.z)/dt:e.v;
+    A.yaw=yaw;
     let y = sol(x, z, sm), tangage = 0;
     const velo = A.role === 'vtt' || A.role === 'ville';
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
@@ -657,7 +715,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     A.rig.visible = vis;
     // on avance les roues et le pédalier même hors du champ (quelques additions)
     if (velo) { A.roue += e.v * dt / (A.f.R * A.taille); A.manivelle += e.v * dt / (5.2 * A.taille) * Math.PI * 2; }
-    if(!velo) marcher(A,dt,e.v,x,y,z,fx,fz,vis);
+    if(!velo) marcher(A,dt,Math.min(vitesse,e.vBase*1.7),x,y,z,fx,fz,vis);
     // le chien : devant, à droite de son maître ; sa laisse va à la main droite
     if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis);
     if(!vis)return 0;
@@ -774,11 +832,63 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return A;
   }
   const Pj = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0};
+  function voie(P,A,s,dir) {
+    chemin.en(s,P);
+    // Laisser assez de place à gauche pour se croiser. Recentrer
+    // progressivement sur la passerelle, entre les deux garde-corps.
+    const lat=dir*(A.rosalie?clamp(P.largeur/2-1.11,0,.24):Math.min(.6,P.largeur/2-.411));
+    P.x+=P.nx*lat;P.z+=P.nz*lat;
+    return lat;
+  }
+  const controle={};
+  function franchir(A,s,dir,distance,dt,c){
+    const pieton=A.role==='marche',large=!!A.rosalie;
+    const r=pieton?.282:large?.698:.338;
+    const ar=pieton?0:A.f.Ar.z-(large?.11:.116),av=pieton?0:A.f.Av.z+(large?.11:.116);
+    c.largeur=r;c.av=av;c.ar=ar;
+    c.voie=voie(Pj,A,s,dir);
+    c.obstacle=null;
+    if(!data.contacts||distance<1e-8)return distance;
+    const n=Math.ceil(distance/.098);
+    const temp=data.contacts;
+    let x=Pj.x,z=Pj.z;
+    temp.preparer(Pj);
+    const yaw=Number.isFinite(A.yaw)?A.yaw:Math.atan2(dir*Pj.tx,dir*Pj.tz);
+    let fx=Math.sin(yaw),fz=Math.cos(yaw);
+    let marge=temp.ecartMobile(x+ar*fx,sol(x,z),z+ar*fz,r,(av-ar)*fx,(av-ar)*fz);
+    for(let i=1;i<=n;i++){
+      const u=i/n;
+      voie(controle,A,s+dir*u*distance,dir);
+      const angle=Math.atan2(dir*controle.tx,dir*controle.tz)-yaw;
+      const cap=yaw+Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*4)*u;
+      const ax=Math.sin(cap),az=Math.cos(cap);
+      const X=controle.x,Z=controle.z,Y=sol(X,Z);
+      const libre=temp.ecartMobile(X+ar*ax,Y,Z+ar*az,r,(av-ar)*ax,(av-ar)*az);
+      if(libre<Math.min(0,marge)-1e-6){
+        c.obstacle='passage occupé';
+        return (i-1)/n*distance;
+      }
+      // Aux quatre angles du châssis, ou devant la roue d'un vélo.
+      // Pour les passants c'est l'axe entier qui compte (test ci-dessus).
+      for(let j=0;j<(large?4:1);j++){
+        const l=large?(j%2?.35:-.35):0;
+        const f=j<2?av:ar;
+        const px=x+fx*f-fz*l,pz=z+fz*f+fx*l;
+        const dx=X+ax*f-az*l-px,dz=Z+az*f+ax*l-pz;
+        const q=temp.avancer(px,Y,pz,dx,dz,large?.35:r,true);
+        if(q.objet){
+          c.obstacle=q.objet;
+          return (i-1)/n*distance;
+        }
+      }
+      x=X;z=Z;fx=ax;fz=az;marge=libre;
+    }
+    return distance;
+  }
   // place la monture à l'abscisse s du chemin (sens dir), à la vitesse v ; renvoie {x, y, z, yaw}
   function piloter(A, s, dir, v, dt, out) {
-    chemin.en(s, Pj);
-    // (la Rosalie, large de 1,4 m, roule au milieu du chemin ; le vélo et le marcheur tiennent leur droite)
-    const lat = A.rosalie ? 0 : dir * (A.role === 'ville' ? .45 : .6), x = Pj.x + Pj.nx * lat, z = Pj.z + Pj.nz * lat;
+    voie(Pj,A,s,dir);
+    const {x,z}=Pj;
     const yawT = Math.atan2(dir * Pj.tx, dir * Pj.tz);
     if (Number.isNaN(A.yaw)) A.yaw = yawT;
     A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
@@ -817,7 +927,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return best;
   }
   const api = {
-    group, chemin, update, monture, piloter, plusProche, devant,
+    group, chemin, update, monture, piloter, franchir, plusProche, devant,
     etat: () => ({...stats, zone: nZone}),
     suivi(k = 0, genre) {
       let n = 0;

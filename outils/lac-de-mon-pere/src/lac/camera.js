@@ -222,19 +222,20 @@ export function createControls(camera, dom, data, water, boat) {
     s.obstacle=null;
     for(let i=0;i<steps;i++){
       let dx=vx/steps,dz=vz/steps;
+      const y=solPied();
       if(data.contacts) {
         // En montée le disque du corps survole déjà la ou les deux
         // marches suivantes. Les garde-corps restent au-dessus du seuil.
         const rampe=niveauPasserelle(s.x+dx,s.z+dz,passerelle);
         const seuil=rampe>=0 && Math.abs(rampe-passerelle)>.0001 ? .51 : .239;
-        const pas=data.contacts.avancer(s.x,solPied(),s.z,dx,dz,undefined,false,seuil);
+        const pas=data.contacts.avancer(s.x,y,s.z,dx,dz,undefined,false,seuil);
         dx=pas.x;dz=pas.z;
         if(pas.objet)s.obstacle=pas.objet;
       }
       const nx=s.x+dx,nz=s.z+dz;
       if(canWalk(nx,nz)){s.x=nx;s.z=nz;}
-      else if(Math.abs(dx)>1e-8&&canWalk(nx,s.z))s.x=nx;
-      else if(Math.abs(dz)>1e-8&&canWalk(s.x,nz))s.z=nz;
+      else if(Math.abs(dx)>1e-8&&canWalk(nx,s.z)&&!data.contacts?.avancer(s.x,y,s.z,dx,0).objet)s.x=nx;
+      else if(Math.abs(dz)>1e-8&&canWalk(s.x,nz)&&!data.contacts?.avancer(s.x,y,s.z,0,dz).objet)s.z=nz;
       else {s.speed=0;break;}
       passerelle=Math.max(0,niveauPasserelle(s.x,s.z,passerelle));
     }
