@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {estChapelle} from './chapelle.js';
 import {dansLudolac} from './ludolac-modele.js';
+import {dansPlage} from './plage-modele.js';
 import {dansBase} from './basevoile.js';
 
 export async function orthoSampler(src, level) {
@@ -32,7 +33,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     // la chapelle de la Motte a son modèle détaillé (chapelle.js)
     if (estChapelle(b)) continue;
     // (le Ludolac et la base de voile ont leurs maquettes : leurs emprises BD TOPO, décalées, faisaient doublon et clignotaient)
-    { const r = b.r, cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length; if (dansLudolac(cx, cz, 3) || dansBase(cx, cz, 1.5)) continue; }
+    { const r = b.r, cx = r.reduce((a, p) => a + p[0], 0) / r.length, cz = r.reduce((a, p) => a + p[1], 0) / r.length; if (dansLudolac(cx, cz, 3) || dansBase(cx, cz, 1.5) || dansPlage(cx, cz, 3)) continue; }
     let ring = b.r;
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     if (ring.length < 3) continue;

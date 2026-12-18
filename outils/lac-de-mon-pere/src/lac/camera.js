@@ -123,12 +123,12 @@ export function createViews(data) {
     {id: 'eau', label: 'Au milieu du lac', mode: 'eau', x: -180, z: 40, heading: 80, pitch: -3},
     {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
-    // menu ALLER VERS : le Ludolac (vu de la pelouse, côté lac) et le petit pont de bois du chemin de la rive est, avant la plage
-    {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 648, z: 540, heading: 238, pitch: -2, fov: 60},
+    // menu ALLER VERS : le Ludolac (depuis la dalle des bassins) et le petit pont de bois du chemin de la rive est, avant la plage
+    {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 645, z: 534, heading: 295, pitch: -6, fov: 65},
     {id: 'jeux', label: "L'aire de jeux, au sud du lac", mode: 'pied', x: -334, z: 356, heading: 50, pitch: -8, fov: 62},
     {id: 'pont', label: 'Le petit pont de bois, avant la plage', mode: 'pied', x: 773.6, z: 322.5, heading: 173, pitch: -6, fov: 62},
     // (sur la berge, face au barrage, comme la photo du propriétaire)
-    {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 18, z: dc[1] - 22, heading: 142, pitch: -6, fov: 55},
+    {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 21, z: dc[1] - 6, heading: 104, pitch: -5, fov: 62},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},
     {id: 'motte', label: 'Depuis la Motte de Vesoul', mode: 'vol', x: 2600, z: 520, y: 175, heading: 285, pitch: -6},
     // Sur le parvis de la chapelle Notre-Dame de la Motte (chapelle.js), au sud, face à l'arc qui regarde la vieille ville ;

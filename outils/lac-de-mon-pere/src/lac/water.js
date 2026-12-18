@@ -207,6 +207,11 @@ const fragmentShader = /* glsl */`
       dPrev = d; hPrev = h;
     }
     float shelter = .14 + .86*smoothstep(1., 146., fetch);
+    // Dans le coude boisé, à l'est du pont, les rayons de fetch
+    // espacés pouvaient sauter la berge et créer une cassure de reflet.
+    // Abri local continu dans le chenal, fondu à l'entrée sur 16 m.
+    float abriBras = smoothstep(770.,786.,p.x)*(1.-smoothstep(348.,366.,p.y));
+    shelter = mix(shelter, .18 + .07*smoothstep(.04,.67,depthAt(p)), abriBras);
     // Risées : plaques de vent plus fort qui dérivent avec le vent.
     vec2 g = p - windDir * time * 4.2;
     float gust = .62 * vnoise(g / 95.) + .38 * vnoise(g / 37. + 11.);

@@ -18,6 +18,7 @@ import {createChemin} from './lac/chemin.js';
 import {createAutour} from './lac/autour.js';
 import {createBaseVoile, distBase} from './lac/basevoile.js';
 import {dansLudolac} from './lac/ludolac-modele.js';
+import {createPlageModele, dansPlage} from './lac/plage-modele.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -103,7 +104,7 @@ async function start() {
   // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
   // et le sol refait y suit le relief aplani, sans marche : le personnage marchait de travers contre des murs invisibles)
   { const bd = buildingMap(data), sf = data.surfaceAt;
-    data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || bd(x, z); };
+    data.inBuilding = (x, z) => { const d = distBase(x, z); return d < 12 ? d < .35 : dansLudolac(x, z, .35) || dansPlage(x, z, .35) || bd(x, z); };
     data.surfaceAt = (x, z) => {
       if (data.surDalle(x, z)) return data.ludoSol;
       const v = sf(x, z); return distBase(x, z) < 15 ? Math.min(v, data.heightAt(x, z) + .12) : v; }; }
@@ -114,6 +115,8 @@ async function start() {
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
   // les bâtiments de la base de voile (maquette du propriétaire)
   scene.add(createBaseVoile(data).group);
+  // la zone de la plage (dossier de design du propriétaire)
+  scene.add(createPlageModele());
   data.surRoute = surRoute;
   const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands

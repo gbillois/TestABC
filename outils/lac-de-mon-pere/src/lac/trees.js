@@ -22,6 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
+import {CIMES} from './cimes-ign.js';
 import {BRAS} from './hydrologie.js';
 import {weatherUniforms} from './precip.js';
 import {distantTrees} from './canopy.js';
@@ -792,6 +793,39 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     const [x,z,h,rad] = list[i];
     const marge = Math.min(2.5, .8 + (rad || 2)*.12);
     if (data.groundAt(x,z)<.08 || data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
+  }
+  // L'orthophoto et les cimes à 50 cm permettent de rétablir les
+  // alignements que la grille à 2 m confond avec la rive. Une cime qui
+  // surplombe l'eau n'est retenue que si son pied peut rester sur la
+  // berge, sous son propre houppier et hors des circulations.
+  if (!given) {
+    const couleur = new T.Color(), libres = [];
+    for (const [cx,cz,h,rayon,colonne] of CIMES) {
+      if (data.surDalle(cx,cz,.7) || data.inBuilding(cx,cz) || data.surRoute(cx,cz)) continue;
+      const espacement = Math.max(3, Math.min(5.2, rayon * .94));
+      if (list.some(([x,z])=>Math.abs(cx-x)<espacement && Math.hypot(cx-x,cz-z)<espacement)) continue;
+      orthoColor(cx,cz,couleur);
+      // Rejeter les objets clairs, les toits et les véhicules isolés.
+      if (couleur.g < .84 * couleur.r || couleur.g < .68 * couleur.b ||
+          Math.max(couleur.r,couleur.g,couleur.b) > .37) continue;
+      const marge = .92 + .16 * rayon;
+      const admissible = (x,z) => data.groundAt(x,z) > .11 && !data.surChemin(x,z,marge)
+        && !data.surDalle(x,z,.8) && !data.inBuilding(x,z) && !data.surRoute(x,z);
+      let x = cx, z = cz;
+      if (!admissible(x,z)) {
+        libres.length = 0;
+        for (let r=.5; r<=Math.min(2.5,rayon*.85) && !libres.length; r+=.5) {
+          for (let j=0; j<16; j++) {
+            const u=cx+r*Math.cos(j*Math.PI/8), v=cz+r*Math.sin(j*Math.PI/8);
+            if (admissible(u,v)) libres.push([u,v,data.groundAt(u,v)]);
+          }
+        }
+        if (!libres.length) continue;
+        [x,z] = libres.sort((a,b)=>b[2]-a[2])[0];
+        if (list.some(([u,v])=>Math.abs(x-u)<espacement && Math.hypot(x-u,z-v)<espacement)) continue;
+      }
+      list.push([x,z,h,rayon,colonne]);
+    }
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = data.heightAt(x, z);

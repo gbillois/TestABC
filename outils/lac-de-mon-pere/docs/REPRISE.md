@@ -231,6 +231,12 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
   bassins (BASSINS) servent à la plage minérale, à l'aplanissement du relief et aux baigneurs ; dôme, bassins et tour faits
   à la main désactivés. Abords de la base de voile : appels de dessin de club.js filtrés hors des murs de la maquette.
 
+- Plage : dossier de design du propriétaire (« Plage » : guide, JSON, PDF, GLB, calque 2026, nuage IGN, grille de terrain,
+  rangés hors dépôt dans photos-reference/plage/plage-modele/) ; GLB copié dans lac-de-mon-pere/modeles/plage.glb (SHA-256
+  7be6399e0671a9666947d9b2a9d37ccef2a0a2f292e589f56ca3a0d9e4a67cdd, données seules). plage-modele.js : rotation -17,6°,
+  translation (836, 1,8, 513) ; sol, eau, arbres, pontons et flotteurs de la maquette écartés (ceux du jeu restent) ;
+  emprises BD TOPO en doublon retirées ; murs solides (dansPlage). Indicateur du vent en bateau, panneau Météo complet.
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;
