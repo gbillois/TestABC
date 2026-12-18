@@ -122,6 +122,7 @@ function rencontres() {
     for(const test of circulation) {
       assert(test.marge>=-.001,'Chevauchement guidé '+JSON.stringify(test));
       assert(test.depasse,'Attente excessive guidée '+JSON.stringify(test));
+      if(test.type==='vtt')assert(test.minimum>6.48,'Freinage du vélo '+JSON.stringify(test));
     }
     for(const test of r.rencontres) {
       assert(test.marge>=-.001,'Chevauchement '+JSON.stringify(test));
@@ -177,10 +178,13 @@ function suivis(){
       a.demarrer(type);
       a.update(0,keys);
       a.etat.v=type==='vtt'?6.5:type==='rosalie'?3.6:1.8;
-      let marge=Infinity,depasse=false,n=0;
+      let marge=Infinity,depasse=false,n=0,minimum=Infinity,progression=0;
       for(;n<125;n++){
         const dt=.1;
+        const {x,z}=s;
         a.update(dt,keys);p.update(dt,camera,weather,s);
+        minimum=Math.min(minimum,a.etat.v);
+        progression+=Math.hypot(s.x-x,s.z-z);
         m.preparer(s);
         const j=m.ecartMobile(s.x+s.fx*s.ar,d.groundAt(s.x,s.z),s.z+s.fz*s.ar,s.largeur,(s.av-s.ar)*s.fx,(s.av-s.ar)*s.fz);
         const point=p.suivi(k,'#');
@@ -188,7 +192,7 @@ function suivis(){
         marge=Math.min(marge,j);
         if(((s.x-point[0])*P.tx+(s.z-point[2])*P.tz)*dir>5.1){depasse=true;break;}
       }
-      r.push({type,role,dir,depasse,marge:+marge.toFixed(5),duree:+(.1*n).toFixed(2),progression:+(dir*(a.etat.s-origine)).toFixed(2)});
+      r.push({type,role,dir,depasse,marge:+marge.toFixed(5),duree:+(.1*n).toFixed(2),minimum:+minimum.toFixed(2),progression:+progression.toFixed(2)});
       a.arreter();
     }
   }

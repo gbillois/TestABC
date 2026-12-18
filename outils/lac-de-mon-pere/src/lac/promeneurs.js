@@ -20,6 +20,7 @@
 //    soit 12 à 20 personnes. On anime les squelettes visibles à chaque image, même au téléobjectif ;
 //    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
+import {appui} from './berge.js';
 import * as T from 'three';
 import {creerRosalie} from './rosalie.js';
 import {ecartJoueur} from './contacts.js';
@@ -586,7 +587,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     chemin.en(e.s, Pe);
     let vT = e.vBase, latT = e.dir * e.voie;
     const bord = Math.max(.28,Pe.largeur/2-e.demi-.05);
-    let file=0,proche=false;
+    let file=0,proche=false,priorite=false;
     for (const o of sorties) {
       if (o === e || !o.actif) continue;
       const ds = diff(o.s, e.s) * e.dir;               // devant moi (en mètres le long du chemin)
@@ -611,7 +612,27 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const dx = joueur.x - Pe.x, dz = joueur.z - Pe.z;
       const devant = (dx * Pe.tx + dz * Pe.tz) * e.dir, travers = dx * Pe.nx + dz * Pe.nz;
       proche=dx*dx+dz*dz<64;
-      if(devant > -e.lg-2 && devant < (e.velo||joueur.mode==='autour'?18:8) && Math.abs(travers)<3) {
+      const velo=joueur.mode==='autour'&&joueur.velo;
+      if(velo){
+        // Réserver la trajectoire à l'avance, même quand le vélo arrive
+        // par derrière. Dans un virage, regarder l'abscisse sur le chemin
+        // plutôt que le prolongement de la tangente de la roue avant.
+        const vers=(Pe.x-joueur.x)*joueur.fx+(Pe.z-joueur.z)*joueur.fz;
+        const face=(Pe.tx*joueur.fx+Pe.tz*joueur.fz);
+        const reste=joueur.guide?diff(e.s,joueur.s)*joueur.sens:vers;
+        const lat=joueur.guide?joueur.voie:travers+(joueur.fx*Pe.nx+joueur.fz*Pe.nz)*vers;
+        if(reste> -e.lg-3 && reste<30 && (joueur.guide||Math.abs(lat)<3 && Math.abs(face)>.24)){
+          priorite=true;
+          // Une personne seule ou deux marcheurs en file peuvent garder
+          // leur allure. Les groupes de cyclistes sont déjà en file.
+          if(!e.cote||Math.abs(lat)>.16&&reste>2)e.cote=Math.abs(lat)<.16?e.dir:-Math.sign(lat);
+          if(!e.velo&&e.membres.length===2)file=1;
+          const cible=Math.max(.56,1.02+e.cote*lat);
+          latT=e.cote*Math.min(Pe.largeur*.5-.38,Math.max(cible,.78));
+          if(e.velo&&e.dir*(joueur.guide?joueur.sens:face)>0&&reste>3&&reste<14)vT=Math.min(vT,4.35);
+        }
+      }
+      if(!priorite&&devant > -e.lg-2 && devant < (e.velo||joueur.mode==='autour'?18:8) && Math.abs(travers)<3) {
         const r=joueur.mode==='autour'?(joueur.largeur??.4):.282;
         if(Math.abs(travers-latT)<e.demi+r+.23 || e.cote){
           // Choisir une seule fois le côté du croisement et l'honorer
@@ -629,14 +650,14 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
             if(place<demi*2+.045 && devant<(e.velo?3.2:1.55))vT=0;
           }
         }
-      } else e.cote=0;
+      } else if(!priorite)e.cote=0;
     }
     const acc = e.velo ? 1.2 : 1.1, frein = e.velo ? 3.5 : 3;
     e.v += clamp(vT - e.v, -frein * dt, acc * dt);
-    const vl = e.velo ? 1.22 : .78;
-    e.latV += (clamp((latT - e.lat) * 2.4, -vl, vl) - e.latV) * -Math.expm1(-dt * 6);
+    const vl=priorite?(e.velo?2.45:1.55):e.velo?1.22:.78;
+    e.latV += (clamp((latT-e.lat)*(priorite?5:2.4),-vl,vl)-e.latV)*-Math.expm1(-dt*(priorite?10:6));
     const enPaire=e.membres.length>1&&!e.velo;
-    const fileV=enPaire?clamp((file-e.file)*2,-.68,.78):0;
+    const fileV=enPaire?clamp((file-e.file)*(priorite?5:2),-.68,priorite?1.6:.78):0;
     const pas=e.dir*e.v*dt, lateral=e.latV*dt, rang=fileV*dt;
     e.derive=clamp(e.latV/Math.max(.6,e.v),-.25,.25);
     let avance=1,ecart=1;
@@ -882,16 +903,19 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return distance;
   }
   // place la monture à l'abscisse s du chemin (sens dir), à la vitesse v ; renvoie {x, y, z, yaw}
-  function piloter(A, s, dir, v, dt, out) {
-    voie(Pj,A,s,dir);
-    const {x,z}=Pj;
+  const appuiVelo=(x,z)=>appui(data,x,z);
+  function piloter(A, s, dir, v, dt, out, libre=null) {
+    if(!libre)voie(Pj,A,s,dir);
+    const {x,z}=libre||Pj;
     const yawT = Math.atan2(dir * Pj.tx, dir * Pj.tz);
-    if (Number.isNaN(A.yaw)) A.yaw = yawT;
-    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
+    if(libre)A.yaw=libre.cap;
+    else if (Number.isNaN(A.yaw)) A.yaw = yawT;
+    else A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
-    let y = sol(x, z, s), tangage = 0;
+    const solRoue=A.role==='vtt'?appuiVelo:sol;
+    let y = solRoue(x, z, s), tangage = 0;
     if (A.role !== 'marche') {
-      const za = A.f.Av.z, zr = A.f.Ar.z, ya = sol(x + fx * za, z + fz * za, s + dir * za), yr = sol(x + fx * zr, z + fz * zr, s + dir * zr);
+      const za = A.f.Av.z, zr = A.f.Ar.z, ya = solRoue(x + fx * za, z + fz * za, s + dir * za), yr = solRoue(x + fx * zr, z + fz * zr, s + dir * zr);
       tangage = Math.atan2(ya - yr, za - zr); y = yr + (ya - yr) * (-zr / (za - zr));
       A.roue += v * dt / A.f.R; A.manivelle += v * dt / (A.role === 'ville' ? 3.2 : 5.2) * Math.PI * 2;
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
@@ -905,9 +929,16 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     return out;
   }
   function plusProche(x, z) {
-    let bi = 0, bd = 1e18;
-    for (let i = 0; i < chemin.N; i++) { const d = (chemin.X[i] - x) ** 2 + (chemin.Z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
-    return {s: chemin.S[bi], d: Math.sqrt(bd), tx: chemin.en(chemin.S[bi], Pj).tx, tz: Pj.tz};
+    let s=0,bd=Infinity;
+    for(let i=0;i<chemin.N;i++){
+      const j=(i+1)%chemin.N;
+      const X=chemin.X[i],Z=chemin.Z[i],dx=chemin.X[j]-X,dz=chemin.Z[j]-Z;
+      const u=clamp(((x-X)*dx+(z-Z)*dz)/(dx*dx+dz*dz||1),0,1);
+      const d=(X+dx*u-x)**2+(Z+dz*u-z)**2;
+      if(d<bd){bd=d;s=chemin.S[i]+u*(chemin.S[i+1]-chemin.S[i]);}
+    }
+    chemin.en(s,Pj);
+    return {s,d:Math.sqrt(bd),tx:Pj.tx,tz:Pj.tz};
   }
   // distance (m, le long du chemin) au promeneur le plus proche devant le joueur dans sa voie, et sa vitesse dans notre sens
   function devant(s0, dir, lat0, largeur) {

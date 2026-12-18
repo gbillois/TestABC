@@ -82,7 +82,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   // PONTON : depuis le trajet (jardin, avenue, base), on y va à pied ; ailleurs, on y est aussitôt ; en bateau, on rentre.
   function ponton() {
     fermer();
-    if (autour?.actif) { autour.arreter(); dire('Vous descendez, à pied au bord du chemin.'); return; }
+    if (autour?.actif) { autour.arreter(); dire('Vous êtes à pied.'); return; }
     if (boat.current) {
       instruments.home();
       // (au cas où le débarquement n'aurait pas pris : retour forcé au ponton)
@@ -184,7 +184,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const close2 = close.cloneNode(true);
   close2.onclick = fermer;
   lieux.append(close2);
-  // AUTOUR DU LAC : à pied, à vélo ou en Rosalie, menés le long du chemin de gravillon (autour.js)
+  const baladeVelo='À vélo. GAUCHE et DROITE pour tourner, AVANCER pour pédaler. AUTOMATIQUE pour suivre le chemin du lac.';
   const tour = $('simpleAutour');
   for (const [nom, type, phrase] of [['À pied', 'pied', 'À pied autour du lac.'], ['En vélo', 'vtt', 'À vélo autour du lac.'], ['En Rosalie', 'rosalie', 'En Rosalie autour du lac.']]) {
     const b = document.createElement('button');
@@ -194,7 +194,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       stop(); fermer();
       if (boat.current) instruments.home();
       autour?.demarrer(type);
-      dire(phrase + ' AVANCER pour accélérer, FREINER pour ralentir, GAUCHE et DROITE pour regarder, VUE pour changer de vue.');
+      dire(type==='vtt'?baladeVelo:phrase + ' AVANCER pour accélérer, FREINER pour ralentir, GAUCHE et DROITE pour regarder, VUE pour changer de vue.');
     };
     tour.append(b);
   }
@@ -324,8 +324,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const ecranBalade = () => ({titre: 'Se promener', phrase: 'Se promener autour du lac. À pied, à vélo ou en Rosalie ?',
     images: true, colonnes: 3,
     choix: [['À pied', 'pied'], ['À vélo', 'vtt'], ['En Rosalie', 'rosalie']].map(([label, type]) => ({label, image: 'miniatures/balade-' + type + '.jpg',
-      phrase: label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
-      action: () => { if (boat.current) instruments.home(); autour?.demarrer(type); }}))});
+      phrase: type==='vtt'?baladeVelo:label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
+      action: () => { stop(); if (boat.current) instruments.home(); autour?.demarrer(type); }}))});
   // ---- MÉTÉO et VENT : des lignes de choix, sur la moitié droite de l'écran (le paysage change à gauche)
   const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
   const SAISONS = [['Printemps', '2026-04-25', [3, 4, 5]], ['Été', '2026-07-15', [6, 7, 8]], ['Automne', '2026-10-18', [9, 10, 11]], ['Hiver', '2026-01-20', [12, 1, 2]]];
@@ -402,7 +402,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     // (plus de « Réglages avancés » : tout est déjà dans MÉTÉO, VENT et ici — demande du propriétaire)
     {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))}]});
   // (on reste sur l'écran des réglages après avoir touché Son ou Voix : il se redessine avec la nouvelle valeur)
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton,
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre,
     sBateaux: () => basculer(ecranNaviguer), sLieux: () => basculer(ecranLieux), sAutour: () => basculer(ecranBalade),
     sMeteo: meteo, sVent: () => basculer(ecranVent), sCarte: carte, sReglages: () => { if (!panneau.classList.contains('ferme')) { panneau.classList.add('ferme'); dire('Réglages fermés.'); return; } basculer(ecranReglages); }}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
@@ -417,6 +417,46 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   bNav.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/><path d="M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5z"/></svg><span>Navigation</span>';
   barre.append($('sGauche'), $('sAvant'), $('sFrein'), $('sDroite'), $('sVue'), bNav, $('sPonton'));
   document.body.append(barre);
+  // Sur une tablette le clic synthétique peut disparaître si le doigt
+  // glisse. Garder la prise entre l'icône et le libellé et accepter un
+  // léger débord au relâchement. Le clic clavier reste une activation.
+  function appuiUnique(b, action) {
+    let pointeur=null, fin=-Infinity;
+    const annuler=()=>{pointeur=null; b.classList.remove('held');};
+    b.addEventListener('pointerdown',e=>{
+      if(e.button!==0||pointeur!==null)return;
+      pointeur=e.pointerId;
+      b.setPointerCapture?.(pointeur);
+      b.classList.add('held');
+    });
+    b.addEventListener('pointerup',e=>{
+      if(e.pointerId!==pointeur)return;
+      const {left,right,top,bottom}=b.getBoundingClientRect();
+      fin=performance.now();
+      annuler();
+      if(e.clientX>=left-9 && e.clientX<=right+9 && e.clientY>=top-9 && e.clientY<=bottom+9) {
+        b.blur(); action();
+      }
+    });
+    for(const nom of ['pointercancel','lostpointercapture'])b.addEventListener(nom,e=>{
+      if(e.pointerId===pointeur)annuler();
+    });
+    b.addEventListener('click',e=>{
+      if(e.detail && performance.now()-fin<800)return;
+      b.blur(); action();
+    });
+  }
+  appuiUnique($('sPonton'),ponton);
+  const bAuto=document.createElement('button');
+  bAuto.id='sAutomatique'; bAuto.className='gros barre';
+  bAuto.setAttribute('aria-pressed','false');
+  bAuto.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2.5"/><path d="M8 18h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h11m-3 3 3-3-3-3"/></svg><span>Automatique</span>';
+  barre.insertBefore(bAuto,$('sPonton'));
+  appuiUnique(bAuto,()=>{
+    const actif=autour.automatique();
+    bAuto.setAttribute('aria-pressed',String(actif));
+    dire(actif?'Le vélo suit le chemin du lac. Freinez pour faire une pause.':'Balade libre. Vous dirigez le vélo.');
+  });
   maintenu($('sFrein'), 'forward', -1);
   $('sVue').onclick = e => { e.currentTarget.blur(); if (autour?.actif) dire(autour.basculerVue() === 'yeux' ? 'Vue dans les yeux.' : 'Vue de derrière.'); else if (boat.current) $('changeView')?.click(); };
   let navOuverte = false, bateauNav = null;
@@ -526,7 +566,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       if(instruments.embark(action.bateau))dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.');
       majAction();
     }
-    else { stop(); autour?.demarrer(action.type); dire((action.type === 'vtt' ? 'À vélo' : 'En Rosalie') + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
+    else { stop(); autour?.demarrer(action.type); dire(action.type==='vtt'?baladeVelo:'En Rosalie autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
   };
   // Où poser le pied en descendant du bateau : un ponton (planches) à moins de 4,6 m ; avec la Louisette, aussi la rive.
   let lieuT = -Infinity, lieu = null, voyage = -1;
@@ -582,6 +622,14 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('tour', tourne);
+    const velo=tourne&&autour.etat.type==='vtt';
+    barre.classList.toggle('velo',velo);
+    const auto=String(velo&&autour.etat.auto);
+    if(bAuto.getAttribute('aria-pressed')!==auto)bAuto.setAttribute('aria-pressed',auto);
+    if(velo&&autour.etat.defaut){
+      autour.etat.defaut=false;
+      dire('Le passage est bloqué. Rapprochez-vous du chemin à vélo et relancez AUTOMATIQUE.');
+    }
     // Sur tablette et téléphone (pas de clavier) : à pied aussi, la barre du bas sert à marcher (gauche, avancer, reculer, droite).
     const aPied = TACTILE && !bord && c.mode === 'pied';
     $('simpleBarre').classList.toggle('pied', aPied);
@@ -593,7 +641,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     txt('sAvant', voile ? 'Border' : 'Avancer', voile ? 'Border la voile, la tendre (maintenir)' : 'Avancer (maintenir)');
     txt('sFrein', voile ? 'Choquer' : aPied ? 'Reculer' : 'Freiner', voile ? 'Choquer la voile, la relâcher (maintenir)' : aPied ? 'Reculer (maintenir)' : 'Freiner (maintenir)');
     if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
-    $('sPonton').lastElementChild.textContent = tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
+    const retour=tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
+    txt('sPonton',retour,retour);
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }
     const [tx, tz] = ROUTE[walk.i + 1];

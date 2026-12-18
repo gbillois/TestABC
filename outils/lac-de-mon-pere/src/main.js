@@ -293,7 +293,7 @@ async function start() {
   $('view').value = first.id;
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
-  const autour = createAutour({controls, camera, promeneurs});
+  const autour = createAutour({controls, camera, promeneurs, data});
   // un vélo garé devant la maison bleue et la Rosalie à la plage : on s'approche, on les prend (garage.js, simple.js)
   const garage = createGarage(data); scene.add(garage.group);
   // les oiseaux s'écartent du personnage (ou du bateau), pas de la caméra ; rien en vue aérienne (fauna.js)

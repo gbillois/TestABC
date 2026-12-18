@@ -20,6 +20,12 @@ node tools/controle-tour.cjs
 node tools/controle-tour.cjs --leger
 node tools/controle-contacts.cjs
 node tools/controle-contacts.cjs --leger
+node tools/controle-lieux.cjs
+node tools/controle-commandes.cjs
+node tools/controle-commandes.cjs --tactile
+node tools/controle-velo.cjs
+node tools/controle-boucle.cjs
+node tools/controle-boucle.cjs --leger
 node tools/controle-demarrage.cjs
 node tools/controle-embarquement.cjs
 node tools/controle-embarquement.cjs --leger
@@ -33,6 +39,12 @@ Le parcours à pied est accéléré dans une seule image du navigateur. Les pass
 `controle-contacts.cjs` fait ensuite avancer les passants. Il teste les croisements dans les deux sens, y compris au sprint et à 10 images par seconde, les roues, la place du chien et les groupes. Les marches, vélos et rosalies guidés parcourent aussi les deux sens de la boucle entière devant les décors fixes. `contacts.mjs` isole les angles, les objets instanciés, les différences de niveau et le recul de la caméra.
 
 Les deux derniers scripts partagent le même dossier de sortie. Le premier exporte les 981 stations du jeu chargé, 40 vues aériennes et, avec `--pied`, 99 vues au sol. Le second utilise les dépendances Python de `tools/bake.py`, conserve les tuiles dans `tools/.cache` et produit les planches de comparaison et `calage.csv`. Il ne réécrit aucune donnée du jeu. Le nord est en haut sur les vues aériennes. Le cadrage du rendu couvre **178 m** au niveau du lac. Les toits et les arbres, en perspective, peuvent paraître décalés vers les bords.
+
+## Vérifier les balades
+
+Choisir **Se promener → À vélo** ou prendre le vélo contre la rambarde devant la maison bleue. Au départ, les flèches dirigent le vélo. Maintenir **Freiner** après l'arrêt pour reculer doucement. **Automatique** rejoint le chemin, puis suit la boucle. La commande reste jaune pendant le guidage. Freiner met le guidage en pause et Avancer le relance. Appuyer à nouveau sur **Automatique** rend le guidon au joueur à la position courante. **Arrêter** fait descendre du vélo.
+
+`controle-velo.cjs` essaie les commandes à la rambarde, sur trois tailles d'écran, et le retour sur la boucle depuis neuf lieux. `controle-boucle.cjs` intègre le déplacement du vélo et des promeneurs dans les deux sens par pas de 96 ms. Il relève les pertes de vitesse, les contacts, les plus grands déplacements et le nombre de passants actifs. Ces mesures portent sur la simulation. La cadence d'affichage se mesure séparément avec `controle-rendu.cjs`.
 
 ## Contrôle géométrique du 18 décembre 2026
 
