@@ -1,6 +1,8 @@
 // Accès à la base de voile. Emprises IGN en mètres, détails de façade,
 // racks et mobilier d'après les vues depuis la chaussée et le stationnement.
 import * as T from 'three';
+import {rangements} from './rangements-voile.js';
+import {bordAllee,bordCour} from './entree-voile.js';
 import {dansBase, versJeu} from './basevoile.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex);
 // (bardage blanc crème : vues de la base depuis l'anse — avant gris beige, qui rendait gris bleu)
@@ -42,6 +44,20 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
   ribbon([[-766.8,-316.1],[-763,-311.8],[-761.4,-303.4]],-8.67,4.62,.077,ground);
   ribbon([[-762,-311],[-755.1,-311],[-752.8,-309.8]],-3.54,2.38,.112,ground);
   ribbon([[-739.5,-290.36],[-738.25,-290.22],[-735.48,-289.86]],-5.01,4.81,t=>.082-.105*t,ground);
+  // Trottoir abaissé, bande d'éveil et raccord affleurant du gravier.
+  const ciment=C(0xb3aea4);
+  ribbon(bordAllee,-.05,.05,.021,ciment,7);
+  ribbon(bordCour,-.091,.091,t=>.035+.026*Math.sin(Math.PI*t),ciment,1);
+  const traverse=[[-726.65,-287.12],bordCour[0]];
+  ribbon(traverse,-.068,.068,.017,ciment,7);
+  for(const s of [-1,1]){
+    const x=-724.93+s*.333,z=-286.85-s*.055;
+    B.box(x,h(x,z)-.057,z,.649,.08,.438,-.164,C(0xd0c6b3),7);
+    for(let i=0;i<11;i++)for(let j=0;j<7;j++){
+      const u=(i-5)*.056+(j%2-.5)*.028,v=(j-3)*.056;
+      B.cyl(x+u*.987+v*.163,h(x,z)+.021,z+v*.987-u*.163,.014,.006,.007,ciment,7,6);
+    }
+  }
   // Les façades proviennent de la maquette. Ignorer leurs emprises IGN.
   const sheds=new Set();
   for(const b of data.buildings){
@@ -67,32 +83,13 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
     B.quad=(a,b,c,d,...r)=>dedans(...moy(a,b,c,d))?undefined:B0.quad(a,b,c,d,...r);
     B.tri=(a,b,c,...r)=>dedans(...moy(a,b,c))?undefined:B0.tri(a,b,c,...r);
   }
-  // Supports galvanisés et coques retournées, dessous et liston distincts.
-  function rack(x,z,a,count) {
-    const y=h(x,z)+.14, dx=Math.cos(a), dz=Math.sin(a);
-    const P=(u,v,w)=>V(x+u*dx-w*dz,y+v,z+u*dz+w*dx);
-    for(const u of [-1.4,1.4])for(const w of [-.71,.71])post(P(u,-.12,w),P(u,2.86,w),.038,alu);
-    for(let k=0;k<count;k++){
-      const v=.19+k*.66;
-      for(const u of [-1.4,1.4])post(P(u,v,-.72),P(u,v,.72),.04,alu);
-      for(const side of [-1,1]){
-        for(let i=0;i<16;i++){
-          const section=t=>{
-            const u=t*4.06-2.03, w=side*(.04+.56*Math.pow(Math.sin(Math.PI*t),.55));
-            const lift=.12*(2*t-1)**2;
-            return [P(u,v+lift,w),P(u,v+.17+lift,w*.96),P(u,v+.32+lift,w*.61),P(u,v+.38+lift,0)];
-          };
-          const A=section(i/16),D=section((i+1)/16);
-          for(let j=0;j<3;j++)B.quad(A[j],D[j],D[j+1],A[j+1],j===0&&k%3===1?C(0x8c9fb4):chalk);
-          post(A[0],D[0],.021,frame);
-        }
-      }
-    }
+  rangements(data,group);
+  // Pignon A10, visible quand on regarde la base depuis le passage
+  // piéton. Un léger retrait des fixations dégage le bardage nervuré.
+  {
+    const [x,z]=versJeu(-.061,2.52),a=52.4*Math.PI/180;
+    sign(['Base de Voile','Jean-Marie Savet'],3.91,.891,V(x,3.8,z),-Math.cos(a),Math.sin(a),'#724680');
   }
-  // Stockage derrière la grille et contre le pignon, hors du passage.
-  rack(...versJeu(4.3,12.85),.656,4);
-  rack(...versJeu(9.2,12.85),.656,4);
-  rack(...versJeu(-7.23,5.08),.656,3);
   // Limite des places réservées et haie de thuya devant le bardage.
   const key=signMesh([],{w:.47,h:.47,bg:'transparent',picto(c,w,h){
     c.fillStyle='#255592';c.strokeStyle='#c42821';c.lineWidth=w*.091;

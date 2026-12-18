@@ -258,7 +258,7 @@ async function start() {
     data.inBuilding=(x,z)=>inBuilding0(x,z)||objet(x,z);
     data.mur=(x,z,y)=>maison(x,z)||objet(x,z,y);
   }
-  contacts.decor(street.group,locaux,enceinte.group,places.group,plage,base.group,loisirs.group,props.group,durgeon.group);
+  contacts.decor(street.group,locaux,enceinte.group,plage,base.group,loisirs.group,props.group,durgeon.group);
   for(const t of trees.trees)contacts.tronc(t.x,t.y,t.z,t.rayonTronc,t.h);
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
@@ -528,7 +528,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
-  window.lac = {autour,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {autour,base,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

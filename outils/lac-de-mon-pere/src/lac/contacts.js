@@ -115,6 +115,15 @@ export function creerContacts(){
   function decor(...racines){
     for(const o of racines){o.updateWorldMatrix(true,true);visiter(o,o.name);}
   }
+  // Enveloppe mesurée dans le repère du modèle. La même transformation
+  // que pour l'instance visuelle applique l'orientation et le dévers.
+  const cube=new T.BoxGeometry(1,1,1);
+  function boite(pose,centre,taille,nom) {
+    const id=noms.length;
+    noms.push(nom);
+    mat.makeScale(...taille).setPosition(...centre).premultiply(pose);
+    maillage({geometry:cube},mat,id);
+  }
   function tronc(x,y,z,r,h) {
     ranger(disques,{x,y,z,r,h},x-r,z-r,x+r,z+r);
     fixes++;
@@ -233,6 +242,6 @@ export function creerContacts(){
     pas.x=ux;pas.z=uz;pas.objet=objet;
     return pas;
   }
-  return {avancer,decor,tronc,personne,preparer,suivre,ecartMobile,recul,
+  return {avancer,decor,boite,tronc,personne,preparer,suivre,ecartMobile,recul,
     etat:()=>({faces,troncs:fixes,cases:cases.size,mobiles:nbMobiles})};
 }

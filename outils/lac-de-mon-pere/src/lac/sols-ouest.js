@@ -3,6 +3,7 @@
 // bateaux, ombres et toits blancs de l'orthophoto ne font pas partie du sol.
 import * as T from 'three';
 import {versJeu} from './basevoile.js';
+import {nord,sud,bordAllee,bordCour} from './entree-voile.js';
 
 export function carteOuest(parvis) {
   const x0=-752, z0=-406, w=132, h=224, e=6;
@@ -47,8 +48,13 @@ export function carteOuest(parvis) {
     [-691.4,-324.42],[-686.12,-322.89],[-689.12,-319.1],[-693.57,-321.54],
     [-695.6,-319.2],[-697.7,-315.3],[-698.8,-314.4],[-697.1,-312.5],
     [-703.96,-303.64],[-701.28,-301.8],[-705.1,-296.6],[-708.2,-291.1],
-    [-712.8,-289.4],[-714.4,-282.8],[-719.41,-285.14],[-722.29,-286.69],
-    [-724.4,-285.51],[-726.6,-286.22],[-731.2,-283.25],[-735.9,-281.4],[-740.5,-281.25]],'#00ff00',false);
+    nord,sud,...bordCour.slice(0,-1).reverse(),[-724.4,-285.51],[-726.6,-286.22],
+    [-731.2,-283.25],[-735.9,-281.4],[-740.5,-281.25]],'#00ff00',false);
+  tracer([[-726.92,-287.84],[-724.1,-288.13],...bordAllee,[-727.55,-272.35],
+    [-729.76,-272.98],[-728.19,-275.36],[-726.51,-278],[-725.62,-280.03],
+    [-725.25,-282.39],[-725.56,-284.83]],'#00ff00',false);
+  tracer([...bordCour,[-718.35,-278.7],[-721.64,-274.35],[-724.06,-271.61],
+    [-727.55,-272.35],...bordAllee.slice(1).reverse()],'#0000ff',false);
   // Îlot de végétation et raccord du portail des ateliers.
   c.globalCompositeOperation='destination-out';
   tracer([[-695.15,-329.19],[-693.16,-327.1],[-693.84,-325.2],[-696.21,-326.73],[-696.65,-328.1]],'#000',false);

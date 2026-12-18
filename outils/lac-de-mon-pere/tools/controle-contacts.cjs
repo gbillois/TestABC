@@ -2,6 +2,42 @@
 const {strict:assert}=require('node:assert');
 const {chromium}=require('playwright');
 
+function guide(trajet) {
+  const {controls:a,promeneurs:p,base,camera,weather,simple,scene,joueur}=window.lac;
+  const s=a.state;
+  joueur.tiers=true;
+  a.stop();
+  a.go({mode:'pied',x:-771.8,z:-248.9,heading:91,eye:1.65,pitch:0});
+  a.update(0);
+  const portail=scene.getObjectByName('grille-base');
+  const vantail=portail.children[0],cap=portail.rotation.y;
+  document.getElementById('sPonton').click();
+  const dt=.075;
+  let arret=0,distance=0,ouverture=0,attente=0;
+  for(let i=0;i<3200;i++){
+    const {x,z}=s;
+    simple.update(dt);
+    base.update(dt,camera,weather);
+    a.update(dt);
+    joueur.update(dt);
+    p.update(dt,camera,weather,s);
+    const pas=Math.hypot(s.x-x,s.z-z);
+    if(pas>.101)throw Error('Saut de position '+pas);
+    if(!Number.isFinite(camera.position.y)||camera.position.y<1.6)throw Error('Caméra de marche');
+    distance+=pas;
+    arret=pas<.001?arret+dt:0;
+    attente=Math.max(attente,arret);
+    if(arret>6)throw Error('Marche guidée interrompue en '+JSON.stringify([s.x,s.z,s.obstacle]));
+    ouverture=Math.max(ouverture,vantail.position.x);
+    if(portail.rotation.y!==cap)throw Error('La grille pivote');
+    if(Math.hypot(s.x-trajet.x,s.z-trajet.z)<.25){
+      if(ouverture<5.9||vantail.position.x>.01)throw Error('Course du portail incomplète');
+      return {metres:+distance.toFixed(2),ouverture:+ouverture.toFixed(3),attente:+attente.toFixed(2)};
+    }
+  }
+  throw Error('Ponton non atteint');
+}
+
 function rencontres() {
   const {controls:a,promeneurs:p,data:d,camera,weather,scene,joueur}=window.lac;
   const s=a.state,c=p.chemin,m=d.contacts;
@@ -74,6 +110,8 @@ function rencontres() {
     await p.waitForFunction(()=>lac.promeneurs.group.children.filter(a=>a.isGroup&&a.children.some(h=>h.isGroup)).length>=
       (location.search.includes('low')?14:28),null,{timeout:20000});
     for(const type of ['pied','vtt','rosalie'])await p.waitForFunction(t=>!!lac.promeneurs.monture(t),type);
+    const {pier}=await import('../src/lac/dock.js');
+    console.log('Maison au ponton',await p.evaluate(guide,pier.at(1.2,0)));
     const r=await p.evaluate(rencontres);
     const decors=await p.evaluate(conduite);
     const circulation=await p.evaluate(suivis);

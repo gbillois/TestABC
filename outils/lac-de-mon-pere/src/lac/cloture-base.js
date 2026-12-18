@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {versJeu} from './basevoile.js';
 import {model} from './models.js';
+import {nord as a,sud as d,parc,refoulement,largeur,centre} from './entree-voile.js';
 
 const acier=0x5c686b, hauteur=1.62;
 const milieu=(a,b)=>a.map((v,k)=>(v+b[k])/2);
@@ -79,11 +80,34 @@ export function clotureBase(data, portes) {
     for (let i=0;i<100 && data.groundAt(x,z)>-.17;i++) { x+=.24*dx; z+=.24*dz; }
     return [x,z];
   }
-  const a=[-712.8,-289.4],d=[-714.4,-282.8];
-  grille(a,d,versJeu(-3,4),'grille-base');
+  const y=Math.max(...[a,d,centre,refoulement].map(q=>sol(...q)));
+  portes.push({hinge:a,end:d,dedans:parc(0,2),nom:'grille-base',y,style:'portail-club',hauteur:1.635});
+  const point=(s,r,h)=>{
+    const [x,z]=parc(s,r);
+    return [x,y+h,z];
+  };
+  for(const s of [-.045,largeur+.085]) {
+    const reception=s<0;
+    poteaux.add(parc(reception?0:largeur).map(v=>v.toFixed(2)).join('/'));
+    b.box(point(s,0,.776),[.135,1.975,.135],reception?0xf9f6e8:0x31564f);
+    b.box(point(s,0,1.771),[.151,.034,.151],0x52605c);
+    b.box(point(s,0,.02),[.239,.045,.244],0x5d6460);
+    b.box(point(s,.15,1.73),[.12,.047,.373],0x6a7774);
+    for(const r of [.107,.25])b.cylinder(point(s,r,1.547),point(s,r,1.717),.025,0x444a47,'trim',9);
+  }
+  for(const [h,r,c] of [[-.007,.026,0x777871],[.009,.008,0xb7b8ab]])
+    b.cylinder(point(-.05,.179,h),point(largeur*2+.23,.179,h),r,c,'trim',8);
+  b.box(point(2*largeur+.26,.179,.088),[.132,.19,.138],0x3f4545);
   panneaux(a,versJeu(1.35,15.1),versJeu(11.9,15.1),versJeu(12.62,13.04));
   const sud=versJeu(-19.48,-9.6);
-  panneaux(d,versJeu(-13.1,10.05),versJeu(-19.48,7.5),sud,eau(sud,.798,.602));
+  panneaux(d,refoulement,versJeu(-19.48,7.5),sud,eau(sud,.798,.602));
+  for(const [p,q] of [[d,refoulement],[refoulement,versJeu(-19.48,7.5)],[versJeu(-19.48,7.5),sud]]) {
+    for(const t of [0,1]){
+      const f=t?.84:.16,x=p[0]*(1-f)+q[0]*f,z=p[1]*(1-f)+q[1]*f;
+      const [u,v]=t?q:p;
+      b.cylinder([u,sol(u,v)+1.3,v],[x,sol(x,z)+.024,z],.024,acier,'trim',8);
+    }
+  }
   grille(versJeu(37.96,13.14),versJeu(43.44,13.14),versJeu(40.65,5),'grille-ateliers');
   const nord=[-707.2,-349.9], haut=[-702.6,-346.65], anse=[-719.2,-382.1];
   grille(nord,haut,[-698,-356],'grille-nord');

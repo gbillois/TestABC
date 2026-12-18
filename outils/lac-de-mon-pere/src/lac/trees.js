@@ -781,7 +781,6 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       [-682.34,-337,8.74,4.38,0,2],[-687,-339.2,7.64,4,0,0],
       [-800,-232,9,4,0,6],[-780,-275,13,5.9,0,3,true],[-771,-272,11,4.4,0,3,true],
       [-759,-283,8,4,0,7],[-773,-287,13,5,0,1],[-738,-303,9,4,0,6],
-      [-727,-277,8,4.5,0,0],[-724,-280,9.3,4,0,0],[-721,-277,8,4,0,0],
       [-713,-251,6,3.8,0,7],[-723,-254,4.4,2.4,0,2]);
     // Les deux rangs d'arbres qui bordent le bras d'eau de la rive est (vues aériennes du propriétaire) : aulnes, frênes,
     // érables, un tous les 7 m de chaque côté, à 2,5 m de l'eau.
@@ -861,6 +860,11 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
         list.push([x,z,terrasse?7.8:5.34+.44*Math.sin(j*12.23),terrasse?2.45:1.9,0,0]);
       }
     }
+  }
+  // La cime surplombe les râteliers du portail. Sur la vue depuis
+  // la rue, le pied est en retrait, entre le rangement et le hangar.
+  if(!given)for(const t of list)if(t[0]===-713&&t[1]===-279){
+    t[0]=-710.69;t[1]=-280.87;t[5]=0;
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);

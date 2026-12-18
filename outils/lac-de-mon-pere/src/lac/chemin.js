@@ -4,6 +4,7 @@ import * as T from 'three';
 import {TOUR as OSM} from './promeneurs-osm.js';
 import {barrage} from './hydrologie.js';
 import {versJeu} from './basevoile.js';
+import {centre} from './entree-voile.js';
 import {rues, cours, squareSud} from './voirie-rives.js';
 import {distanceContour} from './contour.js';
 
@@ -53,7 +54,7 @@ TOUR.set([-715.5,-249.8, -716.2,-254.5, -718.9,-258.5, -722.4,-261.6, -726.3,-26
 // Les mêmes points guident la marche automatique depuis la maison.
 // Dans le repère des hangars la bande blanche de la BD ORTHO suit A01
 // à 2 m du mur, puis remonte de 4,10 m sous la verrière B01.
-export const accesClub = [[-713.6,-286.1], ...[[-3.4,8],[-3.6,2.4],[-3.45,.1],[-2.63,-1.23],
+export const accesClub = [centre, ...[[-3.4,8],[-3.6,2.4],[-3.45,.1],[-2.63,-1.23],
   [-.96,-1.94],[13.2,-2.16],[16,-1.99],[18.6,-1.2],[21.5,.45],[24.4,1.66],[27.5,2.02],
   [42.1,2.02],[51,1.94],[57.5,1.97],[63.2,2.25],[65.1,1.86]].map(p=>versJeu(...p)),[-661.8,-334.1]];
 export const accesPonton = [accesClub.at(-1),[-658.3,-334.5],[-655.2,-334.3],[-652.5,-335.7],

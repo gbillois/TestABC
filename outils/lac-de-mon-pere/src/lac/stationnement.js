@@ -33,6 +33,10 @@ export function stationnement(data) {
       o.position.set(x,y+.005,z);
       o.scale.set(l/4.28,.985+.022*(j%3),1);
       o.updateMatrix();
+      // Carrosserie puis habitacle. Inutile de dupliquer les triangles
+      // des jantes, poignées et feux dans l'index de chaque emplacement.
+      data.contacts?.boite(o.matrix,[0,.586,0],[4.28,.866,1.79],'voiture');
+      data.contacts?.boite(o.matrix,[-.18,1.225,0],[2.46,.536,1.534],'voiture');
       obstacles.push({x,z,c,s,demi:l/2+.11});
       return {pose:o.matrix, couleur:new T.Color(teintes[teinte])};
     });

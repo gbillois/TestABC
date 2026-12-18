@@ -7,6 +7,7 @@ import {distanceContour} from './contour.js';
 import {squareSud} from './voirie-rives.js';
 import {appuis} from './circulation-ludolac.js';
 import {distBase, NIVEAU_BASE} from './basevoile.js';
+import {voiePortail} from './entree-voile.js';
 import {berth, entrance, pier} from './dock.js';
 import {baiePlage, calerPlage} from './sols-plage.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
@@ -153,9 +154,10 @@ export async function loadData(progress) {
     const z = g.z0 + (j + .5) * g.cell; if (z < -380 || z > -260) continue;
     for (let i = 0; i < g.w; i++) {
       const x = g.x0 + (i + .5) * g.cell; if (x < -740 || x > -630) continue;
-      const d = distBase(x, z); if (d > 9) continue;
-      const t = Math.max(0, (d - 3) / 6), s2 = t * t * (3 - 2 * t), k = i + j * g.w;
+      const d = distBase(x, z);
+      const t = Math.max(0, Math.min(1,(d - 3) / 6)), s2 = t * t * (3 - 2 * t), k = i + j * g.w;
       g.y[k] = (NIVEAU_BASE - .03) * (1 - s2) + g.y[k] * s2;
+      if(x< -706&&z> -298)g.y[k]=voiePortail(x,z,g.y[k]);
     }
   }
   // Petit remblai sous la tête de la passerelle. Pas de marche de 26 cm
