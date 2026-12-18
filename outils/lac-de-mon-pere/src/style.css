@@ -336,7 +336,7 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 /* ---------- Écran d'accueil : la vue de la fenêtre de la maison bleue en fond, titre et logo, barre fine en bas ---------- */
 #loading { display: block; background: #0b141c; overflow: hidden; z-index: 60; }
 #loading #fond { position: absolute; inset: 0; background: #0b141c center / cover no-repeat; transform-origin: 55% 60%;
-  animation: accueilZoom 40s ease-out forwards; opacity: 0; transition: opacity 1.2s; }
+  opacity: 0; transition: opacity 1.2s; }
 #loading #fond.pret { opacity: 1; }
 @keyframes accueilZoom { from { transform: scale(1.02); } to { transform: scale(1.12); } }
 #loading::after { content: ''; position: absolute; inset: 0; pointer-events: none;
@@ -474,12 +474,21 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #ecranSimple .tuiles.images.un-rang { grid-template-rows: 1fr; flex: 0 1 auto; height: min(55vh, 30vw); align-self: center; }
 
 /* bouton DÉMARRER de l'écran d'accueil */
-#demarrer { display: block; margin-top: 3vh; min-width: min(420px, 60vw); min-height: 96px; border-radius: 26px; background: #ffd84a; color: #0b1d3a;
-  border: 5px solid #fff; box-shadow: 0 10px 34px #000a; font: 900 clamp(32px, 4vw, 54px) system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
-  animation: demarrerPouls 1.8s ease-in-out infinite; }
+/* DÉMARRER : un grand bouton doré, calme (sans pulsation, demande du propriétaire), assorti au logo et au titre ;
+   un rond bleu nuit avec le triangle « lecture » à gauche ; il apparaît en douceur une seule fois. */
+#demarrer { display: flex; align-items: center; gap: 22px; margin-top: 3.5vh; padding: 14px 44px 14px 16px; min-height: 104px;
+  border-radius: 999px; border: 2px solid #fff8dc; color: #0b1d3a; cursor: pointer;
+  background: linear-gradient(180deg, #fff1b8 0%, #f6d873 48%, #e9bf45 100%);
+  box-shadow: 0 1px 0 #ffffffb0 inset, 0 -3px 0 #c99a2a inset, 0 14px 40px #000b, 0 0 0 6px #f0d98a33;
+  font: 800 clamp(30px, 3.4vw, 48px) Georgia, 'Times New Roman', serif; letter-spacing: .03em;
+  animation: demarrerArrive .9s .2s ease-out both; transition: transform .15s, box-shadow .15s, filter .15s; }
+#demarrer .rond { flex: none; width: 74px; height: 74px; border-radius: 50%; background: #0b1d3a; display: grid; place-content: center;
+  box-shadow: 0 2px 6px #0006 inset; }
+#demarrer .rond svg { width: 38px; height: 38px; fill: #f6d873; margin-left: 5px; }
+@keyframes demarrerArrive { from { opacity: 0; transform: translateY(14px); } }
 #demarrer[hidden] { display: none; }
-#demarrer:hover, #demarrer:focus-visible { background: #fff3c4; outline: none; }
-@keyframes demarrerPouls { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+#demarrer:hover, #demarrer:focus-visible { filter: brightness(1.06); outline: none; box-shadow: 0 1px 0 #ffffffb0 inset, 0 -3px 0 #c99a2a inset, 0 16px 44px #000c, 0 0 0 8px #f0d98a66; }
+#demarrer:active { transform: translateY(2px); }
 #loading.done #demarrer { display: none; }
 #loading:has(#demarrer:not([hidden])) .titre { bottom: 22vh; }
 #loading:has(#demarrer:not([hidden])) .bas { display: none; }
@@ -501,3 +510,14 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #ventIndicateur #navInfos b.mot { font-size: clamp(18px, 1.4vw, 24px); color: #ffd84a; }
 #navInfos span { font-size: clamp(14px, 1.1vw, 18px); font-weight: 600; }
 @media (max-width: 1400px) { #simpleBarre .gros { min-width: 104px; padding: 10px 12px; } #simpleBarre { gap: 8px; } }
+
+/* ---------- Passage de l'accueil au jeu ----------
+   Une fois le jeu prêt, l'image d'accueil se fond dans le jeu lui-même (même vue de la fenêtre), toujours sous le titre et le
+   voile ; au clic sur DÉMARRER, seuls le titre et le voile s'effacent, doucement : plus d'échange d'image. L'interface du
+   jeu reste cachée sous l'accueil et apparaît en fondu. (Le lent zoom de l'image est remplacé par celui de la caméra.) */
+#loading { transition: opacity 1.4s ease, background-color 1.6s ease; }
+#loading.direct { background-color: transparent; }
+#loading.direct #fond { opacity: 0; transition: opacity 1.6s ease; }
+body:has(#loading:not(.done)) > :not(#scene):not(#loading) { visibility: hidden !important; }
+body:has(#loading.done) #simple { animation: jeuApparait 1.2s .3s ease-out both; }
+@keyframes jeuApparait { from { opacity: 0; } }

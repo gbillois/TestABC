@@ -25,15 +25,17 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
   // Une « pression » monte à chaque image trop lente et descend vite sinon ; à 20, on baisse l'échelle d'un cran
   // (au plus une fois toutes les 36 images) ; on la remonte après 7 s de marge confortable. Les niveaux de qualité ne
   // changent qu'une fois l'échelle au plus bas (ou au plus haut) : la résolution bouge d'abord, le reste ensuite.
-  let echelle = 1, pression = 0, depuis = 0, est = 1000 / cible;
+  let echelle = 1, pression = 0, depuis = 0, est = 1000 / cible, cpuEst = 0;
   const surEchelle = [];
   let t0 = 0, derniere = performance.now(), frameMs = 16.7, cpuMs = 0;
-  let niveau = depart, attente = 2.5, bonnes = 0, rapide = false;
+  let niveau = depart, attente = 2.5, bonnes = 0, rapide = false, gel = false;
   const ecouteurs = [];
   return {
     // Mise en route (derrière l'écran de chargement) : on s'adapte vite, un cran toutes les 8 images, pour que le jeu soit
     // fluide dès qu'il s'affiche (avant : jusqu'à 30 s de saccades le temps de trouver la bonne résolution).
     set rapide(v) { rapide = !!v; },
+    // Gel (accueil et zoom d'ouverture) : on mesure sans rien changer, pour qu'aucun réglage ne saute sous les yeux.
+    set gel(v) { gel = !!v; },
     get rapide() { return rapide; },
     debut() { t0 = performance.now(); cpuMs = 0; },
     // Chronomètre une étape : perf.t('eau', () => water.update(...)).
@@ -51,14 +53,20 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
       const intervalle = maintenant - derniere;
       derniere = maintenant;
       if (intervalle < 250) frameMs = frameMs * .93 + intervalle * .07;
+      if (gel) return;
       const budget0 = 1000 / cible;
+      // Baisser la résolution n'aide que si la carte graphique freine. Quand le calcul du jeu (le processeur) prend
+      // presque tout le temps de l'image, l'image reste aussi lente en moins net : on garde la résolution (c'était
+      // la « perte de qualité » à l'arrivée dans le jeu : 56 % de la résolution pour rien, et l'herbe qui scintillait).
+      if (intervalle < 250) cpuEst += .065 * (Math.min(cpuMs, 80) - cpuEst);
+      const processeur = cpuEst > est * .8;
       if (dynamique && intervalle < 250 && !document.hidden) {
         est += .065 * (Math.min(intervalle, 80) - est);
-        pression = Math.max(0, Math.min(40, pression + (est > budget0 * 1.04 ? 1 : -2)));
+        pression = Math.max(0, Math.min(40, pression + (est > budget0 * 1.04 && !processeur ? 1 : -2)));
         depuis++;
         const avant = echelle;
-        if (pression >= (rapide ? 5 : 20) && depuis > (rapide ? 8 : 36)) echelle = Math.max(.5, echelle - .1);
-        else if (est < budget0 * .78 && pression === 0 && depuis > 420) echelle = Math.min(1, echelle + .05);
+        if (pression >= (rapide ? 5 : 20) && depuis > (rapide ? 8 : 36)) echelle = Math.max(rapide ? .7 : .5, echelle - .1);
+        else if (pression === 0 && echelle < 1 && (est < budget0 * .78 ? depuis > 240 : processeur && depuis > 300)) echelle = Math.min(1, echelle + .05);
         if (echelle !== avant) { depuis = 0; pression = 0; for (const f of surEchelle) f(echelle); }
       }
       if (!auto) return;
@@ -66,7 +74,9 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
       if (attente > 0) return;
       const budget = 1000 / cible;
       // (au-dessus de 30 images/s visées : on descend dès qu'on passe sous 27 ; on remonte quand on dépasse 45)
-      if (frameMs > budget * 1.1 && niveau > 0 && (!dynamique || echelle <= .5)) {
+      // (quand c'est le processeur qui freine nettement, sous 23 images/s, on allège le niveau : moins d'herbe, d'ombres,
+      // de poses ; pas pendant la mise en route, dont les à-coups de chargement feraient tomber la qualité au plus bas)
+      if (niveau > 0 && (frameMs > budget * 1.1 && (!dynamique || echelle <= .5) || processeur && !rapide && frameMs > budget * 1.3)) {
         // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
         this.niveau = niveau - 1; attente = rapide ? .5 : 2; bonnes = 0;
       } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1 && (!dynamique || echelle >= 1)) {
@@ -92,7 +102,7 @@ export function createPerf({cible = 60, depart = 3, auto = true, dynamique = tru
       const lignes = [...etapes].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.padEnd(12)} ${v.toFixed(2)} ms`);
       const info = renderer?.info.render;
       return {image: +frameMs.toFixed(2), ips: +(1000 / frameMs).toFixed(1), cpu: +[...etapes.values()].reduce((a, b) => a + b, 0).toFixed(2),
-        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, echelle: +echelle.toFixed(2), appels: info?.calls, triangles: info?.triangles, etapes: lignes};
+        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, echelle: +echelle.toFixed(2), processeur: +cpuEst.toFixed(1), appels: info?.calls, triangles: info?.triangles, etapes: lignes};
     },
   };
 }
