@@ -38,6 +38,7 @@ import {createNight} from './lac/night.js';
 import {createFauna} from './lac/fauna.js';
 import {createFlora} from './lac/flora.js';
 import {createStreet} from './lac/street.js';
+import {stationnement} from './lac/stationnement.js';
 import {createSpray} from './lac/spray.js';
 import {createWater} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
@@ -131,8 +132,10 @@ async function start() {
   scene.add(createBaseVoile(data).group);
   const enceinte = clotureBase(data,street.portes);
   scene.add(enceinte.group);
+  const places = stationnement(data);
+  scene.add(places.group);
   const interieur = data.inBuilding;
-  data.inBuilding = (x,z) => street.bloque(x,z) || enceinte.bloque(x,z) || interieur(x,z);
+  data.inBuilding = (x,z) => street.bloque(x,z) || enceinte.bloque(x,z) || places.bloque(x,z) || interieur(x,z);
   // la zone de la plage (dossier de design du propriétaire)
   scene.add(createPlageModele(data));
   data.surRoute = surRoute;
