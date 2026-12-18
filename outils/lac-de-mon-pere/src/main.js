@@ -204,7 +204,7 @@ async function start() {
   // Le barreur (l'aventurier roux, le personnage du joueur) est visible par défaut en vue extérieure ; ?sansbarreur le cache.
   $('crew').checked=boat.showCrew=!params.has('sansbarreur');
   $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
-  const props = createProps(data, water, {low, shoreAt: terrain.shoreAt, orthoColor});
+  const props = createProps(data, water, {low, arbres:trees.trees, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(props.group);
   boat.onShore = (name, visible) => { const o = props.group.getObjectByName(name); if (o) o.visible = visible; };
   // Abords de la base de voile (OpenStreetMap et photos du club) : enrochement, parc à catamarans, anse, bouées.
@@ -426,7 +426,6 @@ async function start() {
     time += dt;
     vent(dt);
     perf.t('simple', () => simple.update(dt));
-    setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt, camera, weather));
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     chapelle.update(weather.state.night || 0);
@@ -445,6 +444,8 @@ async function start() {
     durgeon.update(camera);
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));
+    setSaison(weather.state.month,weather.state.day,weather.state.partSaison);
+    weather.env.heures=weather.state.hours;
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
     // Sillages des autres bateaux (école de voile, moniteur, voiliers, planches) : la vague en V derrière chaque coque qui

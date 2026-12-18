@@ -70,14 +70,26 @@ export function createWeather(scene, renderer, low) {
   const env = {sunDir: new T.Vector3(0, 1, 0), sunColor: new T.Color(), skyLight: new T.Color(), horizon: new T.Color()};
   const u = sky.material.uniforms;
 
+  // Un changement de date déplace aussi les ombres. Repartir des
+  // directions actuellement affichées si on change encore de saison.
+  let phase=1, depart=null;
+  const soleil=new T.Vector3(),lune=new T.Vector3();
+  let hauteur=0,hauteurLune=0;
+  state.partSaison=1;
   function apply() {
     const pos = sunPosition(state.year, state.month, state.day, state.hours);
     state.solar = pos;
-    const d = pos.direction;
+    const t=phase*phase*(3-2*phase);
+    const d=soleil.copy(pos.direction);
+    hauteur=pos.elevation;
+    if(depart){
+      d.lerp(depart.soleil,1-t).normalize();
+      hauteur=T.MathUtils.lerp(depart.hauteur,hauteur,t);
+    }
     // Le ciel Sierra ne gère pas encore la nuit : on garde le soleil juste sous l'horizon.
     sunDir.set(d.x, Math.max(-.02, d.y), d.z).normalize();
     const p = SKIES[state.sky];
-    const elev = pos.elevation;
+    const elev = hauteur;
     const warm = 1 - T.MathUtils.smoothstep(elev, 3, 22);
     u.warm.value = warm;
     u.storm.value = p.storm;
@@ -99,10 +111,15 @@ export function createWeather(scene, renderer, low) {
     state.night = dark;
     const moon = moonPosition(state.year, state.month, state.day, state.hours);
     state.moon = moon;
-    const md = moon.direction;
-    const moonUp = T.MathUtils.smoothstep(moon.elevation, -1, 3);
+    const md=lune.copy(moon.direction);
+    hauteurLune=moon.elevation;
+    if(depart){
+      md.lerp(depart.lune,1-t).normalize();
+      hauteurLune=T.MathUtils.lerp(depart.hauteurLune,hauteurLune,t);
+    }
+    const moonUp = T.MathUtils.smoothstep(hauteurLune, -1, 3);
     // Lune basse : rougie par 10 à 30 masses d'air (IMG_5277 : disque orange à une dizaine de degrés).
-    const moonCol = new T.Color(1, .5, .2).lerp(new T.Color(.92, .94, 1), T.MathUtils.smoothstep(moon.elevation, 6, 38)).multiplyScalar(moon.phase * moonUp);
+    const moonCol = new T.Color(1, .5, .2).lerp(new T.Color(.92, .94, 1), T.MathUtils.smoothstep(hauteurLune, 6, 38)).multiplyScalar(moon.phase * moonUp);
     u.mist.value = state.sky === 'brume' ? 1 : 0;
     env.mist = u.mist.value;
     env.whiteSky = p.neutral ?? 0;
@@ -128,7 +145,7 @@ export function createWeather(scene, renderer, low) {
     // La nuit, la lumière vient de la Lune (environ 1/400 000 du Soleil, l'exposition compense).
     if (dark > 0) {
       env.sunColor.lerp(moonCol.clone().multiplyScalar(.05), dark);
-      if (dark > .5 && moon.elevation > -1) env.sunDir.set(md.x, Math.max(.02, md.y), md.z).normalize();
+      if (dark > .5 && hauteurLune > -1) env.sunDir.set(md.x, Math.max(.02, md.y), md.z).normalize();
       sun.color.copy(env.sunColor).multiplyScalar(1 / 3.2);
     }
     // Boîte d'ombre centrée 23 m devant la caméra, calée sur la grille des texels (pas de scintillement).
@@ -164,9 +181,24 @@ export function createWeather(scene, renderer, low) {
   }
 
   let lastCamera = null, lastTime = 0;
-  function set(values) { Object.assign(state, values); apply(); }
+  function set(values) {
+    if(lastCamera&&['day','month','year'].some(k=>values[k]!=null&&values[k]!==state[k])){
+      depart={soleil:soleil.clone(),lune:lune.clone(),hauteur,hauteurLune};
+      phase=0;state.partSaison=0;
+    }
+    Object.assign(state,values);
+    apply();
+  }
   function update(dt, time, camera) {
     lastCamera = camera || lastCamera; lastTime = time;
+    if(phase<1){
+      // Fraction du trajet restant, commune au feuillage, au sol et au gel.
+      const avant=phase*phase*(3-2*phase);
+      phase=Math.min(1,phase+dt/1.45);
+      const apres=phase*phase*(3-2*phase);
+      state.partSaison=phase===1?1:(apres-avant)/Math.max(1e-10,1-avant);
+      if(phase===1)depart=null;
+    }else state.partSaison=1;
     u.clock.value = time;
     apply();
   }

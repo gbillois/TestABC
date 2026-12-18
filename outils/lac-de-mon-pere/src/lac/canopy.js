@@ -1,3 +1,4 @@
+import {teintesAutomne} from './automne.js';
 // Une seule texture pour les arbres distants. On projette les charpentières
 // et les rameaux qui viennent de pousser dans trees.js, avant de les libérer.
 // Six directions + leurs miroirs, et une vue de dessus par espèce pour le vol.
@@ -199,6 +200,7 @@ export function distantTrees(trees, uniforms, atlas, species) {
     fragmentShader: `
       uniform sampler2D crowns;
       uniform vec3 sunColor, skyLight, sunDir;
+      ${teintesAutomne}
       uniform float leafAmount, autumn, snowCover;
       uniform vec4 saison;
       varying vec2 patchUV;
@@ -227,8 +229,8 @@ export function distantTrees(trees, uniforms, atlas, species) {
         cover *= smoothstep(.0,.19,fondu.y) * smoothstep(.0,.78,fondu.x);
         if(cover < .08) discard;
         vec3 bark = vec3(.168,.154,.135) * (.8 + seed * .4);
-        vec3 fall = mix(vec3(.32,.16,.053),vec3(.36,.25,.085),seed);
-        float turnA = min(1.,autumn*(.6+.8*fract(seed*7.3)));
+        vec3 fall=teinteAutomne(fract(seed*13.7));
+        float turnA = min(1.,autumn*(.83+.47*fract(seed*7.3)));
         vec3 base = mix(pigment.rgb,fall,turnA);
         base = mix(base, base * vec3(1.08,1.28,.68)+vec3(.01,.02,0.), saison.x*(1.-turnA));
         base = mix(base,vec3(.92,.84,.86),saison.x * step(fract(seed*5.17),fleurs) * .32);

@@ -375,10 +375,13 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
       let g = P.grow[0] === 0 ? 1 : Math.min(ramp(P.grow[0], P.grow[0] + 25, doy), 1 - ramp(P.grow[1] - 10, P.grow[1] + 10, doy));
       // la fauche des prés fin juin : les fleurs de prairie disparaissent, puis un regain
       if (P.meadow && doy > 178) g *= doy < 200 ? .08 : .3;
-      uniforms.grow.value[i] = g;
-      uniforms.bloom.value[i] = Math.min(ramp(P.bloom[0], P.bloom[0] + 12, doy), 1 - ramp(P.bloom[1] - 12, P.bloom[1], doy)) * .85;
+      const k=state.partSaison??1;
+      uniforms.grow.value[i]+=(g-uniforms.grow.value[i])*k;
+      const fleur = Math.min(ramp(P.bloom[0], P.bloom[0] + 12, doy), 1 - ramp(P.bloom[1] - 12, P.bloom[1], doy)) * .85;
+      uniforms.bloom.value[i]+=(fleur-uniforms.bloom.value[i])*k;
     });
-    uniforms.dry.value = doy > 300 || doy < 90 ? 1 : ramp(260, 300, doy);
+    const sec = doy > 300 || doy < 90 ? 1 : ramp(260, 300, doy);
+    uniforms.dry.value+=(sec-uniforms.dry.value)*(state.partSaison??1);
     uniforms.time.value = clock.getElapsedTime();
     if (state.windSpeed != null) uniforms.wind.value = Math.min(2, state.windSpeed / 5);
     if (env) { uniforms.sunDir.value.copy(env.sunDir); uniforms.sunColor.value.copy(env.sunColor); uniforms.skyLight.value.copy(env.skyLight); }

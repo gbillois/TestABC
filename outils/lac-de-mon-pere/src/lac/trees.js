@@ -27,6 +27,7 @@ import {CIMES} from './cimes-ign.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
 import {cimes} from './ripisylve-ign.js';
+import {teintesAutomne} from './automne.js';
 import {weatherUniforms} from './precip.js';
 import {atlasArbres, distantTrees, ventCimes} from './canopy.js';
 import {reliefEcorce} from './ecorce.js';
@@ -544,7 +545,7 @@ const leafVertex = common + /* glsl */`
     #include <fog_vertex>
   }
 `;
-const leafFragment = lightPars + /* glsl */`
+const leafFragment = lightPars + teintesAutomne + /* glsl */`
   uniform sampler2D albedo, relief;
   uniform float autumn, fleurs;
   varying vec2 vUv;
@@ -604,9 +605,10 @@ const leafFragment = lightPars + /* glsl */`
       float leafId = A.g;
       vec3 green = vTint * (.55 + .9 * A.r) * vData.z;
       green *= mix(vec3(1.), vec3(1.12, 1.08, .78), step(.82, fract(leafId * 3.7 + vData.y)));
-      float pick = fract(vSeed * 13.7 + vData.y * 3.1 + leafId * .4);
-      vec3 fall = pick < .3 ? vec3(.36, .25, .06) : pick < .6 ? vec3(.32, .15, .05) : pick < .85 ? vec3(.26, .19, .09) : vec3(.44, .34, .1);
-      float turnA = clamp(autumn * (.6 + .8 * fract(vSeed * 7.3)) + (leafId - .5) * .3 * autumn, 0., 1.);
+      float pick=fract(vSeed*13.7);
+      vec3 fall=teinteAutomne(pick);
+      fall*=mix(vec3(.8,.62,.68),vec3(1.23,1.31,1.06),leafId);
+      float turnA=clamp(autumn*(.83+.47*fract(vSeed*7.3))+(leafId-.5)*.24*autumn,0.,1.);
       col = mix(green, fall * (.55 + .9 * A.r), turnA);
       // Printemps : feuilles jeunes, vert tendre ; floraison des fruitiers (blanc rosé, merisier, aubépine).
       col = mix(col, col * vec3(1.08, 1.28, .68) + vec3(.01, .02, 0.), saison.x * (1. - turnA));
@@ -1059,7 +1061,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // Chute des feuilles : les photos du 9 et du 12 novembre (2021, 2025) montrent des peupliers et des saules nus ; au loin,
     // chaque carte de feuillage restante est agrandie, si bien que 10 % de feuilles suffisaient à faire des boules jaunes.
     const leaves = doy < 200 ? ramp(95, 130, doy) : 1 - .98 * ramp(275, 310, doy);
-    const autumn = doy < 200 ? 0 : ramp(255, 300, doy);
+    const autumn = doy < 200 ? 0 : ramp(248, 292, doy);
     return {leaves, autumn};
   }
 
@@ -1074,8 +1076,9 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     const from = (state.windFrom ?? 225)*Math.PI/180;
     shared.brise.value.set(-Math.sin(from),Math.cos(from));
     const s = season(state.month, state.day);
-    leafShared.leafAmount.value = s.leaves;
-    leafShared.autumn.value = s.autumn;
+    const k=state.partSaison??1;
+    leafShared.leafAmount.value+=(s.leaves-leafShared.leafAmount.value)*k;
+    leafShared.autumn.value+=(s.autumn-leafShared.autumn.value)*k;
   }
   return {group, update, sort, trees, species};
 }

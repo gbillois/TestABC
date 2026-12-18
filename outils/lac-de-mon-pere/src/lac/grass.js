@@ -315,7 +315,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     if (state) {
       // Herbe terne de mi-octobre à mars (jour de l'année).
       const doy = (Date.UTC(2001, state.month, state.day) - Date.UTC(2001, 0, 1)) / 864e5;
-      u.dull.value = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
+      const cible = doy > 200 ? T.MathUtils.smoothstep(doy, 280, 320) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
+      u.dull.value+=(cible-u.dull.value)*(state.partSaison??1);
     }
     u.time.value = time;
     u.screenH.value = screenH;

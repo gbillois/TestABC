@@ -15,6 +15,8 @@ import {deg, fwdOf, yawOf, seeded, dayOfYear, ramp, triangles, waterMask} from '
 import {createDinghy, createPedalo, createOptimist, createCatamaran, paddle} from './props/bateaux.js';
 import {createFloatingPontoon, createArm, createRock, createGangway} from './props/flotteurs.js';
 import {restOnGround} from './props/appui.js';
+import {sousBois} from './automne.js';
+import {appui} from './berge.js';
 import {createReeds} from './props/roseaux.js';
 
 // ---------------------------------------------------------------- feuilles mortes
@@ -103,7 +105,7 @@ function createLeaves(data, sites, max) {
       for (let i = 0; i < per && tries < per * 6; tries++) {
         const a = (heading + (rnd() * 2 - 1) * spread) * deg, r = 1 + Math.pow(rnd(), .7) * radius;
         const px = x + Math.sin(a) * r, pz = z - Math.cos(a) * r;
-        const y = data.groundAt(px, pz);
+        const y = appui(data,px,pz);
         if (y < .055) continue;
         // Les pas dégagent le milieu du sentier, le vent accumule les feuilles sur les bords.
         let heap = 0;
@@ -133,7 +135,7 @@ function createLeaves(data, sites, max) {
     group.add(inst);
     meshes.push(inst);
   }
-  return {group, meshes};
+  return {group, meshes, tex, sites};
 }
 
 // ---------------------------------------------------------------- assemblage
@@ -149,7 +151,7 @@ function placeOnShore(data, x, z, heading, minDepth) {
 // sur la photo IMG_6501 : regard à 201° du cap du canot) ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
 export const LOUISETTE = {x: -701.70, z: -250.98, cap: 276};
 
-export function createProps(data, water, {low, shoreAt, orthoColor}) {
+export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor}) {
   const group = new T.Group();
   group.name = 'objets';
   const bobbers = [];
@@ -323,7 +325,9 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     // berge de terre de la rive sud (IMG_3092), feuilles de peuplier éparses
     {x: -368.5, z: 294.8, heading: 40, radius: 6, spread: 100, share: .3, size: .55, tone: .75},
   ], low ? 3600 : 11000);
-  group.add(leaves.group);
+  const litiere=sousBois(data,arbres,leaves.tex,low);
+  let charge=0;
+  group.add(leaves.group,litiere.group);
 
   // Roseaux, dont quelques tiges au premier plan à gauche de la vue des roseaux (IMG_1649).
   {
@@ -374,13 +378,17 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     const doy = dayOfYear(state.month, state.day);
     // Roseaux : verts de mi-mai à fin août, secs de mi-octobre à avril ; plumets d'août à mars ;
     // feuilles qui tombent de novembre à février (il en reste quelques-unes, sèches).
-    u.dry.value = doy < 200 ? 1 - ramp(105, 150, doy) * .85 : ramp(235, 290, doy);
-    u.plumeAmount.value = doy >= 215 || doy < 100 ? 1 : 0;
-    u.leafAmount.value = doy < 200 ? .3 + .7 * ramp(95, 140, doy) : 1 - .65 * ramp(310, 360, doy);
-    // Feuilles au sol de mi-octobre à janvier.
-    const f = doy >= 200 ? ramp(285, 310, doy) : 1 - ramp(0, 35, doy);
-    for (const m of leaves.meshes) m.count = Math.round(m.userData.total * f);
-    leaves.group.visible = f > 0;
+    const k=state.partSaison??1;
+    const sec=doy<200?1-ramp(105,150,doy)*.85:ramp(235,290,doy);
+    u.dry.value+=(sec-u.dry.value)*k;
+    u.plumeAmount.value+=((doy>=215||doy<100?1:0)-u.plumeAmount.value)*k;
+    u.leafAmount.value+=((doy<200?.3+.7*ramp(95,140,doy):1-.65*ramp(310,360,doy))-u.leafAmount.value)*k;
+    const f=doy>=200?ramp(257,297,doy)*(1-.73*ramp(320,365,doy)):.27*(1-ramp(0,39,doy));
+    charge+=(f-charge)*k;
+    for(const m of leaves.meshes)m.count=Math.round(m.userData.total*charge);
+    leaves.group.visible=charge>.001&&(!camera||leaves.sites.some(({x,z})=>
+      (camera.position.x-x)**2+(camera.position.z-z)**2+camera.position.y**2<78**2));
+    if(camera)litiere.update(camera,charge);
     // Flottaison des bateaux et du ponton.
     for (const b of bobbers) {
       // Seul le photographe embarqué amène son pédalo sur le lac.

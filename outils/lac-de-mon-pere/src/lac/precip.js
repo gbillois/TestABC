@@ -25,11 +25,12 @@ export function marcher(x, z, cap, aPied) {
 }
 
 // Jour de l'année -> poids des quatre saisons (milieux : 15 avril, 15 juillet, 15 octobre, 15 janvier).
-export function setSaison(month, day) {
+const cibleSaison=new T.Vector4();
+export function setSaison(month, day, part=1) {
   const doy = (Date.UTC(2001, month, day) - Date.UTC(2001, 0, 1)) / 864e5;
   const w = c => Math.max(0, 1 - Math.min(Math.abs(doy - c), 365 - Math.abs(doy - c)) / 91.25);
   const v = [w(105), w(196), w(288), w(15)], s = v[0] + v[1] + v[2] + v[3];
-  weatherUniforms.saison.value.set(v[0] / s, v[1] / s, v[2] / s, v[3] / s);
+  weatherUniforms.saison.value.lerp(cibleSaison.set(v[0]/s,v[1]/s,v[2]/s,v[3]/s),part);
 }
 
 // Feuillage des haies et arbustes selon la saison : vert tendre au printemps, roux et jaune à l'automne ; l'hiver, les
@@ -39,7 +40,7 @@ export const saisonGLSL = /* glsl */`
   vec3 saisonFeuille(vec3 c, float h, vec4 s) {
     float lum = dot(c, vec3(.3, .59, .11));
     vec3 spring = c * vec3(1.06, 1.22, .72) + vec3(.012, .02, 0.);
-    vec3 autumn = mix(c, vec3(lum * 1.7, lum * 1.0, lum * .32) * mix(vec3(1., .72, .5), vec3(1.05, 1., .6), fract(h * 7.3)), .55 + .4 * h);
+    vec3 autumn = mix(c, vec3(lum * 2.22, lum * 1.03, lum * .32) * mix(vec3(1., .24, .38), vec3(1.07, 1., .61), fract(h * 7.3)), .53 + .43 * h);
     // (un buisson sur quatre persistant ; les autres, caducs, brun gris sec — vérificateur : hiver trop vert)
     vec3 winter = h < .25 ? mix(vec3(lum), c, .4) * vec3(.8, .84, .78) : vec3(lum * 1.35, lum * 1.12, lum * .82);
     return c * s.y + spring * s.x + autumn * s.z + winter * s.w;

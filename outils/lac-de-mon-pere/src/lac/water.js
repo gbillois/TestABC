@@ -106,7 +106,7 @@ const fragmentShader = /* glsl */`
   uniform int wakeCount;
   uniform vec4 swimmers[8], strokes[8];  // xz, cap ; longueur, vitesse, phase, distance
   uniform vec4 parcours[8];             // déplacements filtrés sur 1,45 et 4,25 s
-  uniform float dusk, mist, whiteSky, rainRate;
+  uniform float dusk, mist, whiteSky, rainRate, gel;
   uniform vec4 bedRect;
   uniform float time, waveScale, windForce, gustiness, kd, roughness2, projScale, glintScale, ripple;
   uniform vec2 windDir, windRot, gustOrigin;
@@ -352,6 +352,38 @@ ${ombresEau}
     float pitch = max(.02, length(gd));
     vec2 inward = -gd/pitch, along2 = vec2(-inward.y, inward.x);
     float dShore = h0/pitch;
+    // Le gel matinal commence sur les petits fonds abrités. Les contours
+    // restent attachés aux galets, indépendamment de la phase des vagues.
+    float glace=0., frasil=0., givre=0.;
+    if(gel>.001 && h0<.81 && dShore<3.2 && dist<190.){
+      float zone=smoothstep(.15,.55,vnoise(p*.077+vec2(6.7,2.4)));
+      float abri=(1.-.38*shelter)*mix(.09,1.06,zone);
+      float avance=.24+1.6*vnoise(p*.27)+.56*vnoise(p*1.6)+.25*vnoise(p*5.7);
+      float bord=avance*gel*abri-dShore-.13-.38*h0;
+      float coupe=.053+min(.19,pixel*.84);
+      glace=smoothstep(-coupe,coupe,bord)*smoothstep(.0,.24,gel)
+           *(1.-smoothstep(.33,.79,h0))*(1.-smoothstep(96.,188.,dist))
+           *(1.-smoothstep(.01,.5,wakePower+foam));
+      float grain=vnoise(p*9.1);
+      frasil=1.-smoothstep(.0,.119+.105*grain,abs(bord));
+      float craquelure=0.;
+      if(glace>.01 && pixel<.073) {
+        // Fronts de cristallisation irréguliers. Deux germes presque à
+        // égale distance laissent une veine. Aucun quadrillage sur la rive.
+        vec2 cell=mat2(.82,.58,-.58,.82)*p*1.14+.013*grain;
+        vec2 i=floor(cell), f=fract(cell);
+        float a=4.,b=4.;
+        for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
+          vec2 n=vec2(float(j),float(k));
+          vec2 delta=n+.13+.74*vec2(salt(i+n),salt(i+n+31.7))-f;
+          float d=dot(delta,delta);
+          b=min(b,max(a,d));a=min(a,d);
+        }
+        float veine=sqrt(b)-sqrt(a);
+        craquelure=(1.-smoothstep(.003,.022+pixel*.35,veine))*(1.-smoothstep(.014,.073,pixel));
+      }
+      givre=.093+.4*vnoise(p*2.7)+.237*grain+.22*craquelure+.27*frasil;
+    }
     // Vaguelettes de bord (swash) : trois trains dont la longueur d'onde raccourcit vers la rive, plus forts sur la rive
     // au vent ; elles montent et redescendent sur les 2,5 derniers mètres. Toujours un peu présentes, même par calme.
     vec3 lap = vec3(0.);
@@ -372,7 +404,7 @@ ${ombresEau}
       vec2 grad = inward*crossSlope + along2*dot(gg, vec3(.43,-.69,.43));
       lap = vec3(grad*.6*smoothstep(48.,14.,dist), hh*env) * (.35+.65*clamp(strength*2.2+calm*.5,0.,1.));
     }
-    lap*=1.-.87*bras;
+    lap*=(1.-.87*bras)*(1.-glace);
     slope += lap.xy;
     // La vaguelette qui recule découvre la grève ; celle qui monte noie le bord : profondeur effective.
     float hEff = h0 + lap.z;
@@ -390,6 +422,7 @@ ${ombresEau}
       }
       slope += ringSlope * rainRate * .7 * (1. - smoothstep(10., 34., dist));
     }
+    slope*=1.-.979*glace;
     float lightMask=dist<155.?sunlight(vWorld):1.;
     vec3 N = normalize(vec3(-slope.x, 1., -slope.y));
 
@@ -547,6 +580,13 @@ ${ombresEau}
     F *= .43+.57*smoothstep(.0,.13,hEff/max(cosT,.05));
     float alpha = (F + (1. - F) * (1. - Tr)) * smoothstep(.0,.022,hEff);
     alpha = max(alpha, lapFoam);
+    if(glace>0.){
+      vec3 plaque=light*mix(vec3(.096,.168,.201),vec3(.48,.588,.605),min(1.,givre));
+      plaque=mix(plaque,reflected,.29*(1.-.52*givre))+.058*glint;
+      float opacite=clamp(.42+.43*givre+.085*frasil,0.,.97)*smoothstep(0.,.024,h0);
+      colorOut=mix(colorOut,plaque*opacite,glace);
+      alpha=mix(alpha,opacite,glace);
+    }
     // Le fond (rendu par le terrain) apparaît à travers l'eau peu profonde.
     gl_FragColor = vec4(colorOut / max(alpha, 1e-3), clamp(alpha, 0., 1.));
     #include <tonemapping_fragment>
@@ -568,7 +608,7 @@ export function createWater(data, renderer, {low,sun}) {
       shadeMap:{value:null}, shadeMatrix:{value:new T.Matrix4()},shadeScale:{value:0},
       hull:{value:Array.from({length:maxCoques},()=>new T.Vector4())},
       lengthBeam:{value:Array.from({length:maxCoques},()=>new T.Vector4())},hullCount:{value:0},
-      wakeCount:{value:0}, dusk:{value:0}, mist:{value:0}, whiteSky:{value:0},
+      wakeCount:{value:0}, dusk:{value:0}, mist:{value:0}, whiteSky:{value:0}, gel:{value:0},
       swimmers:{value:Array.from({length:8},()=>new T.Vector4())},
       strokes:{value:Array.from({length:8},()=>new T.Vector4())},
       parcours:{value:Array.from({length:8},()=>new T.Vector4())},
@@ -738,6 +778,11 @@ export function createWater(data, renderer, {low,sun}) {
     const u = m.uniforms;
     u.time.value = time;
     u.mist.value = env.mist || 0;
+    const heure=env.heures??12;
+    const matin=T.MathUtils.smoothstep(heure,3.8,7.4)*(1-T.MathUtils.smoothstep(heure,9.25,11.85));
+    const froid=T.MathUtils.smoothstep(weatherUniforms.saison.value.w,.38,.94);
+    const gel=matin*froid*(1-.82*T.MathUtils.smoothstep(state.U,3,11))*(1-.8*u.rainRate.value);
+    u.gel.value+=(gel-u.gel.value)*(time<.15?1:-Math.expm1(-dt*5.7));
     u.whiteSky.value = env.whiteSky || 0;
     u.waveScale.value = state.scale;
     u.windForce.value = state.force;
