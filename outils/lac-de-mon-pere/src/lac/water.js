@@ -381,6 +381,10 @@ const fragmentShader = /* glsl */`
     // est donc sombre, vert bleu gris, sous un reflet du ciel qui grandit vers l'horizon. (avant : 8 % de l'éclairement
     // sans le facteur 1/pi, soit l'albédo d'un béton gris : un plan laiteux à midi)
     vec3 body = bodyColor * irradiance * (1. - .51*mist);
+    // Criques abritées et peu profondes (anse de la base de voile, bord des pontons) : eau trouble vert brun, vase et
+    // algues remises en suspension, plus claire que l'eau du large (photos du propriétaire ; vérificateur : #979385)
+    float crique = (1. - smoothstep(.25, .7, shelter)) * (1. - smoothstep(1., 3., depth));
+    body = mix(body, vec3(.028, .026, .017) * irradiance * (1. - .51*mist), crique * .75);
     // Sous un plafond gris (pluie, brume, gris sombre), l'eau des photos reste gris vert moyen (IMG_6511, IMG_3019) : l'œil
     // et l'appareil s'adaptent à une scène sans soleil, l'exposition du jeu non. Part diffuse de l'éclairement > 0,7 :
     // jusqu'à 2,5 fois plus de lumière remontante. En plein soleil (part diffuse ~0,3), rien ne change.

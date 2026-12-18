@@ -2,7 +2,8 @@
 // racks et mobilier d'après les vues depuis la chaussée et le stationnement.
 import * as T from 'three';
 const V=(x,y,z)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex);
-const alu=C(0xb9b8ad), frame=C(0x65696a), glass=C(0x394451), chalk=C(0xf1f0e5);
+// (bardage blanc crème : vues de la base depuis l'anse — avant gris beige, qui rendait gris bleu)
+const alu=C(0xe9e5da), frame=C(0x65696a), glass=C(0x394451), chalk=C(0xf1f0e5);
 const zinc=C(0xc8cbca), spruce=C(0x405e25), dark=C(0x2d393e);
 const ground=C(0x80776f);
 
