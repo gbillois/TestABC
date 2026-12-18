@@ -11,6 +11,7 @@ import {pier,south,deckAt,pierDistance} from './dock.js';
 import {model} from './models.js';
 import {LOUISETTE} from './props.js';
 
+export const PAS_DEBARQUEMENT=4.6;
 export const vessels=[
   {id:'caravelle',name:'Caravelle',type:'voile',slot:3.1,length:4.6,beam:1.8,seat:1.12,y:0},
   {id:'dart',name:'Dart 16',type:'voile',slot:7.84,length:5.1,beam:2.72,seat:1.29,y:-.171},
@@ -229,7 +230,7 @@ export function createFleet(data,water) {
       if(near){
         const [along,across]=pier.local(u,v);
         for(const other of entries) {
-          if(other===active||other.spec.south||other.spec.shore)continue;
+          if(other===active||other.parked||other.spec.south||other.spec.shore)continue;
           if(Math.abs(along-other.spec.slot)<.42*(beam+other.spec.beam)
             && across< -1.38 && across> -1.5-other.spec.length)return false;
         }
@@ -239,10 +240,11 @@ export function createFleet(data,water) {
   }
   function update(dt,input,view) {
     for(const e of entries){
-      if(e===active||e.shore)continue;
+      if(e===active||e.shore&&!e.parked)continue;
       if(view){
-        const d=distance(e.loc,view);
-        e.boat.group.visible=e.lines.visible=d<480;
+        const d=distance(e.parked??e.loc,view);
+        e.boat.group.visible=d<480;
+        e.lines.visible=!e.parked&&d<480;
         if(d>160)continue;
       }
       e.boat.update(dt);
@@ -326,20 +328,26 @@ export function createFleet(data,water) {
     camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
   }
   function boarding(x,z){
-    // un bateau laissé au ponton ou sur la rive : on y remonte à moins de 4 m
-    for(const e of entries)if(e.parked&&Math.hypot(x-e.parked.x,z-e.parked.z)<4)return {id:e.spec.id,south:!!e.spec.south,shore:!!e.shore,parked:true};
+    // Pouvoir reprendre la coque depuis chacun des points que le jeu
+    // accepte au débarquement, y compris au-delà de 4 m du centre.
+    let proche=null,seuil=PAS_DEBARQUEMENT+.05;
+    for(const e of entries)if(e.parked){
+      const d=Math.hypot(x-e.parked.x,z-e.parked.z);
+      if(d<seuil){seuil=d;proche=e.spec;}
+    }
+    if(proche)return {id:proche.id,south:!!proche.south,shore:!!proche.shore,parked:true};
     // Sur la grève : le bateau posé le plus proche, à moins de 5 m.
     // (3,5 m : au lancement, le personnage est à 4,3 m de la Louisette, le bouton MONTER À BORD n'apparaît qu'en s'approchant)
     let shore=null,best=3.5;
-    for(const e of entries)if(e.shore){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
+    for(const e of entries)if(e.shore&&!e.parked){const d=Math.hypot(x-e.shore.x,z-e.shore.z);if(d<best){best=d;shore=e;}}
     if(shore)return {id:shore.spec.id,south:false,shore:true};
     const [a,b]=pier.local(x,z);
     if(pierDistance(x,z)<13.4 && b>=-1.42 && b<13.36&&a>-8&&a<31){
-      const near=entries.filter(e=>!e.spec.south&&!e.spec.shore).reduce((p,e)=>Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,base);
-      return {id:near.spec.id,south:false};
+      const near=entries.filter(e=>!e.parked&&!e.spec.south&&!e.spec.shore).reduce((p,e)=>!p||Math.abs(e.spec.slot-a)<Math.abs(p.spec.slot-a)?e:p,null);
+      if(near)return {id:near.spec.id,south:false};
     }
     const [u,v]=south.local(x,z);
-    if(u>=-5.22&&u<10.26&&Math.abs(v)<4.4)return {id:'barque',south:true};
+    if(u>=-5.22&&u<10.26&&Math.abs(v)<4.4&&entries.some(e=>e.spec.south&&!e.parked))return {id:'barque',south:true};
     return null;
   }
   function disembark(){

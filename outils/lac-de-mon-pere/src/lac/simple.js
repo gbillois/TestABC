@@ -1,7 +1,7 @@
 // Interface simple, pour un joueur malvoyant : quatre gros boutons (MAISON, FENÊTRE, PONTON, BATEAUX), une voix qui
 // annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
-import {vessels} from './fleet.js';
+import {vessels,PAS_DEBARQUEMENT} from './fleet.js';
 import {pier, berth, deckAt} from './dock.js';
 import {accesClub, accesPonton} from './chemin.js';
 import {portillon} from './impasse.js';
@@ -134,11 +134,12 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   }
   function monter(id) {
     fermer();
-    if (boat.current) instruments.home();
+    stop();
+    if (autour?.actif) autour.arreter();
     const v = vessels.find(v => v.id === id);
-    if (v?.shore) aller(v.shore.view); else if (id === 'barque') aller('amarrage'); else aller('depart');
-    instruments.refresh();
-    instruments.embark(id);
+    // Le choix direct rejoint la coque, même après un débarquement
+    // ailleurs sur le lac. Le cadrage d'une photo ne sert pas de quai.
+    instruments.rejoindre(id);
     if (!boat.current) { dire('Impossible de monter à bord ici.'); return; }
     if (boat.current.type === 'voile') boat.state.auto = true;
     dire('À bord : ' + NOMS[id] + (v?.shore ? '. Flèches gauche et droite pour diriger, AVANCER pour avancer. RENTRER pour revenir sur la grève.' : '. GAUCHE et DROITE pour barrer. RENTRER pour revenir au ponton. Le vent est indiqué en haut à droite.'));
@@ -457,7 +458,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   let lieuT = 0, lieu = null;
   function lieuDebarquer() {
     const s = boat.state, lou = boat.current?.id === 'lou';
-    for (let r = 1; r <= 4.6; r += .4) for (let k = 0; k < 24; k++) {
+    for (let r = 1; r <= PAS_DEBARQUEMENT+1e-6; r += .4) for (let k = 0; k < 24; k++) {
       const a = k / 24 * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
       if (deckAt(x, z) != null || data?.pontAt?.(x, z) != null) return {x, z};
       if (lou && data && data.heightAt(x, z) > .08 && !data.inBuilding?.(x, z)) return {x, z};

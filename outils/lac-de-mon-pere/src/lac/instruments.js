@@ -46,8 +46,9 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     $('board').setAttribute('aria-label','Embarquer · '+v.name);
   };
   function offer(location) {
-    const next=location.shore?vessels.filter(v=>v.shore):vessels.filter(v=>!!v.south===location.south&&!v.shore);
-    if(next[0]!==boardable[0]){
+    const next=boat.entries.filter(({spec:v,parked})=>location.parked ? v.id===location.id :
+      !parked&&(location.shore?v.shore:!!v.south===location.south&&!v.shore)).map(e=>e.spec);
+    if(next.length!==boardable.length||next.some((v,i)=>v!==boardable[i])){
       boardable=next;
       $('vessels').replaceChildren();
       for(const [i,v] of next.entries()){
@@ -68,6 +69,10 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
 
   function embark(id=selected){
     if(c.mode!=='pied'||!boat.boarding(c.x,c.z)||!boardable.some(v=>v.id===id))return;
+    rejoindre(id);
+  }
+  function rejoindre(id){
+    if(!vessels.some(v=>v.id===id))return;
     controls.go(byId(id));
     $('view').value=id;
     refresh();
@@ -188,5 +193,5 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   addEventListener('blur',()=>{fingers.clear();touch();});
   $('navigation').hidden=false;
   refresh();
-  return {refresh,embark,home,get selected(){return selected;}};
+  return {refresh,embark,rejoindre,home,get selected(){return selected;}};
 }
