@@ -9,6 +9,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {OSM} from './loisirs-osm.js';
 import {ligneBaignade, serviette} from './baignade.js';
 import {parasol as toileParasol} from './parasols.js';
+import {squareSud} from './voirie-rives.js';
 import {createCalcaire} from './calcaire.js';
 import {BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -193,19 +194,14 @@ export function createLoisirs(data, {low, water} = {}) {
   // D'après l'orthophoto IGN (demande du propriétaire) : une aire en sable clair bordée de rondins, entre la plage et le
   // parking ; une balançoire double (portique en A), une tour à toboggan, une pyramide de cordes, des jeux à ressort, un banc.
   function aireDeJeux({zone, balancoire, tour, pyramide, ressorts, banc, sols = [], fond = 0xd9c7a2}) {
-    const y0 = zone.reduce((a, [x, z]) => a + h(x, z), 0) / zone.length + .03;
+    const y0 = h(...zone[0]) + .018;
     const sableJ = new T.MeshStandardMaterial({color: fond, roughness: .95});
-    // sable drapé sur le relief (carreaux de 50 cm dans le contour), bordure de rondins posée au sol
+    // Un contour exact sur le plateau nivelé du square. Les aires colorées
+    // et les pieds des agrès partagent la même altitude.
     {
-      const xs = zone.map(p => p[0]), zs = zone.map(p => p[1]), pos = [], idx = [];
-      for (let x = Math.min(...xs); x < Math.max(...xs); x += .5) for (let z = Math.min(...zs); z < Math.max(...zs); z += .5) {
-        if (!inPoly(x + .25, z + .25, zone)) continue;
-        const o = pos.length / 3;
-        for (const [a, b] of [[0, 0], [.5, 0], [.5, .5], [0, .5]]) pos.push(x + a, h(x + a, z + b) + .04, z + b);
-        idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
-      }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-      const sol = new T.Mesh(g, sableJ); sol.receiveShadow = true; group.add(sol);
+      const sol=flat(zone,y0,sableJ);
+      sol.receiveShadow=true;
+      group.add(sol);
       const rondin = new T.MeshStandardMaterial({color: 0x7a5a3c, roughness: .9});
       for (let i = 0; i < zone.length; i++) {
         const [ax, az] = zone[i], [bx, bz] = zone[(i + 1) % zone.length], L = Math.hypot(bx - ax, bz - az);
@@ -259,12 +255,12 @@ export function createLoisirs(data, {low, water} = {}) {
     for (const [bx, bz] of banc) { mk(new T.BoxGeometry(1.8, .06, .4), boisJ, bx, y0 + .45, bz, 0, -.2, 0);
     for (const e of [-.75, .75]) mk(new T.BoxGeometry(.08, .45, .38), boisJ, bx + e * Math.cos(.2), y0 + .22, bz + e * Math.sin(.2), 0, -.2, 0); }
     // sols souples colorés (taches de l'orthophoto), posés sur le sable
-    for (const [poly, c] of sols) { const m = flat(poly, Math.max(...poly.map(([x, z]) => h(x, z))) + .07, new T.MeshStandardMaterial({color: c, roughness: .9})); m.receiveShadow = true; group.add(m); }
+    for (const [poly, c] of sols) { const m = flat(poly, y0+.012, new T.MeshStandardMaterial({color: c, roughness: .9})); m.receiveShadow = true; group.add(m); }
   }
   // L'aire de jeux du sud du lac, entre la promenade et les immeubles (celle dont parle le propriétaire, près de la
   // pharmacie ; OpenStreetMap et orthophoto IGN) : un triangle bordé par la rue, sols souples rouge, bleu et vert.
   aireDeJeux({
-    zone: [[-328.5, 321.5], [-311, 320], [-299, 327], [-297, 334], [-305, 345], [-316, 352], [-328, 352]], fond: 0xcfc6b4,
+    zone: squareSud, fond: 0xcfc6b4,
     sols: [[[[-327, 329.5], [-319.5, 328.5], [-318.5, 337], [-322, 340], [-327, 338.5]], 0xc4553a],
            [[[-326, 342.5], [-317, 341.5], [-314.5, 345.5], [-317.5, 349.5], [-325, 349]], 0x5d93c9],
            [[[-313, 337.5], [-310.5, 336.5], [-307.5, 338], [-307.5, 341.5], [-310, 343], [-313, 341.5]], 0x8fc77d]],

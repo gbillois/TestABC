@@ -15,6 +15,9 @@ const xyz=([x,z],h)=>[x,h,z];
 const clamp=T.MathUtils.clamp;
 const enduit=1,tuiles=2,ardoise=3,terrasse=4,vitre=5,persiennes=6,porte=7,volet=8,brique=9,garage=10;
 const residence=new Set([1965,1968,2016,2028]);
+// Les petits boxes sont parallèles à la voie. Leur petit côté donne
+// sur le dégagement entre deux boxes, leur long côté sur la chaussée.
+const boxes=new Map([[1964,1],[1966,-1],[1967,1],[1969,-1],[2015,1],[2017,-1],[2027,1],[2029,-1]]);
 
 // Une seule matière et des groupes spatiaux, pour ne pas soumettre les
 // façades de tous les quartiers à chaque passage de la caméra ou du reflet.
@@ -254,7 +257,7 @@ function murs(B,ring,Tt,spec) {
     }
     // Éviter les fausses ouvertures sur les petits retours, souches
     // rapportées, segments de mitoyenneté et garages minuscules.
-    const petiteAnnexe=!bati&&L>2.91&&L<7.2&&i===0&&H>=2.28&&H<4.2;
+    const petiteAnnexe=!bati&&!spec.residence&&L>2.91&&L<7.2&&i===0&&H>=2.28&&H<4.2;
     if(H<2.14||L<2.13||(!bati&&!petiteAnnexe&&!spec.local)){
       mur(0,L,plancher,y0);
       continue;
@@ -264,6 +267,7 @@ function murs(B,ring,Tt,spec) {
     const pas=L/n,hauteur=H/etages;
     const porteFace=i===spec.entree;
     const style=res?0:spec.style;
+    const loge=spec.loges?.[i];
     if(proche&&bati&&L>5.413){
       const bas=sol-.143,h=y0-bas;
       B.boite(P,.236,bas,.073,.081,h,.094,zinc);
@@ -277,13 +281,15 @@ function murs(B,ring,Tt,spec) {
       const bas=k?f:plancher;
       const haut=f+hauteur;
       for(let j=0;j<n;j++){
-        const debut=j*pas,fin=debut+pas,centre=debut+.5*pas;
+        const debut=j*pas,fin=debut+pas;
+        const surBalcon=k>0 && loge>=debut && loge<fin;
+        const centre=surBalcon?clamp(loge,debut+1.032,fin-1.032):debut+.5*pas;
         const porteI=porteFace&&!k&&j===Math.floor(n/2);
         const terrasse=loggias&&k>0&&pas>2.85&&(j+k)%3!==0&&L>5.4&&proche;
-        const grande=terrasse||spec.local;
+        const grande=terrasse||surBalcon||spec.local;
         const vertical=res&&frontal&&j===n-1;
         const l=Math.min(pas-.593,petiteAnnexe?2.54:vertical?.676:grande?1.942:porteI?1.052:res?1.51:spec.largeur);
-        const v=vertical?f+.539:terrasse||porteI||petiteAnnexe?f+.293:f+Math.min(.848,hauteur*.288);
+        const v=vertical?f+.539:terrasse||porteI||petiteAnnexe||surBalcon?f+.293:f+Math.min(.848,hauteur*.288);
         const h=Math.min(haut-.276,v+(porteI||terrasse||petiteAnnexe?2.069:vertical?1.615:grande?1.547:1.369));
         const l0=centre-l/2,l1=centre+l/2;
         const co=vertical?ocre:couleur;
@@ -309,7 +315,8 @@ function murs(B,ring,Tt,spec) {
           B.boite(P,l1-.174,v+1.086,-.076,.164,.028,.095,zinc);
           continue;
         }
-        if(terrasse)balcon(B,P,centre,v-.047,pas*.863,true);
+        if(surBalcon)balcon(B,P,loge,v-.047,3.271,false);
+        else if(terrasse)balcon(B,P,centre,v-.047,pas*.863,true);
         else if(style===1&&l*2.13+.21<pas){
           for(const e of [-1,1]){
             const u=centre+e*(l*.75+.043);
@@ -348,23 +355,66 @@ function pavillons(B,index,ring,spec){
   const e=index===1965||index===2028?1:-1;
   const corps=(l,r,u,v,opts={})=>{
     const f=rectangle(x,z,a,e*l,e*r,u,v);
-    construire(B,f,{...spec,residence:true,bati:true,couleur:creme,angle:a+Math.PI/2,
+    construire(B,f,{...spec,residence:true,loggias:false,bati:true,entree:-1,couleur:creme,angle:a+Math.PI/2,
       pente:.638,croupe:0,asym:0,haut:9.33,niveaux:3,couverture:ardoise,couleurToit:anthracite,...opts});
   };
-  corps(-1.854,5.183,-7.296,7.296);
-  corps(-5.189,-1.854,-7.296,7.296,{pente:0,haut:4.19,couverture:terrasse,couleurToit:gris,niveaux:1,sansSouche:true});
+  corps(.127,6.943,-7.296,7.296,{entree:e>0?1:3});
+  corps(-3.64,.127,-7.296,7.296,{pente:0,haut:4.19,couverture:terrasse,couleurToit:gris,niveaux:1,sansSouche:true});
   for(const k of [-1,1]) {
     const d=k<0?-14.921:7.31;
-    corps(-5.176,1.826,d,d+7.61);
+    corps(-6.895,.108,d,d+7.61);
     const q=k<0?-18.327:14.921;
-    const front=rectangle(x,z,a,-5.176*e,1.826*e,q,q+3.4);
-    construire(B,front,{...spec,couleur:creme,pente:0,couverture:terrasse,couleurToit:pierre,haut:spec.sol+2.94,niveaux:1,bati:false,entree:-1});
+    const front=rectangle(x,z,a,e>0?-6.895:-.108,e>0?.108:6.895,q,q+3.4);
+    construire(B,front,{...spec,residence:true,couleur:creme,pente:0,couverture:terrasse,couleurToit:pierre,haut:spec.sol+2.94,niveaux:1,bati:false,entree:-1});
     for(let i=0;i<4;i++){
       const A=front[i],D=front[(i+1)%4],P=cote(A,D),l=longueur(A,D);
       B.boite(P,l/2,spec.sol+2.94,0,l,.914,.127,ocre,enduit);
       B.boite(P,l/2,spec.sol+3.854,0,l+.033,.047,.155,fer);
     }
   }
+}
+
+// Les petits volumes bas des deux cours du sud portent un acrotère,
+// une retombée de zinc et une porte en retrait. La largeur des tableaux
+// s'adapte aux quatre coins du relevé cadastral.
+function boxCour(B,ring,sol,sens) {
+  const f=aire(ring)<0?ring.slice().reverse():ring;
+  const plafond=sol+2.493;
+  const facades=f.map((a,i)=>{
+    const b=f[(i+1)%f.length];
+    return {P:cote(a,b),l:longueur(a,b),ouvrant:sens*(a[0]-b[0])>2.6};
+  });
+  for(const {P,l,ouvrant} of facades) {
+    const u=l/2;
+    const retrait=l>5?.096:0;
+    if(ouvrant) {
+      for (const k of [-1,1]) {
+        B.boite(P,u+k*(u+1.273)/2,sol-.47,-.121,u-1.273,2.671,.242,creme,enduit);
+        B.boite(P,u+k*1.257,sol-.056,-.085,.052,2.244,.065,zinc);
+      }
+      B.boite(P,u,sol+2.201,-.121,l,.292,.242,creme,enduit);
+      B.boite(P,u,sol-.167,-.151,2.544,2.363,.071,blanc,garage);
+      B.boite(P,u,sol+.916,-.078,.069,.086,.084,fer);
+      B.boite(P,u,sol+.986,-.044,.254,.038,.051,fer);
+      B.boite(P,u,sol-.12,.048,2.563,.15,.41,pierre);
+    } else {
+      B.boite(P,u,sol-.47,-.121,l-retrait,.673,.242,pierre);
+      B.boite(P,u,sol+.203,-.121,l-retrait,2.29,.242,creme,enduit);
+      if(l>5) {
+        // Souche de descente contre le mur, coude supérieur et deux
+        // petites grilles d'aération sous le bandeau.
+        B.boite(P,.213,sol-.118,.058,.081,2.613,.084,zinc);
+        B.boite(P,.213,sol-.125,.054,.112,.51,.121,fer);
+        for(const v of [.207,.793]) {
+          B.boite(P,v*l,sol+1.839,.024,.493,.276,.058,pierre);
+          for(let j=0;j<5;j++)B.boite(P,v*l,sol+1.879+j*.045,.055,.426,.022,.031,fer);
+        }
+      }
+    }
+    B.boite(P,u,plafond,-.082,l-retrait,.166,.18,ocre,enduit);
+    B.boite(P,u,plafond+.166,-.082,l+.049-retrait,.055,.234,zinc);
+  }
+  B.quad(...[f[0],f[3],f[2],f[1]].map(p=>xyz(p,plafond+.015)),gris,terrasse,3.3,5.86);
 }
 
 // Au droit de l'anse, l'emprise de 82 sommets englobe trois ensembles
@@ -380,20 +430,30 @@ function residenceAnse(B,spec){
     [24.859,33.261,-2.258,16.911,12.63],[33.261,37.357,-2.258,13.634,12.63],
     [37.357,45.91,-5.392,13.634,12.63],[45.91,53.174,-3.34,6.589,9.28],
   ];
-  for(const [u,v,l,r,h] of volumes){
+  // Petites saillies de 3,3 × 1,4 m de la BD TOPO. Chaque pile de
+  // balcons est rattachée à l'aile correspondante et à ses portes-fenêtres.
+  const coteLac=[-47.75,-41.7,-35.6,null,null,-12.43,-6.38,-.2,null,null,26.67,35.67,41.96,48.15];
+  const coteRue=[null,null,-34.86,-28.64,-22.67,null,null,.5,6.61,12.71,28.76,35.,null,null];
+  for(const [i,[u,v,l,r,h]] of volumes.entries()){
     // Faîtage parallèle aux grandes lignes de chaque aile. Décaler
     // l'égout du raccord pour éviter deux pans exactement superposés.
     const petit=v-u<4.4;
     const f=rectangle(-267,342,a,u,v,l,r);
     construire(B,f,{...spec,angle:a,pente:petit?.413:(r-l>14?.392:.596),croupe:0,asym:0,
       haut:petit?h-.33:h,couleur:creme,couverture:ardoise,couleurToit:anthracite,niveaux:h<11?3:5,
-      loggias:false,sansSouche:petit,style:2,entree:-1,largeur:1.366});
+      loggias:false,sansSouche:petit,style:2,entree:-1,largeur:1.366,
+      loges:{0:coteLac[i]==null?-1:coteLac[i]-u,2:coteRue[i]==null?-1:v-coteRue[i]}});
   }
 }
 
 export function quartiers(data,echantillon) {
   const lots=new Map();
   function ajouter(index,b,ring){
+    // Deux retours triangulaires font moins de 2 m² et n'ont donc pas
+    // de profil de toiture. Comme les autres saillies de l'anse, ils
+    // sont déjà compris dans les garde-corps de residenceAnse.
+    if(index>=2041 && index<=2061 && Math.abs(aire(ring))<7 &&
+        ring.every(([x,z])=>x>-313&&x< -230&&z>295&&z<377))return true;
     const t=profils.get(index);
     // Un nouveau bake peut réordonner les polygones. Ne jamais reporter
     // les cotes d'une autre maison sur la base de l'indice seul.
@@ -434,6 +494,7 @@ export function quartiers(data,echantillon) {
       entree:ring.reduce((j,p,i)=>longueur(p,ring[(i+1)%ring.length])>longueur(ring[j],ring[(j+1)%ring.length])?i:j,0),
     };
     if(residence.has(index))pavillons(B,index,ring,spec);
+    else if(boxes.has(index))boxCour(B,ring,sol,boxes.get(index));
     else if(index===1987)residenceAnse(B,spec);
     else construire(B,ring,spec);
     return true;

@@ -4,7 +4,8 @@ import * as T from 'three';
 import {TOUR as OSM} from './promeneurs-osm.js';
 import {barrage} from './hydrologie.js';
 import {versJeu} from './basevoile.js';
-import {rues} from './voirie-rives.js';
+import {rues, cours, squareSud} from './voirie-rives.js';
+import {distanceContour} from './contour.js';
 
 // [indice du relevé OSM, déport en mètres vers le lac]. Coupes perpendiculaires
 // au chemin, interpolées sous les houppiers. 981 = premier point de la boucle.
@@ -94,7 +95,6 @@ export function createChemin(g) {
   const x1Carte = Math.max(g.x1, 1030);
   const w = x1Carte-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h*2);
   function segment(ax,az,bx,bz,wa,wb,draw=true,canal=0) {
-    const carte=canal?voies:grid;
     const dx = bx-ax, dz = bz-az, l2 = dx*dx+dz*dz;
     if (!l2) return;
     const d = (x,z,voisin) => {
@@ -110,6 +110,10 @@ export function createChemin(g) {
     const m = .5*Math.max(wa,wb)+3;
     const x0 = Math.floor(Math.min(ax,bx)-m), z0 = Math.floor(Math.min(az,bz)-m);
     const x1 = Math.ceil(Math.max(ax,bx)+m), z1 = Math.ceil(Math.max(az,bz)+m);
+    inscrire(d,x0,z0,x1,z1,draw,canal);
+  }
+  function inscrire(d,x0,z0,x1,z1,draw,canal) {
+    const carte=canal?voies:grid;
     for (let j=Math.floor(z0/G); j<=Math.floor(z1/G); j++) for (let i=Math.floor(x0/G); i<=Math.floor(x1/G); i++) {
       const k = key(i,j);
       if (!carte.has(k)) carte.set(k,[]);
@@ -133,6 +137,11 @@ export function createChemin(g) {
   // chemin, mais incidence indépendante sur la marche et les arbres.
   for(const [largeur,ligne] of rues)for(let i=1;i<ligne.length;i++)
     segment(...ligne[i-1],...ligne[i],largeur,largeur,true,1);
+  for (const p of [...cours,squareSud]) {
+    const xs=p.map(a=>a[0]),zs=p.map(a=>a[1]);
+    inscrire((x,z)=>distanceContour(x,z,p),Math.floor(Math.min(...xs))-3,Math.floor(Math.min(...zs))-3,
+      Math.ceil(Math.max(...xs))+3,Math.ceil(Math.max(...zs))+3,p!==squareSud,1);
+  }
   const tex = new T.DataTexture(pixels,w,h,T.RGFormat);
   tex.minFilter = tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;

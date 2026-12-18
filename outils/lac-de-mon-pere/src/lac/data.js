@@ -2,7 +2,9 @@
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
 import {avecBras, creuserRives, niveauRiviere} from './hydrologie.js';
-import {DALLE, surDalle, dansBassin, distanceContour} from './ludolac-modele.js';
+import {DALLE, surDalle, dansBassin} from './ludolac-modele.js';
+import {distanceContour} from './contour.js';
+import {squareSud} from './voirie-rives.js';
 import {distBase, NIVEAU_BASE} from './basevoile.js';
 import {berth, entrance, pier} from './dock.js';
 import {baiePlage, calerPlage} from './sols-plage.js';
@@ -121,6 +123,20 @@ export async function loadData(progress) {
   calerPlage(lake);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
   const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
+  // Le square est de plain-pied. Inclure les sommets qui interpolent
+  // le bord du revêtement, puis rejoindre doucement la rue et le pré.
+  const place=squareSud.reduce((a,[x,z])=>a+sampleGrid(lake,x,z),0)/squareSud.length;
+  for(let j=0;j<lake.h;j++){
+    const z=lake.z0+(j+.5)*lake.cell;
+    if(z<311 || z>361)continue;
+    for(let i=0;i<lake.w;i++){
+      const x=lake.x0+(i+.5)*lake.cell;
+      if(x< -338 || x> -287)continue;
+      const t=Math.max(0,Math.min(1,(distanceContour(x,z,squareSud)-2.84)/5));
+      const k=i+j*lake.w;
+      lake.y[k]=place+(lake.y[k]-place)*t*t*(3-2*t);
+    }
+  }
   // La base de voile (maquette du propriétaire) est posée sur une plate-forme plane au pied de ses façades : le relief y est
   // ramené à ce niveau sous les bâtiments et 3 m autour, avec un raccord sur 6 m (il plongeait de 75 cm côté lac).
   for (const g of [lake, near]) for (let j = 0; j < g.h; j++) {
