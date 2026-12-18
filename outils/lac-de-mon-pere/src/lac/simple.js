@@ -562,7 +562,13 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     // Sur tablette et téléphone (pas de clavier) : à pied aussi, la barre du bas sert à marcher (gauche, avancer, reculer, droite).
     const aPied = TACTILE && !bord && c.mode === 'pied';
     $('simpleBarre').classList.toggle('pied', aPied);
-    $('sFrein').lastElementChild.textContent = aPied ? 'Reculer' : 'Freiner';
+    // Sur un voilier, haut et bas règlent la voile (boat.js) : BORDER (tendre l'écoute) et CHOQUER (la relâcher), pas
+    // avancer ni freiner (remarque du propriétaire).
+    const voile = boat.current?.type === 'voile';
+    $('simpleBarre').classList.toggle('voile', voile);
+    const txt = (id, t, aria) => { const b = $(id); if (b.lastElementChild.textContent !== t) { b.lastElementChild.textContent = t; b.setAttribute('aria-label', aria); } };
+    txt('sAvant', voile ? 'Border' : 'Avancer', voile ? 'Border la voile, la tendre (maintenir)' : 'Avancer (maintenir)');
+    txt('sFrein', voile ? 'Choquer' : aPied ? 'Reculer' : 'Freiner', voile ? 'Choquer la voile, la relâcher (maintenir)' : aPied ? 'Reculer (maintenir)' : 'Freiner (maintenir)');
     if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
     $('sPonton').lastElementChild.textContent = tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     if (!walk) return;

@@ -414,7 +414,7 @@ async function start() {
   }
   ajusterTaille();
   const clock = new T.Clock();
-  let time = 0, hudClock = 0;
+  let time = 0, hudClock = 0, etaitABord = false;
   function frame() {
     renderer.info.reset();
     perf.debut();
@@ -433,6 +433,9 @@ async function start() {
     vent(dt);
     autour.update(dt, controls.keys);
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
+    // En descendant d'un bateau (RENTRER, DÉBARQUER) ou en finissant une balade à vélo ou en Rosalie : on retrouve le
+    // personnage vu de dos, jamais la vue dans les yeux (remarque du propriétaire).
+    { const ab = !!boat.current || autour.actif; if (etaitABord && !ab && controls.state.mode === 'pied') joueur.tiers = true; etaitABord = ab; }
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
     perf.t('terrain', () => terrain.lod(camera));

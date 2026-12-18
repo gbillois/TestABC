@@ -530,7 +530,7 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #simpleBarre .gros { touch-action: none; }
 #simpleBarre.pied { display: flex; }
 #simpleBarre.pied #sVue, #simpleBarre.pied #sPonton, #simpleBarre.pied #sNav { display: none; }
-#simpleBarre.pied #sFrein { display: flex; }
+#simpleBarre.pied #sFrein, #simpleBarre.voile #sFrein { display: flex; }
 #tourner { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
   #tourner { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
