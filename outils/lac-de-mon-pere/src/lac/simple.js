@@ -36,7 +36,7 @@ const LIEUX = [
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
-export function simpleUI({controls, boat, instruments}) {
+export function simpleUI({controls, boat, instruments, autour}) {
   const c = controls.state;
   let walk = null;
 
@@ -70,6 +70,7 @@ export function simpleUI({controls, boat, instruments}) {
   // PONTON : depuis le trajet (jardin, avenue, base), on y va à pied ; ailleurs, on y est aussitôt ; en bateau, on rentre.
   function ponton() {
     fermer();
+    if (autour?.actif) { autour.arreter(); dire('Vous descendez, à pied au bord du chemin.'); return; }
     if (boat.current) {
       instruments.home();
       // (au cas où le débarquement n'aurait pas pris : retour forcé au ponton)
@@ -102,7 +103,16 @@ export function simpleUI({controls, boat, instruments}) {
     dire('Choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
-  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; }
+  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; }
+  function autourDuLac() {
+    stop();
+    const d = $('simpleAutour');
+    if (!d.hidden) { fermer(); return; }
+    fermer();
+    d.hidden = false;
+    dire('Comment voulez-vous faire le tour du lac ?');
+    d.querySelector('button')?.focus();
+  }
   function allerVers() {
     stop();
     const d = $('simpleLieux');
@@ -160,8 +170,26 @@ export function simpleUI({controls, boat, instruments}) {
   const close2 = close.cloneNode(true);
   close2.onclick = fermer;
   lieux.append(close2);
-  // les deux listes sur deux lignes
+  // AUTOUR DU LAC : à pied, à vélo ou en Rosalie, menés le long du chemin de gravillon (autour.js)
+  const tour = $('simpleAutour');
+  for (const [nom, type, phrase] of [['À pied', 'pied', 'À pied autour du lac.'], ['En vélo', 'vtt', 'À vélo autour du lac.'], ['En Rosalie', 'rosalie', 'En Rosalie autour du lac.']]) {
+    const b = document.createElement('button');
+    b.className = 'gros';
+    b.textContent = nom;
+    b.onclick = () => {
+      stop(); fermer();
+      if (boat.current) instruments.home();
+      autour?.demarrer(type);
+      dire(phrase + ' AVANCER pour accélérer, FREINER pour ralentir, GAUCHE et DROITE pour regarder, VUE pour changer de vue.');
+    };
+    tour.append(b);
+  }
+  const close3 = close.cloneNode(true);
+  close3.onclick = fermer;
+  tour.append(close3);
+  // les listes sur deux lignes (celle du tour du lac sur une seule)
   for (const d of [box, lieux]) d.style.setProperty('--colonnes', Math.ceil(d.children.length / 2));
+  tour.style.setProperty('--colonnes', tour.children.length);
 
   // RÉGLAGES : ouvre (ou referme) le panneau de réglages détaillé, déplié ; il est fermé au départ.
   const panneau = $('panel');
@@ -179,14 +207,16 @@ export function simpleUI({controls, boat, instruments}) {
     $('chartOpen')?.click();
     dire('La carte du lac. Touchez le lac pour choisir où aller.');
   }
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sLieux: allerVers, sCarte: carte, sReglages: reglages}))
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sLieux: allerVers, sAutour: autourDuLac, sCarte: carte, sReglages: reglages}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
   // Les boutons pour diriger le bateau vont en bas au milieu de l'écran ; la colonne de gauche reste la même partout.
   const barre = document.createElement('div');
   barre.id = 'simpleBarre';
   // (RENTRER, ex-PONTON, rejoint la barre : MAISON, FENÊTRE et PONTON ne sont plus dans la colonne, ils sont dans ALLER VERS)
-  barre.append($('sGauche'), $('sAvant'), $('sDroite'), $('sPonton'));
+  barre.append($('sGauche'), $('sAvant'), $('sFrein'), $('sDroite'), $('sVue'), $('sPonton'));
   document.body.append(barre);
+  maintenu($('sFrein'), 'forward', -1);
+  $('sVue').onclick = e => { e.currentTarget.blur(); if (autour?.actif) dire(autour.basculerVue() === 'yeux' ? 'Vue dans les yeux.' : 'Vue de derrière.'); else if (boat.current) $('changeView')?.click(); };
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);
   maintenu($('sAvant'), 'forward', 1);
@@ -201,10 +231,11 @@ export function simpleUI({controls, boat, instruments}) {
 
   // Marche guidée : 1,3 m/s, le regard tourne doucement vers le point suivant ; une flèche du clavier l'interrompt.
   function update(dt) {
-    const bord = !!boat.current;
+    const tourne = !!autour?.actif, bord = !!boat.current || tourne;
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
-    $('sPonton').lastElementChild.textContent = bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
+    $('simpleBarre').classList.toggle('tour', tourne);
+    $('sPonton').lastElementChild.textContent = tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }
     const [tx, tz] = ROUTE[walk.i + 1];

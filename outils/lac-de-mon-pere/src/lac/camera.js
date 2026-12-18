@@ -191,6 +191,7 @@ export function createControls(camera, dom, data, water, boat) {
   const isWater = (x, z) => data.heightAt(x, z) < -.25;
 
   function update(dt) {
+    if (s.mode === 'autour') return;   // « Autour du lac » (autour.js) mène la caméra
     const k = c => keys.has(c);
     const fwd = T.MathUtils.clamp((k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + touch.forward,-1,1);
     const side = (k('KeyD') ? 1 : 0) - (k('KeyA') || k('KeyQ') && s.mode !== 'vol' ? 1 : 0);
@@ -254,5 +255,5 @@ export function createControls(camera, dom, data, water, boat) {
     camera.rotation.x = s.pitch * Math.PI / 180;
     camera.rotation.z = s.mode === 'eau' ? s.roll : 0;
   }
-  return {go, update, state: s, touch,stop};
+  return {go, update, state: s, touch, stop, keys};
 }

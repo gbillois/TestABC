@@ -298,15 +298,15 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 }
 
 /* ---------- Menus BATEAUX et ALLER VERS : gros boutons au milieu de l'écran, sur deux lignes ---------- */
-#simpleLieux { position: fixed; z-index: 5; inset: 0; background: #02081acc; display: grid; place-content: center; gap: 18px; padding: 24px; }
-#simpleLieux[hidden] { display: none; }
-#simpleBoats, #simpleLieux { grid-template-columns: repeat(var(--colonnes, 5), minmax(0, 290px)); }
-#simpleBoats .gros, #simpleLieux .gros { min-width: 0; min-height: 120px; font-size: clamp(20px, 2.1vw, 34px); text-align: center; }
-#simpleLieux .gros { background: #0b1d3a; color: #fff; border: 4px solid #ffd84a; border-radius: 22px; box-shadow: 0 6px 22px #0008;
+#simpleLieux, #simpleAutour { position: fixed; z-index: 5; inset: 0; background: #02081acc; display: grid; place-content: center; gap: 18px; padding: 24px; }
+#simpleLieux[hidden], #simpleAutour[hidden] { display: none; }
+#simpleBoats, #simpleLieux, #simpleAutour { grid-template-columns: repeat(var(--colonnes, 5), minmax(0, 290px)); }
+#simpleBoats .gros, #simpleLieux .gros, #simpleAutour .gros { min-width: 0; min-height: 120px; font-size: clamp(20px, 2.1vw, 34px); text-align: center; }
+#simpleLieux .gros, #simpleAutour .gros { background: #0b1d3a; color: #fff; border: 4px solid #ffd84a; border-radius: 22px; box-shadow: 0 6px 22px #0008;
   font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 10px 14px; }
-#simpleLieux .gros:hover { background: #17325f; }
-#simpleLieux .gros:focus-visible { outline: 6px solid #fff; outline-offset: 3px; }
-#simpleLieux .retour { background: #3a0b0b; border-color: #fff; }
+#simpleLieux .gros:hover, #simpleAutour .gros:hover { background: #17325f; }
+#simpleLieux .gros:focus-visible, #simpleAutour .gros:focus-visible { outline: 6px solid #fff; outline-offset: 3px; }
+#simpleLieux .retour, #simpleAutour .retour { background: #3a0b0b; border-color: #fff; }
 /* le choix du bateau en bas de l'écran est retiré (demande du propriétaire) : on monte à bord par BATEAUX */
 #dock { display: none !important; }
 @media (max-height: 820px) { #simple .gros { min-height: 54px; } #simple { gap: 9px; } }
@@ -326,3 +326,9 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline: 2px sol
 #simpleBarre .gros:active svg, #simpleBarre .gros.held svg { stroke: #0b1d3a; }
 /* le tableau de bord du bateau passe au-dessus des boutons de barre */
 #navigation { bottom: 132px !important; }
+
+/* ---------- Autour du lac : FREINER et VUE n'apparaissent qu'en balade (VUE aussi en bateau) ---------- */
+#simpleBarre #sFrein { display: none; }
+#simpleBarre.tour #sFrein { display: flex; }
+#simpleBarre .gros { min-width: 150px; }
+@media (max-width: 1400px) { #simpleBarre .gros { min-width: 118px; font-size: 21px; } #simpleBarre { gap: 10px; } }

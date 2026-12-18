@@ -709,8 +709,90 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
 
   // ---- pour les essais (rendus de contrôle) : la k-ième personne visible d'un genre, et une sortie posée à la demande
   const suiviOut = [0, 0, 0, 0, 0];
+  // ---- la monture du joueur (« Autour du lac », autour.js) : le héros roux, à pied, à VTT ou dans une Rosalie, mené le long
+  // du chemin par le calcul ; mêmes poses et même pédalage que les promeneurs
+  const montures = {};
+  let monte = null;
+  function rosalie(A) {
+    // Rosalie : voiturette à pédales à quatre roues, châssis vert, banquette, toit à rayures rouges et blanches sur quatre
+    // montants, volant ; le héros est posé comme sur un vélo de ville (jambes et pédalier), le cadre du vélo caché
+    const g = new T.Group(), f = A.f;
+    const vert = new T.MeshStandardMaterial({color: 0x2f7d4a, roughness: .5, metalness: .3});
+    const noir = new T.MeshStandardMaterial({color: 0x1b1b1b, roughness: .8});
+    const creme = new T.MeshStandardMaterial({color: 0xf3efe2, roughness: .6});
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const c2 = cv.getContext('2d');
+    for (let i = 0; i < 8; i++) { c2.fillStyle = i % 2 ? '#f4f1ea' : '#c8262a'; c2.fillRect(i * 8, 0, 8, 8); }
+    const toile = new T.MeshStandardMaterial({map: new T.CanvasTexture(cv), roughness: .8, side: T.DoubleSide});
+    const zA = f.Av.z + .25, zR = f.Ar.z - .25, lx = .62;
+    for (const x of [-lx, lx]) for (const z of [zA, zR]) {
+      const r = new T.Mesh(new T.CylinderGeometry(.26, .26, .08, 16).rotateZ(Math.PI / 2), noir); r.position.set(x, .26, z); g.add(r); r.userData.roue = true;
+    }
+    const bx = (mat, sx, sy, sz, x, y, z) => { const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), mat); m.position.set(x, y, z); g.add(m); };
+    bx(vert, 2 * lx + .1, .06, zA - zR, 0, .3, (zA + zR) / 2);                     // châssis
+    for (const x of [-lx, lx]) bx(vert, .05, .05, zA - zR + .2, x, .45, (zA + zR) / 2);
+    bx(creme, 1.1, .08, .45, 0, f.selle.y - .04, f.selle.z - .02);                 // banquette
+    bx(creme, 1.1, .5, .06, 0, f.selle.y + .25, f.selle.z - .26);                  // dossier
+    const hToit = 1.95;
+    for (const x of [-lx, lx]) for (const z of [zA - .1, zR + .1]) bx(vert, .04, hToit - .3, .04, x, .3 + (hToit - .3) / 2, z);
+    const toit = new T.Mesh(new T.BoxGeometry(2 * lx + .3, .04, zA - zR + .2), toile); toit.position.set(0, hToit, (zA + zR) / 2); g.add(toit);
+    for (const sx of [-1, 1]) { const b = new T.Mesh(new T.PlaneGeometry(zA - zR + .2, .18), toile); b.rotation.y = Math.PI / 2; b.position.set(sx * (lx + .15), hToit - .1, (zA + zR) / 2); g.add(b); }
+    const volant = new T.Mesh(new T.TorusGeometry(.17, .02, 6, 16), noir); volant.position.copy(f.prise).setX(0); volant.position.y -= .02; volant.rotation.x = -.9; g.add(volant);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    return g;
+  }
+  function monture(type) {
+    if (monte) { monte.rig.visible = false; monte = null; }
+    if (!type) return null;
+    let A = montures[type];
+    if (!A) {
+      A = montures[type] = nouvelActeur('aventurier');
+      A.role = type === 'pied' ? 'marche' : type === 'vtt' ? 'vtt' : 'ville';
+      A.joueur = true;
+    }
+    if (!A.H) return null;                                   // modèle pas encore chargé : réessayer à l'image suivante
+    if (!A.pret) {
+      vetir(A, {cheveux: null, haut: '#26406a', bas: '#3a5578'});
+      if (type !== 'pied') equiperVelo(A, type === 'vtt' ? 'vtt' : 'ville');
+      if (type === 'vtt') A.casque.visible = true;
+      if (type === 'rosalie') { A.velo.cadre.visible = A.velo.av.visible = A.velo.ar.visible = false; A.rosalie = rosalie(A); A.rig.add(A.rosalie); }
+      majMeshes(A);
+      for (const m of A.meshes) { m.layers.set(0); m.castShadow = true; m.receiveShadow = true; }
+      A.pret = true; A.taille = 1;
+    }
+    A.rig.visible = true; monte = A;
+    return A;
+  }
+  const Pj = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0};
+  // place la monture à l'abscisse s du chemin (sens dir), à la vitesse v ; renvoie {x, y, z, yaw}
+  function piloter(A, s, dir, v, dt, out) {
+    chemin.en(s, Pj);
+    const lat = dir * (A.role === 'ville' ? .45 : .6), x = Pj.x + Pj.nx * lat, z = Pj.z + Pj.nz * lat;
+    const yawT = Math.atan2(dir * Pj.tx, dir * Pj.tz);
+    if (Number.isNaN(A.yaw)) A.yaw = yawT;
+    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
+    const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
+    let y = sol(x, z, s), tangage = 0;
+    if (A.role !== 'marche') {
+      const za = A.f.Av.z, zr = A.f.Ar.z, ya = sol(x + fx * za, z + fz * za, s + dir * za), yr = sol(x + fx * zr, z + fz * zr, s + dir * zr);
+      tangage = Math.atan2(ya - yr, za - zr); y = yr + (ya - yr) * (-zr / (za - zr));
+      A.roue += v * dt / A.f.R; A.manivelle += v * dt / (A.role === 'ville' ? 3.2 : 5.2) * Math.PI * 2;
+      A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
+      A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
+      if (A.rosalie) A.rosalie.traverse(o => { if (o.userData.roue) o.rotation.x = A.roue * A.f.R / .26; });
+      pedaler(A, dt);
+    } else A.H.allure(dt, v, 1, true);
+    A.rig.position.set(x, y, z);
+    A.rig.rotation.set(-tangage, A.yaw, 0, 'YXZ');
+    out.x = x; out.y = y; out.z = z; out.yaw = A.yaw;
+    return out;
+  }
+  function plusProche(x, z) {
+    let bi = 0, bd = 1e18;
+    for (let i = 0; i < chemin.N; i++) { const d = (chemin.X[i] - x) ** 2 + (chemin.Z[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    return {s: chemin.S[bi], d: Math.sqrt(bd), tx: chemin.en(chemin.S[bi], Pj).tx, tz: Pj.tz};
+  }
   const api = {
-    group, chemin, update,
+    group, chemin, update, monture, piloter, plusProche,
     etat: () => ({...stats, zone: nZone}),
     suivi(k = 0, genre) {
       let n = 0;

@@ -15,6 +15,7 @@ import {createLoisirs} from './lac/loisirs.js';
 import {createDurgeon} from './lac/durgeon.js';
 import {createPromeneurs} from './lac/promeneurs.js';
 import {createChemin} from './lac/chemin.js';
+import {createAutour} from './lac/autour.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -202,7 +203,8 @@ async function start() {
   $('view').value = first.id;
 
   const instruments=navigationUI({views,controls,boat,weather,canvas,camera});
-  const simple=simpleUI({controls,boat,instruments});
+  const autour = createAutour({controls, camera, promeneurs});
+  const simple=simpleUI({controls,boat,instruments,autour});
   // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
   const joueur = createJoueur({scene, camera, controls, data});
   const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };
@@ -298,6 +300,7 @@ async function start() {
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
     perf.t('voisins', () => voisins.update(dt, camera));
     perf.t('controls', () => controls.update(dt));
+    autour.update(dt, controls.keys);
     perf.t('terrain', () => terrain.lod(camera));
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
