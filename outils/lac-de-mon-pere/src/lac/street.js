@@ -16,6 +16,7 @@
 // centrée vers (-786, -248)) : enduit bleu ciel (confirmé par le propriétaire le 16 décembre 2026 ;
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
+import {parSecteurs} from './champ.js';
 import {veille,eclairement,interieurGLSL,cheminNuitGLSL,vitrage} from './eclairage.js';
 import {passengerCar, van} from './vehicles.js';
 import {localAire,bardageGLSL} from './kiosque.js';
@@ -1297,7 +1298,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nif(pat==1. || pat==10. || pat==14.) gl_Position=vec4(2.,2.,2.,1.);');
   };
   mesh.name = 'avenue-maisons';
-  group.add(mesh);
+  group.add(parSecteurs(mesh,48));
 
   function update(env, state = {}, time=0, dt=0) {
     flags.update(time,dt,state);

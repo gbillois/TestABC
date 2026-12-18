@@ -1,5 +1,6 @@
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
+import {parSecteurs} from './champ.js';
 import {veille,interieurGLSL} from './eclairage.js';
 import {estChapelle} from './chapelle.js';
 import {dansLudolac} from './ludolac-modele.js';
@@ -212,7 +213,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   mesh.name = 'batiments-lointains';
   const groupe=new T.Group();
   groupe.name='batiments';
-  groupe.add(mesh);
+  groupe.add(parSecteurs(mesh,650));
   proches.ajouterAuGroupe(groupe);
   return groupe;
 }

@@ -19,6 +19,7 @@
 // deux niveaux de détail (de près : moins de 40 m). Têtes, cous et queues bougent : regards, toilette, barbotage,
 // hochement de la poule d'eau, coup de bec du héron.
 import * as T from 'three';
+import {Champ} from './champ.js';
 import {fromPhoto1} from './camera.js';
 import {mallard, swan, moorhen, heronStanding, heronFlying, kiteFlying, smallFlyer, crowStanding} from './fauna/especes.js';
 import {birdMaterial} from './fauna/matiere.js';
@@ -189,6 +190,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   const ZERO = new T.Matrix4().makeScale(0, 0, 0);
   // Un vol (ou une troupe) : l'état de chaque oiseau (matrice, battement, pose de la tête et de la queue) ; à chaque image,
   // les plus proches (moins de `lod` m, `cap` au plus) sont dessinés avec le modèle de près, les autres avec celui de loin.
+  const champ = new Champ();
   const camPos = new T.Vector3(1e9, 0, 0);
   // Celui qui dérange les oiseaux : le personnage (ou son bateau), pas la caméra, 3,6 m derrière lui (ou 11 m derrière le
   // bateau) ; rien en vue aérienne. Les oiseaux ne réagissent qu'une fois qu'il a bougé (les vues de référence restent
@@ -225,7 +227,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
         if (!vis[i]) continue;
         tmp.fromArray(M, i * 16);
         const dx = M[i * 16 + 12] - camPos.x, dy = M[i * 16 + 13] - camPos.y, dz = M[i * 16 + 14] - camPos.z;
-        if (dx * dx + dy * dy + dz * dz > F2) continue;
+        if (dx * dx + dy * dy + dz * dz > F2 || !champ.contient(dx,dz,2.4)) continue;
         if (N && k < N.mesh.instanceMatrix.count && dx * dx + dy * dy + dz * dz < L2) {
           N.mesh.setMatrixAt(k, tmp); N.anim.array.set(A.subarray(i * 4, i * 4 + 4), k * 4); N.pose.array.set(P.subarray(i * 4, i * 4 + 4), k * 4);
           k++;
@@ -684,7 +686,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
 
   function update(dt, t, env, state, camera) {
     time.value = t;
-    if (camera) camPos.copy(camera.position);
+    if (camera) { camPos.copy(camera.position); champ.cadrer(camera); }
     const g = api.derangeur?.();
     if (g) {
       if (gene.x0 === null) { gene.x0 = g.x; gene.z0 = g.z; }

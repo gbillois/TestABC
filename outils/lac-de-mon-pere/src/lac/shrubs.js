@@ -46,6 +46,14 @@ export function feuillesArbustes() {
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.8});
   material.onBeforeCompile=s=>{
     s.uniforms.saison=weatherUniforms.saison;
+    // Quand le limbe approche la taille d'un pixel, le ramener vers
+    // le cœur de la haie. Le volume porteur reste visible en permanence.
+    s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 racine=(modelMatrix*instanceMatrix[3]).xyz;
+      float dFeuille=length(cameraPosition-racine)/max(.75,projectionMatrix[1][1]*.52);
+      transformed*=1.-smoothstep(24.,53.,dFeuille);
+    `);
     s.fragmentShader='uniform vec4 saison;\n'+saisonGLSL+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       diffuseColor.rgb=saisonFeuille(diffuseColor.rgb,fract(vColor.g*91.7+vColor.r*37.1),saison);`).replace('#include <normal_fragment_begin>',`
       #include <normal_fragment_begin>

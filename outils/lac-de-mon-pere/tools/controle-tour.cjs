@@ -522,20 +522,48 @@ async function vegetation() {
     controls.go({mode:'pied',x,z,heading:50,pitch:-9,eye:1.65});
     for(let i=0;i<3;i++)await cadre();
     if(!herbe.visible)throw new Error('Herbe masquée à hauteur des yeux');
-    const vus=new Set();
-    for(const o of trees.group.children) {
-      const g=o.geometry;
-      if(!g.attributes.sdata) continue;
-      const pos=g.attributes.iPos;
-      for(let i=0;i<g.instanceCount;i++)vus.add(cle(pos.getX(i),pos.getZ(i)));
+    // Les lots de détail sont maintenant écartés derrière la caméra.
+    // Tourner sur place et vérifier indépendamment la projection du
+    // tronc et de la couronne, en vue directe et dans l'eau.
+    const vue=camera.clone(), point=camera.position.clone();
+    const union=new Set();
+    for(let cran=0;cran<8;cran++) {
+      vue.rotation.set(-.08,cran*Math.PI/4,0,'YXZ');
+      vue.updateMatrixWorld();
+      trees.sort(vue);
+      const vus=new Set();
+      for(const o of trees.group.children) {
+        const g=o.geometry;
+        if(!g.attributes.sdata||!o.visible)continue;
+        const pos=g.attributes.iPos;
+        for(let i=0;i<g.instanceCount;i++){
+          const id=cle(pos.getX(i),pos.getZ(i));
+          vus.add(id);
+          union.add(id);
+        }
+      }
+      const limite=scene.getObjectByName('ramures-lointaines').material.uniforms.limit.value;
+      for(const t of trees.trees) {
+        const p=vue.position;
+        if(Math.hypot(p.x-t.x,p.y-t.y,p.z-t.z)>limite)continue;
+        const id=cle(t.x,t.z);
+        if(!vus.has(id)) {
+          for(const [dx,dz,h] of [[0,0,0],[0,0,t.h],[t.rad,0,t.h*.7],[-t.rad,0,t.h*.7],
+              [0,t.rad,t.h*.7],[0,-t.rad,t.h*.7]])for(const sens of [1,-1]){
+            point.set(t.x+dx,(t.y+h)*sens,t.z+dz).applyMatrix4(vue.matrixWorldInverse);
+            if(point.z>=-vue.near)continue;
+            point.applyMatrix4(vue.projectionMatrix);
+            if(Math.abs(point.x)<=1&&Math.abs(point.y)<=1)
+              throw new Error('Arbre visible sans détail '+id+' / '+cran);
+          }
+        }
+        if(cran===7) {
+          if(!union.has(id))throw new Error('Arbre absent sur un tour entier '+id);
+          stats.arbresDetail++;
+        }
+      }
     }
-    const limite=scene.getObjectByName('ramures-lointaines').material.uniforms.limit.value;
-    for(const t of trees.trees) {
-      const p=camera.position;
-      if(Math.hypot(p.x-t.x,p.y-t.y,p.z-t.z)>limite)continue;
-      if(!vus.has(cle(t.x,t.z)))throw new Error('Arbre absent dans le rayon de détail');
-      stats.arbresDetail++;
-    }
+    trees.sort(camera);
     for(const o of flore.children) {
       const g=o.geometry;
       if(!g?.attributes.iPos)continue;

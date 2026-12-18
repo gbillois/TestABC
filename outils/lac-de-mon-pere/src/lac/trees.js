@@ -22,6 +22,7 @@
 //  - niveaux de détail : près de la caméra tous les rameaux, au loin une part tirée au hasard,
 //    agrandie pour couvrir la même surface (les rameaux sont rangés au hasard une fois pour toutes).
 import * as T from 'three';
+import {Champ} from './champ.js';
 import {CIMES} from './cimes-ign.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
@@ -1001,24 +1002,34 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
         treeShadow(wood, false);
         treeShadow(leaves, true);
       }
-      buckets.push({k, li, iPos, iSize, iTint, geos: [lg, wg]});
+      buckets.push({k, li, iPos, iSize, iTint, meshes: [leaves,wood]});
     });
   });
 
   const last = new T.Vector3(1e9, 0, 0);
-  let previousLimit = 0;
+  const champ = new Champ(), regard = new T.Quaternion();
+  let previousLimit = 0, ouverture = 0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
     shared.observer.value.copy(camera.position);
     const limit = low ? 104 : T.MathUtils.clamp(7350 / camera.fov, 132, 190);
     shared.limit.value = limit;
-    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1) return;
+    // La sélection vaut encore après trois mètres ou un mouvement de
+    // tête de cinq degrés. Une couronne et son ombre restent visibles
+    // même lorsque le tronc sort du cadre.
+    const champDiagonal = camera.aspect*camera.fov;
+    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1 &&
+        Math.abs(regard.dot(camera.quaternion)) > .999 && Math.abs(ouverture - champDiagonal) < 1) return;
+    regard.copy(camera.quaternion);
+    ouverture = champDiagonal;
+    champ.cadrer(camera,.11);
     previousLimit = limit;
     last.copy(camera.position);
     const fill = buckets.map(() => 0);
     for (const t of trees) {
       const d = Math.hypot(t.x - cx, t.z - cz, t.y - camera.position.y);
       if (d > limit + 4) continue;
+      if ((low || d>77) && !champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad))) continue;
       let li = 0;
       while (li < LODS.length - 1 && d > LODS[li].d) li++;
       const bi = t.k * LODS.length + li, b = buckets[bi], i = fill[bi]++;
@@ -1031,7 +1042,10 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
         a.clearUpdateRanges();
         if (fill[bi]) { a.addUpdateRange(0, fill[bi] * a.itemSize); a.needsUpdate = true; }
       }
-      for (const g of b.geos) g.instanceCount = fill[bi];
+      for (const m of b.meshes) {
+        m.geometry.instanceCount = fill[bi];
+        m.visible = fill[bi] > 0;
+      }
     });
   }
 

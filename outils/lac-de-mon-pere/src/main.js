@@ -1,3 +1,4 @@
+import {champDuLac,petitsObjets} from './lac/champ.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
 import {polish} from './lac/models.js';
@@ -49,7 +50,7 @@ import {daylight} from './lac/sun.js';
 import {createAudio} from './lac/audio.js';
 
 const params = new URLSearchParams(location.search);
-const low = params.has('low') || (!params.has('high') && matchMedia('(max-width: 700px), (pointer: coarse)').matches);
+
 const $ = id => document.getElementById(id);
 // Écran d'accueil : la vue de la fenêtre de la maison bleue (accueil.jpg, rendue par le jeu) en fond, dès qu'elle est là.
 { const f = document.getElementById('fond'), im = new Image(); im.onload = () => { f.style.backgroundImage = 'url(accueil.jpg)'; f.classList.add('pret'); }; im.src = 'accueil.jpg'; }
@@ -60,9 +61,20 @@ const progress = (f, label) => { $('progress').style.width = `${Math.round(f * 1
 
 async function start() {
   const canvas = $('scene');
-  const renderer = new T.WebGLRenderer({canvas, antialias: !low, // Profondeur inversée et flottante (EXT_clip_control) plutôt que logarithmique : même précision jusqu'à 60 km, mais le
+  const renderer = new T.WebGLRenderer({canvas, antialias: true, // Profondeur inversée et flottante (EXT_clip_control) plutôt que logarithmique : même précision jusqu'à 60 km, mais le
     // test de profondeur précoce reste actif (la profondeur logarithmique rendait chaque image 4 à 8 fois plus lente).
     logarithmicDepthBuffer: params.has('logdepth'), reversedDepthBuffer: !params.has('logdepth'), powerPreference: 'high-performance'});
+  // Ordinateur modeste (comme Sierra Water) : peu de cœurs ou de mémoire, petite carte graphique intégrée ou rendu logiciel.
+  // On part du niveau minimal et d'au plus 1 million de pixels ; la résolution dynamique fait le reste.
+  const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const carte = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
+  const faible = params.has('faible') || (!params.has('high') && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
+    || renderer.capabilities.maxTextureSize < 8192 || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
+  // À faire AVANT de décoder les orthophotos et de préparer les maillages.
+  // Une petite carte ne doit pas déjà avoir chargé toute la scène haute
+  // définition lorsque la mesure de la première image devient disponible.
+  const low = params.has('low') || (!params.has('high') &&
+    (faible || matchMedia('(max-width: 700px), (pointer: coarse)').matches));
   // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
   let maxPixels = low ? 1300000 : 2400000, perfRef = null;
   function resizeScreen() {
@@ -172,6 +184,7 @@ async function start() {
   const weather = createWeather(scene, renderer, low);
   progress(.7, "L'eau du lac");
   const water = createWater(data, renderer, {low, sun:weather.sun});
+  const lacDansLeChamp=champDuLac(water.mesh.geometry);
   const spray=createSpray(low);
   scene.add(water.mesh,spray.drops);
   const features = createFeatures(data, water, {low});
@@ -305,16 +318,10 @@ async function start() {
   // Qualité : automatique par défaut (au moins 30 images/s, la résolution baisse d'abord), ou forcée dans le panneau
   // (mémorisée sur cet appareil) ou par ?qualite=0..5.
   let choixQualite = params.get('qualite') ?? (() => { try { return localStorage.getItem('lac:qualite'); } catch (e) { return null; } })() ?? 'auto';
-  // Ordinateur modeste (comme Sierra Water) : peu de cœurs ou de mémoire, petite carte graphique intégrée ou rendu logiciel.
-  // On part du niveau minimal et d'au plus 1 million de pixels ; la résolution dynamique fait le reste.
-  const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
-  const carte = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
-  const faible = params.has('faible') || (!params.has('high') && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
-    || renderer.capabilities.maxTextureSize < 8192 || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
   const perf = createPerf({cible: 30, auto: choixQualite === 'auto', dynamique: !params.has('fixe'),
     depart: choixQualite === 'auto' ? (low || faible ? 0 : 2) : +choixQualite});
   perfRef = perf;
-  perf.carte = carte; perf.faible = faible;
+  perf.carte = carte; perf.faible = faible; perf.leger = low;
   $('qualite').value = choixQualite;
   $('qualite').onchange = () => {
     choixQualite = $('qualite').value;
@@ -355,7 +362,17 @@ async function start() {
   detail(grass.mesh); detail(flora.group);
   flora.group.getObjectByName('butomes').layers.set(0);
   detail(precip.drops); detail(spray.drops);
-  scene.traverse(o => { if (o.name === 'repousses'||o.name==='troenes-jardin') o.layers.set(1); });
+  const repousses=[];
+  scene.traverse(o => {
+    if (o.name !== 'repousses' && o.name !== 'troenes-jardin') return;
+    o.layers.set(1);
+    // Le cœur de la haie fournit déjà son ombre. Les ombres des
+    // feuilles d'un centimètre vibraient d'un texel à l'autre.
+    o.castShadow=false;
+    o.computeBoundingSphere();
+    const volume=o.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+    repousses.push({o,volume});
+  });
   // Petits objets (moins de 1,2 m) : hors du reflet et des ombres. Ils faisaient la moitié des appels de dessin du reflet
   // (chaque maillage d'un bateau voisin, d'un équipage, d'une table) sans s'y distinguer.
   for (const g of [voisins.group, props.group, base.group]) g.traverse(o => {
@@ -364,6 +381,7 @@ async function start() {
     const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
     if (r < 1.2) o.layers.set(1);
   });
+  const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group],low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
   const portes = street.portes.map(g => createGate(data, g));
   data.portes=portes;
@@ -448,8 +466,12 @@ async function start() {
     perf.t('grass', () => grass.update(camera, time, weather.env, water, weather.state, canvas.height));
     perf.t('audio', () => audio.update(dt, camera, weather.env, weather.state, water.state, controls.state.mode === 'bateau' ? boat.state : null));
     camera.updateMatrixWorld();
+    const porteeFeuille=54*Math.max(.75,camera.projectionMatrix.elements[5]*.52);
+    for (const {o,volume} of repousses) o.visible=volume.distanceToPoint(camera.position)<porteeFeuille;
     perf.t('chart', () => chart.update(dt,time));
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
+    water.mesh.visible = lacDansLeChamp(camera);
+    accessoires(camera,canvas.height);
     perf.t('optics', () => optics.render(scene));
     perf.fin(dt);
   }

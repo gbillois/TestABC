@@ -11,7 +11,7 @@ const col=h=>new T.Color(h);
 
 // Bouquet de limbes pliés le long de la nervure. La courbure en bout
 // fait retomber les feuilles sous les branches sans les tourner vers l'œil.
-function rameau() {
+function rameau(low) {
   const pos=[],uv=[],faces=[],normales=[],couleur=[];
   for(let i=0;i<8;i++){
     const a=2.4*i,r=V(Math.cos(a),0,Math.sin(a));
@@ -27,6 +27,13 @@ function rameau() {
     };
     const f=pos.length/3;
     pt(0,0);
+    if(low) {
+      // Même branche, quatre sommets par limbe au lieu de huit.
+      // Garder l'envergure et les nervures du premier plan.
+      pt(.46,-1.23);pt(.46,1.23);pt(1,0);
+      faces.push(f,f+1,f+3,f,f+3,f+2);
+      continue;
+    }
     for(const t of [.35,.67])for(const l of [-1,0,1])pt(t,t<.5?l:.84*l);
     pt(1,0);
     faces.push(f,f+1,f+2, f,f+2,f+3, f+1,f+4,f+5, f+1,f+5,f+2,
@@ -42,10 +49,10 @@ function rameau() {
   return geo;
 }
 
-function feuillage(group,pousses){
+function feuillage(group,pousses,low){
   const horloge={value:0}, air={value:0};
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.71,vertexColors:true});
-  const teinte=new T.Color(),forme=rameau();
+  const teinte=new T.Color(),forme=rameau(low);
   forme.setAttribute('choix',new T.InstancedBufferAttribute(new Float32Array(pousses.map(p=>p.k)),1));
   const mesh=new T.InstancedMesh(forme,mat,pousses.length);
   const a=new T.Object3D();
@@ -235,5 +242,5 @@ export function fruitiers(B,group,data,{cylAxis,low}) {
   }
   tige(assise(.167,-.201,.147),assise(.167,.201,.147),.041,orange);
   siege(.154,0,-.025,.075,.062,.157,orange);
-  return feuillage(group,pousses);
+  return feuillage(group,pousses,low);
 }

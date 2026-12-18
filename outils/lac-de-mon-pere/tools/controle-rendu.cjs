@@ -1,0 +1,107 @@
+// Mesures séparées. La lecture des pixels synchronise le GPU, jamais pendant la mesure de débit.
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti]
+const assert = require('node:assert/strict');
+const {chromium} = require('playwright');
+
+async function mesurer(n) {
+  const {controls, joueur, data, camera, renderer, perf} = window.lac;
+  const ecran = renderer.domElement;
+  const image = () => new Promise(requestAnimationFrame);
+  joueur.tiers = false;
+  const essais = [];
+  let panorama = 0, decalage = 0;
+  // Palissade, ardoises et marquages. Puis la grille de l'école avec les coques, les arbres et l'eau.
+  for (const [site, x, z, cap, hauteur, tangage, champ] of [
+    ['avenue',-748,-236,262,2.5+data.surfaceAt(-748,-236),-3.4,40],
+    ['portail',-726.8,-291.16,96.2,3.54,-8.1,42.4],
+  ]) {
+    panorama = decalage = 0;
+    controls.state.x = x; controls.state.z = z;
+    controls.update = () => {
+      camera.fov = champ;
+      camera.updateProjectionMatrix();
+      camera.position.set(x,hauteur,z);
+      camera.rotation.set(tangage*Math.PI/180, -(cap+panorama)*Math.PI/180+decalage, 0,'YXZ');
+    };
+    for (let i=0; i<24; i++) await image();
+    const temps = [];
+    let appels = 0, triangles = 0;
+    let precedent = await image();
+    for (let i=0; i<n; i++) {
+      panorama = 12 * Math.sin(i / n * Math.PI*2);
+      const t = await image();
+      appels += renderer.info.render.calls;
+      triangles += renderer.info.render.triangles;
+      temps.push(t-precedent);
+      precedent = t;
+    }
+    const rapport = perf.report(renderer);
+    const somme = temps.reduce((s,t)=>s+t,0);
+    temps.sort((a,b)=>a-b);
+    const res = {site, largeur:ecran.width, hauteur:ecran.height, ips:+(1000*n/somme).toFixed(1),
+      p50:+temps[Math.floor(n*.5)].toFixed(1), p90:+temps[Math.floor(n*.9)].toFixed(1),
+      lentes:temps.filter(t=>t>50.5).length, appels:Math.round(appels/n), triangles:Math.round(triangles/n),
+      cpu:rapport.cpu, niveau:perf.niveau, echelle:rapport.echelle, etapes:rapport.etapes.slice(0,5)};
+    // À-coups de ±0,12 pixel de la caméra. Comparer les luminances de la même fenêtre à l'échelle 1:1.
+    // On relève aussi le contraste spatial pour repérer les faux gains de stabilité par floutage.
+    panorama = 0;
+    for (let i=0;i<14;i++) await image();
+    const cible = document.createElement('canvas'), ctx = cible.getContext('2d',{willReadFrequently:true});
+    const w = cible.width = Math.min(ecran.width,720), h = cible.height = Math.min(ecran.height,360);
+    let ancien, variation = 0, abrupt = 0, piqué = 0, lumiere = 0, pixels = 0;
+    perf.gel = true;
+    for (let i=0; i<13; i++) {
+      decalage = (i%2===0 ? -.12 : .12)*2 / (ecran.height*camera.projectionMatrix.elements[5]);
+      await image();
+      ctx.drawImage(ecran, Math.floor((ecran.width-w)/2),Math.floor((ecran.height-h)/2),w,h,0,0,w,h);
+      const a = ctx.getImageData(0,0,w,h).data, y = new Uint8Array(w*h);
+      for (let j=0;j<w*h;j++) {
+        const c = y[j] = (54*a[j*4]+183*a[j*4+1]+19*a[j*4+2])>>8;
+        if (!ancien || j<=w || j%w===0) continue;
+        const d = Math.abs(c-ancien[j]);
+        lumiere += c;
+        variation += d;
+        if (d>=20) abrupt++;
+        piqué += .5*(Math.abs(c-y[j-1])+Math.abs(c-y[j-w]));
+        pixels++;
+      }
+      ancien = y;
+    }
+    perf.gel = false;
+    essais.push({...res, luminance:+(lumiere/pixels).toFixed(1), variation:+(variation/pixels).toFixed(2),
+      sautsPourMille:+(abrupt*1000/pixels).toFixed(2), contraste:+(piqué/pixels).toFixed(2)});
+  }
+  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais};
+}
+
+(async () => {
+  const url = new URL(process.env.LAC_URL || 'http://127.0.0.1:8765/lac-de-mon-pere/');
+  const option = nom => process.argv.includes('--'+nom);
+  const preset = option('auto') ? '' : option('faible') ? 'faible&qualite=0&fixe' :
+    option('leger') ? 'low&qualite=0&fixe' : 'high&qualite=4&fixe';
+  url.search = (process.env.LAC_REGLAGE ?? preset)+'&view=depart&date=2025-06-21&h=12.5&sky=beau&wind=0&campings=2';
+  const args = ['--enable-gpu','--ignore-gpu-blocklist'];
+  if (process.platform==='darwin') args.push('--use-angle=metal');
+  const navigateur = await chromium.launch({args});
+  try {
+    const page = await navigateur.newPage({viewport:{width:1920,height:1080}});
+    const erreurs = [];
+    page.on('pageerror',e=>erreurs.push(e.message));
+    page.on('console',m=>{ if(m.type()==='error') erreurs.push(m.text().slice(-800)); });
+    const session = await page.context().newCDPSession(page);
+    if (option('deux-coeurs')) await session.send('Emulation.setHardwareConcurrencyOverride',{hardwareConcurrency:2});
+    const debut = Date.now();
+    await page.goto(url.href);
+    await page.waitForFunction(()=>window.lac?.ready,null,{timeout:160000});
+    const attente = (Date.now()-debut)/1000;
+    const ralenti = option('ralenti') ? 3 : 1;
+    if (ralenti>1) await session.send('Emulation.setCPUThrottlingRate',{rate:ralenti});
+    const bilan = await page.evaluate(mesurer,option('court') ? 45 : 135);
+    console.log(JSON.stringify({attente,ralenti,...bilan},null,2));
+    assert.deepEqual(erreurs,[],erreurs.join('\n'));
+    for (const r of bilan.essais) {
+      assert.ok(r.luminance>30 && r.luminance<245,'Image vide ou brûlée');
+      assert.ok(r.contraste>1 && r.variation<25,'Perte de détail ou clignotement massif');
+    }
+  } finally { await navigateur.close(); }
+})().catch(err=>{console.error(err);process.exitCode=1;});
