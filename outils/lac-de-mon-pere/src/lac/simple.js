@@ -224,7 +224,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage})
   const avance = document.createElement('button'); avance.className = 'gros avance'; avance.textContent = 'Réglages avancés';
   avance.onclick = () => { fermer(); panneau.classList.remove('ferme'); panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); };
   const finR = document.createElement('button'); finR.className = 'gros retour'; finR.textContent = 'Fermer'; finR.onclick = fermer;
-  const basR = document.createElement('div'); basR.className = 'bas'; basR.append(finR, avance); reg.append(basR);
+  const basR = document.createElement('div'); basR.className = 'bas'; basR.append(finR); reg.append(basR);
   function reglages() {
     stop();
     if (!panneau.classList.contains('ferme')) { panneau.classList.add('ferme'); dire('Réglages fermés.'); return; }
@@ -347,8 +347,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage})
   const ecranReglages = () => ({titre: 'Réglages', phrase: 'Réglages. Le son, la voix, la qualité de l\'image.', lignes: [
     {titre: 'Son', choix: [['Activé', true], ['Coupé', false]].map(([label, v]) => ({label, actif: sonOn() === v, action: () => { if (sonOn() !== v) $('bSon').click(); }}))},
     {titre: 'Voix', choix: [['Activée', true], ['Coupée', false]].map(([label, v]) => ({label, actif: voixOn() === v, action: () => { if (voixOn() !== v) $('sVoix').click(); }}))},
-    {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))},
-    {titre: 'Plus', choix: [{label: 'Réglages avancés', action: () => { fermer(); panneau.classList.remove('ferme'); panneau.classList.remove('folded'); $('fold')?.setAttribute('aria-expanded', 'true'); }}]}]});
+    // (plus de « Réglages avancés » : tout est déjà dans MÉTÉO, VENT et ici — demande du propriétaire)
+    {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))}]});
   // (on reste sur l'écran des réglages après avoir touché Son ou Voix : il se redessine avec la nouvelle valeur)
   for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton,
     sBateaux: () => basculer(ecranNaviguer), sLieux: () => basculer(ecranLieux), sAutour: () => basculer(ecranBalade),
