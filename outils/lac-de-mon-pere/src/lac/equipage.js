@@ -6,7 +6,7 @@
 //    sur le stick de barre, la main avant sur l'écoute ; la tête vers l'avant ;
 //  - kayak : jambes allongées, mains sur la pagaie ; moteur : main sur la barre franche ; pédalo : jambes sur le pédalier.
 import * as T from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {tenueJoueur,vestiaire} from './vestiaire.js';
 import {creerHeros} from './voyageurs/heros.js';
 
 const DOSSIER = './personnages/';
@@ -97,36 +97,21 @@ export function habiller(h, {cheveux, haut, bas}) {
   m.customProgramCacheKey = () => 'equipage';
   m.needsUpdate = true;
 }
-// Gilet de sauvetage (demande du propriétaire : en bateau, tout le monde en porte un) : une coque ovale de mousse autour du
-// buste, du haut des hanches au bas du cou, un col épais, deux sangles noires à boucle ; accrochée à l'os du milieu du dos
-// (Spine1), elle suit le buste dans toutes les poses. Orange, rouge ou jaune, comme ceux de l'école de voile.
-const GILETS = [0xf26a1b, 0xe8342a, 0xf2c418, 0xf26a1b];
-const geoGilet = new Map();
-function gilet(h, couleur) {
-  const nm = h.os.map(b => b.name), P = k => h.P[nm.indexOf(k)], os = h.os[nm.indexOf('Spine1')];
-  if (!os || !P('Neck') || !P('Hips')) return;
-  // (s'arrête sous les aisselles, ajusté au buste mesuré sur le modèle — ±0,15 à 0,17 m de large, ±0,13 m de profondeur —,
-  // deux bretelles étroites montent jusqu'au col : les bras restent dehors, comme avec un vrai gilet à emmanchures)
-  const y0 = P('Hips').y + .1, yA = P('LeftArm').y, y1 = yA - .09, hy = y1 - y0, c = P('Spine1');
-  const larg = .172 * Math.abs(P('LeftArm').x - P('RightArm').x) / .39;
-  const cle = h.nom + larg.toFixed(3) + hy.toFixed(3);
-  if (!geoGilet.has(cle)) {
-    const coque = new T.CylinderGeometry(larg * .95, larg, hy, 18, 1, true).scale(1, 1, .86);
-    const haut = P('Neck').y - .02 - y1, bret = [];
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bret.push(new T.BoxGeometry(.06, haut, .035).translate(sx * larg * .5, hy / 2 + haut / 2, sz * larg * .78));
-    const col = new T.TorusGeometry(larg * .48, .03, 6, 16).rotateX(Math.PI / 2).scale(1, 1, 1.25).translate(0, hy / 2 + haut, -.005);
-    geoGilet.set(cle, {coque, col: mergeGeometries([col, ...bret]), sangle: new T.BoxGeometry(larg * 2.04, .03, larg * 1.78)});
+// À bord le joueur garde sa polaire, son jean, ses chaussures et
+// ses cheveux. Ajouter la flottabilité sur le même patron et le même
+// squelette. Les équipages du club portent les couleurs de leur série.
+const GILETS = ['#fa7023','#e8342a','#f6bc22','#fa7023'];
+function habillerBarreur(h,joueur,tenue,graine) {
+  const habits=tenueJoueur();
+  if(joueur) habits.gilet=GILETS[0];
+  else {
+    const pick = (a,k) => a[(graine*k+3)%a.length];
+    habits.modele=graine%2?'deriveur':'neoprene';
+    habits.cheveux=tenue?.cheveux??pick(CHEVEUX,5)??habits.cheveux;
+    habits.gilet=GILETS[(graine*3+1)%GILETS.length];
+    habits.couleurs=[tenue?.haut??pick(HAUTS,7),tenue?.bas??pick(BAS,3),'#e1ebdf','#324d66','#283144'];
   }
-  const g = geoGilet.get(cle);
-  const mat = new T.MeshStandardMaterial({color: couleur, roughness: .55, side: T.DoubleSide});
-  const noir = new T.MeshStandardMaterial({color: 0x161616, roughness: .6});
-  const v = new T.Group();
-  v.add(new T.Mesh(g.coque, mat), new T.Mesh(g.col, mat));
-  for (const dy of [-.3, .1]) { const sg = new T.Mesh(g.sangle, noir); sg.position.y = dy * hy; sg.scale.set(1, 1, .5); v.add(sg); }
-  // (dans le repère de l'os au repos, aligné sur celui du modèle : le centre du buste, un peu en avant)
-  v.position.set(-c.x, (y0 + y1) / 2 - c.y, .015 - c.z);
-  v.name = 'gilet';
-  os.add(v);
+  vestiaire(h).changer(habits);
 }
 
 // Poulie d'écoute de grand-voile de chaque bateau (repère du pont) : l'écoute part de là jusqu'à la main.
@@ -135,15 +120,15 @@ const POULIE = {caravelle: [-2.18, .46, 0], optimist: [-.58, .26, 0], dart: [-1.
 // Place du siège dans le repère du pont (x vers l'avant, y vers le haut, z vers tribord), celle de crew.js.
 function siege(id, sail, w) {
   const cat = id === 'dart', opt = id === 'optimist', pedal = id === 'pedales', motor = id === 'zodiac', kayak = id === 'kayak';
-  const x = kayak ? -.202 : motor ? -.971 : pedal ? -.226 : cat ? -1.039 : opt ? -.49 : id === 'barque' ? -.892 : -1.27;
+  const x = kayak ? -.202 : motor ? -.901 : pedal ? -.226 : cat ? -1.039 : opt ? -.49 : -1.27;
   // (Optimist : l'enfant assis sur le plat-bord, plus haut et plus dehors que le fond du cockpit ; vérificateur : « à genoux »)
-  const y = kayak ? .228 : motor ? .612 : pedal ? .692 : cat ? .74 : opt ? .53 : id === 'barque' ? .501 : .493;
-  const z = sail ? w * (cat ? 1.12 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : id === 'barque' ? -.293 : 0;
+  const y = kayak ? .228 : motor ? .527 : pedal ? .601 : cat ? .74 : opt ? .53 : .493;
+  const z = sail ? w * (cat ? 1.12 : opt ? .5 : .653) : motor ? -.106 : pedal ? -.339 : 0;
   return V(x, y, z);
 }
 
 // nom : 'aventurier' ou 'arlen' ; taille : 1 pour un adulte (1,70 m), moins pour un enfant (Optimist).
-export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine = 0} = {}) {
+export function createCrew({joueur = false, nom = 'aventurier', taille = 1, tenue = null, graine = 0} = {}) {
   const root = new T.Group();
   root.name = 'Équipage (' + nom + ')';
   let H = null, elapsed = 0, windward = 1;
@@ -153,11 +138,9 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
   let deckRef = null;
   creerHeros(nom, {base: DOSSIER, ombre: true}).then(h => {
     H = h;
-    const pick = (a, k) => a[(graine * k + 3) % a.length];
-    habiller(h, tenue || {cheveux: pick(CHEVEUX, 5), haut: pick(HAUTS, 7), bas: pick(BAS, 3)});
+    habillerBarreur(h,joueur,tenue,graine);
     // Un enfant n'est pas un adulte réduit : tête proportionnellement plus grosse (vérificateur).
     if (taille < .85) { const head = h.os[h.J.Head]; if (head) head.scale.setScalar(1 + (1 - taille) * .6); }
-    gilet(h, GILETS[(graine * 3 + 1) % GILETS.length]);
     root.add(h.groupe);
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   }).catch(e => console.warn('équipage', e));
@@ -177,10 +160,10 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     if (!visible || !H) return;
     elapsed += dt;
     const id = spec.like || spec.id, sail = spec.type === 'voile', kayak = id === 'kayak', pedal = id === 'pedales';
-    const motor = id === 'zodiac' || id === 'barque';
+    const canot=id==='barque', zodiac=id==='zodiac', greement=deckRef.userData;
     windward = sail ? T.MathUtils.damp(windward, -s.side || windward, 6, dt) : 1;
     const w = Math.sign(windward) || 1;
-    const seat = siege(id, sail, windward);
+    const seat = greement.assise??siege(id, sail, windward);
     // Orientation : le modèle regarde vers +z ; on le tourne pour qu'il regarde la direction voulue dans le pont.
     const dir = sail ? V(.35, 0, -w).normalize() : V(1, 0, 0);
     const theta = Math.atan2(dir.x, dir.z);
@@ -192,8 +175,9 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     // Le dos : au rappel, penché dehors (en arrière pour lui) d'autant plus que le bateau gîte ; au moteur, un peu tourné.
     const heel = Math.abs(s.heel || 0);
     const hike = sail ? clamp(.12 + heel * 1.4, 0, .55) : 0;
-    eDos.set(sail ? -hike : kayak ? .12 + .08 * Math.sin(s.phase || 0) : motor ? .05 : .02,
-      motor ? -.25 : 0, 0, 'YXZ');
+    const respiration=.012*Math.sin(elapsed*1.78);
+    eDos.set((sail ? -hike : kayak ? .14 + .08 * Math.sin(s.phase || 0) : canot ? -.044 : zodiac?.41:pedal?.11:.02)+respiration,
+      canot ? -.43-.11*s.rudder : kayak?.25*s.stroke*Math.cos(s.phase):0, clamp(-(s.heel||0)*.44,-.093,.093), 'YXZ');
     // La tête regarde vers l'avant du bateau (ou vers la voile), avec un peu de vie.
     const fwd = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), -theta);
     const yaw = clamp(Math.atan2(fwd.x, fwd.z) * .75, -1.1, 1.1);
@@ -201,6 +185,7 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
     // Les mains, dans le repère du pont, puis dans celui du modèle.
     const left = V(Math.cos(theta), 0, -Math.sin(theta));        // la gauche du modèle, dans le pont
     let mainG, mainD, poleG, poleD;
+    const appuis={};
     let sheetHand = null;
     if (sail) {
       const aftLeft = left.x < 0;
@@ -213,19 +198,45 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
       mainG = aftLeft ? tiller : sheet; mainD = aftLeft ? sheet : tiller;
     } else if (kayak && s.paddleGrips) {
       mainG = V().copy(s.paddleGrips[0]); mainD = V().copy(s.paddleGrips[1]);
-    } else if (motor && deckRef?.userData.motor) {
-      // Barre franche du moteur : le moteur pivote avec la barre, la main gauche sur la poignée.
-      const m = deckRef.userData.motor;
+    } else if (canot) {
+      // Assis à bâbord, la barre à droite, l'autre main sur le genou.
+      // Les chaussures reposent entre le coffre central et le bord.
+      const m = greement.motor;
       m.rotation.y = -(s.rudder || 0) * .45;
       m.updateMatrix();
-      mainG = deckRef.userData.tillerTip.clone().applyMatrix4(m.matrix);
-      mainD = V(seat.x + .4, seat.y + .12, seat.z + .22);
-    } else if (motor) {
-      const angle = (s.rudder || 0) * .84, up = .164 * Math.sin(.47 - angle);
-      mainG = V(-.247 + .25 * up + (id === 'barque' ? .05 : 0), .922 + up - (id === 'barque' ? .1 : 0), -.108 - .164 * Math.cos(.47 - angle));
-      mainD = V(seat.x + .45, seat.y + .2, seat.z + .25);
+      mainD = greement.tillerTip.clone().applyMatrix4(m.matrix);
+      mainG = V(seat.x+.373,seat.y+(spec.id==='lou'?.233:.22),seat.z-.122);
+      const sol=(spec.id==='lou'?.113:.098)+H.P[H.J.LeftFoot].y;
+      Object.assign(appuis,{
+        piedG:V(.103,sol-seat.y,.557),piedD:V(-.078,sol-seat.y,.597),
+        genouG:V(.11,.87,1),genouD:V(-.072,.84,1),
+        paumeD:V(-.12,-.97,.2).normalize(),doigtsD:V(-1,.03,-.36*s.rudder),
+        paumeG:V(0,-1,-.15).normalize(),doigtsG:V(-.074,-.31,1),serreG:.26,
+      });
+    } else if (zodiac) {
+      [mainG,mainD]=greement.volant.map(p=>p.clone());
+      const h=.1545+H.P[H.J.LeftFoot].y-seat.y;
+      Object.assign(appuis,{
+        piedG:V(.155,h,.508),piedD:V(-.152,h,.491),
+        doigtsG:V(0,-.17,1),doigtsD:V(0,-.17,1),
+        paumeG:V(-1,0,0),paumeD:V(1,0,0),
+      });
     } else if (pedal) {
-      mainD = V(.648, .924, 0); mainG = V(.064, .881, -.527);
+      const cheville=i=>{
+        const {point,angle}=greement.pedales[i];
+        const p=toModel(point.clone());
+        const h=H.P[H.J.LeftFoot].y+.022;
+        // L'avant-pied porte sur la plateforme inclinée. Le talon
+        // s'abaisse au point haut et remonte près du plancher.
+        p.y+=h*Math.cos(angle)-.117*Math.sin(angle);
+        p.z-=.117*Math.cos(angle)+h*Math.sin(angle);
+        return p;
+      };
+      mainD = V(.088, .765, -.046); mainG = V(-.028, .729, -.722);
+      Object.assign(appuis,{piedG:cheville(1),piedD:cheville(0),
+        chevilleG:-greement.pedales[1].angle,chevilleD:-greement.pedales[0].angle,
+        genouG:V(.1,1,.3),genouD:V(-.1,1,.3),
+        paumeG:V(0,-1,0),doigtsG:V(0,-.11,1),paumeD:V(0,-1,0),doigtsD:V(0,-.07,1),serre:.33});
     } else {
       mainG = V(seat.x + .4, seat.y + .15, seat.z - .2); mainD = V(seat.x + .4, seat.y + .15, seat.z + .2);
     }
@@ -238,11 +249,11 @@ export function createCrew({nom = 'aventurier', taille = 1, tenue = null, graine
       rope.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
     toModel(mainG); toModel(mainD);
-    poleG = V(.7, -1, -.4); poleD = V(-.7, -1, -.4);
+    poleG = V(.7, -1, -.4); poleD = canot?V(-.86,-.2,-1):V(-.7, -1, -.4);
     H.asseoir({
       // (catamaran : assis sur la coque au vent, genoux pliés, pieds sur le trampoline — vérificateur : jambes tendues au milieu)
       bassin: V(0, BASSIN, 0), dos: eDos, tete: eTete, jambes: kayak ? 'kayak' : 'banc',
-      mainG, mainD, poleG, poleD, paumeG: V(-.3, .2, 1), paumeD: V(.3, .2, 1), serre: 1.1,
+      mainG, mainD, poleG, poleD, paumeG: V(-.3, .2, 1), paumeD: V(.3, .2, 1), serre: 1.1,...appuis,
     });
   }
 

@@ -63,9 +63,6 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   const J = {}; for (const k of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) J[k] = I(k);
   for (const s of [1, -1]) for (const k of ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot', 'ToeBase']) J[cote(s) + k] = I(cote(s) + k);
   const L = (a, b) => P[b].distanceTo(P[a]);
-  const bras = s => ({ a: L(J[cote(s) + 'Arm'], J[cote(s) + 'ForeArm']), b: L(J[cote(s) + 'ForeArm'], J[cote(s) + 'Hand']),
-    d0: P[J[cote(s) + 'ForeArm']].clone().sub(P[J[cote(s) + 'Arm']]).normalize(), e0: P[J[cote(s) + 'Hand']].clone().sub(P[J[cote(s) + 'ForeArm']]).normalize() });
-  const BRAS = { 1: bras(1), [-1]: bras(-1) };
   // les doigts : l'axe des jointures (de l'auriculaire à l'index) et le sens qui referme la main vers la paume (vers le bas au repos : paumes au sol)
   const DOIGTS = {};
   for (const s of [1, -1]) {
@@ -116,7 +113,8 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   // ----- la pose assise -----
   // o : { bassin: Vector3 (place de l'os Hips dans le repère du bateau, déjà divisée par l'échelle), dos: Euler (penché, tourné, incliné),
   //       tete: Euler, jambes: 'kayak' | 'banc' | 'tailleur', mainG / mainD: Vector3 (prises), poleG / poleD : où vont les coudes,
-  //       paumeG / paumeD : où regardent les paumes, serre: 0..1 }
+  //       piedG / piedD : position des chevilles si le pied porte sur une sole ou une pédale,
+  //       doigtsG / doigtsD : direction de la main sur une poignée, paumeG / paumeD : normale de la paume, serre: 0..1 }
   const qDos = new T.Quaternion(), qTete = new T.Quaternion(), e = new T.Euler();
   function asseoir(o) {
     fixe.fill(0);
@@ -131,8 +129,19 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     if (J.Head >= 0) { Rg[J.Head].copy(Rg[J.Hips]).multiply(qTete); fixe[J.Head] = 1; }
     // les jambes
     const jambes = o.jambes || 'banc';
+    if(o.piedG||o.piedD) tout();
     for (const s of [1, -1]) {
       const c = cote(s), hu = J[c + 'UpLeg'], kn = J[c + 'Leg'], ft = J[c + 'Foot'];
+      const pied=s>0?o.piedG:o.piedD;
+      if(pied) {
+        const pole=s>0?o.genouG:o.genouD;
+        // La cheville est une cible dans le repère du siège. Le genou se
+        // lève quand la pédale recule, sans changer la longueur du tibia.
+        deuxOs(hu,kn,ft,pied,pole||AVANT,V(0,0,-1),AVANT,pole||AVANT);
+        Rg[ft].setFromAxisAngle(V(1,0,0),(s>0?o.chevilleG:o.chevilleD)??0);
+        fixe[ft]=1;
+        continue;
+      }
       const cuisse = jambes === 'kayak' ? V(.10 * s, .18, 1).normalize() : jambes === 'tailleur' ? V(.75 * s, .05, .66).normalize() : V(.05 * s, .02, 1).normalize();
       const tibia = jambes === 'kayak' ? V(.02 * s, -.33, 1).normalize() : jambes === 'tailleur' ? V(-.768 * s, -.202, .65).normalize() : V(0, -1, .12).normalize();
       const d0 = P[kn].clone().sub(P[hu]).normalize(), e0 = P[ft].clone().sub(P[kn]).normalize();
@@ -150,9 +159,19 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
       const ep = J[c + 'Shoulder'];
       if (ep >= 0) { const haut = Math.max(0, main.y - Pg[J[c + 'Arm']].y); Rg[ep].copy(Rg[X.parents[ep]]).multiply(qa.setFromAxisAngle(V(0, 0, 1), s * Math.min(.35, haut * 1.2))); fixe[ep] = 1; suivre(J[c + 'Arm']); }
       // la cible du poignet : la paume est à 8 cm du poignet, dans le prolongement de l'avant-bras
-      const B = BRAS[s], S = Pg[J[c + 'Arm']], poignet = main.clone().addScaledVector(main.clone().sub(S).normalize(), -.075);
+      const S = Pg[J[c + 'Arm']], mainOs=J[c+'Hand'];
+      const doigts=s>0?o.doigtsG:o.doigtsD;
+      const poignet=main.clone();
+      if(doigts){
+        // Orienter le poignet indépendamment de l'avant-bras. Le contact
+        // se trouve sous les phalanges, pas au centre de l'articulation.
+        const phalange=P[I(c+'HandMiddle1')].clone().sub(P[mainOs]);
+        viser(phalange,BAS,doigts,paume,Rg[mainOs]);
+        poignet.sub(phalange.applyQuaternion(Rg[mainOs])).addScaledVector(paume,-.023);
+        fixe[mainOs]=1;
+      }else poignet.addScaledVector(main.clone().sub(S).normalize(), -.075);
       deuxOs(J[c + 'Arm'], J[c + 'ForeArm'], J[c + 'Hand'], poignet, pole, V(0, 0, 1), V(0, -1, 0), paume);
-      fins.push(serrer(s, o.serre ?? 1.15));
+      fins.push(serrer(s,(s>0?o.serreG:o.serreD)??o.serre??1.15));
     }
     tout();
     appliquer();

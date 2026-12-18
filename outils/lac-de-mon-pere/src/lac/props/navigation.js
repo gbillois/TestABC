@@ -115,8 +115,10 @@ export function inflatable(){
   const prop=screw.finish('hélice');prop.position.set(-.438,-.306,0);engine.add(prop);
   const group=m.finish('semi-rigide');
   group.add(visor,wheel,engine,control);
+  const prises=group.userData.volant=[V(),V()];
   function pose(s,dt){
     wheel.rotation.x=s.rudder*.84;
+    for(let i=0;i<2;i++) prises[i].set(0,.064,i?.151:-.151).applyQuaternion(wheel.quaternion).add(wheel.position);
     control.rotation.z=-s.throttle*.21;
     engine.rotation.y=-s.rudder*.52;
     prop.rotation.x=(prop.rotation.x-dt*(2+s.u*4))%turn;

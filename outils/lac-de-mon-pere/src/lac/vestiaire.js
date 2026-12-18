@@ -2,7 +2,7 @@
 // d'une même coupe partagent leurs tampons GPU et les trois pièces se
 // déforment avec la même palette d'os. Pas d'animation supplémentaire.
 import * as T from 'three';
-import {textile} from './voyageurs/patron.js';
+import {textile,NB_FILS} from './voyageurs/patron.js';
 import {confection} from './voyageurs/tenues.js';
 import {visage,carnation,accessoires} from './voyageurs/visages.js';
 
@@ -58,7 +58,7 @@ export function vestiaire(H) {
     if(!cache.has(cle))cache.set(cle,fabriquer());
     return cache.get(cle);
   };
-  const nuancier=Array.from({length:13},()=>new T.Color());
+  const nuancier=Array.from({length:NB_FILS},()=>new T.Color());
   const mat=textile(nuancier);
   carnation(H,nuancier);
   const sphere=new T.Sphere(new T.Vector3(0,.84,.114),1.32);
@@ -74,9 +74,10 @@ export function vestiaire(H) {
   function changer(t){
     const {modele,gabarit,profil,lunettes,coiffe}=t;
     const [haut,bas,accent,pan,toile]=t.couleurs;
-    const palette=[haut,bas,accent,pan,t.teint,'#efece6',toile,t.cheveux,'#29292d','#bac1c4','#35495b','#11171c','#904f2f'];
+    const palette=[haut,bas,accent,pan,t.teint,'#efece6',toile,t.cheveux,'#29292d','#bac1c4','#35495b','#11171c','#904f2f',t.gilet??pan];
     palette.forEach((v,i)=>nuancier[i].set(v));
-    corps.geometry=piece(modele+gabarit,()=>confection(H,modele,gabarit));
+    const flotte=t.gilet!=null;
+    corps.geometry=piece(modele+gabarit+(flotte?'-nautique':''),()=>confection(H,modele,gabarit,flotte));
     corps.visible=true;
     const forme=t.casque?'plaque':['court','barbe'].includes(coiffe)?'court':
       coiffe==='volume'?coiffe:['bonnet','casquette','chignon','queue'].includes(coiffe)?'plaque':'standard';
@@ -87,7 +88,7 @@ export function vestiaire(H) {
   return {changer,corps,tete};
 }
 
-// Identité du joueur conservée à pied et sur sa monture.
+// Identité du joueur conservée à pied, sur sa monture et à bord.
 export function tenueJoueur(casque=false) {
   return {modele:'polaire',taille:1,gabarit:1,coiffe:'aucune',profil:0,casque,
     cheveux:'#874c29',teint:'#cc947e',couleurs:['#26406a','#3a5578','#dfdbce','#1b2c47','#584a41']};

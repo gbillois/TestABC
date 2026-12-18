@@ -3,8 +3,9 @@
 // sauf changement d'étoffe ou arête vive (ourlet, semelle, col).
 import * as T from 'three';
 const {sin,cos,PI}=Math;
-export const [HAUT,BAS,ACCENT,PAN,PEAU,SEMELLE,TOILE,CHEVEUX,ANTHRACITE,INOX,VERRE,NOIR,SAC]=
-  Array.from({length:13},(_,i)=>i);
+export const NB_FILS=14;
+export const [HAUT,BAS,ACCENT,PAN,PEAU,SEMELLE,TOILE,CHEVEUX,ANTHRACITE,INOX,VERRE,NOIR,SAC,GILET]=
+  Array.from({length:NB_FILS},(_,i)=>i);
 export function patron() {
   const pos=[], indices=[], teinte=[], os=[], poids=[];
   function point(x,y,z,fil,attache,lum=1) {
@@ -92,11 +93,11 @@ export function textile(palette) {
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.82});
   mat.onBeforeCompile=sh=>{
     sh.uniforms.nuancier={value:palette};
-    sh.vertexShader='uniform vec3 nuancier[13]; varying vec4 trame;\n'+sh.vertexShader.replace(
+    sh.vertexShader='uniform vec3 nuancier['+NB_FILS+']; varying vec4 trame;\n'+sh.vertexShader.replace(
       '#include <color_vertex>',`
         int matiere=int(color.r+.5);
         vColor=nuancier[matiere]*color.g;
-        trame=vec4(position, matiere<4 || matiere==6 || matiere==12 ? 1. : 0.);
+        trame=vec4(position, matiere<4 || matiere==6 || matiere>=12 ? 1. : 0.);
       `);
     // Relief fin attaché à l'étoffe au repos. Faire disparaître la trame
     // avant sa fréquence de Nyquist pour ne pas scintiller au mouvement.

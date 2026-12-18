@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import * as T from 'three';
 import {creerHeros} from '../src/lac/voyageurs/heros.js';
 import {vestiaire,choisirTenue} from '../src/lac/vestiaire.js';
+import {NB_FILS} from '../src/lac/voyageurs/patron.js';
 import {modeles} from '../src/lac/voyageurs/tenues.js';
 import {deriveNuages} from '../src/lac/clouds.js';
 
@@ -154,7 +155,7 @@ try {
         for(let i=0;i<n;i++){
           const w=A.skinWeight;
           assert.ok(Math.abs(w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i)-1)<1e-5);
-          assert.ok(A.color.getX(i)>=0 && A.color.getX(i)<13);
+          assert.ok(A.color.getX(i)>=0 && A.color.getX(i)<NB_FILS);
         }
       }
     }

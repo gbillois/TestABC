@@ -426,8 +426,13 @@ export function createPedalo({hull=0xf2f1ec, hood=0xc8202c, number=null, flag=fa
       pedal.position.x=.097;crank.add(pedal);g.add(crank);
       cranks.push([crank,pedal]);
     }
+    const appuis=g.userData.pedales=cranks.map(()=>({point:V(),angle:0}));
     g.userData.spin=phase=>cranks.forEach(([crank,pedal],i)=>{
-      crank.rotation.z=phase+(1-i)*Math.PI;pedal.rotation.z=-crank.rotation.z;
+      crank.rotation.z=phase+(1-i)*Math.PI;
+      const appui=appuis[i];
+      appui.point.copy(pedal.position).applyEuler(crank.rotation).add(crank.position);
+      appui.angle=.5+.321*Math.sin(crank.rotation.z);
+      pedal.rotation.z=appui.angle-crank.rotation.z;
     });
   }
   g.userData.size={halfL:H,halfW:B};

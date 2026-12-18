@@ -2,7 +2,7 @@
 // Les patrons utilisent les articulations des DEUX squelettes d'origine,
 // dont les proportions sont sensiblement différentes (bras, hanches).
 import {MathUtils} from 'three';
-import {patron,HAUT,BAS,ACCENT,PAN,PEAU,SEMELLE,TOILE,ANTHRACITE,INOX,NOIR,SAC} from './patron.js';
+import {patron,HAUT,BAS,ACCENT,PAN,PEAU,SEMELLE,TOILE,ANTHRACITE,INOX,NOIR,SAC,GILET} from './patron.js';
 const {smoothstep,lerp}=MathUtils;
 const {sin,cos,abs,max}=Math;
 const coupes={
@@ -25,7 +25,7 @@ const coupes={
   polaire:   {manche:1.98,col:true,zip:true,taille:1.03},
 };
 export const modeles=Object.keys(coupes);
-export function confection(H,modele,corpulence=1) {
+export function confection(H,modele,corpulence=1,flottaison=false) {
   const {P,J}=H;
   const {point,serie,ovale,galon,finir}=patron();
   const homme=H.nom==='aventurier', coupe=coupes[modele];
@@ -113,43 +113,59 @@ export function confection(H,modele,corpulence=1) {
       ovale(x,y,z+.004,.005,.005,.002,SEMELLE,os,1,7,4);
     }
   }
-  if(coupe.gilet) {
+  if(coupe.gilet||flottaison) {
     // Aide à la flottabilité courte à larges emmanchures. La mousse,
     // les sangles et la fermeture suivent les mêmes vertèbres que le
     // vêtement, y compris quand on se penche au-dessus d'une coque.
     const r=largeur*(.981+.88*(gabarit-1))+.023;
-    const y0=ceinture+.044, y1=yEpaule-.087;
+    const y0=ceinture+.059, y1=yEpaule-.087;
     const forme=(t,s,c,e=0)=>{
       const rx=r*(.971+.077*t)+e,rz=(.143+.022*t)*gabarit+e;
-      return [.003+s*rx,y0+(y1-y0)*t,-.008+c*rz];
+      // Dégager l'aisselle, échancrer le col à l'avant et remonter
+      // la mousse entre les omoplates. Les deux flancs restent souples.
+      const haut=smoothstep(t,.59,1.05);
+      const sommet=.067*max(0,-c)**2+.024*max(c,0)-.038*abs(s)**6;
+      const gonflant=.005*(.6*cos(10*s)+.4*sin(8*t+.6*s))*c*c;
+      return [.003+s*(rx-.01*haut*s*s),y0+(y1-y0)*t+haut*sommet,-.008+c*(rz+gonflant)];
     };
-    const fils=[[-.01,-.028],[0,-.004],[.025,0],[.24,0],[.5,0],[.72,0],[.918,0],[1,-.005],[1.028,-.021]];
-    serie(32,fils,([t,e],s,c)=>{
+    const fils=[[-.01,-.033],[0,-.008],[.025,0],[.151,.002],[.215,0],[.412,.004],
+      [.56,.001],[.612,-.001],[.672,.001],[.79,.004],[.922,.002],[.98,-.002],[1,-.011],[1.022,-.043]];
+    const n=40;
+    serie(n,fils,([t,e],s,c)=>{
       const [x,y,z]=forme(t,s,c,e);
-      point(x,y,z,abs(s)>.924?ANTHRACITE:PAN,dos(y),1-.26*abs(s)**6);
+      point(x,y,z,t<=0||t>=1||abs(s)>.906?ANTHRACITE:GILET,dos(y),1-.26*abs(s)**6);
     });
     for (const t of [.18,.617]) {
-      serie(32,[t-.064,t-.056,t+.055,t+.066],(f,s,c)=>{
-        const [x,y,z]=forme(f,s,c,.004);
-        point(x,y,z,NOIR,dos(y));
+      serie(n,[t-.065,t-.057,t+.055,t+.066],(f,s,c)=>{
+        const [x,y,z]=forme(f,s,c,abs(f-t)>.06?.003:.006);
+        point(x,y,z,NOIR,dos(y),abs(f-t)>.06?1.95:1);
       });
       const [,y,z]=forme(t,0,1,.005);
       ovale(.044,y,z-.002,.026,.018,.009,ANTHRACITE,dos(y),1.2,10,5);
       ovale(.043,y,z+.004,.009,.012,.005,INOX,dos(y),.81,8,4);
     }
-    galon(fils.slice(1,-1).map(([t])=>{
-      const [x,y,z]=forme(t,0,1,.004);
-      return [x,y,z,dos(y)];
-    }),.005,NOIR,J.Spine2);
+    for (const a of [0,.786,-.786,2.51,-2.51]){
+      galon(fils.slice(1,-1).map(([t,e])=>{
+        const [x,y,z]=forme(t,sin(a),cos(a),e+.001);
+        return [x,y,z,dos(y)];
+      }),a?.0018:.006,a?GILET:NOIR,J.Spine2,5,a?.61:.91);
+    }
+    // Patte de fermeture et boucle de suspension au milieu du dos.
+    const [,yf,zf]=forme(.947,0,1,.006);
+    ovale(.003,yf,zf,.007,.015,.003,INOX,dos(yf),.73,8,5);
+    galon([[-.049,y1+.045,-.155],[-.038,y1+.063,-.181],[.043,y1+.063,-.181],[.055,y1+.045,-.155]],
+      .007,ANTHRACITE,J.Spine2);
     for(const s of [-1,1]) {
-      const x=.003+s*largeur*.592;
+      const x=.003+s*largeur*.565;
       // Bretelles rembourrées de section ovale et pattes réfléchissantes.
-      serie(14,[[y1-.045,.122],[y1+.011,.12],[y1+.102,.077],[yCol+.016,.009],
-        [yCol+.014,-.054],[y1+.088,-.102],[y1,-.14],[y1-.038,-.135]],([y,z],u,w,a,j)=>{
+      serie(16,[[y1-.04,.119],[y1+.007,.119],[y1+.026,.116],[y1+.029,.115],[y1+.076,.097],
+        [y1+.079,.096],[y1+.102,.077],[yCol+.009,.034],[yCol+.016,.009],
+        [yCol+.014,-.054],[yCol+.003,-.08],[y1+.086,-.117],[y1+.036,-.139],[y1-.03,-.131]],([y,z],u,w)=>{
         const angle=Math.atan2(y-y1,z);
-        point(x+.034*u,y+.019*w*sin(angle),z+.02*w*cos(angle),y>yEpaule+.034?ANTHRACITE:PAN,dos(y));
+        const reflechissant=z>0&&y>=y1+.029&&y<=y1+.076&&w>.58;
+        const fil=abs(u)>.975||y>yEpaule+.034?ANTHRACITE:reflechissant?SEMELLE:GILET;
+        point(x+.039*u,y+.019*w*sin(angle),z+.02*w*cos(angle),fil,dos(y),reflechissant?.9:1);
       });
-      ovale(x,y1+.052,.122,.021,.027,.007,INOX,J.Spine2,1.3,10,5,-.51);
     }
   }
   if(capuche){
