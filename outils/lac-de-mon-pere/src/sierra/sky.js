@@ -137,8 +137,9 @@ const fragmentShader=/* glsl */`
   uniform vec3 lightDir,solar;
   uniform float clock,warm,storm,haze,gain,cirrusAmount,puff,cover,cloudScale,desat,night;
   uniform vec3 moonDir,moonColor;
-  uniform sampler2D weather,scattering,cloudLut;
-  uniform vec2 cloudOffset;
+  uniform sampler2D weather,scattering,cloudLut,cloudNext;
+  uniform vec2 cloudOffset,cloudNextOffset,voile;
+  uniform float cloudMix;
   uniform float mist;
   uniform vec4 cloudLook;
 
@@ -146,6 +147,18 @@ const fragmentShader=/* glsl */`
   float phase(float mu,float g) {
     float t=1.+g*g-2.*g*mu;
     return .07957747*(1.-g*g)*inversesqrt(t*t*t);
+  }
+
+  // Ne jamais étirer l'hémisphère selon la distance totale parcourue.
+  // Les deux relevés du volume utilisent la même position instantanée.
+  // Ramener la dérivée d'azimut sur le petit arc au passage de ±pi.
+  vec4 nuages(sampler2D carte,vec3 d,vec2 offset) {
+    vec3 dir=normalize(d+vec3(offset.x,0.,offset.y)*max(0.,d.y));
+    vec2 polar=vec2(.5+atan(dir.z,dir.x)*.15915494,asin(clamp(dir.y,0.,1.))*.63661977);
+    vec2 dx=dFdx(polar),dy=dFdy(polar);
+    dx.x-=floor(dx.x+.5);
+    dy.x-=floor(dy.x+.5);
+    return textureGrad(carte,polar,dx,dy);
   }
 
   void main() {
@@ -187,7 +200,7 @@ const fragmentShader=/* glsl */`
 
     float range=1.97/(h+sqrt(h*h+.0032));
     vec2 horizontal=d.xz*range;
-    vec2 wind=vec2(.00054,.00008)*clock;
+    vec2 wind=voile;
     ${cloudBase}
     base=(base-.5)*cloudScale+.5; // taille des nuages (Le lac de mon père)
     // Shear the thin high veil across the slower lower layer.
@@ -200,9 +213,8 @@ const fragmentShader=/* glsl */`
          *smoothstep(.08,.42,h)*(1.-.85*storm);
 
     float coverage=0.;
-    vec3 advect=normalize(d+vec3(cloudOffset.x,0.,cloudOffset.y)*h);
-    vec2 polar=vec2(.5+atan(advect.z,advect.x)*.15915494,asin(clamp(advect.y,0.,1.))*.63661977);
-    vec4 v=textureLod(cloudLut,polar,0.);
+    vec4 v=nuages(cloudLut,d,cloudOffset);
+    if(cloudMix>0.) v=mix(v,nuages(cloudNext,d,cloudNextOffset),cloudMix);
     float st=cloudLook.x;
     float glow=1.-.93*storm;
     float disk=smoothstep(.999976,.999994,mu);

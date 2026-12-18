@@ -1,6 +1,6 @@
 // Cumulus et stratocumulus volumétriques. Le champ 3D est périodique.
-// On intègre l'épaisseur optique sur l'hémisphère seulement quand la météo
-// ou le soleil change. Le reflet et le ciel consultent la même table angulaire.
+// Calcul de l'épaisseur optique autour du promeneur, commun au reflet et
+// au ciel. Les deux hémisphères successifs regardent le même volume 3D.
 import * as T from 'three';
 
 function field(n) {
@@ -40,6 +40,7 @@ const volume = /* glsl */`
   precision highp sampler3D;
   uniform sampler3D cloudNoise;
   uniform vec3 light;
+  uniform vec2 origine;
   uniform vec4 cloud; // seuil, échelle, hauteur du nuage, proportion de stratus
   varying vec2 coord;
 
@@ -66,6 +67,7 @@ const volume = /* glsl */`
     float stepLen=cloud.z/(rd.y*float(STEPS));
     float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
     vec3 p=rd*(1./rd.y+(.39+jitter*.22)*stepLen);
+    p.xz+=origine;
     float trans=1.,lum=0.,elev=0.,thin=0.;
     for(int i=0;i<STEPS;i++){
       float rho=sampleCloud(p);
@@ -89,12 +91,37 @@ const volume = /* glsl */`
   }
 `;
 
+// Les rafales du lac sont échantillonnées deux fois par seconde. Intégrer la
+// vitesse filtrée, jamais la vitesse instantanée multipliée par l'âge du jeu.
+// Solution exacte de dv/dt = (vent-v)/tau sur le pas de simulation.
+export function deriveNuages() {
+  const vitesse=new T.Vector2(), deplacement=new T.Vector2(), ecart=new T.Vector2();
+  let precedent;
+  function avancer(temps,vent) {
+    if(precedent===undefined) vitesse.copy(vent);
+    const dt=Math.max(0,temps-(precedent??temps));
+    precedent=temps;
+    if(!dt)return 0;
+    const tau=1.6, gain=-Math.expm1(-dt/tau);
+    ecart.subVectors(vent,vitesse);
+    deplacement.addScaledVector(vent,dt).addScaledVector(ecart,-tau*gain);
+    vitesse.addScaledVector(ecart,gain);
+    return dt;
+  }
+  return {avancer,vitesse,deplacement};
+}
+
 export function createClouds(renderer, sky, low) {
   const size=low?1536:4096;
-  const target=new T.WebGLRenderTarget(size,size/4,{depthBuffer:false,wrapS:T.RepeatWrapping});
+  const hemi=()=>({
+    target:new T.WebGLRenderTarget(size,size/4,{depthBuffer:false,wrapS:T.RepeatWrapping,
+      minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true}),
+    origine:new T.Vector2(),
+  });
+  let actif=hemi(), suivant=hemi();
   const uniforms={
     cloudNoise:{value:field(low?64:128)},light:{value:new T.Vector3()},
-    cloud:{value:new T.Vector4()}
+    cloud:{value:new T.Vector4()},origine:{value:new T.Vector2()}
   };
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,defines:{STEPS:low?24:60},depthTest:false,depthWrite:false,
@@ -104,23 +131,71 @@ export function createClouds(renderer, sky, low) {
   quad.frustumCulled=false;
   const ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const u=sky.material.uniforms;
-  Object.assign(u,{mist:{value:0},cloudLut:{value:target.texture},cloudOffset:{value:new T.Vector2()},cloudLook:{value:new T.Vector4()}});
-  let previous=null;
+  Object.assign(u,{mist:{value:0},cloudLut:{value:actif.target.texture},cloudOffset:{value:new T.Vector2()},
+    cloudNext:{value:actif.target.texture},cloudNextOffset:{value:new T.Vector2()},cloudMix:{value:0},
+    voile:{value:new T.Vector2()},cloudLook:{value:new T.Vector4()}});
+  const position=new T.Vector2(), derive=deriveNuages(), hauteur=1150;
+  let previous=null, ligne=-1, fondu=0;
+  // Répartir le lancer de rayons sur plusieurs images. La table en cours
+  // reste invisible jusqu'à la fin, y compris ses niveaux de filtrage.
+  function calcul({target,origine},debut,fin) {
+    const saved=renderer.getRenderTarget();
+    uniforms.origine.value.copy(origine);
+    renderer.initRenderTarget(target);
+    target.scissorTest=true;
+    target.scissor.set(0,debut,size,fin-debut);
+    target.texture.generateMipmaps=fin===target.height;
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(quad,ortho);
+    } finally {
+      renderer.setRenderTarget(saved);
+    }
+  }
   function update(p,camera,time,wind) {
+    if (!camera)return;
+    const dt=derive.avancer(time,wind);
+    position.set(camera.position.x,camera.position.z).sub(derive.deplacement).multiplyScalar(1/hauteur);
+    u.voile.value.copy(derive.deplacement).multiplyScalar(-1/7800);
     const st=p.stratus??0;
     const c=uniforms.cloud.value;
     const sun=u.lightDir.value;
-    // Un seul calcul pour les deux caméras, y compris après un changement d'heure.
-    if(previous!==p || uniforms.light.value.distanceToSquared(sun)>.0001){
+    const distance=position.distanceTo(actif.origine);
+    if(previous!==p || uniforms.light.value.distanceToSquared(sun)>.0001 || distance>.62){
+      // Nouvelle météo ou téléportation à l'autre bout du lac.
       previous=p;
       uniforms.light.value.copy(sun);
       const threshold=p.threshold??(p.cumulus ? .642-.128*p.cumCover:.653);
       c.set(threshold,1.05/(p.cumSize??1),.83*(p.cumTall??1),st);
       u.cloudLook.value.set(st,p.brightness??1.19,p.neutral??.5,p.stratusTexture??1);
-      const saved=renderer.getRenderTarget();
-      renderer.setRenderTarget(target);renderer.render(quad,ortho);renderer.setRenderTarget(saved);
+      actif.origine.copy(position);
+      calcul(actif,0,actif.target.height);
+      ligne=-1; fondu=0;
+    } else if(dt>0) {
+      // Recentrer avant que la projection oblique ne puisse aplatir les
+      // nuages. L'anticipation ne change ni leur position ni leur vitesse.
+      if(ligne<0 && distance>.115){
+        suivant.origine.copy(position).addScaledVector(derive.vitesse,-4/hauteur);
+        ligne=0;
+      }
+      if(ligne>=0 && ligne<suivant.target.height) {
+        const fin=Math.min(ligne+(low?6:8),suivant.target.height);
+        calcul(suivant,ligne,fin);
+        ligne=fin;
+      } else if(ligne===suivant.target.height) {
+        fondu=Math.min(1,fondu+dt/2.5);
+        if(fondu===1){
+          [actif,suivant]=[suivant,actif];
+          ligne=-1; fondu=0;
+        }
+      }
     }
-    if(camera)u.cloudOffset.value.set(camera.position.x-wind.x*time,camera.position.z-wind.y*time).multiplyScalar(1/1150);
+    const distanceBase=1/(1+.24*c.z);
+    u.cloudLut.value=actif.target.texture;
+    u.cloudNext.value=(fondu>0?suivant:actif).target.texture;
+    u.cloudMix.value=fondu*fondu*(3-2*fondu);
+    u.cloudOffset.value.subVectors(position,actif.origine).multiplyScalar(distanceBase);
+    u.cloudNextOffset.value.subVectors(position,suivant.origine).multiplyScalar(distanceBase);
   }
   return {update};
 }

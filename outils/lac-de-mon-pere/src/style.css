@@ -486,3 +486,18 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 /* (le petit bouton « Carte et parcours » en haut à droite est retiré : la carte s'ouvre par le gros bouton CARTE ; il passait
    sous l'indicateur du vent en bateau) */
 #atlas #chartOpen { display: none !important; }
+
+/* ---------- NAVIGATION : le tableau de bord du bas est retiré ; ses infos s'affichent à droite, sous le vent, au bouton ---------- */
+#hud { display: none !important; }
+#simpleBarre #sNav { display: none; }
+#simpleBarre.abord:not(.tour) #sNav { display: flex; }
+#simpleBarre #sNav[aria-pressed="true"] { background: #1d3a66; box-shadow: 0 0 0 4px #ffd84a inset; }
+#navInfos { margin-top: 10px; gap: 10px; text-align: left; }
+#navInfos[hidden] { display: none; }
+#navInfos > div { display: flex; flex-direction: column; }
+#navInfos > div[hidden] { display: none; }
+#navInfos small { font-size: clamp(13px, 1vw, 17px); font-weight: 600; color: #cfd8e6; }
+#ventIndicateur #navInfos b { font-size: clamp(20px, 1.7vw, 30px); color: #fff; }
+#ventIndicateur #navInfos b.mot { font-size: clamp(18px, 1.4vw, 24px); color: #ffd84a; }
+#navInfos span { font-size: clamp(14px, 1.1vw, 18px); font-weight: 600; }
+@media (max-width: 1400px) { #simpleBarre .gros { min-width: 104px; padding: 10px 12px; } #simpleBarre { gap: 8px; } }

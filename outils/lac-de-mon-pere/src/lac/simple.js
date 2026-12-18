@@ -356,10 +356,23 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   const barre = document.createElement('div');
   barre.id = 'simpleBarre';
   // (RENTRER, ex-PONTON, rejoint la barre : MAISON, FENÊTRE et PONTON ne sont plus dans la colonne, ils sont dans ALLER VERS)
-  barre.append($('sGauche'), $('sAvant'), $('sFrein'), $('sDroite'), $('sVue'), $('sPonton'));
+  // NAVIGATION (à côté de RENTRER, en bateau) : montre ou cache les infos de route sous l'indicateur du vent, à droite.
+  const bNav = document.createElement('button');
+  bNav.id = 'sNav'; bNav.className = 'gros barre'; bNav.setAttribute('aria-pressed', 'false');
+  bNav.setAttribute('aria-label', 'Infos de navigation');
+  bNav.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/><path d="M15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5z"/></svg><span>Navigation</span>';
+  barre.append($('sGauche'), $('sAvant'), $('sFrein'), $('sDroite'), $('sVue'), bNav, $('sPonton'));
   document.body.append(barre);
   maintenu($('sFrein'), 'forward', -1);
   $('sVue').onclick = e => { e.currentTarget.blur(); if (autour?.actif) dire(autour.basculerVue() === 'yeux' ? 'Vue dans les yeux.' : 'Vue de derrière.'); else if (boat.current) $('changeView')?.click(); };
+  let navOuverte = false;
+  bNav.onclick = e => {
+    e.currentTarget.blur();
+    navOuverte = !navOuverte;
+    bNav.setAttribute('aria-pressed', String(navOuverte));
+    ventIndicateur();
+    dire(navOuverte ? 'Vous allez à ' + $('niVitesse').textContent + ', ' + $('niCap').textContent.toLowerCase() + '.' : 'Infos de navigation cachées.');
+  };
   maintenu($('sGauche'), 'turn', -1);
   maintenu($('sDroite'), 'turn', 1);
   maintenu($('sAvant'), 'forward', 1);
@@ -381,7 +394,13 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
       <g fill="#cfd8e6" font: ><text y="-40" text-anchor="middle" font-size="12" font-weight="800" fill="#ffd84a">AVANT</text></g>
       <path d="M0-22 C9-12 9 12 6 22 H-6 C-9 12 -9-12 0-22Z" fill="#f4f4ee"/>
       <g id="viFleche"><path d="M0-56 L13-30 L5-30 L5-6 L-5-6 L-5-30 L-13-30Z" fill="#ffd84a" stroke="#0b1d3a" stroke-width="2" transform="rotate(180 0 -31)"/></g>
-    </svg><div class="txt"><b id="viDir"></b><span id="viForce"></span></div>`;
+    </svg><div class="txt"><b id="viDir"></b><span id="viForce"></span></div>
+    <div id="navInfos" class="txt" hidden>
+      <div><small>Vitesse</small><b id="niVitesse"></b></div>
+      <div><small id="niCapDeg"></small><b id="niCap"></b></div>
+      <div id="niVentLigne"><small id="niVentNom"></small><b id="niVent"></b></div>
+      <div><b id="niAllure" class="mot"></b><span id="niDetail"></span></div>
+    </div>`;
   document.body.append(vi);
   const NOMS_DIR = ['du nord', 'du nord-est', "de l'est", 'du sud-est', 'du sud', 'du sud-ouest', "de l'ouest", 'du nord-ouest'];
   const NOMS_BF = ['calme', 'très légère brise', 'légère brise', 'petite brise', 'jolie brise', 'bonne brise', 'vent frais'];
@@ -396,7 +415,21 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
     $('viDir').textContent = 'Vent ' + NOMS_DIR[Math.round(((from % 360) + 360) % 360 / 45) % 8];
     const bf = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9].findIndex(v => U < v);
     $('viForce').textContent = 'Force ' + (bf < 0 ? 6 : bf) + ' · ' + NOMS_BF[bf < 0 ? 6 : bf] + ' · ' + Math.round(U * 1.944) + ' nœuds';
+    // Infos de route (seulement ce qui n'est pas déjà à l'écran : la direction et la force du vent sont juste au-dessus) ;
+    // on reprend les valeurs du tableau de bord, qui reste caché.
+    $('navInfos').hidden = !navOuverte;
+    if (!navOuverte) return;
+    const voile = boat.current.type === 'voile', h = ((boat.state.heading ?? 0) % 360 + 360) % 360;
+    $('niVitesse').textContent = $('hudSpeed').textContent + ' nœuds';
+    $('niCapDeg').textContent = 'Cap ' + $('hudCap').textContent;
+    $('niCap').textContent = 'Vers ' + NOMS_VERS[Math.round(h / 45) % 8];
+    $('niVentLigne').hidden = !voile;
+    $('niVentNom').textContent = 'Vent sur le bateau';
+    $('niVent').textContent = $('hudWind').textContent.replace(' nd', ' nœuds');
+    $('niAllure').textContent = $('hudAllure').textContent;
+    $('niDetail').textContent = $('hudSheet').textContent.replace(/ · [↑↓] \S+$/, '');
   }
+  const NOMS_VERS = ['le nord', 'le nord-est', "l'est", 'le sud-est', 'le sud', 'le sud-ouest', "l'ouest", 'le nord-ouest'];
   // La voix lit le bouton survolé (ou atteint au clavier) : tuiles des écrans, colonne de gauche, barre du bas
   let luDernier = '', luQuand = 0, luMinuteur = 0;
   const lireBouton = e => {
