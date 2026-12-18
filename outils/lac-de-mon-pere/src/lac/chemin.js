@@ -132,7 +132,7 @@ export function createChemin(g) {
   for (let i=0; i<N; i++) {
     const j = (i+1)%N;
     // Le tablier, l'aire et la cour sont déjà modélisés.
-    const draw = i<332 || (i>=336 && i<827) || i>=848;
+    const draw = i<333 || (i>=335 && i<827) || i>=848;
     segment(TOUR[2*i],TOUR[2*i+1],TOUR[2*j],TOUR[2*j+1],largeur[i],largeur[j],draw);
   }
   for (const [width,line,profil] of acces) for (let i=1;i<line.length;i++)

@@ -229,6 +229,7 @@ export function createControls(camera, dom, data, water, boat) {
     if (s.mode!=='pied') passerelle=0;
     else if (!passerelle && data.dansBassin(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
     const canWalk=(x,z)=>{
+      if(data.gardePont?.(x,z)) return false;
       if (deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
       const niveau=niveauPasserelle(x,z,passerelle);
       // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée

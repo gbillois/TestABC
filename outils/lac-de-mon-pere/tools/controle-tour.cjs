@@ -154,6 +154,16 @@ function promenade({itineraires,testsEau,passerelles}) {
   };
 
   const tour=[];
+  // Marcher perpendiculairement à la passerelle, de chaque côté.
+  for(const signe of [-1,1]){
+    placer(775.8,341);
+    s.heading=signe*90+Math.atan2(1.6,17)*180/Math.PI;
+    a.keys.add('KeyW');
+    for(let i=0;i<38;i++)a.update(1/40);
+    a.stop();
+    const r=Math.hypot(s.x-775.8,s.z-341);
+    verifier(r>.81&&r<1.035&&d.pontAt(s.x,s.z)!=null,'Garde-corps franchi',s.x,s.z);
+  }
   let min=Infinity;
   for(let i=0;i<c.N;i++) {
     tour.push([c.X[i],c.Z[i]]);
