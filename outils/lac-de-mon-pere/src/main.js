@@ -271,7 +271,7 @@ async function start() {
   const garage = createGarage(data); scene.add(garage.group);
   // les oiseaux s'écartent du personnage (ou du bateau), pas de la caméra ; rien en vue aérienne (fauna.js)
   fauna.derangeur = () => { const m = controls.state.mode; return m === 'vol' ? null : boat.current ? boat.state : m === 'autour' ? camera.position : controls.state; };
-  const simple=simpleUI({controls,boat,instruments,autour,weather,garage});
+  const simple=simpleUI({controls,boat,instruments,autour,weather,garage,data});
   // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
   const joueur = createJoueur({scene, camera, controls, data});
   const vueTiers = () => { joueur.tiers = VUES_TIERS.has($('view').value); };

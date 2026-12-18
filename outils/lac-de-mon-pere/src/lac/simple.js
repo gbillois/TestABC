@@ -2,7 +2,7 @@
 // annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
 import {vessels} from './fleet.js';
-import {pier, berth} from './dock.js';
+import {pier, berth, deckAt} from './dock.js';
 import {accesClub, accesPonton} from './chemin.js';
 import {portillon} from './impasse.js';
 
@@ -41,7 +41,7 @@ const LIEUX = [
 const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
-export function simpleUI({controls, boat, instruments, autour, weather, garage}) {
+export function simpleUI({controls, boat, instruments, autour, weather, garage, data}) {
   const c = controls.state;
   let walk = null;
 
@@ -442,12 +442,36 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage})
   bAction.onclick = e => {
     e.currentTarget.blur();
     if (!action) return;
+    if (action.debarquer) {
+      const L = action.debarquer, h = boat.state.heading ?? 0;
+      boat.disembarkHere();
+      controls.go({mode: 'pied', x: L.x, z: L.z, heading: h, pitch: -5, fov: 60});
+      instruments.refresh();
+      dire('Vous avez débarqué. Le bateau reste ici : MONTER À BORD pour repartir.');
+      return;
+    }
     if (action.bateau) { $('board')?.click(); dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.'); }
     else { stop(); autour?.demarrer(action.type); dire((action.type === 'vtt' ? 'À vélo' : 'En Rosalie') + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
   };
+  // Où poser le pied en descendant du bateau : un ponton (planches) à moins de 4,6 m ; avec la Louisette, aussi la rive.
+  let lieuT = 0, lieu = null;
+  function lieuDebarquer() {
+    const s = boat.state, lou = boat.current?.id === 'lou';
+    for (let r = 1; r <= 4.6; r += .4) for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+      if (deckAt(x, z) != null || data?.pontAt?.(x, z) != null) return {x, z};
+      if (lou && data && data.heightAt(x, z) > .08 && !data.inBuilding?.(x, z)) return {x, z};
+    }
+    return null;
+  }
   function majAction() {
     let a = null;
-    if (c.mode === 'pied' && !boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
+    if (boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
+      const t = performance.now();
+      if (t - lieuT > 200) { lieuT = t; lieu = lieuDebarquer(); }
+      if (lieu) a = {debarquer: lieu, texte: 'Débarquer'};
+    } else lieu = null;
+    if (!a && c.mode === 'pied' && !boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
       if ($('dock') && !$('dock').hidden) {
         a = {bateau: true, texte: 'Monter à bord'};
       } else {
