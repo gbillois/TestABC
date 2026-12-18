@@ -2,6 +2,7 @@
 // annonce chaque action, une marche guidée de la maison bleue jusqu'au ponton de la base de voile et, à bord, de gros
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
 import {BRISES, degres, forceVent, gisement, noeuds, secteur} from './vent-voile.js';
+import {lireHeure} from './horloge.js';
 import {COMPASS, BEAUFORT} from './weather.js';
 import {vessels,PAS_DEBARQUEMENT} from './fleet.js';
 import {pier, berth, deckAt} from './dock.js';
@@ -335,7 +336,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const TYPES = [['Établi', 'etabli'], ['À risées', 'risees'], ['Rafaleux', 'rafaleux'], ['Oscillant', 'oscillant']];
   const proche = (liste, v, f) => liste.reduce((a, x) => Math.abs(f(x) - v) < Math.abs(f(a) - v) ? x : a);
   const ecranMeteo = () => {
-    const mois = +valeurDe('date').slice(5, 7), h = proche(HEURES, +valeurDe('hour'), x => +x[1]);
+    const mois = +valeurDe('date').slice(5, 7), h = proche(HEURES, +valeurDe('hour')<5?23:+valeurDe('hour'), x => +x[1]);
     return {titre: 'Météo', moitie: true, phrase: 'Météo. La saison, le temps, l\'heure. Le paysage change à gauche.', lignes: [
       {titre: 'Saison', choix: SAISONS.map(([label, v, m]) => ({label, actif: m.includes(mois), action: () => regle('date', v)}))},
       {titre: 'Temps', choix: TEMPS.map(([label, v]) => ({label, actif: valeurDe('sky') === v, action: () => regle('sky', v)}))},
@@ -348,7 +349,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const METEO = [
     {nom: 'Saison', liste: SAISONS, actuel: () => { const m = +valeurDe('date').slice(5, 7); return SAISONS.findIndex(x => x[2].includes(m)); }, mettre: x => regle('date', x[1])},
     {nom: 'Temps', liste: TEMPS, actuel: () => TEMPS.findIndex(x => x[1] === valeurDe('sky')), mettre: x => regle('sky', x[1])},
-    {nom: 'Heure', liste: HEURES, actuel: () => HEURES.indexOf(proche(HEURES, +valeurDe('hour'), x => +x[1])), mettre: x => regle('hour', x[1])}];
+    {nom: 'Heure', liste: HEURES, actuel: () => HEURES.indexOf(proche(HEURES, +valeurDe('hour')<5?23:+valeurDe('hour'), x => +x[1])), mettre: x => regle('hour', x[1])}];
   for (const m of METEO) {
     const b = document.createElement('button');
     b.className = 'gros';
@@ -361,8 +362,26 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     };
     m.b = b; mb.append(b);
   }
+  const horloge=document.createElement('button');
+  horloge.id='sHorloge';horloge.className='gros';
+  horloge.innerHTML='<small></small><b></b>';
+  horloge.onclick=()=>{
+    horloge.blur();
+    weather.tempsReel=!weather.tempsReel;
+    majMeteo();
+    dire(weather.tempsReel?'Le temps reprend à vitesse réelle.':"L'heure est figée.");
+  };
+  mb.append(horloge);
+  let minuteAffichee=-1;
   document.body.append(mb);
   function majMeteo() {
+    const reel=weather.tempsReel;
+    minuteAffichee=Math.floor(weather.state.hours*60);
+    horloge.firstElementChild.textContent=reel?'Temps réel':'Heure fixe';
+    horloge.lastElementChild.textContent=lireHeure(weather.state.hours);
+    horloge.setAttribute('aria-pressed',String(reel));
+    horloge.dataset.dire=reel?"Figer l'heure.":"Reprendre le temps réel.";
+    horloge.title=horloge.dataset.dire;
     for (const m of METEO) {
       const v = m.liste[Math.max(0, m.actuel())][0];
       m.b.lastElementChild.textContent = v;
@@ -464,6 +483,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     e.currentTarget.blur();
     navOuverte = !navOuverte;
     bNav.setAttribute('aria-pressed', String(navOuverte));
+    if(!mb.hidden&&minuteAffichee!==Math.floor(weather.state.hours*60))majMeteo();
     ventIndicateur();
     dire(navOuverte ? 'Vous allez à ' + $('niVitesse').textContent + ', ' + $('niCap').textContent.toLowerCase() + '.' : 'Infos de navigation cachées.');
   };
@@ -615,6 +635,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   document.addEventListener('focusin', lireBouton);
   // Marche guidée : 1,3 m/s, le regard tourne doucement vers le point suivant ; une flèche du clavier l'interrompt.
   function update(dt) {
+    if(!mb.hidden&&minuteAffichee!==Math.floor(weather.state.hours*60))majMeteo();
     ventIndicateur();
     majAction();
     garage?.cacher(autour?.actif ? autour.etat.type : null);

@@ -90,7 +90,10 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
     const epaule=smoothstep(y,yEpaule-.16,yEpaule-.016)*smoothstep(abs(s),.52,.917);
     const ajustement=homme?1-(polaire?.095:.068)*smoothstep(y,yBas,yEpaule-.12):1;
     const x=.003+s*large*largeur*(1-creux)*lerp(volume,1,aisselle*.84)*(1-.169*epaule)*ajustement;
-    const yy=y-bord*devant*devant*(degage?.023:col||capuche?.012:.049)+.003*cos(3*a)*(1-bord)-.002*epaule;
+    // La couture de la polaire repose sur la clavicule. Relever son
+    // extrémité sans élargir le torse ni déplacer les articulations.
+    const rehausse=polaire?.0135*epaule:0;
+    const yy=y-bord*devant*devant*(degage?.023:col||capuche?.012:.049)+.003*cos(3*a)*(1-bord)-.002*epaule+rehausse;
     const poitrine=homme?0:.027*smoothstep(y,yEpaule-.21,yEpaule-.105)*(1-smoothstep(y,yEpaule-.09,yEpaule+.017));
     // Élargir la découpe vers le haut du dos et le pectoral pour
     // répartir la rotation du bras sans pincer la couture latérale.
@@ -262,7 +265,8 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
         const teinte=fil===HAUT&&panneau&&t<.29?PAN:fil;
         const raccord=1-smoothstep(t,-.012,.36);
         const penombre=.114*max(0,-ct)*(1-smoothstep(t,.06,.379));
-        const i=point(x,y+ct*ry-(.016+.011*max(0,ct))*raccord,z+s*st*rz*(.99+.06*raccord)+.015*raccord,
+        const teteManche=polaire?.0145*max(0,ct):0;
+        const i=point(x,y+ct*ry-(.016+.011*max(0,ct)-teteManche)*raccord,z+s*st*rz*(.99+.06*raccord)+.015*raccord,
           teinte,attache,clair+replis*3.45-penombre);
         if(debut==null)debut=i;
       });

@@ -1,3 +1,4 @@
+import {avancerHeure,lireHeure} from './lac/horloge.js';
 import {creerOmbrage} from './lac/ombrage.js';
 import {champDuLac,petitsObjets} from './lac/champ.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
@@ -291,7 +292,7 @@ async function start() {
   // Départ par défaut : sur le ponton de la base, face à la Motte (demande du propriétaire).
   const first = views.find(v => v.id === params.get('view')) || views.find(v => v.id === 'bord') || views[0];
   const baseExposure = {value: 1};
-  setupUI({views, controls, weather, water, first, renderer, baseExposure, audio});
+  const horloge=setupUI({views, controls, weather, water, first, renderer, baseExposure, audio});
   controls.go(first);
   $('view').value = first.id;
 
@@ -419,12 +420,16 @@ async function start() {
   }
   ajusterTaille();
   const clock = new T.Clock();
+  let enJeu=false;
+  document.addEventListener('visibilitychange',()=>clock.getDelta());
   let time = 0, hudClock = 0, etaitABord = false;
   function frame() {
     renderer.info.reset();
     perf.debut();
     ajusterTaille();
-    const dt = Math.min(chart.paused?0:.1, clock.getDelta());
+    const duree=clock.getDelta();
+    if(enJeu&&!chart.paused&&!document.hidden)horloge(duree);
+    const dt = Math.min(chart.paused?0:.1, duree);
     time += dt;
     vent(dt);
     perf.t('simple', () => simple.update(dt));
@@ -561,6 +566,7 @@ async function start() {
     audio.start?.();
     window.lacPartir?.();
   }
+  enJeu=true;clock.getDelta();
   $('loading').classList.add('done');
   $('panel').hidden = false;
   // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
@@ -609,7 +615,10 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
   if (params.get('from')) $('windFrom').value = params.get('from');
   if (params.get('secchi')) $('secchi').value = params.get('secchi');
 
-  const fmt = h => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+  const fmt = lireHeure;
+  // Un lien d'éclairage (?h=...) doit rester reproductible.
+  weather.tempsReel=!params.has('h');
+  let heureLue='',derniereMinute=-1;
   const ventLac=brise(water,weather);
   vent=ventLac.avancer;
   function apply() {
@@ -618,8 +627,9 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     const hour = $('hour');
     // Toute la journée et la nuit (clair de lune, lumières de la ville).
     hour.min = 0;
-    hour.max = 23.99;
-    const h = Math.min(+hour.max, Math.max(+hour.min, +hour.value));
+    hour.max = 23.999;
+    const h=hour.value===heureLue?weather.state.hours:+hour.value;
+    heureLue=hour.value;
     $('hourText').textContent = fmt(h);
     weather.set({year: y, month: m - 1, day: d, hours: h, sky: $('sky').value});
     const s = weather.state.solar;
@@ -639,7 +649,22 @@ function setupUI({views, controls, weather, water, first, renderer, baseExposure
     $('fold').setAttribute('aria-expanded',String(!folded));
     $('fold').blur();
   };
-  barre(apply, audio);
+  const legendes=barre(apply, audio);
+  return secondes=>{
+    if(!weather.tempsReel)return;
+    const s=weather.state,jour=s.day;
+    avancerHeure(s,secondes);
+    if(jour!==s.day){
+      $('date').value=[s.year,String(s.month+1).padStart(2,'0'),String(s.day).padStart(2,'0')].join('-');
+    }
+    const minute=Math.floor(s.hours*60);
+    if(minute===derniereMinute)return;
+    derniereMinute=minute;
+    $('hourText').textContent=lireHeure(s.hours);
+    $('hour').value=s.hours;
+    heureLue=$('hour').value;
+    legendes();
+  };
 
 }
 
@@ -704,6 +729,7 @@ function barre(apply, audio) {
     const avant = audio.onchange;
     audio.onchange = on => { avant?.(on); son(on); };
   } else $('bSon').hidden = true;
+  return legendes;
 }
 
 start().catch(err => {
