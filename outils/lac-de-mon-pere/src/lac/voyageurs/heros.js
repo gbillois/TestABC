@@ -11,6 +11,7 @@
 // La taille suit le bateau : 1 dans le kayak et le canot (le héros mesure 1,70 m, comme les personnages de Sierra), une figurine dans le
 // bateau de papier (`echelle`).
 import * as T from 'three';
+import {cadence,pose} from './foulee.js';
 
 const donnees = new Map(), textures = new Map();
 // le fichier du héros : en-tête, tableaux, maillage (sans la peinture, lue à part : un héros peut prêter ses mouvements sans sa peinture)
@@ -159,36 +160,31 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   // et reporté sur ses os par le calcul : chaque os est d'abord aligné sur la direction du même os de l'aventurier au repos
   // (bras en A ou en T, jambes un peu plus longues), puis tourne comme lui ; le bassin monte à proportion des hanches.
   const MV = mouvements ? await preparerMouvements(nom, h, X, P, dossier) : null;
-  const W = { repos: 1, marche: 0, course: 0 }, cumul = new Float32Array(n * 4), qt = new T.Quaternion(), hc = V();
+  const pas = MV && cadence(MV), cumul = new Float32Array(n * 4), qt = new T.Quaternion(), hc = V();
   let souffle = 0;
   const lisse = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function ajouterImage(c, f, w) {
-    const N = c.images, i0 = Math.floor(f), u = f - i0, a = c.boucle ? ((i0 % N) + N) % N : Math.min(N - 1, Math.max(0, i0)), b = c.boucle ? (a + 1) % N : Math.min(N - 1, a + 1), D = c.D;
-    for (let m = 0; m < n; m++) {
-      if (!c.present[m]) continue;
-      const ia = (a * n + m) * 4, ib = (b * n + m) * 4, im = m * 4;
-      const sg = D[ia] * D[ib] + D[ia + 1] * D[ib + 1] + D[ia + 2] * D[ib + 2] + D[ia + 3] * D[ib + 3] < 0 ? -u : u;
-      let x = D[ia] * (1 - u) + D[ib] * sg, y = D[ia + 1] * (1 - u) + D[ib + 1] * sg, z = D[ia + 2] * (1 - u) + D[ib + 2] * sg, ww = D[ia + 3] * (1 - u) + D[ib + 3] * sg;
-      const s2 = x * cumul[im] + y * cumul[im + 1] + z * cumul[im + 2] + ww * cumul[im + 3] < 0 ? -w : w;
-      cumul[im] += x * s2; cumul[im + 1] += y * s2; cumul[im + 2] += z * s2; cumul[im + 3] += ww * s2;
-    }
-    hc.x += w * (c.H[a * 3] * (1 - u) + c.H[b * 3] * u); hc.y += w * (c.H[a * 3 + 1] * (1 - u) + c.H[b * 3 + 1] * u); hc.z += w * (c.H[a * 3 + 2] * (1 - u) + c.H[b * 3 + 2] * u);
+
+  function demarrerPas(phase,v,sens=1,marcheSeule=false) {
+    if(!MV)return;
+    pas.avancer(0,v,sens,marcheSeule,phase);
+    souffle=phase*5;
+    allure(0,v,sens,marcheSeule);
   }
-  // l'allure à la vitesse v (m/s), à reculons si sens < 0 : repos, marche et course mêlés, à la cadence de la vitesse (les pieds ne glissent pas).
-  // marcheSeule : jamais de course, même vite (le pas s'allonge et s'accélère : une marche rapide).
-  function allure(dt, v, sens = 1, marcheSeule = false) {
+
+  // Hors champ, seule l'horloge avance. En revenant dans le champ,
+  // les jambes retrouvent leur phase sans pas de rattrapage.
+  function allure(dt, v, sens = 1, marcheSeule = false, visible = true) {
     if (!MV) return;
-    const C = MV.clips, vM = C.marche.vitesse, vC = C.course.vitesse;
-    const cours = marcheSeule ? 0 : lisse(v, vM * 1.25, vC * .75), bouge = lisse(v, .1, vM * .55), veut = { repos: 1 - bouge, marche: bouge * (1 - cours), course: bouge * cours };
-    // (marche rapide : la cadence monte comme la racine de la vitesse, le reste vient d'un pas plus long, que les pieds glissent un peu)
-    C.marche.f += sens * dt * MV.fps * (marcheSeule && v > vM ? Math.min(1.6, Math.sqrt(v / vM)) : Math.min(1.7, Math.max(.45, v / vM))); C.course.f += sens * dt * MV.fps * Math.min(1.35, Math.max(.6, v / vC));
-    cumul.fill(0); hc.set(0, 0, 0); let somme = 0;
-    for (const c in W) { W[c] += (veut[c] - W[c]) * (1 - Math.exp(-dt * 9)); if (W[c] > .002) somme += W[c]; }
-    for (const c in W) if (W[c] > .002) ajouterImage(C[c], C[c].f, W[c] / somme);
+    pas.avancer(dt,v,sens,marcheSeule);
+    souffle+=dt;
+    if(!visible)return;
+    const W=pas.poids;
+    cumul.fill(0); hc.set(0,0,0);
+    for(const c in W) if(W[c]>1e-6) pose(MV.clips[c],pas.image[c],W[c],cumul,hc);
     fixe.fill(0);
     for (let m = 0; m < n; m++) { const im = m * 4, d = Math.hypot(cumul[im], cumul[im + 1], cumul[im + 2], cumul[im + 3]); if (d > 1e-6) { Rg[m].set(cumul[im] / d, cumul[im + 1] / d, cumul[im + 2] / d, cumul[im + 3] / d); fixe[m] = 1; } }
     // au repos il respire : le buste bascule d'un rien
-    souffle += dt; const r = .02 * Math.sin(souffle * 1.7) * W.repos / somme;
+    const r = .02 * Math.sin(souffle * 1.7) * W.repos;
     if (J.Spine1 >= 0 && r) Rg[J.Spine1].premultiply(qt.setFromAxisAngle(V(1, 0, 0), r));
     Pg[J.Hips].copy(hc); fixe[J.Hips] = 1;
     tout(); fondre(dt); appliquer();
@@ -243,7 +239,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
 
   // la hauteur du bassin au-dessus des fesses : on le pose 9 cm au-dessus du siège
   const HANCHE = P[J.Hips].clone();
-  return { groupe, mesh, os, nom, h, asseoir, poser, allure, changer, ou, mouvements: MV, hanche: HANCHE, P, I, J,
+  return { groupe, mesh, os, nom, h, asseoir, poser, allure, changer, ou, mouvements: MV, demarrerPas, pas, hanche: HANCHE, P, I, J,
     epaule: s => Pg[J[cote(s) + 'Arm']].clone(), tete: () => Pg[J.Head].clone(),
     dispose() { groupe.removeFromParent(); mat.dispose(); } };
 }
@@ -298,7 +294,7 @@ async function preparerMouvements(nom, h, X, P, dossier) {
           Hh[f * 3] = Hs[f * 3] * echelleH; Hh[f * 3 + 1] = Hs[f * 3 + 1] * echelleH; Hh[f * 3 + 2] = Hs[f * 3 + 2] * echelleH;
         }
       }
-      clips[cle] = { D, H: Hh, present, images, boucle: !!info.boucle, vitesse: (info.vitesse || 1) * (src === moi ? 1 : P[0].y / src.h.mixamo.tetes[0][1]), f: 0 };
+      clips[cle] = { D, H: Hh, present, images, boucle: !!info.boucle, vitesse: (info.vitesse || 1) * (src === moi ? 1 : P[0].y / src.h.mixamo.tetes[0][1]) };
     }
     return { clips, fps: h.anim?.fps || 24 };
   })();

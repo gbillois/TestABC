@@ -17,8 +17,8 @@
 //    et le temps (beaucoup par bel après-midi d'été, quelques-uns sous la pluie ou la neige, personne la nuit).
 //  - Rapidité : seule une « zone » de 220 m (150 en qualité basse) autour de la caméra est peuplée ; ceux qui en sortent
 //    reparaissent à son bord, de préférence hors du champ. Au plus 14 sorties (7 en qualité basse, ou au niveau minimal),
-//    soit 12 à 20 personnes. On n'anime que ceux qui sont dans le champ, à chaque image de près, une sur deux puis une sur
-//    quatre au loin ; ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
+//    soit 12 à 20 personnes. On anime les squelettes visibles à chaque image, même au téléobjectif ;
+//    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -319,7 +319,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
 
   // ---- un acteur : un héros (chargé une fois), son vélo, son casque, son chien ; réhabillé à chaque sortie
   function nouvelActeur(nom) {
-    const A = {nom, rig: new T.Group(), H: null, velo: null, casque: null, chien: null, laisse: null, yaw: 0, acc: 0, n: 0, proche: -1,
+    const A = {nom, rig: new T.Group(), H: null, velo: null, casque: null, chien: null, laisse: null, yaw: 0, proche: -1,
       tenue: null, uni: null, taille: 1, role: 'marche', type: 'vtt', pose: null, manivelle: 0, roue: 0, pas: 0, phase: hasard() * 7,
       px: 0, pz: 0, py: 0, vis: false, couleur: '', meshes: []};
     A.rig.visible = false;
@@ -420,7 +420,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       if (!e[key]) e[key] = nouvelActeur(qui === 'A' ? 'aventurier' : 'arlen');
       const A = e[key];
       if (!A.H) return false;            // pas encore chargé : on réessaiera
-      A.role = role; A.taille = taille; A.a = a; A.b = b; A.acc = 0; A.n = (e.k + e.membres.length) % 4; A.vis = false;
+      A.role = role; A.taille = taille; A.a = a; A.b = b; A.vis = false;
       const enfant = taille < .8, velo = role === 'vtt' || role === 'ville';
       if (velo) equiperVelo(A, role); else if (A.velo) { A.velo.groupe.visible = false; A.pose = null; }
       if (role === 'chien') equiperChien(A); else if (A.chien) { A.chien.groupe.visible = false; A.laisse.visible = false; }
@@ -430,6 +430,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const tete = A.H.os[A.H.J.Head]; tete.scale.setScalar(enfant ? 1 + (1 - taille) * .6 : 1);
       vetir(A, tenue(velo && role === 'vtt' || role === 'course' || (enfant && velo), genre === 'vieux' ? 'vieux' : '', cond.hiver));
       A.rig.scale.setScalar(taille);
+      if(!velo) A.H.demarrerPas(A.phase%2,e.vBase/taille,1,role!=='course');
       e.membres.push(A);
     }
     // l'acteur qui ne sort pas cette fois-ci est rangé
@@ -616,7 +617,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     const mx = e.dir * Pm.tx + Pm.nx * ecart, mz = e.dir * Pm.tz + Pm.nz * ecart;
     const yawT = Math.atan2(mx, mz);
     if (Number.isNaN(A.yaw)) A.yaw = yawT;
-    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 2.2);
+    A.yaw += (((yawT - A.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * (-Math.expm1(-dt * 3.2));
     let y = sol(x, z, sm), tangage = 0;
     const velo = A.role === 'vtt' || A.role === 'ville';
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
@@ -632,11 +633,12 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     const dCam = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
     const vis = dCam < R * 1.05 && dansChamp(x, y, z);
     A.rig.visible = vis;
-    // le chien : devant, à droite de son maître ; sa laisse va à la main droite
-    if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis);
     // on avance les roues et le pédalier même hors du champ (quelques additions)
     if (velo) { A.roue += e.v * dt / (A.f.R * A.taille); A.manivelle += e.v * dt / (5.2 * A.taille) * Math.PI * 2; }
-    if (!vis) { A.acc += dt; return 0; }
+    if(!velo) H.allure(dt,e.v/A.taille,1,A.role!=='course',vis);
+    // le chien : devant, à droite de son maître ; sa laisse va à la main droite
+    if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis);
+    if(!vis)return 0;
     // ombres et reflet dans le lac de près seulement (calque 0) ; au loin, calque « détail » (1) de main.js
     const proche = dCam < (low ? 25 : 45) ? 1 : 0;
     if (proche !== A.proche) {
@@ -648,14 +650,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
       A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
     }
-    // animer : à chaque image de près, une sur deux puis une sur quatre au loin
-    A.acc += dt;
-    const periode = dCam < 50 ? 1 : dCam < 110 ? 2 : 4;
-    if (++A.n < periode) return 1;
-    A.n = 0;
-    const da = Math.min(.25, A.acc); A.acc = 0;
-    if (velo) pedaler(A, da);
-    else H.allure(da, e.v / A.taille, 1, A.role !== 'course');
+    if(velo)pedaler(A,dt);
     return 2;
   }
   // les pédales : manivelle droite vers le bas à l'angle 0 (geoPedalier), la cheville au-dessus et en arrière de la pédale
@@ -683,9 +678,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     C.groupe.rotation.y = A.yaw + .05 * Math.sin(t * 1.3 + A.phase);
     C.groupe.visible = vis;
     A.laisse.visible = vis;
-    if (!vis) return;
     // les pattes au trot : diagonales ensemble, une foulée de 0,9 m
     A.pas += e.v * dt / (.9 * k) * Math.PI * 2;
+    if (!vis) return;
     const a = .5 * Math.min(1, e.v / .8) * Math.sin(A.pas);
     C.pattes[0].rotation.x = a; C.pattes[3].rotation.x = a; C.pattes[1].rotation.x = -a; C.pattes[2].rotation.x = -a;
     // la laisse : de la main droite au collier
