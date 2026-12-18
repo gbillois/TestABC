@@ -419,6 +419,78 @@ export function createLoisirs(data, {low} = {}) {
     group.add(eau);
   }
 
+  // ---------------------------------------------------------------- aire de jeux pour enfants (rive est, derrière la plage)
+  // D'après l'orthophoto IGN (demande du propriétaire) : une aire en sable clair bordée de rondins, entre la plage et le
+  // parking ; une balançoire double (portique en A), une tour à toboggan, une pyramide de cordes, des jeux à ressort, un banc.
+  {
+    const zone = [[733.1, 510.1], [750.2, 513.8], [748.9, 532.2], [723.1, 525.5], [723.1, 519.3]];
+    const y0 = zone.reduce((a, [x, z]) => a + h(x, z), 0) / zone.length + .03;
+    const sableJ = new T.MeshStandardMaterial({color: 0xd9c7a2, roughness: .95});
+    // sable drapé sur le relief (carreaux de 50 cm dans le contour), bordure de rondins posée au sol
+    {
+      const xs = zone.map(p => p[0]), zs = zone.map(p => p[1]), pos = [], idx = [];
+      for (let x = Math.min(...xs); x < Math.max(...xs); x += .5) for (let z = Math.min(...zs); z < Math.max(...zs); z += .5) {
+        if (!inPoly(x + .25, z + .25, zone)) continue;
+        const o = pos.length / 3;
+        for (const [a, b] of [[0, 0], [.5, 0], [.5, .5], [0, .5]]) pos.push(x + a, h(x + a, z + b) + .04, z + b);
+        idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
+      }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const sol = new T.Mesh(g, sableJ); sol.receiveShadow = true; group.add(sol);
+      const rondin = new T.MeshStandardMaterial({color: 0x7a5a3c, roughness: .9});
+      for (let i = 0; i < zone.length; i++) {
+        const [ax, az] = zone[i], [bx, bz] = zone[(i + 1) % zone.length], L = Math.hypot(bx - ax, bz - az);
+        for (let d = 0; d < L; d += 1) { const t0 = d / L, t1 = Math.min(1, (d + 1) / L), x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
+          const a = V(x0, h(x0, z0) + .1, z0), b = V(x1, h(x1, z1) + .1, z1), dd = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(.1, .1, dd.length() + .02, 6), rondin);
+          m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), dd.normalize()); group.add(m); }
+      }
+    }
+    const boisJ = new T.MeshStandardMaterial({color: 0x9a6b42, roughness: .85}), rougeJ = new T.MeshStandardMaterial({color: 0xd33a2c, roughness: .5});
+    const jaune = new T.MeshStandardMaterial({color: 0xf2c21b, roughness: .5}), vertJ = new T.MeshStandardMaterial({color: 0x3fa34d, roughness: .5});
+    const bleuJ = new T.MeshStandardMaterial({color: 0x2a6fc0, roughness: .5}), acierJ = new T.MeshStandardMaterial({color: 0x9aa3a8, roughness: .4, metalness: .7});
+    const corde = new T.MeshStandardMaterial({color: 0xc9b48a, roughness: .9});
+    const mk = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+    const poutre = (a, b, r, mat) => { const d = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 8), mat); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); m.castShadow = true; group.add(m); return m; };
+    // balançoire double
+    {
+      const cx = 726.5, cz = 521.5, L = 2.4, H = 2.3;
+      for (const e of [-1, 1]) for (const f of [-.75, .75]) poutre(V(cx + e * L / 2 + f * .25, y0, cz + f), V(cx + e * L / 2, y0 + H, cz), .07, boisJ);
+      poutre(V(cx - L / 2 - .1, y0 + H, cz), V(cx + L / 2 + .1, y0 + H, cz), .08, boisJ);
+      for (const [dx, mat] of [[-.55, rougeJ], [.55, bleuJ]]) {
+        for (const g of [-.22, .22]) poutre(V(cx + dx + g, y0 + H, cz), V(cx + dx + g, y0 + .45, cz), .012, acierJ);
+        mk(new T.BoxGeometry(.5, .05, .2), mat, cx + dx, y0 + .44, cz);
+      }
+    }
+    // tour à toboggan : quatre poteaux, plate-forme à 1,5 m, toit en pointe, échelle, glissière jaune
+    {
+      const cx = 742.3, cz = 516.8, P = 1.5;
+      for (const [a, b] of [[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]]) poutre(V(cx + a, y0, cz + b), V(cx + a, y0 + 3, cz + b), .07, boisJ);
+      mk(new T.BoxGeometry(1.5, .08, 1.5), boisJ, cx, y0 + P, cz);
+      mk(new T.ConeGeometry(1.15, .9, 4), rougeJ, cx, y0 + 3.4, cz, 0, Math.PI / 4, 0);
+      for (const z2 of [-.72, .72]) mk(new T.BoxGeometry(1.4, .5, .05), vertJ, cx, y0 + P + .35, cz + z2);
+      for (let k = 0; k < 5; k++) mk(new T.BoxGeometry(.55, .04, .04), boisJ, cx - .95, y0 + .3 * (k + 1), cz);
+      poutre(V(cx - 1, y0, cz - .3), V(cx - .75, y0 + P, cz - .3), .03, boisJ); poutre(V(cx - 1, y0, cz + .3), V(cx - .75, y0 + P, cz + .3), .03, boisJ);
+      const gl = mk(new T.BoxGeometry(.55, .06, 3), jaune, cx + 1.85, y0 + P / 2 + .05, cz);
+      gl.rotation.set(Math.atan2(P, 2.7), Math.PI / 2, 0, 'YXZ');
+      for (const e of [-.29, .29]) { const b2 = mk(new T.BoxGeometry(.05, .2, 3), jaune, cx + 1.85, y0 + P / 2 + .15, cz + e); b2.rotation.copy(gl.rotation); }
+    }
+    // pyramide de cordes
+    {
+      const cx = 745.5, cz = 526.5, R = 2, H2 = 3.2, top = V(cx, y0 + H2, cz);
+      poutre(V(cx, y0, cz), top, .06, acierJ);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; poutre(V(cx + Math.cos(a) * R, y0 + .05, cz + Math.sin(a) * R), top, .025, corde); }
+      for (const t of [.3, .55, .8]) { const r = R * (1 - t), yy = y0 + H2 * t; const anneau = mk(new T.TorusGeometry(r, .02, 4, 6), corde, cx, yy, cz, Math.PI / 2, 0, 0); anneau.rotation.z = Math.PI / 6; }
+    }
+    // jeux à ressort et banc
+    for (const [x, z, mat] of [[738.9, 523, rougeJ], [736.5, 526.3, vertJ], [740.8, 528.6, bleuJ]]) {
+      poutre(V(x, y0, z), V(x, y0 + .45, z), .06, acierJ);
+      mk(new T.CapsuleGeometry(.18, .5, 4, 8), mat, x, y0 + .62, z, 0, 0, Math.PI / 2);
+      mk(new T.SphereGeometry(.14, 10, 8), mat, x + .35, y0 + .85, z);
+    }
+    mk(new T.BoxGeometry(1.8, .06, .4), boisJ, 731, y0 + .45, 512.6, 0, -.2, 0);
+    for (const e of [-.75, .75]) mk(new T.BoxGeometry(.08, .45, .38), boisJ, 731 + e * Math.cos(.2), y0 + .22, 512.6 + e * Math.sin(.2), 0, -.2, 0);
+  }
+
   // ---------------------------------------------------------------- pêcheurs
   const pecheurs = [];
   {
