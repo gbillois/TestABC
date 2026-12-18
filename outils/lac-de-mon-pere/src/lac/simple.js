@@ -113,7 +113,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     d.querySelector('button')?.focus();
   }
   function basculer(def) { if (!ec.hidden && pile[0] === def) { fermer(); return; } fermer(); ouvrirEcran(def); const d = typeof def === 'function' ? def() : def; dire(d.phrase || d.titre); }
-  function fermer() { fermerEcran?.(); $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; }
+  function fermer() { const mbo = $('meteoBarre'); if (mbo && !mbo.hidden) { mbo.hidden = true; $('sMeteo').setAttribute('aria-pressed', 'false'); } fermerEcran?.(); $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; }
   function autourDuLac() {
     stop();
     const d = $('simpleAutour');
@@ -335,6 +335,40 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       {titre: 'Temps', choix: TEMPS.map(([label, v]) => ({label, actif: valeurDe('sky') === v, action: () => regle('sky', v)}))},
       {titre: 'Heure', choix: HEURES.map(x => ({label: x[0], actif: x === h, action: () => regle('hour', x[1])}))}]};
   };
+  // MÉTÉO en barre (demande du propriétaire) : trois gros boutons en bas de l'écran, SAISON, TEMPS, HEURE ; chaque appui
+  // passe au choix suivant et l'applique tout de suite ; tout le paysage reste visible. Un nouvel appui sur MÉTÉO la ferme.
+  const mb = document.createElement('div');
+  mb.id = 'meteoBarre'; mb.hidden = true; mb.setAttribute('role', 'group'); mb.setAttribute('aria-label', 'Météo');
+  const METEO = [
+    {nom: 'Saison', liste: SAISONS, actuel: () => { const m = +valeurDe('date').slice(5, 7); return SAISONS.findIndex(x => x[2].includes(m)); }, mettre: x => regle('date', x[1])},
+    {nom: 'Temps', liste: TEMPS, actuel: () => TEMPS.findIndex(x => x[1] === valeurDe('sky')), mettre: x => regle('sky', x[1])},
+    {nom: 'Heure', liste: HEURES, actuel: () => HEURES.indexOf(proche(HEURES, +valeurDe('hour'), x => +x[1])), mettre: x => regle('hour', x[1])}];
+  for (const m of METEO) {
+    const b = document.createElement('button');
+    b.className = 'gros';
+    b.innerHTML = '<small>' + m.nom + '</small><b></b>';
+    b.onclick = e => {
+      e.currentTarget.blur();
+      const x = m.liste[(Math.max(0, m.actuel()) + 1) % m.liste.length];
+      m.mettre(x); majMeteo();
+      dire(m.nom + ' : ' + x[0] + '.');
+    };
+    m.b = b; mb.append(b);
+  }
+  document.body.append(mb);
+  function majMeteo() {
+    for (const m of METEO) {
+      const v = m.liste[Math.max(0, m.actuel())][0];
+      m.b.lastElementChild.textContent = v;
+      m.b.dataset.dire = m.nom + ' : ' + v + '. Appuyer pour changer.';
+    }
+  }
+  function meteo() {
+    if (!mb.hidden) { mb.hidden = true; $('sMeteo').setAttribute('aria-pressed', 'false'); dire('Météo fermée.'); return; }
+    fermer();
+    majMeteo(); mb.hidden = false; $('sMeteo').setAttribute('aria-pressed', 'true');
+    dire('Météo. Appuyer sur la saison, le temps ou l\'heure pour changer.');
+  }
   const ecranVent = () => {
     const f = proche(FORCES, +valeurDe('wind'), x => +x[1]);
     return {titre: 'Vent', moitie: true, phrase: 'Vent. Sa force, d\'où il vient, et s\'il est régulier.', lignes: [
@@ -353,7 +387,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   // (on reste sur l'écran des réglages après avoir touché Son ou Voix : il se redessine avec la nouvelle valeur)
   for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton,
     sBateaux: () => basculer(ecranNaviguer), sLieux: () => basculer(ecranLieux), sAutour: () => basculer(ecranBalade),
-    sMeteo: () => basculer(ecranMeteo), sVent: () => basculer(ecranVent), sCarte: carte, sReglages: () => { if (!panneau.classList.contains('ferme')) { panneau.classList.add('ferme'); dire('Réglages fermés.'); return; } basculer(ecranReglages); }}))
+    sMeteo: meteo, sVent: () => basculer(ecranVent), sCarte: carte, sReglages: () => { if (!panneau.classList.contains('ferme')) { panneau.classList.add('ferme'); dire('Réglages fermés.'); return; } basculer(ecranReglages); }}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
   // Les boutons pour diriger le bateau vont en bas au milieu de l'écran ; la colonne de gauche reste la même partout.
   const barre = document.createElement('div');
@@ -488,13 +522,13 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       }
     }
     action = a;
-    bAction.hidden = !a;
+    bAction.hidden = !a || $('meteoBarre')?.hidden === false;   // (pas par-dessus la barre MÉTÉO)
     if (a && bAction.lastElementChild.textContent !== a.texte) bAction.lastElementChild.textContent = a.texte;
   }
   // La voix lit le bouton survolé (ou atteint au clavier) : tuiles des écrans, colonne de gauche, barre du bas
   let luDernier = '', luQuand = 0, luMinuteur = 0;
   const lireBouton = e => {
-    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button, #sAction');
+    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button, #sAction, #meteoBarre button');
     if (!b || b.disabled) return;
     const t = b.dataset.dire || b.getAttribute('aria-label') || b.textContent.trim();
     if (!t || (t === luDernier && performance.now() - luQuand < 2500)) return;
