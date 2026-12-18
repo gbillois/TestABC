@@ -56,7 +56,7 @@ export function createLoisirs(data, {low, water} = {}) {
   {
     plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low);
     anim.push(jeuxEau(group,ludoSol));
-    const modele = createLudolacModele(ludoSol);
+    const modele = createLudolacModele(ludoSol,data.contacts);
     group.add(modele);
     anim.push(t => { modele.userData.temps.value = t; });
   }
@@ -249,6 +249,7 @@ export function createLoisirs(data, {low, water} = {}) {
     const places = [berge(-122, 268), berge(-112, 272)];
     places.forEach((pl, i) => {
       const g = new T.Group(); g.position.set(pl.x, h(pl.x, pl.z), pl.z); g.rotation.y = pl.vers; group.add(g);
+      data.contacts?.personne(g,.315,i?.435:.132,.12);
       const c = canne(); g.add(c, c.userData.fil);
       if (i === 1) { const pliant = new T.Mesh(new T.BoxGeometry(.45, .42, .4), new T.MeshStandardMaterial({color: 0x2e4a30, roughness: .8})); pliant.position.set(0, .21, -.1); g.add(pliant); }
       const seau = new T.Mesh(new T.CylinderGeometry(.16, .14, .3, 12), new T.MeshStandardMaterial({color: 0xd9d4c8, roughness: .6})); seau.position.set(.55, .15, -.3); g.add(seau);
@@ -328,6 +329,8 @@ export function createLoisirs(data, {low, water} = {}) {
       const y0=eau?(piscine?ludoSol-.074:0):piscine?ludoSol:data.groundAt(x,z);
       g.position.set(x,y0,z);
       g.rotation.y=angle;
+      if(!eau)data.contacts?.personne(g,.306,couche?.64:.1,kind==='allonge'?.66:.112,kind==='allonge'?.49:1.75);
+      else g.userData.sansContact=true;
       const cadre=couche?appuiServiette(data,x,z,angle,piscine):g;
       if(couche){
         g.add(cadre,serviette(data,x,z,y0,angle,0,couleurs[(i+3)%couleurs.length],kind));

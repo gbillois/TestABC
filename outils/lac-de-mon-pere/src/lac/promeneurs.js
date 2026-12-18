@@ -376,6 +376,25 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   const variante=()=>((numero=numero*16807%2147483647)/2147483647);
   // ---- les sorties (une personne, un couple, un promeneur et son chien, deux enfants à vélo…)
   const sorties = [];
+  // Ne pas se fier à rig.visible : le test du champ de vision cache
+  // aussi le coureur qui vient de passer derrière la caméra.
+  data.contacts?.suivre((deposer,joueur)=>{
+    for(const e of sorties)if(e.actif)for(const A of e.membres) {
+      if(!A.H||!Number.isFinite(A.yaw))continue;
+      const {x,y,z}=A.rig.position;
+      if(Math.abs(x-joueur.x)>6||Math.abs(z-joueur.z)>6)continue;
+      const fx=Math.sin(A.yaw),fz=Math.cos(A.yaw),k=A.taille;
+      const debut=e.velo?(A.f.Ar.z-.116)*k:-.127*k;
+      const fin=e.velo?(A.f.Av.z+.116)*k:.147*k;
+      deposer(x+debut*fx,y,z+debut*fz,(e.velo?.338:.28)*k,A.role,
+        (fin-debut)*fx,(fin-debut)*fz,1.79*k);
+      if(A.role==='chien'){
+        const c=A.chien.groupe;
+        const k=c.scale.x;
+        deposer(c.position.x-.21*k*fx,c.position.y,c.position.z-.21*k*fz,.186*k,'chien',.54*k*fx,.54*k*fz,.64*k);
+      }
+    }
+  },true);
   for (let k = 0; k < MAX; k++) sorties.push({k, actif: false, genre: '', s: 0, dir: 1, v: 0, vBase: 1.3, lat: 0, latV: 0, voie: .7, demi: .3,
     velo: false, membres: [], A: null, B: null, lg: 0});
   // préchargement des héros, sans tout faire à la fois (un par image après la mise en route)

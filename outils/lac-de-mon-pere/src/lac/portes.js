@@ -63,14 +63,19 @@ export function createGate(data, {hinge, end, y, style = 'bois', hauteur = 1.2, 
   let ouvert = 0;
   // (coulissant : le vantail reste dans son plan, décalé de 30 cm vers l'intérieur, et glisse au-delà du gond)
   if (style === 'coulissant') leaf.position.z = -sens * .3;
+  data.contacts?.suivre(deposer=>{
+    const c=Math.cos(pivot.rotation.y), s=Math.sin(pivot.rotation.y);
+    deposer(hinge[0]+leaf.position.x*c+leaf.position.z*s,y,
+      hinge[1]-leaf.position.x*s+leaf.position.z*c,.044,nom,L*c,-L*s,hauteur+.15);
+  });
   function update(dt, px, pz) {
-    let pres = Math.hypot(px - mx, pz - mz) < (style === 'coulissant' ? 5 : 3.2);
+    let pres = Math.hypot(px - mx, pz - mz) < (style === 'coulissant' ? 5 : 4.2);
     if(ouverture){
       const [[x,z],[u,v]]=ouverture, dx=u-x,dz=v-z;
       const t=T.MathUtils.clamp(((px-x)*dx+(pz-z)*dz)/(dx*dx+dz*dz),0,1);
       pres=Math.hypot(px-x-t*dx,pz-z-t*dz)<5.4;
     }
-    ouvert += ((pres ? 1 : 0) - ouvert) * Math.min(1, dt * (style === 'coulissant' ? 1.2 : 2.6));
+    ouvert += ((pres ? 1 : 0) - ouvert) * -Math.expm1(-dt * (style === 'coulissant' ? 1.2 : 3.8));
     if (style === 'coulissant') leaf.position.x = -ouvert * (L+.08);
     else pivot.rotation.y = base + sens * ouvert * angle;
   }

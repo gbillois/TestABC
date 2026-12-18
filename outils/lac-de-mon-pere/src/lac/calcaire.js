@@ -87,6 +87,7 @@ export function createCalcaire(data, low) {
       if (!pieces.length) continue;
       const mesh=new T.Mesh(mergeGeometries(pieces),mat);
       mesh.name=name; mesh.receiveShadow=true; mesh.castShadow=mat===stone;
+      mesh.userData.sansContact=mat!==stone;
       group.add(mesh);
     }
   }

@@ -91,6 +91,9 @@ export function createGarage(data) {
     obj.rotation.y = yaw;
     obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     group.add(obj);
+    obj.name=nom;
+    if(type==='vtt')data.contacts?.personne(obj,.238,.68,.67,1.1);
+    else data.contacts?.personne(obj,.697,.65,.65,1.85);
     places.push({type, nom, x, z, obj});
   };
   // le vélo : sur le trottoir, à 2,2 m du portillon côté lac, un peu au sud, le long de la clôture (nord-sud)

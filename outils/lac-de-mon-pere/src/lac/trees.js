@@ -907,7 +907,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // Un toit clair ou un reflet dans la cellule IGN ne doit pas blanchir le feuillage.
     col.lerp(new T.Color(.053, .098, .025), .48);
     col.multiplyScalar(Math.min(1, .147 / col.g));
-    return {k, x, y: ground, z, h, rad, rayonRendu: sx * s.R, willow, rot: r() * TAU, sx, sy, seed: r(), col};
+    const rayonTronc=Math.max(.086,(.1+.016*s.H)*sx);
+    return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot: r() * TAU, sx, sy, seed: r(), col};
   });
 
   // Pour chaque espèce et chaque niveau : un maillage de rameaux et un de bois, qui partagent leurs

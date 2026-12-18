@@ -113,7 +113,48 @@ function eauBassin(mat, temps) {
 // Charge la maquette (pavillon A et son aile, annexe B, kiosque K, baies, lanterneaux, tour et toboggans T, passerelles,
 // passage, bassins N R P S, jeux d'eau), sans son sol ni ses arbres (le jeu a les siens), posée sur la plage minérale du
 // jeu (y = sol), fusionnée par matériau (une vingtaine d'appels de dessin).
-export function createLudolacModele(sol) {
+// Les deux passerelles de la maquette ont été extrudées séparément.
+// Au T, la rambarde du pont E barrait le passage et les deux mains
+// courantes du pont L dépassaient de 90 cm dans la voie perpendiculaire.
+function jonction(g,est) {
+  const {position:p,normal:n}=g.attributes;
+  const positions=[],normales=[];
+  const point=i=>{
+    const x=p.getX(i)-31,z=p.getZ(i)+35.5;
+    return [p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i),
+      .9048*x-.4258*z,.4258*x+.9048*z];
+  };
+  function face(a,b,c) {
+    for(const v of [a,b,c]) {
+      positions.push(v[0],v[1],v[2]);
+      normales.push(v[3],v[4],v[5]);
+    }
+  }
+  function couper(abc,axe,limite,signe) {
+    const coins=[];
+    let a=abc[2];
+    for(const b of abc) {
+      const d=(a[axe]-limite)*signe,e=(b[axe]-limite)*signe;
+      if(d*e<0)coins.push(a.map((x,j)=>x+(b[j]-x)*d/(d-e)));
+      if(e>=0)coins.push(b);
+      a=b;
+    }
+    for(let i=2;i<coins.length;i++)face(coins[0],coins[i-1],coins[i]);
+  }
+  for(let i=0;i<p.count;i+=3) {
+    const a=point(i),b=point(i+1),c=point(i+2);
+    if(Math.max(a[1],b[1],c[1])<3.51 || est && (Math.min(a[6],b[6],c[6])<5 || Math.max(a[6],b[6],c[6])>6.6))
+      face(a,b,c);
+    else if(est)for(const s of [-1,1])couper([a,b,c],7,1.22*s,s);
+    else couper([a,b,c],6,5.72,-1);
+  }
+  const resultat=new T.BufferGeometry();
+  resultat.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  resultat.setAttribute('normal',new T.Float32BufferAttribute(normales,3));
+  return resultat;
+}
+
+export function createLudolacModele(sol,contacts) {
   const group = new T.Group();
   group.name = 'ludolac-maquette';
   const temps = group.userData.temps = {value: 0};
@@ -136,13 +177,21 @@ export function createLudolacModele(sol) {
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (!parMat.has(nom)) parMat.set(nom, []);
-      parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
+      const faces=geo.index ? geo.toNonIndexed() : geo;
+      parMat.get(nom).push(/^Pont_[EL]_chene$/.test(o.name)?jonction(faces,o.name==='Pont_E_chene'):faces);
     });
+    for(const s of [-1,1]){
+      const montant=new T.BoxGeometry(.145,1.154,.145).rotateY(.44);
+      montant.translate(31+.9048*5.72+s*.4258*1.22,4.05,-35.5-.4258*5.72+s*.9048*1.22);
+      montant.deleteAttribute('uv');
+      parMat.get('chene')?.push(montant.toNonIndexed());
+    }
     for (const [nom, geos] of parMat) {
       const m = new T.Mesh(mergeGeometries(geos), parement(mats.get(nom),nom));
       m.name = 'ludolac-' + nom; m.castShadow = !/^eau/.test(nom); m.receiveShadow = true;
       group.add(m);
     }
+    contacts?.decor(group);
   }, undefined, e => console.warn('Ludolac', e));
   return group;
 }

@@ -534,8 +534,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       return;
     }
     const step = Math.min(d, 1.3 * dt);
-    c.x += dx / d * step;
-    c.z += dz / d * step;
+    controls.avancer(dx / d * step,dz / d * step);
     c.heading += wrap(cap(dx, dz) - c.heading) * Math.min(1, dt * 2.2);
     c.pitch += (-4 - c.pitch) * Math.min(1, dt * 2);
   }

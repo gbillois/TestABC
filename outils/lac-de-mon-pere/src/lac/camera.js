@@ -198,7 +198,50 @@ export function createControls(camera, dom, data, water, boat) {
 
   const isWater = (x, z) => data.heightAt(x, z) < -.25;
 
+  const canWalk=(x,z)=>{
+    if(data.gardePont?.(x,z)) return false;
+    if(deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
+    const niveau=niveauPasserelle(x,z,passerelle);
+    // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée
+    // sous les pieds ne doit pas barrer l'accès au snack.
+    if(niveau!==0) return niveau>0;
+    return !data.dansBassin(x,z,.21) && !isWater(x,z) &&
+      data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
+  };
+
+  const solPied=()=>passerelle>0 ? data.ludoSol+passerelle : deckAt(s.x,s.z) ?? data.pontAt?.(s.x,s.z)
+    ?? Math.max(data.heightAt(s.x,s.z),data.surfaceAt?.(s.x,s.z)??-Infinity,.2);
+  // Sous-pas plus courts que le rayon du joueur, y compris au sprint,
+  // en diagonale et à faible cadence. La marche guidée emprunte le même
+  // passage entre un montant, le vantail en mouvement et la berge.
+  function avancer(vx,vz) {
+    const distance=Math.hypot(vx,vz);
+    if(distance<1e-8)return;
+    data.contacts?.preparer(s);
+    const steps=Math.ceil(distance/.13);
+    s.obstacle=null;
+    for(let i=0;i<steps;i++){
+      let dx=vx/steps,dz=vz/steps;
+      if(data.contacts) {
+        // En montée le disque du corps survole déjà la ou les deux
+        // marches suivantes. Les garde-corps restent au-dessus du seuil.
+        const rampe=niveauPasserelle(s.x+dx,s.z+dz,passerelle);
+        const seuil=rampe>=0 && Math.abs(rampe-passerelle)>.0001 ? .51 : .239;
+        const pas=data.contacts.avancer(s.x,solPied(),s.z,dx,dz,undefined,false,seuil);
+        dx=pas.x;dz=pas.z;
+        if(pas.objet)s.obstacle=pas.objet;
+      }
+      const nx=s.x+dx,nz=s.z+dz;
+      if(canWalk(nx,nz)){s.x=nx;s.z=nz;}
+      else if(Math.abs(dx)>1e-8&&canWalk(nx,s.z))s.x=nx;
+      else if(Math.abs(dz)>1e-8&&canWalk(s.x,nz))s.z=nz;
+      else {s.speed=0;break;}
+      passerelle=Math.max(0,niveauPasserelle(s.x,s.z,passerelle));
+    }
+  }
+
   function update(dt) {
+    for(const g of data.portes||[])g.update(dt,s.x,s.z);
     if (s.mode === 'autour') return;   // « Autour du lac » (autour.js) mène la caméra
     const k = c => keys.has(c);
     const fwd = T.MathUtils.clamp((k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0) + touch.forward,-1,1);
@@ -228,34 +271,15 @@ export function createControls(camera, dom, data, water, boat) {
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
     if (s.mode!=='pied') passerelle=0;
     else if (!passerelle && data.dansBassin(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
-    const canWalk=(x,z)=>{
-      if(data.gardePont?.(x,z)) return false;
-      if (deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
-      const niveau=niveauPasserelle(x,z,passerelle);
-      // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée
-      // sous les pieds ne doit pas barrer l'accès au snack.
-      if (niveau!==0) return niveau>0;
-      return !data.dansBassin(x,z,.21) && !isWater(x,z) &&
-        data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
-    };
-    const steps=s.mode==='pied'?Math.max(1,Math.ceil(Math.hypot(vx,vz)/.15)):1;
-    for(let i=0;i<steps;i++){
-      const nx=s.x+vx/steps, nz=s.z+vz/steps;
-      if(s.mode==='pied'&&!canWalk(nx,nz)){
-        // On glisse le long du quai au lieu de sauter par-dessus ou de tomber dans le lac.
-        if(canWalk(nx,s.z)) s.x=nx;
-        else if(canWalk(s.x,nz)) s.z=nz;
-        else s.speed=0;
-      } else if(s.mode==='eau'&&!isWater(nx,nz)) s.speed=0;
-      else {s.x=nx;s.z=nz;}
-      if(s.mode==='pied') passerelle=Math.max(0,niveauPasserelle(s.x,s.z,passerelle));
-    }
+    if(s.mode==='pied')avancer(vx,vz);
+    else if(s.mode==='eau'&&!isWater(s.x+vx,s.z+vz))s.speed=0;
+    else {s.x+=vx;s.z+=vz;}
     const ground = data.heightAt(s.x, s.z);
     let y;
     if (s.mode === 'pied') {
       // Hauteur de l'œil : 1,65 m debout ; une vue peut la régler (accroupi au bord de l'eau, sur un marchepied).
       // (sur l'enrobé et les trottoirs de la rue refaite, plus hauts que le relief IGN : data.surfaceAt, sol.js)
-      y = (passerelle>0 ? data.ludoSol+passerelle : deckAt(s.x,s.z) ?? data.pontAt?.(s.x, s.z) ?? Math.max(ground, data.surfaceAt?.(s.x, s.z) ?? -Infinity, .2)) + s.eye;
+      y = solPied()+s.eye;
     } else if (s.mode === 'eau') {
       // Assis dans un dériveur : l'œil suit la houle et tangue légèrement.
       const w = water.heightAt(s.x, s.z);
@@ -275,5 +299,5 @@ export function createControls(camera, dom, data, water, boat) {
     camera.rotation.x = s.pitch * Math.PI / 180;
     camera.rotation.z = s.mode === 'eau' ? s.roll : 0;
   }
-  return {go, update, state: s, touch, stop, keys};
+  return {go, update, avancer, state: s, touch, stop, keys};
 }

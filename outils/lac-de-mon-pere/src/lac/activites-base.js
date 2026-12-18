@@ -158,6 +158,7 @@ export function activitesBase(data,parc,terrasse,piqueNique) {
     const g=new T.Group();
     g.name=role; g.visible=false;
     group.add(g);
+    data.contacts?.personne(g,.31*k,marche?.115:.16,.07,1.76*k,null,marche);
     const p={g,niveau};
     personnes.push(p);
     creerHeros(nom,{base:'./personnages/',mouvements:marche,ombre:true}).then(H=>{

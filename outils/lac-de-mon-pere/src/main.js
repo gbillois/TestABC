@@ -26,6 +26,7 @@ import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
 import {createGate} from './lac/portes.js';
+import {creerContacts} from './lac/contacts.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {createPerf} from './lac/perf.js';
@@ -82,6 +83,7 @@ async function start() {
 
   progress(.05, 'Chargement des données IGN');
   const data = await loadData(progress);
+  const contacts=data.contacts=creerContacts();
   const loader = new T.TextureLoader();
   const manager = loader.manager;
   // (anisotrope ×4 : au-delà, les grandes orthophotos coûtaient cher en vue rasante pour un gain à peine visible)
@@ -132,7 +134,8 @@ async function start() {
   const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
   // les bâtiments de la base de voile (maquette du propriétaire)
-  scene.add(createBaseVoile(data).group);
+  const locaux=createBaseVoile(data).group;
+  scene.add(locaux);
   const enceinte = clotureBase(data,street.portes);
   scene.add(enceinte.group);
   const places = stationnement(data);
@@ -140,7 +143,8 @@ async function start() {
   const interieur = data.inBuilding;
   data.inBuilding = (x,z) => street.bloque(x,z) || enceinte.bloque(x,z) || places.bloque(x,z) || interieur(x,z);
   // la zone de la plage (dossier de design du propriétaire)
-  scene.add(createPlageModele(data));
+  const plage=createPlageModele(data);
+  scene.add(plage);
   data.surRoute = surRoute;
   const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
@@ -236,12 +240,13 @@ async function start() {
       o.traverse(q => { if (!q.isMesh || /masque|ombre/.test(q.name) || !q.geometry.attributes.position) return;
         const pos = q.geometry.attributes.position, m = new T.Matrix4().multiplyMatrices(inv, q.matrixWorld);
         for (let i = 0; i < pos.count; i += 3) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m)); });
-      if (!box.isEmpty()) { box.expandByScalar(.15); obst.push({inv: inv.clone(), box, c: o.getWorldPosition(new T.Vector3()), r: box.getSize(v).length() / 2 + .3}); }
+      if (!box.isEmpty()) { box.expandByScalar(.15); obst.push({objet:o,inv: inv.clone(), box, c: o.getWorldPosition(new T.Vector3()), r: box.getSize(v).length() / 2 + .3}); }
     });
     const inBuilding0 = data.inBuilding;
     data.inBuilding = (x, z) => {
       if (inBuilding0(x, z)) return true;
       for (const o of obst) {
+        if(!o.objet.visible)continue;
         if (Math.abs(x - o.c.x) > o.r || Math.abs(z - o.c.z) > o.r) continue;
         v.set(x, o.c.y + .3, z).applyMatrix4(o.inv);
         if (v.x > o.box.min.x && v.x < o.box.max.x && v.z > o.box.min.z && v.z < o.box.max.z) return true;
@@ -249,8 +254,11 @@ async function start() {
       return false;
     };
   }
+  contacts.decor(street.group,locaux,plage,base.group,loisirs.group,props.group,durgeon.group);
+  for(const t of trees.trees)contacts.tronc(t.x,t.y,t.z,t.rayonTronc,t.h);
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
+  contacts.joueur=controls.state;
   // Sons du lac (tout en code) : créés au premier geste (règle des navigateurs) ; M pour couper ou remettre.
   const audio = createAudio(data, {low});
   addEventListener('pointerdown', () => audio.start());
@@ -351,6 +359,7 @@ async function start() {
   });
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
   const portes = street.portes.map(g => createGate(data, g));
+  data.portes=portes;
   for (const g of portes) scene.add(g.group);
   const appliquer = r => {
     maxPixels = low || faible ? Math.min(r.pixels, 1000000) : r.pixels;
@@ -399,7 +408,6 @@ async function start() {
     vent(dt);
     autour.update(dt, controls.keys);
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
-    for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
     perf.t('terrain', () => terrain.lod(camera));

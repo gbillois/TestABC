@@ -116,6 +116,11 @@ async function modele() {
 function promenade({itineraires,testsEau,passerelles}) {
   const {controls:a,data:d,trees,scene,camera,joueur,promeneurs:{chemin:c}}=window.lac;
   const s=a.state;
+  // Tous les pas de ce test défilent dans une même image. Les passants
+  // seraient donc figés sur la trace. Les tester en mouvement à part,
+  // en conservant ici les portes, véhicules garés et personnes au repos.
+  const preparer=d.contacts.preparer;
+  d.contacts.preparer=j=>preparer(j,false);
   const bilan={longueurM:+c.L.toFixed(2),points:0,arbres:trees.trees.length,essais:{}};
   const verifier=(ok,texte,x,z)=>{
     if(!ok)throw new Error(texte+' vers '+x.toFixed(2)+' / '+z.toFixed(2));
@@ -197,7 +202,7 @@ function promenade({itineraires,testsEau,passerelles}) {
   });
   const snack=passerelles[1].axe.concat([[585.23,559.58],[588.48,561.15],[594.37,562.58],
     [595.63,563.86],[595.8,565.31],[598.1,567.56],[600.85,570.17],[603.92,573.01],
-    [607.54,569.8],[607.02,567.89],[607,567.5],[612.95,564.7]],passerelles[2].axe.slice(5));
+    [607.54,569.8],[606.88,569.1],[606.76,567.89],[607,567.5],[612.95,564.7]],passerelles[2].axe.slice(5));
   pas('terrasse',snack);
   pas('terrasseRetour',snack.slice().reverse());
   for (const {centre,poly} of testsEau) {
@@ -226,6 +231,7 @@ function promenade({itineraires,testsEau,passerelles}) {
     verifier(essais>0,'Aucune approche testée',...centre);
     bilan.approchesBassins=(bilan.approchesBassins||0)+essais;
   }
+  d.contacts.preparer=preparer;
   return bilan;
 }
 

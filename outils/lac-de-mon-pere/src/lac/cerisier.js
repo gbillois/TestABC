@@ -58,6 +58,7 @@ function feuillage(group,pousses){
     mesh.setColorAt(i,teinte.copy(co));
   }
   mesh.name='fruitiers-feuillage';
+  mesh.userData.sansContact=true;
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   for(const m of [mat,mesh.customDepthMaterial]){
     m.onBeforeCompile=shader=>{

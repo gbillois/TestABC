@@ -50,6 +50,7 @@ export function createPlageModele(data) {
       m.name = 'plage-' + nom; m.castShadow = true; m.receiveShadow = true;
       group.add(m);
     }
+    data.contacts?.decor(group);
   }, undefined, e => console.warn('plage', e));
   return group;
 }

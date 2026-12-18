@@ -109,6 +109,7 @@ export function createBaseVoile(data) {
       m.name = 'base-' + nom; m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
+    data.contacts?.decor(group);
   }, undefined, e => console.warn('base de voile', e));
   // socle sombre qui descend de 1,5 m sous le pied des façades : pas de jour entre le bâtiment et un sol plus bas
   {

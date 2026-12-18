@@ -71,5 +71,6 @@ export function plantShrubs(group, list, low) {
       mesh.setColorAt(i,color.clone().multiplyScalar(1.48));
     });
     mesh.name='repousses'; group.add(mesh);
+    mesh.userData.sansContact=true;
   }
 }
