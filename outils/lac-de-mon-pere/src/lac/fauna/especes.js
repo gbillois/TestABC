@@ -491,7 +491,7 @@ export function heronStanding(q = 1) {
 // Oiseaux en vol : corps sculpté (plus grossier, on les voit de loin), ailes en nappe subdivisée, cambrées, aux
 // rémiges écartées en doigts pour le héron et le milan ; couleurs par zone de l'aile (couvertures, rémiges).
 // wing : contour [x, z] de l'aile gauche, paint(spanFrac, chordFrac) → couleur ; camber (m), droop (m au bout).
-function wingSheet(B, outline, y0, paint, {camber = .01, droop = 0, levels = 2, dens = 40, scallop = .4} = {}) {
+function wingSheet(B, outline, y0, paint, {camber = .01, droop = 0, levels = 2, dens = 40, scallop = .4, mobile = true} = {}) {
   const span = Math.max(...outline.map(p => p[1]));
   const shape = outline.map(p => new T.Vector2(p[0], p[1]));
   const tris = T.ShapeUtils.triangulateShape(shape, []);
@@ -512,14 +512,21 @@ function wingSheet(B, outline, y0, paint, {camber = .01, droop = 0, levels = 2, 
     return lo > hi ? [0, 0] : [lo, hi];
   };
   for (const side of [1, -1]) {
-    const pos = [], nrm = [], meta = [];
+    const pos = [], meta = [];
     for (const [x, z] of P) {
       const [lo, hi] = chord(Math.min(z, span - 1e-4)), cf = hi > lo ? (hi - x) / (hi - lo) : 0, sf = z / span;
       const y = y0 + camber * Math.sin(PI * clamp(cf)) * (1 - .6 * sf) + droop * sf * sf;
-      pos.push(x, y, z * side); nrm.push(0, 1, 0); meta.push(sf, cf);
+      pos.push(x, y, z * side); meta.push(sf, cf);
     }
-    const idx = side > 0 ? I : I.map((_, k) => I[k - (k % 3) + [0, 2, 1][k % 3]]);
-    B.push(pos, nrm, idx, (x, y, z, n, m) => ({c: paint(m[0], m[1]), f: [scallop, 0, 0, 0], dens, flap: Math.min(1, m[0])}), i => meta.slice(i * 2, i * 2 + 2));
+    const idx = side < 0 ? I : I.map((_, k) => I[k - (k % 3) + [0, 2, 1][k % 3]]);
+    // Dans le plan XZ le sens positif de la triangulation regarde vers
+    // le bas. Orienter le dessus vers le ciel, suivre la cambrure.
+    const g = new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setIndex(idx); g.computeVertexNormals();
+    B.push(pos, g.attributes.normal.array, idx, (x, y, z, n, m) => ({
+      c: paint(m[0], m[1]), f: [scallop, 0, 0, 0], dens, flap: mobile ? Math.min(1, m[0]) : 0
+    }), i => meta.slice(i * 2, i * 2 + 2));
   }
 }
 
@@ -569,7 +576,7 @@ export function kiteFlying(q = 0) {
   wingSheet(B, ol, .01, (sf, cf) => col(sf > .7 ? '#1e1610' : cf > .6 ? '#6a4a30' : sf > .5 && cf < .4 ? '#8a7a68' : '#4a3424'), {camber: .02, droop: .04, dens: 30, scallop: .6});
   // queue un peu fourchue
   const tail = [[-.2, .0], [-.2, .05], [-.5, .1], [-.47, .03], [-.5, 0]];
-  wingSheet(B, tail, 0, () => col('#5a3c26'), {camber: 0, levels: 1, dens: 30});
+  wingSheet(B, tail, 0, () => col('#5a3c26'), {mobile: false, camber: 0, levels: 1, dens: 30});
   const g = B.geometry(); g.userData = {tris: B.tris, name: 'milan', span: 1.5};
   return g;
 }
@@ -587,7 +594,7 @@ export function smallFlyer({len, span, body, under, wingCol, wingTip = null, tai
   const tail = tailFork
     ? [[-len * .22, 0], [-len * .22, len * .07], [-len * .22 - tl, len * .16], [-len * .22 - tl * .55, len * .05], [-len * .22 - tl * .45, 0]]
     : [[-len * .22, 0], [-len * .22, len * .06], [-len * .22 - tl, len * .09], [-len * .22 - tl, 0]];
-  wingSheet(B, tail, 0, () => col(wingCol), {camber: 0, levels: 1, dens: 300 / len});
+  wingSheet(B, tail, 0, () => col(wingCol), {mobile: false, camber: 0, levels: 1, dens: 300 / len});
   const g = B.geometry(); g.userData = {tris: B.tris};
   return g;
 }

@@ -64,16 +64,17 @@ export function birdMaterial(time) {
             q.xz = rot2(-yaw) * q.xz; objectNormal.xz = rot2(-yaw) * objectNormal.xz;
             rigPos = aPiv + q;
           }
+        }
+        if(aFlap>0.) {
+          float phase=time*iAnim.x+iAnim.z;
+          float a=iAnim.w+iAnim.y*(sin(phase)*(.75+.25*aFlap)
+                    +.35*aFlap*sin(phase-.9));
+          mat2 aile=rot2(sign(position.z)*a);
+          rigPos.zy+=aile[0]*rigPos.z-vec2(rigPos.z,0.);
+          objectNormal.zy=aile*objectNormal.zy;
         }`)
       .replace('#include <begin_vertex>', `vec3 transformed = rigPos;
-        vObj = position; vFeat = aFeat; vRigF = aRig;
-        if (aFlap > 0.) {
-          float a = iAnim.w + iAnim.y * sin(time * iAnim.x + iAnim.z) * (.75 + .25 * aFlap)
-                  + .35 * iAnim.y * aFlap * sin(time * iAnim.x + iAnim.z - .9);
-          float az = abs(transformed.z);
-          transformed.y += az * sin(a);
-          transformed.z *= cos(a);
-        }`);
+        vObj = position; vFeat = aFeat; vRigF = aRig;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vObj; varying vec4 vFeat; varying vec4 vRigF;
@@ -159,7 +160,7 @@ export function birdMaterial(time) {
           diffuseColor.rgb *= 1. + .35 * pow(1. - ndv, 3.) * (1. - vFeat.z);
         }`);
   };
-  m.customProgramCacheKey = () => 'oiseau-4';
+  m.customProgramCacheKey = () => 'oiseau-5';
   return m;
 }
 // Le remous autour d'un nageur : l'ombre de contact sur l'eau tout contre la coque, des rides qui s'éloignent

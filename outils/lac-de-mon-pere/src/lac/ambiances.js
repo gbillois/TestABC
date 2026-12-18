@@ -3,6 +3,7 @@
 //    en doré par le soleil rasant, qui dérivent lentement et se dissipent quand le soleil monte ;
 //  - les mouettes rieuses au coucher du soleil, qui tournent bas au-dessus de l'eau près des pontons.
 import * as T from 'three';
+import {volDeMouettes} from './fauna/mouettes.js';
 
 const brumeVertex = /* glsl */`
   attribute vec4 seed;               // x, z du centre, taille, phase
@@ -71,19 +72,8 @@ export function createAmbiances(data, {low} = {}) {
   brume.frustumCulled = false; brume.renderOrder = 4; brume.name = 'brume-du-lac';
   group.add(brume);
 
-  // ---- mouettes : petits oiseaux blancs aux ailes qui battent, en cercles bas près du ponton de bois de la plage
-  const mouettes = [];
-  const aile = new T.Shape(); aile.moveTo(0, 0); aile.lineTo(.42, .06); aile.lineTo(.3, -.1); aile.lineTo(0, -.06);
-  const ag = new T.ShapeGeometry(aile); ag.rotateX(-Math.PI / 2);
-  const blanc = new T.MeshStandardMaterial({color: 0xf4f4f0, roughness: .6, side: T.DoubleSide}), gris = new T.MeshStandardMaterial({color: 0x9aa0a6, roughness: .6, side: T.DoubleSide});
-  for (let k = 0; k < (low ? 6 : 12); k++) {
-    const g = new T.Group();
-    const corps = new T.Mesh(new T.CapsuleGeometry(.06, .22, 3, 8), blanc); corps.rotation.z = Math.PI / 2; g.add(corps);
-    const tete = new T.Mesh(new T.SphereGeometry(.05, 8, 6), new T.MeshStandardMaterial({color: 0x2b2420})); tete.position.set(.17, .03, 0); g.add(tete);
-    const ailes = [1, -1].map(s => { const w = new T.Mesh(ag, gris); w.scale.z = s; g.add(w); return w; });
-    group.add(g);
-    mouettes.push({g, ailes, r: 8 + 14 * rnd(), h: 1.5 + 4 * rnd(), v: .25 + .2 * rnd(), ph: rnd() * 6.28, cx: 760 + (rnd() - .5) * 40, cz: 395 + (rnd() - .5) * 30});
-  }
+  const mouettes=volDeMouettes(low,rnd);
+  group.add(mouettes.mesh);
   let t = 0;
   function update(dt, camera, weather) {
     t += dt;
@@ -98,18 +88,7 @@ export function createAmbiances(data, {low} = {}) {
     const env = weather.env;
     mat.uniforms.tint.value.copy(env.skyLight).multiplyScalar(1.4).add(env.sunColor.clone().multiplyScalar(.12)).multiplyScalar(1.1);
     brume.visible = mat.uniforms.amount.value > .01;
-    // mouettes : au coucher et au lever (soleil sous 15°), de jour aussi mais plus rares
-    const visibles = elev < 15 && elev > -4 ? mouettes.length : Math.floor(mouettes.length / 3);
-    mouettes.forEach((m, i) => {
-      m.g.visible = i < visibles;
-      if (!m.g.visible) return;
-      const a = t * m.v + m.ph;
-      const x = m.cx + Math.cos(a) * m.r, z = m.cz + Math.sin(a) * m.r * .7;
-      m.g.position.set(x, m.h + .6 * Math.sin(a * 2.3), z);
-      m.g.rotation.set(0, -a - Math.PI / 2 * (m.v > 0 ? 1 : -1), Math.sin(a * 1.7) * .3);
-      const bat = Math.sin(t * 11 + m.ph) * .7;
-      m.ailes[0].rotation.x = bat; m.ailes[1].rotation.x = -bat;
-    });
+    mouettes.update(t,elev,st.month,st.day);
   }
   return {group, update};
 }

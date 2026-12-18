@@ -540,19 +540,25 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       h0 + hA * (.5 + .5 * Math.sin(1.7 * w * t + c)),
       R * (Math.cos(w * t + a) * .7 + .3 * Math.sin(1.9 * w * t + d))];
   }
+  let pasVol=0;
   function moveFlyer(mesh, i, key, x, y, z, roll = 0) {
     const pv = prev.get(key);
     if (pv) {
       const dx = x - pv[0], dz = z - pv[2], dy = y - pv[1], hz = Math.hypot(dx, dz);
       const yaw = hz > 1e-5 ? yawOf(dx, dz) : pv[3];
-      let dyaw = yaw - pv[3]; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-      const bank = Math.max(-.9, Math.min(.9, dyaw * 25)) + roll;
-      mesh.set(i, x, y, z, yaw, Math.atan2(dy, hz + 1e-4) * .8, -bank);
-      prev.set(key, [x, y, z, yaw]);
-    } else { prev.set(key, [x, y, z, 0]); mesh.set(i, x, y, z, 0); }
+      // Le virage dépend de la vitesse angulaire en rad/s. À 25 Hz un
+      // oiseau ne doit pas se coucher deux fois plus qu'à 50 Hz.
+      const dyaw=yaw-pv[3],delta=Math.atan2(Math.sin(dyaw),Math.cos(dyaw));
+      const continu=pasVol>0 && hz<Math.max(1.7,40*pasVol) && pv[5];
+      const cible=continu?Math.atan2(hz*delta,9.81*pasVol*pasVol):0;
+      const bank=pv[4]+(Math.max(-.91,Math.min(.91,cible))-pv[4])*-Math.expm1(-pasVol*9);
+      mesh.set(i,x,y,z,yaw,Math.atan2(dy,hz+1e-4)*.8,-bank-roll);
+      pv[0]=x;pv[1]=y;pv[2]=z;pv[3]=yaw;pv[4]=bank;pv[5]=true;
+    } else { prev.set(key,[x,y,z,0,0,false]); mesh.set(i,x,y,z,0); }
   }
 
   function airStep(dt, t, cam, doy, day) {
+    pasVol=dt;
     if (cam && cam.position.distanceTo(anchor.last) > 150) reanchor(cam);
     const cx = cam ? cam.position.x : 0, cz = cam ? cam.position.z : 0;
     // Hirondelles rustiques : avril à septembre, de jour, chasse au ras de l'eau
@@ -562,7 +568,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       const o = swA[i], [x, y, z] = orbit(o, t, 70 + 40 * o.k, .6, 3);
       const u=anchor.swallow[0]+x,v=anchor.swallow[1]+z;
       moveFlyer(swallows, i, 'sw' + i, u, Math.max(waterY(u,v)+y,data.heightAt(u,v)+.96), v);
-      swallows.flap(i, 55, .75 * (Math.sin(t * 1.3 + o.p[0]) > -.3 ? 1 : .05), o.p[1], 0);
+      swallows.flap(i, 55, .038+.71*T.MathUtils.smoothstep(Math.sin(t*1.3+o.p[0]),-.53,-.07), o.p[1], 0);
     }
     swallows.done();
     // Martinets noirs : début mai à début août, plus haut, en bandes
@@ -571,7 +577,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       if (!swfOn) { swifts.hide(i); continue; }
       const o = swfA[i], [x, y, z] = orbit(o, t, 160, 25, 60);
       moveFlyer(swifts, i, 'sf' + i, cx + x, y + 5, cz + z);
-      swifts.flap(i, 48, .55 * (Math.sin(t * .9 + o.p[2]) > 0 ? 1 : .05), o.p[1], 0);
+      swifts.flap(i, 48, .028+.52*T.MathUtils.smoothstep(Math.sin(t*.9+o.p[2]),-.23,.23), o.p[1], 0);
     }
     swifts.done();
     // Milans noirs : mars à août, deux qui spiralent haut au-dessus du lac
@@ -580,7 +586,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       if (!kOn) { kites.hide(i); return; }
       const a = k.ph + k.w * t, x = 150 + Math.cos(a) * k.R + 200 * Math.sin(t * .004 + i), z = -100 + Math.sin(a) * k.R;
       moveFlyer(kites, i, 'k' + i, x, k.h + 10 * Math.sin(t * .03 + i), z, 0);
-      kites.flap(i, 3, .04 + (Math.sin(t * .07 + i * 3) > .97 ? .4 : 0), i, -.06);
+      kites.flap(i, 3, .04+.4*T.MathUtils.smoothstep(Math.sin(t*.07+i*3),.95,.99), i, -.06);
     });
     kites.done();
     // Sternes pierregarins : mai à mi-août, vol au-dessus de l'eau libre, vol sur place puis plongeon
@@ -650,7 +656,7 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
       crowsFly.flap(i, 18, .5, i, 0);
       const [x2, y2, z2] = orbit({p: [i + 5, i, i + 1, i + 2], w: .03 + .01 * i}, t, 220, 14, 20);
       moveFlyer(pigeons, i, 'pg' + i, cx - x2, data.heightAt(cx - x2, cz + z2) + y2, cz + z2);
-      pigeons.flap(i, 24, .6 * (Math.sin(t * .8 + i) > -.5 ? 1 : .05), i, .05);
+      pigeons.flap(i, 24, .03+.57*T.MathUtils.smoothstep(Math.sin(t*.8+i),-.71,-.29), i, .05);
     }
     crowsFly.done(); pigeons.done();
     // Étourneaux : en bande de septembre à mars, un passage de temps en temps (vol groupé qui ondule)
