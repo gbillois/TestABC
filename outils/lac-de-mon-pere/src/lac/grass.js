@@ -204,8 +204,11 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   // Les brins entrent et sortent du cache uniquement à taille nulle.
   function couche(taille, part, index) {
     const rayon = 6 * taille, offsets = [];
-    for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) {
-      if (Math.hypot(Math.max(0, Math.abs(i)-1), Math.max(0, Math.abs(j)-1)) <= 6) offsets.push([i,j]);
+    // Fenêtre centrée sur le nœud de grille le plus proche. Les passages
+    // se font à 0,25 + k × 0,5 m, 0,5 + k × 1 m, 1 + k × 2 m, etc.
+    // On ne renouvelle donc plus les cinq couches d'un coup tous les 8 m.
+    for (let i = -7; i < 7; i++) for (let j = -7; j < 7; j++) {
+      if (Math.hypot(Math.max(0, Math.abs(i+.5)-1), Math.max(0, Math.abs(j+.5)-1)) <= 6) offsets.push([i,j]);
     }
     const n = Math.floor(max * part / offsets.length), capacite = n * offsets.length;
     const geo = new T.InstancedBufferGeometry();
@@ -229,8 +232,8 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     // le disque entier. Le rang de chaque brin et sa position ne dépendent
     // ni du budget ni de la trajectoire suivie pour arriver à cet endroit.
     const largeur = taille * 4, masque = new Uint8Array(largeur * largeur);
-    function tuile(i, j) {
-      const B = new Float32Array(n * 4), S = new Float32Array(n * 4);
+    function remplir(i, j, tuile) {
+      const {B, S} = tuile;
       const u0 = hash(i, j, 131 + index * 2), v0 = hash(i, j, 132 + index * 2);
       masque.fill(0);
       let count = 0;
@@ -255,20 +258,33 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         S[a+2] = .005 + .006 * hash(i,j,k+14071) + (seed > .993 ? .012 : 0);
         S[a+3] = seed;
       }
-      return {B, S, count};
+      tuile.count = count;
     }
 
-    let ix, iz, budget, cache = new Map();
+    // Une paire de tampons par tuile, réemployée pour la tuile entrante.
+    // Pas de nouvelles allocations de brins quand on parcourt la rive.
+    const cache = new Map(), libres = [], attendues = new Set();
+    const cle = (i,j) => i*100000+j;
+    let ix, iz, budget;
     return (x, z, cible) => {
-      const i = Math.floor(x / taille), j = Math.floor(z / taille);
+      const i = Math.round(x / taille), j = Math.round(z / taille);
       if (ix === i && iz === j && budget === cible) return;
       ix = i; iz = j; budget = cible;
       let count = 0;
-      const suivant = new Map();
+      attendues.clear();
+      for (const [di,dj] of offsets) attendues.add(cle(i+di,j+dj));
+      for (const [id,t] of cache) if (!attendues.has(id)) {
+        libres.push(t);
+        cache.delete(id);
+      }
       for (const [di, dj] of offsets) {
-        const a = i + di, b = j + dj, key = a * 100000 + b;
-        const tile = cache.get(key) || tuile(a, b);
-        suivant.set(key, tile);
+        const a = i + di, b = j + dj, key = cle(a,b);
+        let tile = cache.get(key);
+        if (!tile) {
+          tile = libres.pop() || {B: new Float32Array(n*4), S: new Float32Array(n*4), count: 0};
+          remplir(a, b, tile);
+          cache.set(key, tile);
+        }
         let m = tile.count;
         if (budget < 1) while (m && tile.S[4 * (m-1)+1] > budget * 1.085) m--;
         if (!m) continue;
@@ -276,7 +292,6 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         shape.array.set(tile.S.subarray(0, 4*m), count*4);
         count += m;
       }
-      cache = suivant;
       geo.instanceCount = count;
       for (const a of [blade, shape]) {
         a.clearUpdateRanges();

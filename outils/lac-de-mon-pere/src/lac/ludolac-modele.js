@@ -53,7 +53,26 @@ function emprise(polys) {
 const dansBatiment = emprise(Object.values(BATIMENTS));
 export const dansLudolac = (x,z,m=0) => dansBatiment(x,z,m) || obstaclePiscine(x,z,m);
 export const dansBassin = emprise(Object.values(BASSINS));
-export const surDalle = emprise([DALLE]);
+// Les brins d'herbe interrogent cette emprise des milliers de fois par
+// image. Sur chaque carré de 1 m la distance signée varie d'au plus
+// sqrt(2)/2 m par rapport au centre. Ne refaire la mesure exacte qu'à
+// l'intérieur de cette bande, sans déplacer le bord ni ses marges.
+function dalleRapide() {
+  const xs = DALLE.map(p => p[0]), zs = DALLE.map(p => p[1]);
+  const x0 = Math.floor(Math.min(...xs))-2, z0 = Math.floor(Math.min(...zs))-2;
+  const w = Math.ceil(Math.max(...xs))-x0+2, h = Math.ceil(Math.max(...zs))-z0+2;
+  const centres = new Float32Array(w*h);
+  for (let j=0; j<h; j++) for (let i=0; i<w; i++) {
+    centres[j*w+i] = distanceContour(x0+i+.5,z0+j+.5,DALLE);
+  }
+  return (x,z,m=0) => {
+    const i=Math.floor(x)-x0, j=Math.floor(z)-z0;
+    if (i<0 || j<0 || i>=w || j>=h) return m>2 && distanceContour(x,z,DALLE)<=m;
+    const d = centres[j*w+i]-m;
+    return Math.abs(d) > .708 ? d < 0 : distanceContour(x,z,DALLE)<=m;
+  };
+}
+export const surDalle = dalleRapide();
 
 export function geometrieDalle() {
   const contour = p => p.map(([x, z]) => new T.Vector2(x - 610, 530 - z));
