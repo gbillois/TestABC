@@ -206,8 +206,9 @@ function contactShadow(halfL, halfW) {
 }
 
 // Place de la Louisette sur la grève (fleet.js la met à l'eau d'ici) : juste à côté du point de départ (bord), à 4,3 m sur sa
-// gauche-avant, au sec au bord de l'eau, parallèle à la rive ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
-export const LOUISETTE = {x: -701.70, z: -250.98, cap: 40};
+// gauche-avant, tirée au sec l'avant vers la terre, le nez tourné vers nous de trois quarts pour qu'on lise son nom (comme
+// sur la photo IMG_6501 : regard à 201° du cap du canot) ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
+export const LOUISETTE = {x: -701.70, z: -250.98, cap: 276};
 
 export function createProps(data, water, {low, shoreAt, orthoColor}) {
   const group = new T.Group();
