@@ -445,7 +445,11 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     e.currentTarget.blur();
     if (!action) return;
     if (action.debarquer) {
-      const L = action.debarquer, h = boat.state.heading ?? 0;
+      // Le bateau peut avoir avancé ou changé depuis le dernier relevé.
+      // Refaire la mesure au clic pour garantir le retour à bord.
+      if(!boat.current)return;
+      const L = lieuDebarquer(), h = boat.state.heading ?? 0;
+      if(!L){lieu=null;lieuT=-Infinity;majAction();return;}
       boat.disembarkHere();
       controls.go({mode: 'pied', x: L.x, z: L.z, heading: h, pitch: -5, fov: 60});
       instruments.refresh();
@@ -456,7 +460,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     else { stop(); autour?.demarrer(action.type); dire((action.type === 'vtt' ? 'À vélo' : 'En Rosalie') + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
   };
   // Où poser le pied en descendant du bateau : un ponton (planches) à moins de 4,6 m ; avec la Louisette, aussi la rive.
-  let lieuT = 0, lieu = null;
+  let lieuT = -Infinity, lieu = null, voyage = -1;
   function lieuDebarquer() {
     const s = boat.state, lou = boat.current?.id === 'lou';
     for (let r = 1; r <= PAS_DEBARQUEMENT+1e-6; r += .4) for (let k = 0; k < 24; k++) {
@@ -470,7 +474,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     let a = null;
     if (boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
       const t = performance.now();
-      if (t - lieuT > 200) { lieuT = t; lieu = lieuDebarquer(); }
+      if (boat.voyage!==voyage||t - lieuT > 200) {
+        lieuT=t;voyage=boat.voyage;lieu=lieuDebarquer();
+      }
       if (lieu) a = {debarquer: lieu, texte: 'Débarquer'};
     } else lieu = null;
     if (!a && c.mode === 'pied' && !boat.current && !autour?.actif && $('ecranSimple')?.hidden !== false) {
