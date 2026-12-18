@@ -269,6 +269,8 @@ async function start() {
   const autour = createAutour({controls, camera, promeneurs});
   // un vélo garé devant la maison bleue et la Rosalie à la plage : on s'approche, on les prend (garage.js, simple.js)
   const garage = createGarage(data); scene.add(garage.group);
+  // les oiseaux s'écartent du personnage (ou du bateau), pas de la caméra ; rien en vue aérienne (fauna.js)
+  fauna.derangeur = () => { const m = controls.state.mode; return m === 'vol' ? null : boat.current ? boat.state : m === 'autour' ? camera.position : controls.state; };
   const simple=simpleUI({controls,boat,instruments,autour,weather,garage});
   // Le personnage jouable à pied (l'aventurier roux), vu de dos dans les vues de promenade ; V pour changer de vue.
   const joueur = createJoueur({scene, camera, controls, data});
