@@ -70,9 +70,10 @@ function material(kind) {
   return materials.get(kind);
 }
 
-export function model() {
+export function model(leger=false) {
   const parts = new Map();
   function add(g, color, kind = 'trim', center, rotation) {
+    if(leger)kind=({chrome:'body',lens:'glass',trim:'rubber'})[kind]??kind;
     if (rotation) g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation)));
     if (center) g.translate(...center);
     if (!g.index) {
@@ -91,20 +92,21 @@ export function model() {
     return g;
   }
   function box(center,size,color,kind,radius = 0,rotation) {
-    const g = radius > 0 ? new RoundedBoxGeometry(...size, 2, radius) : new T.BoxGeometry(...size);
+    const g = radius > (leger?.036:0) ? new RoundedBoxGeometry(...size,leger?1:2,radius) : new T.BoxGeometry(...size);
     return add(g,color,kind,center,rotation);
   }
   function cylinder(a,b,r,color,kind,n=12) {
     a = vec(a); b = vec(b);
     const dir = b.clone().sub(a);
-    const g = new T.CylinderGeometry(r,r,dir.length(),n);
+    const g = new T.CylinderGeometry(r,r,dir.length(),leger?Math.min(n,r>.15?16:6):n);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),dir.normalize()));
     return add(g,color,kind,a.clone().lerp(b,.5).toArray());
   }
   function line(points,r,color,kind,n=5,closed=false) {
-    return add(tube(points.map(vec),r,n,closed,2),color,kind);
+    return add(tube(points.map(vec),r,leger?4:n,closed,leger?1:2),color,kind);
   }
   function grid(fn, n, k, outside, color, kind) {
+    if(leger){n=Math.max(2,Math.round(n*.4));k=Math.max(2,Math.round(k*.34));}
     return add(loft(fn,n,k,[.5,.5,vec(outside)]),color,kind);
   }
   function finish(name) {
@@ -117,5 +119,5 @@ export function model() {
     parts.clear();
     return root;
   }
-  return {add,box,cylinder,line,grid,finish};
+  return {add,box,cylinder,line,grid,finish,leger};
 }

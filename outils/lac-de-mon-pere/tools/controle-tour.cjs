@@ -32,8 +32,8 @@ async function modele() {
   };
   assert.ok(traceA(30).sub(traceA(120)).length()<.0001,'Sillage dépendant de la cadence');
   const {photometrie,reglerVeille,veille}=await src('eclairage');
-  const halos=photometrie([{x:-742,z:-210,hauteur:5},{x:838,z:514,hauteur:5}]).image;
-  for(const [x,y] of [[144,124],[154,272]]){
+  const halos=photometrie([{x:-742,z:-210,hauteur:5},{x:838,z:514,hauteur:5},{x:-804,z:121,hauteur:5}]).image;
+  for(const [x,y] of [[144,124],[82,455],[154,halos.height-88]]){
     const intensite=d=>halos.data[y*halos.width+x+d];
     assert.ok(intensite(0)>intensite(4) && intensite(4)>intensite(10) && !intensite(15));
   }

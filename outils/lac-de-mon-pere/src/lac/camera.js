@@ -26,6 +26,7 @@ export function createViews(data) {
     {id:'papa',label:'Devant la maison bleue',mode:'pied',x:-771.8,z:-248.9,heading:251,pitch:14,fov:64},
     {id:'appentis',label:'Derrière la maison bleue',mode:'pied',x:-792.52,z:-255.83,heading:124,pitch:-2,fov:58},
     {id:'kiosque',label:'Le parvis de l’aire',mode:'pied',x:-735.04,z:-251.16,heading:40.74,pitch:-5.5,fov:48},
+    {id:'avenue-sud',label:'L’avenue vers le stade',mode:'pied',x:-762.84,z:-178.47,heading:187,pitch:-6,fov:51},
     {id:'passage',label:'Passage piéton de l’avenue',mode:'pied',x:-749.24,z:-251.42,heading:190.2,pitch:-7.1,fov:48},
     {id:'entree-base',label:'Portail de la base de voile',mode:'pied',x:-725.55,z:-290.48,heading:97.8,pitch:-4.8,fov:51},
     {id:'fenetre',label:'Par la fenêtre de l\'étage',mode:'vol',x:-778.74,z:-246.08,above:6.42,heading:100,pitch:-8.5,fov:50},

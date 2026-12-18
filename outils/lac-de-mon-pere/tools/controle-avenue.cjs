@@ -39,6 +39,32 @@ const {chromium}=require('playwright');
         if(!d.surRoute(x,z))erreur.push(['joint herbeux',x,z]);
         places++;
       }
+      // Axe sud selon la reprise de l'enrobé sur l'orthophoto.
+      const centre=[[-760.29,-182],[-763.1,-170],[-766.92,-145],[-774.1,-96],[-779.03,-61],
+        [-785.53,-16],[-789.35,14],[-793.6,49],[-801.5,107],[-805.7,134]];
+      let sud=0,appuis=0,y;
+      for(let j=1;j<centre.length;j++){
+        const [xa,za]=centre[j-1],[xb,zb]=centre[j];
+        for(let z=za;z<zb;z+=.4){
+          const x=xa+(z-za)*(xb-xa)/(zb-za),h=d.surfaceAt(x,z);
+          for(let k=-5;k<=5;k++){
+            if(!d.surRoute(x+k*.49,z))erreur.push(['chaussée interrompue',x,z,k]);
+            sud++;
+          }
+          if(d.inBuilding(x,z)||Math.abs(h-y)>.119)erreur.push(['rupture axe',x,z,h,y]);
+          y=h;
+        }
+      }
+      scene.traverse(o=>{
+        if(o.name!=='auto-avenue')return;
+        const {axes,w}=o.userData.appuis;
+        for(const u of axes)for(const v of [-w+.1,w-.1]){
+          const q=o.localToWorld(o.position.clone().set(u,0,v));
+          const delta=q.y-d.surfaceAt(q.x,q.z);
+          if(Math.abs(delta)>.045)erreur.push(['roue hors sol',q.x,q.z,delta]);
+          appuis++;
+        }
+      });
       for(const [nom,dx,dz] of [['grille-base',-.972,-.235],['grille-ateliers',-.793,-.61],['grille-nord',-.578,.816]]){
         const porte=d.portes.find(g=>g.group.name===nom);
         if(!porte)throw Error('portail absent '+nom);
@@ -55,10 +81,10 @@ const {chromium}=require('playwright');
         }
       }
       d.contacts.preparer=preparer;
-      return {vehicules,places,contact,postes,erreurs:erreur.length,detail:erreur.slice(0,6)};
+      return {vehicules,places,contact,postes,sud,appuis,erreurs:erreur.length,detail:erreur.slice(0,6)};
     });
     console.log(mes);
-    assert.ok(mes.vehicules>=10&&mes.postes.length===6);
+    assert.ok(mes.vehicules>=30&&mes.appuis>=76&&mes.sud>8500&&mes.postes.length===6);
     assert.equal(mes.erreurs,0);
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}

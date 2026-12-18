@@ -25,6 +25,14 @@ function wheel(m, x, s, w, r, wide=false) {
   disk(.017,.84,.026,black,'rubber');
   disk(.011,.699,.023,metal,'chrome');
   disk(.008,.633,.015,wheelGrey,'trim');
+  if(m.leger){
+    disk(-.012,.22,.038,metal,'chrome');
+    for(let i=0;i<5;i++){
+      const a=i*2*pi/5;
+      m.cylinder(point(a,.19,-.008),point(a+.12,.655),.022,metal,'chrome',4);
+    }
+    return;
+  }
   disk(.006,.495,.014,0x848786,'chrome');
   disk(.003,.396,.012,0x333338,'trim');
   disk(-.012,.22,.038,metal,'chrome');
@@ -97,8 +105,8 @@ function body(m, xs, ws, heights, axles, r, color, wheelWidth) {
   return {top,side};
 }
 
-export function passengerCar(color, length = 4.28) {
-  const m = model(), h = length*.5, X = x=>x*h, sedan = length > 4.24;
+export function passengerCar(color, length = 4.28, leger=false) {
+  const m = model(leger), h = length*.5, X = x=>x*h, sedan = length > 4.24;
   const rear = -h*.966, front = h*.956, shoulder = .961, r = .317;
   const tail = sedan ? -.837 : -.952;
   const ws = [[rear,.711],[X(-.89),.812],[X(-.62),.868],[0,.852],[X(.64),.849],[X(.88),.769],[front,.686]];
@@ -165,8 +173,8 @@ export function passengerCar(color, length = 4.28) {
     for(const end of [-1,1]) {
       const x = end>0 ? front : rear, z = s*.644, y = end>0 ? .663 : .779;
       const angle = s*end*.47;
-      m.box([x-end*.036,y,z],[.163,.126,.438],end>0 ? 0xb0bec4 : 0xb41f22,'lens',.048,[0,angle,0]);
-      m.box([x+end*.04,y-.019,z],[.019,.026,.356],end>0 ? white : 0xe45241,'lens',.009,[0,angle,0]);
+      m.box([x-end*.076,y,z],[.166,.126,.378],end>0 ? 0xb0bec4 : 0xb41f22,'lens',.048,[0,angle,0]);
+      m.box([x+end*.008,y-.019,z],[.019,.026,.341],end>0 ? white : 0xe45241,'lens',.009,[0,angle,0]);
     }
     m.cylinder([front+.029,.407,s*.553],[front+.065,.407,s*.553],.052,silver,'lens');
   }

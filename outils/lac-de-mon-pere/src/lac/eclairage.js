@@ -37,26 +37,27 @@ export function vitrage(code,x,y,z) {
   return code+.024+.416*(a-Math.floor(a));
 }
 
-// Deux quartiers de 320 × 180 m. Conserver la forme douce des faisceaux
+// Le club, l'avenue jusqu'au stade et le quartier du Ludolac.
+// Conserver la forme douce des faisceaux
 // même avec la grille de terrain lointaine ou la résolution mobile.
-// Une seule texture R8 de 115 ko, sans lumière Three par lampadaire.
+// Une seule texture R8, sans lumière Three par lampadaire.
 const quartiers=[[-886,-334],[684,422]];
-const W=320,H=180;
+const W=320,H=[496,180],total=H[0]+H[1];
 export function photometrie(lampes) {
-  const pixels=new Uint8ClampedArray(W*H*2);
+  const pixels=new Uint8ClampedArray(W*total);
   for(const {x,z,hauteur} of lampes) {
     const k=x<0?0:1, [u,v]=quartiers[k];
     const r=hauteur*2.49;
-    for(let i=Math.max(0,Math.floor(z-r-v));i<Math.min(H,z+r-v);i++) {
+    for(let i=Math.max(0,Math.floor(z-r-v));i<Math.min(H[k],z+r-v);i++) {
       for(let j=Math.max(0,Math.floor(x-r-u));j<Math.min(W,x+r-u);j++) {
         const d2=(j+.5+u-x)**2+(i+.5+v-z)**2;
         if(d2>=r*r)continue;
         const falloff=(1-d2/(r*r))**2/(1+d2/(hauteur*hauteur));
-        pixels[(i+k*H)*W+j]+=falloff*221;
+        pixels[(i+k*H[0])*W+j]+=falloff*221;
       }
     }
   }
-  const tex=new T.DataTexture(new Uint8Array(pixels.buffer),W,H*2,T.RedFormat);
+  const tex=new T.DataTexture(new Uint8Array(pixels.buffer),W,total,T.RedFormat);
   tex.magFilter=tex.minFilter=T.LinearFilter;
   tex.needsUpdate=true;
   return tex;
@@ -68,9 +69,9 @@ export const cheminNuitGLSL = /* glsl */`
     if (veille.x < .0001) return vec3(0.);
     bool est=p.x>0.;
     vec2 q=p.xz-(est?vec2(${quartiers[1].join(".,")}.) : vec2(${quartiers[0].join(".,")}.));
-    if(min(q.x,q.y)<1.||q.x>319.||q.y>179.)return vec3(0.);
-    q.y+=est?180.:0.;
-    float halo=texture2D(eclairement,q/vec2(320.,360.)).r;
+    if(min(q.x,q.y)<1.||q.x>${W-1}.||q.y>(est?${H[1]-1}.:${H[0]-1}.))return vec3(0.);
+    q.y+=est?${H[0]}.:0.;
+    float halo=texture2D(eclairement,q/vec2(${W}.,${total}.)).r;
     vec3 teinte = est ? vec3(.228,.177,.11) : vec3(.206,.139,.065);
     return teinte * (halo * veille.x);
   }

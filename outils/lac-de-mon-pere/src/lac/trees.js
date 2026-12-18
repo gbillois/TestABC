@@ -901,6 +901,11 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       list.push([x,z,h,Math.min(7.7,h*(.34+.121*rives())),0,k]);
     }
   }
+  // Le masque minéral englobe les terre-pleins de l'avenue. On y réserve
+  // uniquement les points plantés, en contrôlant le dégagement du chemin.
+  if(!given)for(const t of data.arbresIlots??[]){
+    if(!data.inBuilding(t[0],t[1])&&!data.surChemin(t[0],t[1],1.28))list.push(t);
+  }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
     let k;

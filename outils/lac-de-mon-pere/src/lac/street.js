@@ -27,6 +27,7 @@ import {fruitiers} from './cerisier.js';
 import {impasse, jardin, angleSud, mursImpasse} from './impasse.js';
 import {motorhomeArea} from './aire.js';
 import {accotements} from './accotements.js';
+import {avenueSud} from './avenue-sud.js';
 import {flagRig} from './flags.js';
 import {clubAccess} from './club.js';
 import {dansBase} from './basevoile.js';
@@ -735,7 +736,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
   };
   const asphalt = srgb(.51, .49, .47), darkAsphalt = srgb(.41, .385, .36), granite = srgb(.62, .61, .58), paint = srgb(.92, .92, .88), yellow = srgb(.95, .78, .1);
-  const last = S.length - 1;
+  const last = sAtZ(-191.54);
 
   // --- la chaussée
   band(0, last, -HALF, HALF, (i, d) => roadY[i] + .06, asphalt, 1);
@@ -743,6 +744,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   const iCurve = sAtZ(-300), passage=sAtZ(-242.45);
   const debutBus=sAtZ(-238.94), finBus=sAtZ(-223.4);
   for (let i = 0; i < last; i++) {
+    if(S[i].z>-217)continue;
     const s = S[i].s;
     if (i>=passage-3 && i<passage+4) continue;
     if (i < iCurve || (i>=passage+4 && i<finBus) || (s % 8) < 3)
@@ -768,7 +770,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   }
   // bordures de granit des deux côtés (dessus et face), avec caniveau
   const j0=sAtZ(-295.6),j1=sAtZ(-284.8);
-  const roadRanges=[[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-247.95),sAtZ(-202.6)],[sAtZ(-191.54),last]];
+  const roadRanges=[[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-247.95),sAtZ(-202.6)]];
   const entreeNord = sAtZ(-221.5), entreeSud = sAtZ(-210.5);
   const ouest = [[0, entreeNord], [entreeSud, last]];
   // Bateaux à plat dans l'axe du passage piéton, des deux côtés.
@@ -835,12 +837,12 @@ export function createStreet(data, {low, orthoColor} = {}) {
   band(0, iN, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
   band(iS, last, -(HALF + 2), -(HALF + .16), (i) => roadY[i] + .2, srgb(.42, .41, .4), 1);
   // L'aire et ses deux raccordements sont indépendants du profil de l'avenue.
-  for(const [a,b] of [[0,j0],[j1,sAtZ(-257.87)],[sAtZ(-190),last]])
+  for(const [a,b] of [[0,j0],[j1,sAtZ(-257.87)]])
     band(a,b,HALF+.16,HALF+1.79,i=>roadY[i]+.06+.13*T.MathUtils.smoothstep(Math.min(Math.abs(i-a),Math.abs(i-b)),0,5),srgb(.44,.43,.41),1);
   // Interpolation sur l'arête est, pour éviter des marches aux accès.
   const east=S.map((v,i)=>{const [x,z]=off(i,HALF);return {x,z,y:roadY[i]};});
   const interpolate=(z,coord)=>{
-    let i=sAtZ(z);
+    let i=Math.min(last-1,sAtZ(z));
     while(i>0&&east[i].z>z)i--;
     while(i<last-1&&east[i+1].z<z)i++;
     const a=east[i],b=east[Math.min(i+1,last)];
@@ -914,8 +916,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   planter(-741.3, -284, 0);
   const lamps = data.reverberes ??= [];
   const pole = srgb(.24, .28, .27);
-  const lamp = (x, z, dir) => {
-    const y=surTrottoir(x,z), H=8.525;
+  const lamp = (x, z, dir, y=surTrottoir(x,z)) => {
+    const H=8.525;
     B.cyl(x,y-.07,z,.087,.048,H+.07,pole,0,12);
     B.cyl(x,y-.049,z,.124,.091,.465,pole,0,12);
     const q=(l,h)=>V3(x+dir[0]*l,y+H+h,z+dir[1]*l);
@@ -942,8 +944,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // Arrêts jaunes à fiche horaire et plan. Les deux socles blancs ont
   // des positions distinctes sur l'orthophoto récente (le mobilier
   // n'était pas au même endroit sur l'ancienne vue depuis le jardin).
-  function arret(x,z,dir){
-    const y=surTrottoir(x,z), rot=.175, co=srgb(.965,.858,.25);
+  function arret(x,z,dir,y=surTrottoir(x,z)){
+    const rot=.175, co=srgb(.965,.858,.25);
     const vert=srgb(.16,.315,.285);
     B.box(x,y-.029,z,.317,.071,.346,rot,paint,7);
     B.box(x,y+.032,z,.096,2.553,.088,rot,co);
@@ -1293,6 +1295,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   plantShrubs(group,maison.shrubs,low);
   const sheds = clubAccess(B,group,data,{cylAxis,signMesh,placeSign,rnd,flags,portes});
   for (const b of sheds) replacedObjs.add(b);
+  const clotures=avenueSud(B,group,data,low,lamp,arret,S[last],roadY[last]+.06);
   plantShrubs(group, B.shrubs, low);
   const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}),data);
   material.shadowSide=T.FrontSide;
@@ -1312,5 +1315,5 @@ export function createStreet(data, {low, orthoColor} = {}) {
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
   return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: (B.pos.length+maison.pos.length) / 9, portes, solPortillon,
-    bloque:(x,z)=>bloque(x,z)||bloqueBorne(x,z)};
+    bloque:(x,z)=>bloque(x,z)||bloqueBorne(x,z)||clotures(x,z)};
 }
