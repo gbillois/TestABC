@@ -12,9 +12,36 @@ import {makeWind} from '../sierra/capillary.js';
 import {waveBands} from '../sierra/spectrum.js';
 
 import {createTrail} from './trail.js';
+import {litGLSL,litRiviere,ombresEau} from './lit.js';
 
 const g = 9.81;
 const HEADING = waveBands[0].heading; // direction de propagation du spectre dans sa tuile
+
+// Le Reflector de Three r180 remplace le plan proche par la surface de
+// l'eau avec la convention WebGL [-1,1]. En profondeur inversée le proche
+// vaut 1 et le lointain 0. La troisième ligne devient W - plan / (plan·Q),
+// Q étant le coin lointain opposé au plan. Sans cette adaptation le ciel
+// masque les arbres et les maisons dans les reflets. Le cadre et la
+// matrice de texture calculés par Reflector ne changent pas.
+export function projectionMiroir(scene,camera,miroir){
+  const avant=scene.onBeforeRender;
+  const surface=new T.Plane(),plan=new T.Vector4(),q=new T.Vector4();
+  scene.onBeforeRender=function(renderer,scene,cible,...args){
+    avant.call(this,renderer,scene,cible,...args);
+    if(cible!==miroir.camera||!camera.reversedDepth)return;
+    // Au premier rendu, WebGLRenderer réinitialiserait la projection
+    // de cette caméra secondaire au changement du mode de profondeur.
+    cible._reversedDepth=true;
+    surface.setComponents(0,1,0,.009).applyMatrix4(cible.matrixWorldInverse);
+    const n=surface.normal;
+    plan.set(n.x,n.y,n.z,surface.constant);
+    q.set(Math.sign(n.x),Math.sign(n.y),0,1).applyMatrix4(camera.projectionMatrixInverse);
+    const k=1/Math.max(.0001,plan.dot(q));
+    const p=cible.projectionMatrix.elements;
+    p[2]=-plan.x*k;p[6]=-plan.y*k;p[10]=-1-plan.z*k;p[14]=-plan.w*k;
+    cible.projectionMatrixInverse.copy(cible.projectionMatrix).invert();
+  };
+}
 
 // Paramètres d'une mer de vent limitée par le fetch (JONSWAP, Hasselmann et al. 1973).
 export function windSea(U, fetch) {
@@ -87,6 +114,7 @@ const fragmentShader = /* glsl */`
   #include <packing>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
+  ${litGLSL}
 
   float depthAt(vec2 p) { return texture2D(bedMap, (p - bedRect.xy) / bedRect.zw).r; }
 
@@ -112,29 +140,7 @@ const fragmentShader = /* glsl */`
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
 
-  // Le miroir garde ses propres ombres. Sur le lac on masque uniquement
-  // le soleil direct, pas le reflet du ciel au-dessus d'une zone d'ombre.
-  float sunlight(vec3 p){
-    if(shadeScale<=0.)return 1.;
-    vec3 uv=(shadeMatrix*vec4(p,1.)).xyz;
-    vec2 d=abs(uv.xy-.5);
-    float edge=max(d.x,d.y);
-    if(edge>.497)return 1.;
-    vec2 offset=vec2(.884,.353)*shadeScale;
-    float sum=0.;
-    for(int k=0;k<4;k++){
-      float z=unpackRGBAToDepth(texture2D(shadeMap,uv.xy+offset));
-      // (profondeur inversée, main.js : le plus proche du soleil est le plus grand ; le test s'inverse)
-      #ifdef USE_REVERSED_DEPTH_BUFFER
-      sum+=smoothstep(-.00029,.00014,uv.z-z+.000195);
-      #else
-      sum+=smoothstep(-.00029,.00014,z-uv.z+.000195);
-      #endif
-      offset=vec2(-offset.y,offset.x);
-    }
-    return mix(.25*sum,1.,smoothstep(.425,.497,edge));
-  }
-
+${ombresEau}
   // Ombre de contact sous les bordés et liseré de tension de surface.
   float vesselShade(vec2 p,inout vec2 slope){
     float shade=0.;
@@ -255,6 +261,8 @@ const fragmentShader = /* glsl */`
     slope += windDir*(sin(slow)*(1.-smoothstep(2.,5.,fwidth(slow)))*.0027
               +sin(swell)*(1.-smoothstep(2.,5.,fwidth(swell)))*.0019)*(.74+.75*modulate);
 
+    float bras=brasCalme(p);
+    slope*=1.-.67*bras;
     float shadowWake;
     slope+=wash(p,pixel,shadowWake);
     float contact=0.;
@@ -283,6 +291,10 @@ const fragmentShader = /* glsl */`
     // Profondeur exacte sous ce point : la carte du fond plus le même bruit que le maillage fin de la grève (terrain.js),
     // pente du fond, direction de la terre et distance horizontale à la ligne d'eau.
     float yBed = -depthAt(p);
+    if(bras>0.){
+      vec4 lit=litLocal(p);
+      yBed=mix(yBed,lit.x,bras*lit.w);
+    }
     yBed += (.037*sin(6.*p.x+4.*p.y)+.028*cos(11.*p.x-8.*p.y)+.02*sin(3.*p.x+2.*p.y))*(1.-smoothstep(.025,.095,abs(yBed)));
     float h0 = max(0., -yBed);
     vec2 gd = vec2(depthAt(p+vec2(1.,0.))-depthAt(p-vec2(1.,0.)), depthAt(p+vec2(0.,1.))-depthAt(p-vec2(0.,1.)))*.5;
@@ -309,6 +321,7 @@ const fragmentShader = /* glsl */`
       vec2 grad = inward*crossSlope + along2*dot(gg, vec3(.43,-.69,.43));
       lap = vec3(grad*.6*smoothstep(48.,14.,dist), hh*env) * (.35+.65*clamp(strength*2.2+calm*.5,0.,1.));
     }
+    lap*=1.-.87*bras;
     slope += lap.xy;
     // La vaguelette qui recule découvre la grève ; celle qui monte noie le bord : profondeur effective.
     float hEff = h0 + lap.z;
@@ -340,7 +353,7 @@ const fragmentShader = /* glsl */`
     // continue jusqu'au rivage (IMG_5277 : un disque et quelques éclats). Plafond : la pente rms de Cox et Munk.
     sigma = min(sigma, sqrt(roughness2 * 2.));
     // La part des pentes dessinée par les rides résolues ne doit plus être floutée une seconde fois.
-    sigma *= mix(.57, .2, k3);
+    sigma *= mix(.57, .2, k3)*(1.-.73*bras);
     sigma *= 1.-.86*clamp(shadowWake*4.,0.,1.);
     float spread = 2. * sigma * projScale;          // angle doublé à la réflexion, en fraction d'image
     // La pente longitudinale déplace le reflet verticalement. La pente
@@ -400,6 +413,12 @@ const fragmentShader = /* glsl */`
     body *= 1. + smoothstep(.105,.78,cosV)*clamp(-1.56*dot(slope,sunDir.xz),-.36,.6)*lightMask;
     // Ciel blanc uniforme (couvert, IMG_3092) : eau gris clair laiteuse, réglage d'après la photo, gardé.
     body = mix(body,vec3(.43,.44,.407)*skyLight, whiteSky*whiteSky);
+    // Le bras qui mène au petit pont reste à l'abri des frondaisons.
+    // Teinte de la colonne d'eau, indépendante de celle du ciel réfléchi.
+    float plantes=.63*vnoise(p*.243)+.37*vnoise(p*.94);
+    body=mix(body,mix(vec3(.012,.024,.014),vec3(.029,.039,.014),plantes)*irradiance,bras*.92);
+    Tr*=1.-.5*bras*smoothstep(.03,.38,depth);
+    reflected*=mix(vec3(1.),vec3(.72,.79,.625),bras*.84);
 
     // Soleil sur l'eau, d'après Sierra Water (optics.js directSun) :
     //  - disque solaire (rayon 0,00465 rad) sur la pente résolue, lobe GGX étroit élargi par la variance des normales
@@ -526,6 +545,7 @@ export function createWater(data, renderer, {low,sun}) {
   mirror.forceUpdate = true;
   mirror.getRenderTarget().addEventListener('dispose', () => { mirror.forceUpdate = true; });
   const m = mirror.material;
+  Object.assign(m.uniforms,litRiviere(data.levels.lake));
   const trail=createTrail(low);
   m.uniforms.shipMap.value=trail.map;
   m.uniforms.shipRect.value=trail.rect;

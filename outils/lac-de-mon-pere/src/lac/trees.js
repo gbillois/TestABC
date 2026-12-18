@@ -25,6 +25,7 @@ import * as T from 'three';
 import {CIMES} from './cimes-ign.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
+import {cimes} from './ripisylve-ign.js';
 import {weatherUniforms} from './precip.js';
 import {atlasArbres, distantTrees} from './canopy.js';
 
@@ -865,6 +866,16 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   // la rue, le pied est en retrait, entre le rangement et le hangar.
   if(!given)for(const t of list)if(t[0]===-713&&t[1]===-279){
     t[0]=-711.05;t[1]=-279.4;t[5]=0;
+  }
+  if(!given){
+    const rives=rng(34311);
+    for(const [x,z,h] of cimes){
+      if(data.groundAt(x,z)<.14||data.niveauRiviere(x,z)!=null||data.surChemin(x,z,1.3)||
+        data.surDalle(x,z,.68)||data.surRoute(x,z)||data.inBuilding(x,z))continue;
+      if(list.some(([a,b])=>Math.abs(a-x)<3.15&&Math.hypot(a-x,b-z)<3.15))continue;
+      const e=rives(),k=h>19?6:e<.42?2:e<.69?7:3;
+      list.push([x,z,h,Math.min(7.7,h*(.34+.121*rives())),0,k]);
+    }
   }
   const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);

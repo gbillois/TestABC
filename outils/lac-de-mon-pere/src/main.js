@@ -42,7 +42,7 @@ import {createFlora} from './lac/flora.js';
 import {createStreet} from './lac/street.js';
 import {stationnement} from './lac/stationnement.js';
 import {createSpray} from './lac/spray.js';
-import {createWater} from './lac/water.js';
+import {createWater,projectionMiroir} from './lac/water.js';
 import {createWeather, SKIES, BEAUFORT, COMPASS} from './lac/weather.js';
 import {createViews, createControls} from './lac/camera.js';
 import {daylight} from './lac/sun.js';
@@ -198,7 +198,7 @@ async function start() {
   const loisirs = createLoisirs(data, {low, water});
   scene.add(loisirs.group);
   // Le Durgeon (eau et nénuphars) et le barrage du déversoir.
-  const durgeon = createDurgeon(data, {low});
+  const durgeon = createDurgeon(data, {low,water});
   scene.add(durgeon.group);
   // Promeneurs, joggeurs et cyclistes sur le chemin du tour du lac (OpenStreetMap ; selon la saison, l'heure et le temps).
   const promeneurs = createPromeneurs(data, scene, {low});
@@ -325,6 +325,7 @@ async function start() {
   // Calque « détail » (1) : vu par la caméra, mais ni dans le reflet du lac ni dans les ombres (leurs caméras ne voient
   // que le calque 0). L'herbe, les petites feuilles des buissons, la flore, la pluie et les embruns.
   camera.layers.enable(1);
+  projectionMiroir(scene,camera,water.mesh);
   // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
   let refletTous = 1;
@@ -352,7 +353,7 @@ async function start() {
   detail(grass.mesh); detail(flora.group);
   flora.group.getObjectByName('butomes').layers.set(0);
   detail(precip.drops); detail(spray.drops);
-  scene.traverse(o => { if (o.name === 'repousses') o.layers.set(1); });
+  scene.traverse(o => { if (o.name === 'repousses'||o.name==='troenes-jardin') o.layers.set(1); });
   // Petits objets (moins de 1,2 m) : hors du reflet et des ombres. Ils faisaient la moitié des appels de dessin du reflet
   // (chaque maillage d'un bateau voisin, d'un équipage, d'une table) sans s'y distinguer.
   for (const g of [voisins.group, props.group, base.group]) g.traverse(o => {
@@ -403,7 +404,6 @@ async function start() {
     setSaison(weather.state.month, weather.state.day);
     perf.t('base', () => base.update(dt, camera, weather));
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
-    durgeon.update(dt);
     chapelle.update(weather.state.night || 0);
     perf.t('ambiances', () => ambiances.update(dt, camera, weather));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
@@ -415,6 +415,7 @@ async function start() {
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
     perf.t('terrain', () => terrain.lod(camera));
+    durgeon.update(camera);
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));

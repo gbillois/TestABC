@@ -65,14 +65,34 @@ export const biefs = [
   {points:seuil(BIEF_AVAL,1018.3,192.7), niveau:aval, nom:'Durgeon'},
   {points:seuil(BIEF_AMONT,1020.6,198.6), niveau:()=>barrage.amont, nom:'amont', haut:true},
   {points:PETIT_BASSIN, niveau:()=>-.025, nom:'bassin', haut:true},
-  {points:rives(LIAISON_OUEST), niveau:x=>-.025*transition(x,1006,1013), nom:'liaison-ouest', haut:true},
-  {points:rives(LIAISON_EST), niveau:x=>-.025-.025*transition(x,1040,1049), nom:'liaison-est', haut:true},
-  {points:rives(DIGUE), niveau:digue, nom:'digue'},
-  {points:rives(DERIVATION), niveau:derivation, nom:'dérivation'},
-  {points:rives(SUD), niveau:(x,z)=>-1.98+.73*transition(z,306,610), nom:'sud'},
-  {points:rives(MARAIS), niveau:marais, nom:'marais'},
-  {points:rives(FOSSE_EST), niveau:(x,z)=>-.05-1.13*transition(z,224,190), nom:'fossé'},
+  {axe:LIAISON_OUEST, niveau:x=>.005-.03*transition(x,1008.48,1012.8), nom:'liaison-ouest', haut:true, bouts:[BRAS_EST,PETIT_BASSIN]},
+  {axe:LIAISON_EST, niveau:x=>-.025-.025*transition(x,1039.9,1048.8), nom:'liaison-est', haut:true, bouts:[PETIT_BASSIN,BIEF_AMONT]},
+  {axe:DIGUE, niveau:digue, nom:'digue'},
+  {axe:DERIVATION, niveau:derivation, nom:'dérivation'},
+  {axe:SUD, niveau:(x,z)=>-1.98+.73*transition(z,306,610), nom:'sud'},
+  {axe:MARAIS, niveau:marais, nom:'marais'},
+  {axe:FOSSE_EST, niveau:(x,z)=>-.05-1.13*transition(z,224,190), nom:'fossé'},
 ];
+for(const b of biefs)if(b.axe)b.points=rives(b.axe);
+
+// Aux quatre embouchures, les deux derniers sommets de la coupe
+// épousent exactement les côtés de la rive qui les reçoit. Le point
+// commun aux deux côtés reste un sommet du maillage du chenal.
+const jonctions=[];
+for(const {bouts,axe,points,niveau} of biefs)if(bouts){
+  bouts.forEach((rive,bout)=>{
+    const i=bout?axe.length-1:0,[x,z,r]=axe[i];
+    const j=rive.findIndex(([a,b])=>a===x && b===z);
+    if(j<0)throw Error('Embouchure absente du contour hydrographique');
+    const [px,pz]=points[i];
+    for(const s of [-1,1]){
+      const [a,b]=rive[(j+s+rive.length)%rive.length];
+      const l=r/Math.hypot(a-x,b-z);
+      points[(px-x)*(a-x)+(pz-z)*(b-z)>0?i:points.length-1-i]=[x+l*(a-x),z+l*(b-z)];
+    }
+    jonctions.push({x,z,r,y:niveau(x,z)});
+  });
+}
 
 // Tester l'emprise de chaque bief indépendamment de l'altitude zéro du
 // lac. Petit index par bandes nord-sud, partagé par la marche et la flore.
@@ -152,6 +172,8 @@ function creuser(g, points, niveau, ouvert=false) {
       if(x(i)<l[n-1] || x(i)>l[n]) continue;
       const k=j*g.w+i, d=Math.sqrt(bord.get(k)??9);
       const h=niveau(x(i),z(j));
+      g.ligneEau[k]=h;
+      g.distanceEau[k]=d;
       const lit=h-Math.min(.94,.052+.272*d);
       if(fin)g.influence[k]=1;
       g.y[k]=g.humide[k]?Math.min(g.y[k],lit):lit;
@@ -163,6 +185,10 @@ function creuser(g, points, niveau, ouvert=false) {
     if(g.humide[k])continue;
     const i=k%g.w,j=Math.floor(k/g.w),d=Math.sqrt(dd),h=niveau(x(i),z(j));
     if(ouvert && x(i)<777) continue;
+    if(-d>g.distanceEau[k]){
+      g.ligneEau[k]=h;
+      g.distanceEau[k]=-d;
+    }
     if(fin)g.influence[k]=Math.max(g.influence[k],1-transition(d,2,5));
     const pente=fin?.235:.32;
     const rive=h+pente*d+.13*d*d;
@@ -172,8 +198,24 @@ function creuser(g, points, niveau, ouvert=false) {
 
 function beds(g) {
   g.humide=new Uint8Array(g.y.length);
+  g.ligneEau=new Float32Array(g.y.length);
+  g.distanceEau=new Float32Array(g.y.length).fill(-6);
   for(const {points,niveau} of biefs) creuser(g,points,niveau);
   creuser(g,BRAS_EST,()=>0,true);
+  // Les côtés de fermeture des polygones ne sont pas des rives.
+  // Ouvrir aussi le fond et la carte de distances sous la surface.
+  for(const {x,z,r,y} of jonctions){
+    const pas=g.cell;
+    for(let j=Math.max(0,Math.floor((z-r-g.z0)/pas));j<g.h&&g.z0+j*pas<z+r;j++)
+      for(let i=Math.max(0,Math.floor((x-r-g.x0)/pas));i<g.w&&g.x0+i*pas<x+r;i++){
+        const d=r-Math.hypot(g.x0+(i+.5)*pas-x,g.z0+(j+.5)*pas-z),k=j*g.w+i;
+        if(d<=g.distanceEau[k]||d<=0)continue;
+        g.distanceEau[k]=d;
+        g.ligneEau[k]=y;
+        g.y[k]=Math.min(g.y[k],y-.089-.304*d);
+        if(g.influence)g.influence[k]=1;
+      }
+  }
   delete g.humide;
   // Ne pas remonter une berge sur le seuil commun des deux biefs.
   // Les deux culées rejoignent le chemin à hauteur du tablier.
@@ -184,10 +226,20 @@ function beds(g) {
       const x=g.x0+(i+.5)*g.cell;
       if (Math.abs(x-cx)>24) continue;
       const u=barrage.u(x,z), v=barrage.v(x,z), k=j*g.w+i;
-      if (u>-14.45 && u<10.85 && v>-3.5 && v<5.5) g.y[k]=Math.min(g.y[k],barrage.aval-.45);
+      if (u>-14.45 && u<10.85 && v>-3.5 && v<4) g.y[k]=Math.min(g.y[k],barrage.aval-.45);
       if(g.influence&&Math.abs(v)<6 && Math.abs(u)<16)g.influence[k]=1;
       const d=Math.hypot(u-(u<0?-16:15),v);
       if(d<5 && (u<-14.3 || u>11)) g.y[k]+= (barrage.tablier-.04-g.y[k])*Math.min(1,(5-d)*.37);
+      // Pied de la chute. La limite des deux MNT laissait deux triangles
+      // d'herbe verticaux devant les bajoyers. Le pied du talus prolonge
+      // la maçonnerie, pente raccordée au relevé des deux rives en aval.
+      const cote=Math.abs(u+1.8)-12.45;
+      if(v>1.3 && v<11 && cote>-1.6 && cote<6){
+        const kRive=transition(v,1.3,3.8)*(1-transition(v,6,11))*(1-transition(cote,3,6));
+        const talus=barrage.aval+Math.max(-.51,Math.min(3.55,.09+cote*.94+.08*Math.sin(v*.87)));
+        g.y[k]+=(talus-g.y[k])*kRive;
+        if(g.influence)g.influence[k]=Math.max(g.influence[k],kRive);
+      }
     }
   }
   // Raccorder le fond déjà modélisé du lac aux deux berges sous le pont.

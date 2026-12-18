@@ -352,6 +352,39 @@ async function vegetation() {
       throw new Error('Racine de butome hors de la berge humide '+x+' / '+z);
   }
   const cle=(x,z)=>Math.fround(x)+'/'+Math.fround(z);
+  controls.go({mode:'pied',x:775.8,z:341,heading:90,pitch:-6,eye:1.65});
+  for(let i=0;i<5;i++)await cadre();
+  const miroir=scene.getObjectByName('lac').camera;
+  const projeter=y=>camera.position.clone().set(792,y,341).project(miroir);
+  const haut=projeter(1.7),bas=projeter(-.4);
+  if(miroir.reversedDepth){
+    if(!(haut.z>0&&haut.z<1&&bas.z>1))throw new Error('Rive exclue du reflet (profondeur inversée)');
+  }else if(!(haut.z>-1&&haut.z<1&&bas.z< -1))throw new Error('Rive exclue du reflet');
+  const durgeon=scene.getObjectByName('durgeon');
+  for(const nom of ['lame-du-deversoir','ressaut']){
+    if(durgeon.getObjectByName('barrage').children.filter(o=>o.name===nom).length!==2)
+      throw new Error('Partie manquante sur le barrage '+nom);
+  }
+  stats.nenuphars=stats.roseaux=stats.fourres=0;
+  for(const o of durgeon.children){
+    if(!['nenuphars','carex-et-roseaux','fourres-riverains'].includes(o.name))continue;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      const a=m.elements,x=a[12],z=a[14],y=a[13],r=Math.hypot(a[0],a[2]);
+      const h=d.groundAt(x,z);
+      if(o.name==='nenuphars'){
+        const eau=d.niveauRiviere(x,z)??0;
+        if(Math.abs(y-eau)>.006 || eau-h<.11)
+          throw new Error('Nénuphar hors du plan d’eau '+x+' / '+z);
+        stats.nenuphars++;
+      }else{
+        if(Math.abs(y-h+.012)>.002 || d.surChemin(x,z,1.18*r+.19) || d.surRoute(x,z))
+          throw new Error('Végétation de rive hors sol ou sur le parcours '+x+' / '+z);
+        if(o.name==='carex-et-roseaux')stats.roseaux++;
+        else stats.fourres++;
+      }
+    }
+  }
   async function placer(x,z) {
     controls.go({mode:'pied',x,z,heading:50,pitch:-9,eye:1.65});
     for(let i=0;i<3;i++)await cadre();
@@ -403,7 +436,8 @@ async function vegetation() {
     return lot;
   }
   for(const [x,z] of [[-740.25,-139.5],[-745.5,-237],[-705,-290],[-671,-342],
-        [-322,331],[607,486],[639,538],[625.25,576.76],[806,515],[776,363],[451,42],[-500,-467]]) {
+        [-322,331],[607,486],[639,538],[625.25,576.76],[806,515],[776,363],[451,42],[-500,-467],
+        [839.3,312],[1011,191]]) {
     await placer(x-.06,z-.06);
     const avant=racines(x,z,true);
     await placer(x+.06,z+.06);

@@ -132,6 +132,7 @@ export function createViews(data) {
     {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 645, z: 534, heading: 295, pitch: -6, fov: 65},
     {id: 'jeux', label: "L'aire de jeux, au sud du lac", mode: 'pied', x: -334, z: 356, heading: 50, pitch: -8, fov: 62},
     {id: 'pont', label: 'Le petit pont de bois, avant la plage', mode: 'pied', x: 773.6, z: 322.5, heading: 173, pitch: -6, fov: 62},
+    {id:'nenuphars',label:'Les nénuphars du bras est',mode:'pied',x:775.8,z:341,heading:89,pitch:-8,fov:51},
     // (sur la berge, face au barrage, comme la photo du propriétaire)
     {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 21, z: dc[1] - 6, heading: 104, pitch: -5, fov: 62},
     {id: 'survol', label: 'Survol du lac', mode: 'vol', x: -900, z: 700, y: 180, heading: 50, pitch: -16},

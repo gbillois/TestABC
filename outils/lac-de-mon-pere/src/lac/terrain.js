@@ -4,6 +4,7 @@ import * as T from 'three';
 import {weatherUniforms} from './precip.js';
 import {GRAVIER_BASE} from './base.js';
 import {soilGLSL,soilMap,shoreDetail} from './soil.js';
+import {litGLSL,litRiviere} from './lit.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -194,6 +195,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   const group = new T.Group();
   group.name = 'terrain';
   const shared = {
+    ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
     soilMap: {value: soilMap(low)},
     shoreMap: {value: shore.tex},
@@ -243,7 +245,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = 'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
+      shader.fragmentShader = litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -316,9 +318,12 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           // Grève mouillée au ras de l'eau (Sierra Water, landscape.js : film d'eau sombre et brillant) : le reflet du ciel
           // continue sur la berge au lieu de s'arrêter net sur la ligne d'eau.
           float wetGrain=vn(vLand.xz*3.7);
-          wetFilm=(1.-smoothstep(.025,.246,vLand.y+.077*(wetGrain-.5)))*smoothstep(-.186,-.019,vLand.y);
+          vec4 r=vec4(0.);
+          if(gravelBand>.5&&distVue<186.&&vLand.y<1.6)r=litLocal(vLand.xz);
+          float relatif=vLand.y-r.y*r.w;
+          wetFilm=(1.-smoothstep(.025,.246,relatif+.077*(wetGrain-.5)))*smoothstep(-.186,-.019,relatif);
           diffuseColor.rgb*=1.-.45*wetFilm;
-          if(near>0.&&vLand.y>-.51){
+          if(near>0.&&relatif>-.51){
             vec2 q=vLand.xz;
             // Deux échelles de terre et de gravillon. Hauteur et couleur sont corrélées.
             vec4 earth=texture2D(soilMap, q*.34);
@@ -473,6 +478,32 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               gritColor*=mix(.9,1.08,grit)*(1.-.225*shoulder);
               diffuseColor.rgb=mix(diffuseColor.rgb,gritColor,trail);
               groundRelief=mix(groundRelief,.0018*grain.b+.0014*grain.a+.002*earth.b,trail);
+            }
+          }
+          // Au pied des berges, le niveau de chaque cours d'eau remplace le
+          // zéro du lac, jusqu'à plusieurs mètres en dessous de la digue.
+          if(r.w>0.){
+            float fond=r.w*(1.-smoothstep(102.,186.,distVue))*smoothstep(-2.51,-.89,r.z);
+            if(fond>.001){
+              float hauteur=vLand.y-r.y;
+              vec4 humus=texture2D(soilMap,vLand.xz*.61);
+              float motte=.55*vn(vLand.xz*1.6)+.45*humus.r;
+              float h=hauteur+.17*(motte-.5)+.043*(humus.g-.5);
+              float moite=1.-smoothstep(.0,.285,h);
+              float mousse=smoothstep(.03,.35,h);
+              vec3 terre=mix(vec3(.058,.041,.023),vec3(.155,.12,.064),motte);
+              terre=mix(terre,vec3(.106,.133,.045),mousse*.87);
+              terre=mix(terre,vec3(.029,.035,.017),1.-smoothstep(-.51,.02,h));
+              float force=fond*(1.-smoothstep(.17,.69,h))*(1.-fondPiste);
+              vec3 terreVive=terre*(.54+.52*humus.g+.31*humus.b+.59*humus.a)*(1.-.38*moite);
+              // Sous la cote du lac, enlever l'empreinte bleu gris de
+              // l'orthophoto sur les versants très inclinés du bief aval.
+              float encaiss=(1.-smoothstep(-.69,.16,vLand.y))*r.w*(1.-smoothstep(-3.,-1.,r.y));
+              diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.086,.069,.043),vec3(.069,.099,.03),
+                smoothstep(.44,1.66,h))*mix(.56,1.31,motte),encaiss);
+              diffuseColor.rgb=mix(diffuseColor.rgb,terreVive,force);
+              wetFilm=mix(wetFilm,moite*.69,force);
+              groundRelief=mix(groundRelief,.009*humus.b+.008*humus.a+.015*motte,near*force);
             }
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);`)
