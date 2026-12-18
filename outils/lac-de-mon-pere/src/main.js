@@ -16,6 +16,7 @@ import {createDurgeon} from './lac/durgeon.js';
 import {createPromeneurs} from './lac/promeneurs.js';
 import {createChemin} from './lac/chemin.js';
 import {createAutour} from './lac/autour.js';
+import {createBaseVoile} from './lac/basevoile.js';
 import {createAmbiances} from './lac/ambiances.js';
 import {createChapelle} from './lac/chapelle.js';
 import {OSM} from './lac/loisirs-osm.js';
@@ -101,6 +102,8 @@ async function start() {
   const gris = (x, z) => { const c = new T.Color(); orthoColor(x, z, c); const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return (mx - mn) / Math.max(mx, 1e-3) < .18; };
   // (ni sur un toit : maxima LiDAR dans l'emprise d'un bâtiment)
   // le chemin du tour du lac (chemin.js) : ni arbre, ni herbe, ni plante dessus
+  // les bâtiments de la base de voile (maquette du propriétaire)
+  scene.add(createBaseVoile(data).group);
   const chemin = createChemin(data);
   scene.add(chemin.mesh);
   data.surChemin = chemin.surChemin;

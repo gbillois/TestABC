@@ -216,6 +216,14 @@ Positions, dates et caps de chaque photo : `docs/REFERENCES.md`.
 - Chemin du tour du lac dessiné en entier (chemin.js : ruban de gravillon clair de 3 m sur le relief ; data.surChemin
   écarte herbe, plantes et arbres).
 
+- Bâtiments de la base de voile : maquette extérieure fournie par le propriétaire (dossier « Vaivre » : fiche, JSON, PDF et
+  GLB, rangés hors dépôt dans photos-reference/base-de-voile/vaivre-modele/), GLB copié dans
+  lac-de-mon-pere/modeles/base-de-voile.glb (SHA-256 60fde0972adca904e80c30b71a35e668d7dcc2f61e86828f8e5ba3347129b7f3 ;
+  données seules, sans code). basevoile.js le place (rotation 52,4°, translation Lambert 93, altitude - 215,70), fusionne
+  ses 178 pièces par matériau (10 appels de dessin), et dansBase() écarte les anciens bâtiments faits à la main (club.js,
+  pavillon de street.js, emprises BD TOPO). Enseigne « Base de Voile / Jean-Marie Savet » sur le mur A01.
+- Mode « Autour du lac » (autour.js, monture de promeneurs.js) ; écran d'accueil sur la vue de la fenêtre (accueil.jpg).
+
 ## Reste à faire, par priorité
 0. **Abords** : animer les baigneurs (nage), plus de monde au Ludolac ; vérifier sur le PC du papa la résolution dynamique.
 0. **Personnages** : animer les jambes sur le pédalier du pédalo ; varier encore les gabarits (seulement deux modèles) ;

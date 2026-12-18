@@ -1,6 +1,7 @@
 // Accès à la base de voile. Emprises IGN en mètres, détails de façade,
 // racks et mobilier d'après les vues depuis la chaussée et le stationnement.
 import * as T from 'three';
+import {dansBase, versJeu} from './basevoile.js';
 const V=(x,y,z)=>new T.Vector3(x,y,z), C=hex=>new T.Color(hex);
 // (bardage blanc crème : vues de la base depuis l'anse — avant gris beige, qui rendait gris bleu)
 const alu=C(0xe9e5da), frame=C(0x65696a), glass=C(0x394451), chalk=C(0xf1f0e5);
@@ -124,6 +125,20 @@ export function clubAccess(B,group,data,tools) {
     }
     return {p,panel,window,door,L,nx,nz};
   }
+  // Les bâtiments de la base viennent désormais de la maquette du propriétaire (basevoile.js) : les façades et ateliers
+  // faits à la main ci-dessous ne sont plus construits ; leurs emprises BD TOPO sont écartées (sheds).
+  const sheds=new Set();
+  for(const b of data.buildings){
+    const r=b.r; if(!r||r.length<3)continue;
+    const cx=r.reduce((a,p)=>a+p[0],0)/r.length, cz=r.reduce((a,p)=>a+p[1],0)/r.length;
+    if(dansBase(cx,cz,1.5))sheds.add(b);
+  }
+  // l'enseigne du mur A01 (côté lac) : panneau violet « Base de Voile / Jean-Marie Savet », X 8,80 à 12,85, Z 2,43 à 3,25
+  {
+    const [x,z]=versJeu(10.83,-.06), A=52.4*Math.PI/180;
+    sign(['Base de Voile','Jean-Marie Savet'],4.05,.82,V(x,1+2.84,z),Math.sin(A),Math.cos(A),'#632d72');
+  }
+  if(false){
   const g=Math.min(...[[-699.5,-283.4],[-680.2,-315.3],[-690.2,-323],[-706.3,-288.6]].map(q=>h(...q)));
   // Normale ouest (dz, -dx) : vers le parking.
   const wing=facade(-689.6,-317,-702.2,-300.8,g,-1);
@@ -195,7 +210,6 @@ export function clubAccess(B,group,data,tools) {
       B.tri(a,b,c,frame,7,[0,0],[1,0],[0,1]);
     }
   }
-  const sheds=new Set();
   for(const b of data.buildings){
     const [x,z]=b.r[0];
     if(!((x===-684.1 && z===-324.5)||(x===-681.7 && z===-354.1)||(x===-699.4 && z===-351.1)))continue;
@@ -204,6 +218,7 @@ export function clubAccess(B,group,data,tools) {
     shed(ring,1.21,b.h);
     // (portes et fenêtres de ces ateliers : posées par shed() sur leurs vrais murs ; les anciennes, sur des lignes de
     // façade tracées à la main, sortaient du bâtiment de travers)
+  }
   }
   // Supports galvanisés et coques retournées, dessous et liston distincts.
   function rack(x,z,a,count) {

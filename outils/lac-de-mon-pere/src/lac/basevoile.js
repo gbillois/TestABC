@@ -1,0 +1,65 @@
+// Les bâtiments de la base de voile Jean-Marie Savet, d'après la maquette extérieure fournie par le propriétaire
+// (dossier « Vaivre » : fiche, JSON et GLB, rangés hors dépôt dans photos-reference/base-de-voile/vaivre-modele/ ; le GLB
+// est copié dans lac-de-mon-pere/modeles/base-de-voile.glb). Reconstitution d'après le LiDAR, le cadastre, la BD TOPO,
+// l'orthophoto et des photos : cinq corps bas à toit plat (A corps principal à l'enseigne, B aile en L à verrière,
+// C hangar transversal, L liaison haute, D appentis), bardage blanc cassé à nervures, baies nommées.
+// Repère de la maquette : X vers le NE, Y vers le parking (NO), Z vers le haut, origine au pied de l'angle gauche du
+// hangar vu du lac ; E = 933322,50 + X cos 52,4° - Y sin 52,4°, N = 6730963,97 + X sin 52,4° + Y cos 52,4°,
+// altitude = Z + 216,70. Le glTF range (X, Z, -Y) : dans le jeu (x = E - 934024, z = 6730683 - N, y = altitude - 215,70),
+// c'est une rotation de 52,4° autour de la verticale, puis une translation.
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const A = 52.4 * Math.PI / 180, OX = 933322.5 - 934024, OZ = 6730683 - 6730963.97;
+// contours au sol des corps (repère de la maquette)
+const CORPS = [
+  [[0, 0], [17.5, 0], [17.5, 4.1], [38, 4.1], [38, 17.4], [32.9, 17.4], [32.9, 13.4], [12.3, 13.4], [12.3, 9.3], [0, 9.3]],
+  [[43.4, 4.1], [56.7, 4.1], [56.7, 8.3], [64.9, 8.3], [64.9, 25], [55.6, 25], [55.6, 13.4], [43.4, 13.4]],
+  [[51.5, 28.7], [68.9, 28.7], [68.9, 38], [51.5, 38]],
+  [[55.6, 25], [68.9, 25], [68.9, 28.7], [55.6, 28.7]],
+  [[56.1, 38], [69.3, 38], [69.3, 41.7], [56.1, 41.7]],
+];
+// du repère de la maquette (X, Y) au jeu (x, z), et retour
+export const versJeu = (X, Y) => [OX + X * Math.cos(A) - Y * Math.sin(A), OZ - X * Math.sin(A) - Y * Math.cos(A)];
+const versModele = (x, z) => { const dx = x - OX, dz = OZ - z; return [dx * Math.cos(A) + dz * Math.sin(A), -dx * Math.sin(A) + dz * Math.cos(A)]; };
+const dansPoly = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+// un point du jeu est-il sous un des bâtiments de la maquette (avec une marge en mètres) ?
+export function dansBase(x, z, marge = 1) {
+  const [X, Y] = versModele(x, z);
+  if (X < -marge || X > 69.3 + marge || Y < -marge || Y > 41.7 + marge) return false;
+  return CORPS.some(p => [[0, 0], [marge, 0], [-marge, 0], [0, marge], [0, -marge]].some(([a, b]) => dansPoly(X + a, Y + b, p)));
+}
+
+export function createBaseVoile(data) {
+  const group = new T.Group();
+  group.name = 'base-de-voile-maquette';
+  group.position.set(OX, 216.7 - (data.meta.waterLevel ?? 215.7), OZ);
+  group.rotation.y = A;
+  const mats = {
+    socle: {color: 0x3d4549, roughness: .9}, toit: {color: 0x57595f, roughness: .85}, peau: {color: 0xe6e4dc, roughness: .7},
+    rive: {color: 0xf5f5ef, roughness: .6}, bois: {color: 0x81583f, roughness: .85}, verre: {color: 0x46627a, roughness: .08, metalness: .45},
+    ombre: {color: 0x202d36, roughness: .9}, panneau: {color: 0xd7d9d5, roughness: .6}, metal: {color: 0xb7bec1, roughness: .35, metalness: .7},
+    violet: {color: 0x632d72, roughness: .6},
+  };
+  new GLTFLoader().load('./modeles/base-de-voile.glb', g => {
+    // fusion par matériau : 178 pièces → une dizaine d'appels de dessin
+    const parMat = new Map();
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const nom = o.material?.name || 'peau';
+      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (!parMat.has(nom)) parMat.set(nom, []);
+      parMat.get(nom).push(geo.index ? geo.toNonIndexed() : geo);
+    });
+    for (const [nom, geos] of parMat) {
+      const m = new T.Mesh(mergeGeometries(geos), new T.MeshStandardMaterial({...(mats[nom] || mats.peau), side: T.DoubleSide}));
+      m.name = 'base-' + nom; m.castShadow = m.receiveShadow = true;
+      group.add(m);
+    }
+  }, undefined, e => console.warn('base de voile', e));
+  return {group};
+}

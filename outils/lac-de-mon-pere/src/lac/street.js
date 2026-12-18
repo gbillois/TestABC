@@ -20,6 +20,7 @@ import {passengerCar, van} from './vehicles.js';
 import {motorhomeArea} from './aire.js';
 import {flagRig} from './flags.js';
 import {clubAccess} from './club.js';
+import {dansBase} from './basevoile.js';
 import {plantShrubs} from './shrubs.js';
 import {weatherUniforms, saisonGLSL} from './precip.js';
 import {aggregate, pavementGLSL} from './surfaces.js';
@@ -983,7 +984,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     let cx = 0, cz = 0;
     for (const [x, z] of ring) { cx += x / ring.length; cz += z / ring.length; }
-    if (Math.hypot(cx + 694.2, cz + 304.2) < 3 && b.u === 'Commercial et services') { clubhouse(B, group, data, ring, flags); replaced.add(bi); replacedObjs.add(b); }
+    // (le pavillon du club est désormais dans la maquette de la base, basevoile.js)
+    if (dansBase(cx, cz, 1.5)) { replaced.add(bi); replacedObjs.add(b); }
     else if (Math.hypot(cx + 727.9, cz + 259.4) < 2 && b.h < 3) {
       const k = kiosk(B, data, ring); replaced.add(bi); replacedObjs.add(b);
       // Trois mâts distincts sur le parvis, à l'angle du guichet.
