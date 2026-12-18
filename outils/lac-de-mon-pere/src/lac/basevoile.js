@@ -31,6 +31,23 @@ export function dansBase(x, z, marge = 1) {
   return CORPS.some(p => [[0, 0], [marge, 0], [-marge, 0], [0, marge], [0, -marge]].some(([a, b]) => dansPoly(X + a, Y + b, p)));
 }
 
+// distance (m) d'un point du jeu aux bâtiments de la maquette (0 dedans)
+export function distBase(x, z) {
+  const [X, Y] = versModele(x, z);
+  if (X < -12 || X > 82 || Y < -12 || Y > 54) return 99;
+  let d = 99;
+  for (const p of CORPS) {
+    if (dansPoly(X, Y, p)) return 0;
+    for (let i = 0; i < p.length; i++) {
+      const [ax, ay] = p[i], [bx, by] = p[(i + 1) % p.length], dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy)));
+      d = Math.min(d, Math.hypot(X - ax - dx * t, Y - ay - dy * t));
+    }
+  }
+  return d;
+}
+export const NIVEAU_BASE = 216.7 - 215.7;   // pied des façades, au-dessus du lac (m)
+
 export function createBaseVoile(data) {
   const group = new T.Group();
   group.name = 'base-de-voile-maquette';
@@ -61,5 +78,18 @@ export function createBaseVoile(data) {
       group.add(m);
     }
   }, undefined, e => console.warn('base de voile', e));
+  // socle sombre qui descend de 1,5 m sous le pied des façades : pas de jour entre le bâtiment et un sol plus bas
+  {
+    const socle = new T.MeshStandardMaterial({color: 0x3d4549, roughness: .9}), geos = [];
+    for (const p of CORPS) for (let i = 0; i < p.length; i++) {
+      const [ax, ay] = p[i], [bx, by] = p[(i + 1) % p.length], L = Math.hypot(bx - ax, by - ay);
+      // repère du glTF (x = X, y = haut, z = -Y), comme les enfants du groupe
+      const g = new T.PlaneGeometry(L, 1.55).translate(0, -.75, 0);
+      g.rotateY(-Math.atan2(-(by - ay), bx - ax)); g.translate((ax + bx) / 2, 0, -(ay + by) / 2);
+      geos.push(g);
+    }
+    const m = new T.Mesh(mergeGeometries(geos), socle); m.material.side = T.DoubleSide; m.name = 'base-socle-enterre'; m.receiveShadow = true;
+    group.add(m);
+  }
   return {group};
 }

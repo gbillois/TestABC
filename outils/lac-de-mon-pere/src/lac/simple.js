@@ -30,7 +30,7 @@ const LIEUX = [
   ['Coucher de soleil', 'coucher', 'Le coucher du soleil, au ponton de la plage.'],
   ['La Motte', 'motte', 'Au sommet de la Motte, au-dessus de Vesoul.'],
   ['Le Ludolac', 'ludolac', 'Devant le Ludolac.'],
-  ['Aire de jeux', 'jeux', "L'aire de jeux pour les enfants, près de la plage."],
+  ['Aire de jeux', 'jeux', "L'aire de jeux pour les enfants, au sud du lac."],
   ['Le petit pont', 'pont', 'Sur le chemin de la rive, au petit pont de bois, avant la plage.'],
   ['Vue aérienne', 'survol', 'Vue du ciel, au-dessus du lac.'],
 ];

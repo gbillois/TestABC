@@ -3,6 +3,7 @@
 
 import {OSM} from './loisirs-osm.js';
 import {BASSINS} from './ludolac-modele.js';
+import {distBase, NIVEAU_BASE} from './basevoile.js';
 const url = name => new URL(`data/${name}`, document.baseURI).href;
 
 async function grid(name, info, meta) {
@@ -134,6 +135,17 @@ export async function loadData(progress) {
   for (const g of [lake, near]) creuserBras(g);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
   const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
+  // La base de voile (maquette du propriétaire) est posée sur une plate-forme plane au pied de ses façades : le relief y est
+  // ramené à ce niveau sous les bâtiments et 3 m autour, avec un raccord sur 6 m (il plongeait de 75 cm côté lac).
+  for (const g of [lake, near]) for (let j = 0; j < g.h; j++) {
+    const z = g.z0 + (j + .5) * g.cell; if (z < -380 || z > -260) continue;
+    for (let i = 0; i < g.w; i++) {
+      const x = g.x0 + (i + .5) * g.cell; if (x < -740 || x > -630) continue;
+      const d = distBase(x, z); if (d > 9) continue;
+      const t = Math.max(0, (d - 3) / 6), s2 = t * t * (3 - 2 * t), k = i + j * g.w;
+      g.y[k] = (NIVEAU_BASE - .03) * (1 - s2) + g.y[k] * s2;
+    }
+  }
   const levels = {lake, near, far};
   const heightAt = (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? sampleGrid(far, x, z) ?? 40;
   const groundAt = (x,z) => sampleGrid(lake,x,z,true) ?? heightAt(x,z);

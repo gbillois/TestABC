@@ -125,7 +125,7 @@ export function createViews(data) {
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
     // menu ALLER VERS : le Ludolac (vu de la pelouse, côté lac) et le petit pont de bois du chemin de la rive est, avant la plage
     {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 648, z: 540, heading: 238, pitch: -2, fov: 60},
-    {id: 'jeux', label: "L'aire de jeux, près de la plage", mode: 'pied', x: 731, z: 535, heading: 20, pitch: -6, fov: 62},
+    {id: 'jeux', label: "L'aire de jeux, au sud du lac", mode: 'pied', x: -334, z: 356, heading: 50, pitch: -8, fov: 62},
     {id: 'pont', label: 'Le petit pont de bois, avant la plage', mode: 'pied', x: 773.6, z: 322.5, heading: 173, pitch: -6, fov: 62},
     // (sur la berge, face au barrage, comme la photo du propriétaire)
     {id: 'barrage', label: 'Le barrage (Durgeon)', mode: 'pied', x: dc[0] - 18, z: dc[1] - 22, heading: 142, pitch: -6, fov: 55},

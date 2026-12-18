@@ -340,6 +340,10 @@ export function createLoisirs(data, {low} = {}) {
       g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
       g.name = 'ponton-bois';
       group.add(g);
+      // on marche sur les planches (dessus à 0,575 m), pas dans l'eau
+      { const ca = Math.cos(ang), sa = Math.sin(ang), sx = s[0], sz = s[1];
+        (data.ponts = data.ponts || []).push((x, z) => { const dx = x - sx, dz = z - sz, u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
+          return u > -.2 && u < L - .1 && Math.abs(v) < .62 ? .575 : null; }); }
     }
     // des pédalos amarrés le long du ponton de la plage, côté sud, nez vers le ponton (demande du propriétaire)
     {
@@ -349,7 +353,7 @@ export function createLoisirs(data, {low} = {}) {
         const d = 3 + i * 2.1, x = ax + tx * d - tz * 2.1, z = az + tz * d + tx * 2.1;
         if (h(x, z) > -.3) return;
         const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
-        pd.position.set(x, .02, z);
+        pd.position.set(x, -.16, z);   // (à flot : la coque enfoncée de 16 cm, comme les pédalos de la base)
         pd.rotation.y = Math.atan2(-tz, tx) + Math.PI / 2 + (i % 2 ? .05 : -.04);
         waterMask(pd, 1.45, .8);
         group.add(pd);
@@ -388,10 +392,13 @@ export function createLoisirs(data, {low} = {}) {
     }
     // le pont se marche : hauteur du tablier là où l'on est dessus (camera.js, avec les pontons)
     const ca = Math.cos(ang), sa = Math.sin(ang);
-    data.pontAt = (x, z) => {
+    // (plusieurs ouvrages marchables : le pont et les pontons de la plage ; data.pontAt les interroge tous)
+    data.ponts = data.ponts || [];
+    data.pontAt = (x, z) => { for (const f of data.ponts) { const y = f(x, z); if (y != null) return y; } return null; };
+    data.ponts.push((x, z) => {
       const dx = x - S[0], dz = z - S[1], u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
       return u > -.3 && u < L + .3 && Math.abs(v) < W / 2 - .15 ? yDeck(u) + .03 : null;
-    };
+    });
     const g = new T.Group();
     g.add(new T.Mesh(mergeGeometries(bois), new T.MeshStandardMaterial({color: 0xc4895a, roughness: .85})));
     g.add(new T.Mesh(mergeGeometries(sombre), new T.MeshStandardMaterial({color: 0x4a4038, roughness: .9})));
@@ -422,10 +429,9 @@ export function createLoisirs(data, {low} = {}) {
   // ---------------------------------------------------------------- aire de jeux pour enfants (rive est, derrière la plage)
   // D'après l'orthophoto IGN (demande du propriétaire) : une aire en sable clair bordée de rondins, entre la plage et le
   // parking ; une balançoire double (portique en A), une tour à toboggan, une pyramide de cordes, des jeux à ressort, un banc.
-  {
-    const zone = [[733.1, 510.1], [750.2, 513.8], [748.9, 532.2], [723.1, 525.5], [723.1, 519.3]];
+  function aireDeJeux({zone, balancoire, tour, pyramide, ressorts, banc, sols = [], fond = 0xd9c7a2}) {
     const y0 = zone.reduce((a, [x, z]) => a + h(x, z), 0) / zone.length + .03;
-    const sableJ = new T.MeshStandardMaterial({color: 0xd9c7a2, roughness: .95});
+    const sableJ = new T.MeshStandardMaterial({color: fond, roughness: .95});
     // sable drapé sur le relief (carreaux de 50 cm dans le contour), bordure de rondins posée au sol
     {
       const xs = zone.map(p => p[0]), zs = zone.map(p => p[1]), pos = [], idx = [];
@@ -453,7 +459,7 @@ export function createLoisirs(data, {low} = {}) {
     const poutre = (a, b, r, mat) => { const d = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 8), mat); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); m.castShadow = true; group.add(m); return m; };
     // balançoire double
     {
-      const cx = 726.5, cz = 521.5, L = 2.4, H = 2.3;
+      const [cx, cz] = balancoire, L = 2.4, H = 2.3;
       for (const e of [-1, 1]) for (const f of [-.75, .75]) poutre(V(cx + e * L / 2 + f * .25, y0, cz + f), V(cx + e * L / 2, y0 + H, cz), .07, boisJ);
       poutre(V(cx - L / 2 - .1, y0 + H, cz), V(cx + L / 2 + .1, y0 + H, cz), .08, boisJ);
       for (const [dx, mat] of [[-.55, rougeJ], [.55, bleuJ]]) {
@@ -463,7 +469,7 @@ export function createLoisirs(data, {low} = {}) {
     }
     // tour à toboggan : quatre poteaux, plate-forme à 1,5 m, toit en pointe, échelle, glissière jaune
     {
-      const cx = 742.3, cz = 516.8, P = 1.5;
+      const [cx, cz] = tour, P = 1.5;
       for (const [a, b] of [[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]]) poutre(V(cx + a, y0, cz + b), V(cx + a, y0 + 3, cz + b), .07, boisJ);
       mk(new T.BoxGeometry(1.5, .08, 1.5), boisJ, cx, y0 + P, cz);
       mk(new T.ConeGeometry(1.15, .9, 4), rougeJ, cx, y0 + 3.4, cz, 0, Math.PI / 4, 0);
@@ -476,20 +482,37 @@ export function createLoisirs(data, {low} = {}) {
     }
     // pyramide de cordes
     {
-      const cx = 745.5, cz = 526.5, R = 2, H2 = 3.2, top = V(cx, y0 + H2, cz);
+      const [cx, cz] = pyramide, R = 2, H2 = 3.2, top = V(cx, y0 + H2, cz);
       poutre(V(cx, y0, cz), top, .06, acierJ);
       for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; poutre(V(cx + Math.cos(a) * R, y0 + .05, cz + Math.sin(a) * R), top, .025, corde); }
       for (const t of [.3, .55, .8]) { const r = R * (1 - t), yy = y0 + H2 * t; const anneau = mk(new T.TorusGeometry(r, .02, 4, 6), corde, cx, yy, cz, Math.PI / 2, 0, 0); anneau.rotation.z = Math.PI / 6; }
     }
     // jeux à ressort et banc
-    for (const [x, z, mat] of [[738.9, 523, rougeJ], [736.5, 526.3, vertJ], [740.8, 528.6, bleuJ]]) {
+    for (const [[x, z], mat] of ressorts.map((r, i) => [r, [rougeJ, vertJ, bleuJ][i % 3]])) {
       poutre(V(x, y0, z), V(x, y0 + .45, z), .06, acierJ);
       mk(new T.CapsuleGeometry(.18, .5, 4, 8), mat, x, y0 + .62, z, 0, 0, Math.PI / 2);
       mk(new T.SphereGeometry(.14, 10, 8), mat, x + .35, y0 + .85, z);
     }
-    mk(new T.BoxGeometry(1.8, .06, .4), boisJ, 731, y0 + .45, 512.6, 0, -.2, 0);
-    for (const e of [-.75, .75]) mk(new T.BoxGeometry(.08, .45, .38), boisJ, 731 + e * Math.cos(.2), y0 + .22, 512.6 + e * Math.sin(.2), 0, -.2, 0);
+    for (const [bx, bz] of banc) { mk(new T.BoxGeometry(1.8, .06, .4), boisJ, bx, y0 + .45, bz, 0, -.2, 0);
+    for (const e of [-.75, .75]) mk(new T.BoxGeometry(.08, .45, .38), boisJ, bx + e * Math.cos(.2), y0 + .22, bz + e * Math.sin(.2), 0, -.2, 0); }
+    // sols souples colorés (taches de l'orthophoto), posés sur le sable
+    for (const [poly, c] of sols) { const m = flat(poly, Math.max(...poly.map(([x, z]) => h(x, z))) + .07, new T.MeshStandardMaterial({color: c, roughness: .9})); m.receiveShadow = true; group.add(m); }
   }
+  // L'aire de jeux du sud du lac, entre la promenade et les immeubles (celle dont parle le propriétaire, près de la
+  // pharmacie ; OpenStreetMap et orthophoto IGN) : un triangle bordé par la rue, sols souples rouge, bleu et vert.
+  aireDeJeux({
+    zone: [[-328.5, 321.5], [-311, 320], [-299, 327], [-297, 334], [-305, 345], [-316, 352], [-328, 352]], fond: 0xcfc6b4,
+    sols: [[[[-327, 329.5], [-319.5, 328.5], [-318.5, 337], [-322, 340], [-327, 338.5]], 0xc4553a],
+           [[[-326, 342.5], [-317, 341.5], [-314.5, 345.5], [-317.5, 349.5], [-325, 349]], 0x5d93c9],
+           [[[-313, 337.5], [-310.5, 336.5], [-307.5, 338], [-307.5, 341.5], [-310, 343], [-313, 341.5]], 0x8fc77d]],
+    balancoire: [-323, 333.5], tour: [-321.5, 345.5], pyramide: [-310.3, 339.8], ressorts: [[-311.5, 334.8], [-306, 331], [-303.5, 335]],
+    banc: [[-318, 324.8], [-311, 327.4]],
+  });
+  // et celle de la rive est, derrière la plage (orthophoto)
+  aireDeJeux({
+    zone: [[733.1, 510.1], [750.2, 513.8], [748.9, 532.2], [723.1, 525.5], [723.1, 519.3]],
+    balancoire: [726.5, 521.5], tour: [742.3, 516.8], pyramide: [745.5, 526.5], ressorts: [[738.9, 523], [736.5, 526.3], [740.8, 528.6]], banc: [[731, 512.6]],
+  });
 
   // ---------------------------------------------------------------- pêcheurs
   const pecheurs = [];
