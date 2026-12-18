@@ -93,7 +93,7 @@ export function createBase(data, {low} = {}) {
       const [lx, lz] = landward(x, z, tx, tz);
       let px = x + lx * 5.5, pz = z + lz * 5.5;
       for (let k = 0; k < 8 && h(px, pz) < .25; k++) { px += lx; pz += lz; }
-      const cat = createCatamaran(rnd() < .5);
+      const cat = createCatamaran(rnd() < .5); cat.userData.obstacle = true;
       cat.position.set(px, h(px, pz) + .12, pz);
       // étraves (x local) vers l'eau, c'est-à-dire à l'opposé de la terre
       cat.rotation.y = Math.atan2(lz, -lx) + (rnd() - .5) * .08;
@@ -108,7 +108,8 @@ export function createBase(data, {low} = {}) {
     const orange = new T.MeshStandardMaterial({color: 0xee7a24, roughness: .5});
     const [ax, az] = osm(-44, 58);
     for (let i = 0; i < (low ? 3 : 6); i++) {
-      const x = ax + (i % 3) * 1.1 + (rnd() - .5) * .3, z = az + Math.floor(i / 3) * 3.4 + (rnd() - .5) * .3;
+      // (côte à côte en travers, 1,5 m d'axe à axe, deux rangées à 5 m : elles se chevauchaient)
+      const x = ax + Math.floor(i / 3) * 5 + (rnd() - .5) * .2, z = az + (i % 3) * 1.5 + (rnd() - .5) * .2;
       if (h(x, z) < .2) continue;
       const board = new T.Mesh(new T.CapsuleGeometry(.33, 2.1, 4, 12), white);
       board.scale.set(.22, 1, 1);
@@ -116,17 +117,17 @@ export function createBase(data, {low} = {}) {
       const g = new T.Group();
       g.add(board);
       board.position.y = .08;
-      if (i % 2 === 0) {
+      if (i % 3 === 0) {
         // voile couchée à côté, liseré orange
         const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(4, 0); sh.quadraticCurveTo(2.4, 1.3, .9, 2.1); sh.lineTo(0, 0);
         const sail = new T.Mesh(new T.ShapeGeometry(sh, 8), film);
         sail.rotation.x = -Math.PI / 2;
-        sail.position.set(-2, .05, .6);
+        sail.position.set(-2, .05, -1.4);
         const mast = new T.Mesh(new T.CylinderGeometry(.02, .02, 4.2, 6), orange);
-        mast.rotation.z = Math.PI / 2; mast.position.set(0, .06, .55);
+        mast.rotation.z = Math.PI / 2; mast.position.set(0, .06, -1.45);
         g.add(sail, mast);
       }
-      g.position.set(x, h(x, z), z);
+      g.position.set(x, h(x, z), z); g.userData.obstacle = true;
       g.rotation.y = .7 + (rnd() - .5) * .2;
       group.add(g);
     }
@@ -134,7 +135,7 @@ export function createBase(data, {low} = {}) {
     for (const [x, y] of [[-50, 44], [-52, 49]]) {
       const [px, pz] = osm(x, y);
       if (h(px, pz) < .2) continue;
-      const o = createOptimist({trolley: true, hull: 0xf3f3ef});
+      const o = createOptimist({trolley: true, hull: 0xf3f3ef}); o.userData.obstacle = true;
       o.position.set(px, h(px, pz), pz);
       o.rotation.y = 1.9;
       group.add(o);
@@ -193,8 +194,9 @@ export function createBase(data, {low} = {}) {
     const mat = c => new T.MeshStandardMaterial({color: c, roughness: .45});
     // pédalos colorés, nez vers l'eau, côte à côte
     const couleurs = [0xc2185b, 0x2e9e5b, 0xf2f2ee, 0xf2c418, 0xc2185b, 0x2e9e5b, 0xf2f2ee];
-    couleurs.slice(0, low ? 4 : 7).forEach((c, i) => {
-      const [x, z] = at(2 + i * 1.75, .6);
+    // (rangée retirée : elle doublait celle des pédalos de location de props.js, au même endroit)
+    couleurs.slice(0, 0).forEach((c, i) => {
+      const [x, z] = at(2 + i * 2.6, .6);   // (espacés : ils étaient entassés)
       const pd = createPedalo({hull: c, hood: c === 0xf2f2ee ? 0xc8202c : 0xf2f2ee});
       pd.position.set(x, h(x, z) + .02, z);
       pd.rotation.y = Math.atan2(nz, -nx);
@@ -283,10 +285,10 @@ export function createBase(data, {low} = {}) {
     // (photos de la base, été : une rangée d'Optimist au bord de l'eau, voiles fluo jaune vert, corail et vert vif, quelques
     // voiles blanches numérotées ; vues du lac : une douzaine de coques blanches alignées devant les bâtiments)
     const cols = ['#c8f03c', '#ff5b4c', '#ff5b4c', '#9be63a', '#c8f03c', '#f4f4ee', '#ff5b4c', '#9be63a', '#f4f4ee', '#c8f03c'];
-    cols.slice(0, low ? 4 : 10).forEach((c, k) => {
-      const [px, pz] = osm(8 + k * 2.3, -26 + k * 1.24);
+    cols.slice(0, low ? 4 : 7).forEach((c, k) => {
+      const [px, pz] = osm(8 + k * 3.2, -26 + k * 1.72);
       if (h(px, pz) < .25) return;
-      const o = createOptimist({trolley: true, hull: 0xf3f3ef});
+      const o = createOptimist({trolley: true, hull: 0xf3f3ef}); o.userData.obstacle = true;
       const mat = new T.Mesh(new T.CylinderGeometry(.03, .03, 3, 6), new T.MeshStandardMaterial({color: 0xcccccc})); mat.position.set(.74, 1.7, 0); o.add(mat);
       const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 2.6); sh.lineTo(-1.7, .3); sh.lineTo(0, 0);
       const fluo = c !== '#f4f4ee';

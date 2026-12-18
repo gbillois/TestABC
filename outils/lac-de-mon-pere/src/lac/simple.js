@@ -104,7 +104,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     dire('Naviguer : choisissez un bateau.');
     d.querySelector('button')?.focus();
   }
-  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; }
+  function fermer() { $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; }
   function autourDuLac() {
     stop();
     const d = $('simpleAutour');
@@ -188,6 +188,46 @@ export function simpleUI({controls, boat, instruments, autour}) {
   const close3 = close.cloneNode(true);
   close3.onclick = fermer;
   tour.append(close3);
+  // MÉTÉO : une ligne par réglage (saison, temps, vent, heure), de gros boutons ; le choix en cours est surligné en jaune
+  const meteo = $('simpleMeteo');
+  const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
+  const LIGNES = [
+    ['Saison', 'date', [['Printemps', '2026-04-25'], ['Été', '2026-07-15'], ['Automne', '2026-10-18'], ['Hiver', '2026-01-20']], v => +v.slice(5, 7)],
+    ['Temps', 'sky', [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']], v => v],
+    ['Vent', 'wind', [['Calme', '0'], ['Léger', '2'], ['Moyen', '4'], ['Fort', '6']], v => +v],
+    ['Heure', 'hour', [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']], v => +v],
+  ];
+  const lignesMeteo = LIGNES.map(([nom, id, choix, lire]) => {
+    const l = document.createElement('div'); l.className = 'ligne';
+    const t = document.createElement('div'); t.className = 'titre'; t.textContent = nom; l.append(t);
+    const bs = choix.map(([lib, val]) => {
+      const b = document.createElement('button'); b.className = 'gros'; b.textContent = lib;
+      b.onclick = () => { regle(id, val); dire(nom + ' : ' + lib + '.'); marquer(); };
+      l.append(b); return [b, val];
+    });
+    meteo.append(l);
+    return {id, bs, lire};
+  });
+  function marquer() {
+    for (const {id, bs, lire} of lignesMeteo) {
+      const cur = lire($(id).value);
+      // le plus proche : la saison par le mois, l'heure et le vent par la valeur
+      let best = null, d = 1e9;
+      for (const [b, val] of bs) {
+        const x = lire(val), dd = id === 'sky' ? (x === cur ? 0 : 1e6) : id === 'date' ? Math.min(Math.abs(x - cur), 12 - Math.abs(x - cur)) : Math.abs(x - cur);
+        if (dd < d) { d = dd; best = b; }
+      }
+      for (const [b] of bs) b.setAttribute('aria-pressed', String(b === best));
+    }
+  }
+  const finM = document.createElement('button'); finM.className = 'gros retour'; finM.textContent = 'Fermer'; finM.onclick = fermer;
+  meteo.append(finM);
+  function meteoPanneau() {
+    stop();
+    if (!meteo.hidden) { fermer(); return; }
+    fermer(); marquer(); meteo.hidden = false;
+    dire('Météo : choisissez la saison, le temps, le vent et l\'heure.');
+  }
   // les listes sur deux lignes (celle du tour du lac sur une seule)
   for (const d of [box, lieux]) d.style.setProperty('--colonnes', Math.ceil(d.children.length / 2));
   tour.style.setProperty('--colonnes', tour.children.length);
@@ -208,7 +248,7 @@ export function simpleUI({controls, boat, instruments, autour}) {
     $('chartOpen')?.click();
     dire('La carte du lac. Touchez le lac pour choisir où aller.');
   }
-  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sLieux: allerVers, sAutour: autourDuLac, sCarte: carte, sReglages: reglages}))
+  for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre, sPonton: ponton, sBateaux: bateaux, sLieux: allerVers, sAutour: autourDuLac, sMeteo: () => meteoPanneau(), sCarte: carte, sReglages: reglages}))
     $(id).onclick = e => { e.currentTarget.blur(); f(); };
   // Les boutons pour diriger le bateau vont en bas au milieu de l'écran ; la colonne de gauche reste la même partout.
   const barre = document.createElement('div');
@@ -262,7 +302,8 @@ export function simpleUI({controls, boat, instruments, autour}) {
 
   // Les boutons ronds du temps qu'il fait (saison, météo, heure, son) rejoignent la colonne de gauche, en bloc de 2 x 2.
   const haut = $('haut');
-  if (haut) { $('simple').insertBefore(haut, $('sVoix')); haut.classList.add('dansColonne'); }
+  // (le bloc des boutons ronds est remplacé par le gros bouton MÉTÉO ; il reste caché)
+  if (haut) { $('simple').insertBefore(haut, $('sVoix')); haut.classList.add('dansColonne'); haut.hidden = true; }
   $('simple').hidden = false;
   return {update, dire};
 }

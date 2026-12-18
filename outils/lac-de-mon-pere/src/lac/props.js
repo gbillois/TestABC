@@ -220,6 +220,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     restOnGround(data, obj, x, z, heading, halfL, halfW, lift);
     if (obj.position.y < .4) waterMask(obj, halfL, halfW);
     avoid.push({x, z, r: halfL + .6});
+    obj.userData.obstacle = true;   // on ne marche pas au travers (main.js)
     return put(obj, name);
   };
 
@@ -234,7 +235,7 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     const cam = [x - cx * 2.97, z - cz * 2.97];
     avoid.push({seg: [cam, [x, z]], r: 1.5});
     const [px, pz] = fwdOf(85.7);
-    beach(createPedalo({hull: 0xf2f1ec, hood: 0xc8202c, number: 1, flag: true}), 'pedalo-greve', cam[0] + px * 4.22, cam[1] + pz * 4.22, 111);
+    beach(createPedalo({hull: 0xf2f1ec, hood: 0xc8202c, number: 1, flag: true}), 'pedalo-greve', cam[0] + px * 7.2, cam[1] + pz * 7.2, 111);   // (écarté de la Louisette)
     // Roseaux derrière, à droite du canot, au bord de l'eau.
     const [rx, rz] = fwdOf(136);
     clumps.push({x: cam[0] + rx * 5.6, z: cam[1] + rz * 5.6, r: 1.33, n: 680, h: [1.97, 2.67], lush: true});
@@ -266,7 +267,8 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
     const along = 30, toWater = 120;
     const [ax, az] = fwdOf(along);
     const x0 = -684.08, z0 = -285.1;
-    const hulls = [0xb0215a, 0x2f9e44, 0xcc2027, 0x2f9e44, 0xb0215a, 0xf0c419, 0xcc2027, 0xf0c419];
+    // (espacés de 2,6 m, six seulement : ils étaient entassés — le propriétaire)
+    const hulls = [0xb0215a, 0x2f9e44, 0xcc2027, 0xf0c419, 0x2f9e44, 0xcc2027];
     // Point de la rive (sol à +5 cm) sur la normale qui passe par (x, z).
     const waterline = (x, z, h = .05) => {
       const [wx, wz] = fwdOf(toWater);
@@ -274,14 +276,14 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
       return [x, z];
     };
     hulls.forEach((c, i) => {
-      const o = (i - (hulls.length - 1) / 2) * 1.75;
+      const o = (i - (hulls.length - 1) / 2) * 2.6;
       const [x, z] = waterline(x0 + ax * o, z0 + az * o);
       const [bx, bz] = fwdOf(toWater + 180);
       // Avant vers la terre, à moitié tiré sur la grève.
       beach(createPedalo({hull: c, hood: 0xf3f3ef, detail: false, number: i+2}), `pedalo${i}`, x + bx * .16, z + bz * .16, toWater + 180 + (i % 3 - 1) * 4);
     });
-    for (let i = 0; i < 9; i++) {
-      const o = 9 + i * 1.35;
+    for (let i = 0; i < 7; i++) {
+      const o = 12 + i * 2.4;
       const [x, z] = waterline(x0 + ax * o, z0 + az * o);
       const [bx, bz] = fwdOf(toWater + 180);
       const trolley = i === 3 || i === 7;

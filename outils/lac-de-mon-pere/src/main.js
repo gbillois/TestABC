@@ -196,6 +196,29 @@ async function start() {
   });
   progress(.9, 'Premiers reflets');
 
+  // Bateaux et planches posés à terre : des obstacles pour la marche (boîte de chaque objet, dans son repère, +15 cm)
+  {
+    const obst = [], inv = new T.Matrix4(), v = new T.Vector3();
+    scene.updateMatrixWorld(true);
+    scene.traverse(o => {
+      if (!o.userData.obstacle) return;
+      const box = new T.Box3(); o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert();
+      o.traverse(q => { if (!q.isMesh || /masque|ombre/.test(q.name) || !q.geometry.attributes.position) return;
+        const pos = q.geometry.attributes.position, m = new T.Matrix4().multiplyMatrices(inv, q.matrixWorld);
+        for (let i = 0; i < pos.count; i += 3) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m)); });
+      if (!box.isEmpty()) { box.expandByScalar(.15); obst.push({inv: inv.clone(), box, c: o.getWorldPosition(new T.Vector3()), r: box.getSize(v).length() / 2 + .3}); }
+    });
+    const inBuilding0 = data.inBuilding;
+    data.inBuilding = (x, z) => {
+      if (inBuilding0(x, z)) return true;
+      for (const o of obst) {
+        if (Math.abs(x - o.c.x) > o.r || Math.abs(z - o.c.z) > o.r) continue;
+        v.set(x, o.c.y + .3, z).applyMatrix4(o.inv);
+        if (v.x > o.box.min.x && v.x < o.box.max.x && v.z > o.box.min.z && v.z < o.box.max.z) return true;
+      }
+      return false;
+    };
+  }
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
   // Sons du lac (tout en code) : créés au premier geste (règle des navigateurs) ; M pour couper ou remettre.

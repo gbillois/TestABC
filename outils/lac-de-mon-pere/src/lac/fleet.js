@@ -150,7 +150,7 @@ export function createFleet(data,water) {
   // au moins 45 cm d'eau.
   const [gx,gz]=fwdOf(110);
   const louCam=[-697.94-gx*2.97,-258.06-gz*2.97], [px,pz]=fwdOf(85.7);
-  const shoreAt=spec=>spec.shore.x!=null?spec.shore:{...spec.shore,x:louCam[0]+px*4.22,z:louCam[1]+pz*4.22};
+  const shoreAt=spec=>spec.shore.x!=null?spec.shore:{...spec.shore,x:louCam[0]+px*7.2,z:louCam[1]+pz*7.2};
   function launchPoint(sh){
     for(let d=1;d<30;d+=.25){const x=sh.x+gx*d,z=sh.z+gz*d;if(data.heightAt(x,z)<-.45)return {x:x+gx*1.2,z:z+gz*1.2};}
     return {x:sh.x+gx*8,z:sh.z+gz*8};
@@ -173,7 +173,8 @@ export function createFleet(data,water) {
     }
     const lines=rope.finish('amarres');
     group.add(boat.group,lines);
-    if(sh)boat.group.visible=false;
+    // (bateaux de la grève : caché tant qu'on n'y monte pas, et sans ombre — elle se voyait sur l'eau, devant la Louisette)
+    if(sh){boat.group.visible=false;boat.group.traverse(o=>{if(o.isMesh)o.castShadow=false;});}
     return {spec,boat,loc,heading,lines,shore:sh};
   });
   const base=entries[0];
