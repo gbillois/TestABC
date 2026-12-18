@@ -483,3 +483,6 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #loading.done #demarrer { display: none; }
 #loading:has(#demarrer:not([hidden])) .titre { bottom: 22vh; }
 #loading:has(#demarrer:not([hidden])) .bas { display: none; }
+/* (le petit bouton « Carte et parcours » en haut à droite est retiré : la carte s'ouvre par le gros bouton CARTE ; il passait
+   sous l'indicateur du vent en bateau) */
+#atlas #chartOpen { display: none !important; }

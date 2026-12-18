@@ -64,8 +64,10 @@ async function start() {
   // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
   let maxPixels = low ? 1300000 : 2400000, perfRef = null;
   function resizeScreen() {
-    renderer.setPixelRatio((perfRef?.echelle ?? 1) * Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (innerWidth * innerHeight))));
-    renderer.setSize(innerWidth, innerHeight, false);
+    const w=Math.max(1,innerWidth), h=Math.max(1,innerHeight);
+    const ratio=(perfRef?.echelle ?? 1) * Math.min(devicePixelRatio, low ? 1.5 : 2, Math.sqrt(maxPixels / (w*h)));
+    if (canvas.width!==Math.floor(w*ratio) || canvas.height!==Math.floor(h*ratio) || renderer.getPixelRatio()!==ratio)
+      renderer.setDrawingBufferSize(w, h, ratio);
   }
   resizeScreen();
   renderer.info.autoReset = false;
@@ -308,11 +310,26 @@ async function start() {
   camera.layers.enable(1);
   // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
-  let refletTous = 1, refletN = 0;
+  let refletTous = 1;
   { const m = water.mesh, avant = m.onBeforeRender;
-    m.onBeforeRender = function (...a) {
-      if (++refletN % refletTous) return;
-      terrain.shared.inMirror.value = 1; avant.apply(this, a); terrain.shared.inMirror.value = 0;
+    const dernierPoint = new T.Vector3(), dernierRegard = new T.Quaternion();
+    let attente=0, dernierChamp=0;
+    m.onBeforeRender = function (r, s, cam, ...args) {
+      // Pas de réutilisation après redimensionnement, saut de caméra ou
+      // changement brusque de focale. En marche lente on conserve la cadence
+      // allégée et la matrice de projection associée au dernier reflet.
+      if (!m.forceUpdate && attente>0 && dernierPoint.distanceToSquared(cam.position)<.85**2 &&
+          Math.abs(dernierRegard.dot(cam.quaternion))>.9998 && Math.abs(dernierChamp-cam.fov)<1.5) {
+        attente--;
+        return;
+      }
+      terrain.shared.inMirror.value = 1;
+      try { avant.call(this, r, s, cam, ...args); }
+      finally { terrain.shared.inMirror.value = 0; }
+      dernierPoint.copy(cam.position);
+      dernierRegard.copy(cam.quaternion);
+      dernierChamp=cam.fov;
+      attente=refletTous-1;
     }; }
   const detail = o => o?.traverse(m => m.layers.set(1));
   detail(grass.mesh); detail(flora.group); detail(precip.drops); detail(spray.drops);
@@ -332,8 +349,7 @@ async function start() {
     maxPixels = low || faible ? Math.min(r.pixels, 1000000) : r.pixels;
     resizeScreen();
     const sz = renderer.getDrawingBufferSize(new T.Vector2());
-    water.setReflet(r.reflet);
-    water.resize(sz.x, sz.y);
+    water.resize(sz.x, sz.y, r.reflet);
     optics.resize(sz.x, sz.y);
     optics.setQualite({msaa: r.msaa, post: r.post});
     weather.setOmbres(r.ombres);
@@ -341,13 +357,26 @@ async function start() {
     voisins.poseEvery = r.poses;
     refletTous = r.pixels < 2e6 ? 2 : 1;
   };
-  perf.surChangement(appliquer);
-  perf.surEchelleChange(() => appliquer(perf.reglage));
+  // Modifier les tampons en bloc au début d'une image. Changer les
+  // dimensions du canvas juste après le rendu efface l'image à afficher.
+  let redimensionner=false;
+  const demanderTaille=()=>{ redimensionner=true; };
+  perf.surChangement(demanderTaille);
+  perf.surEchelleChange(demanderTaille);
+  function ajusterTaille() {
+    if (!redimensionner) return;
+    redimensionner=false;
+    camera.aspect=Math.max(1,innerWidth)/Math.max(1,innerHeight);
+    camera.updateProjectionMatrix();
+    appliquer(perf.reglage);
+  }
+  ajusterTaille();
   const clock = new T.Clock();
   let time = 0, hudClock = 0;
   function frame() {
     renderer.info.reset();
     perf.debut();
+    ajusterTaille();
     const dt = Math.min(chart.paused?0:.1, clock.getDelta());
     time += dt;
     perf.t('simple', () => simple.update(dt));
@@ -362,11 +391,11 @@ async function start() {
     perf.t('controls', () => controls.update(dt));
     vent(dt);
     autour.update(dt, controls.keys);
-    perf.t('terrain', () => terrain.lod(camera));
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
     for (const g of portes) g.update(dt, controls.state.x, controls.state.z);
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
+    perf.t('terrain', () => terrain.lod(camera));
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));
     perf.t('reflets', () => reflections(weather.env));
@@ -421,15 +450,7 @@ async function start() {
     }
     perf.rapide = false;
   }
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    resizeScreen();
-    const s = new T.Vector2();
-    renderer.getDrawingBufferSize(s);
-    water.resize(s.x, s.y);
-    optics.resize(s.x, s.y);
-  });
+  addEventListener('resize', demanderTaille);
   // Ouverture : on part de la vue de la fenêtre de l'étage (celle de l'écran d'accueil) et la caméra descend en 7 s,
   // en douceur, jusque derrière le personnage, au bord du lac, face à la Motte (sauf si une vue est demandée dans l'adresse).
   const avecDemarrer = !params.get('view');

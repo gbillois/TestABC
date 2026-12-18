@@ -512,7 +512,7 @@ export function createWater(data, renderer, {low,sun}) {
   };
   const size = new T.Vector2();
   renderer.getDrawingBufferSize(size);
-  // Résolution du reflet (fraction de l'écran) : réglée par la qualité adaptative (setReflet).
+  // Résolution du reflet, fraction de celle de l'écran.
   let scale = low ? .33 : .5;
   const mirror = new Reflector(geo, {
     textureWidth: Math.round(size.x * scale), textureHeight: Math.round(size.y * scale),
@@ -520,6 +520,11 @@ export function createWater(data, renderer, {low,sun}) {
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.name = 'lac';
+  // Le Reflector remet forceUpdate à false après un rendu effectif.
+  // La première utilisation d'une cible neuve doit toujours l'alimenter,
+  // même si cette image tombait sur un tour de repos du miroir.
+  mirror.forceUpdate = true;
+  mirror.getRenderTarget().addEventListener('dispose', () => { mirror.forceUpdate = true; });
   const m = mirror.material;
   const trail=createTrail(low);
   m.uniforms.shipMap.value=trail.map;
@@ -636,12 +641,10 @@ export function createWater(data, renderer, {low,sun}) {
     u.skyLight.value.copy(env.skyLight);
   }
 
-  let lastW = size.x, lastH = size.y;
-  function resize(w, h) {
-    lastW = w; lastH = h;
-    mirror.getRenderTarget().setSize(Math.round(w * scale), Math.round(h * scale));
+  function resize(w, h, fraction = scale) {
+    scale = fraction;
+    mirror.getRenderTarget().setSize(Math.max(1,Math.round(w*scale)), Math.max(1,Math.round(h*scale)));
   }
-  function setReflet(f) { if (f === scale) return; scale = f; resize(lastW, lastH); }
 
-  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, setReflet, state};
+  return {mesh: mirror, update, wake, setWind, setSecchi, heightAt, resize, state};
 }
