@@ -300,7 +300,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           vec3 plageLoin=solPlage.r*vec3(.39,.362,.312)+solPlage.g*vec3(.119,.116,.11)
             +solPlage.b*vec3(.605,.511,.354)+dalle*vec3(.447,.401,.338);
           diffuseColor.rgb=diffuseColor.rgb*(1.-solPlage.a)+plageLoin;
-          float bord=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).r)*.02;
+          vec2 champs=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).rg)*.02;
+          float bord=champs.r;
+          float largeurRue=clamp(.65*fwidth(champs.g),.108,.73);
+          float voie=(1.-smoothstep(-largeurRue,largeurRue,champs.g))*(1.-smoothstep(185.,367.,distVue))*(1.-under);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.161,.149,.143),voie);
           float aa=clamp(.72*fwidth(bord),.296,.84);
           float fondPiste=(1.-smoothstep(-aa,aa,bord))*(1.-smoothstep(160.,380.,distVue))*(1.-under);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.333,.303,.256),fondPiste);
@@ -348,6 +352,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // La bande BD ORTHO disparaît sous les arbres et déborde sur les
             // accotements. À proximité du tracé mesuré, seul celui-ci fait foi.
             paved*=smoothstep(.4,1.22,bord);
+            paved*=smoothstep(.44,2.34,champs.g);
             vec2 ouestDist=abs(q-vec2(-688.5,-308.))-vec2(50.5,74.);
             paved*=smoothstep(0.,8.,max(ouestDist.x,ouestDist.y));
             // Dans le jardin, l'ombre du toit et la carrosserie du
@@ -388,6 +393,12 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             diffuseColor.rgb=mix(diffuseColor.rgb,mix(grass,pebble,shore),near);
             float relief=.00195*grain.b+.0026*earth.b+.0052*earth.g+.003*earth.r;
             groundRelief=near*(relief+.007*stones.z*shore*gw);
+            if(voie>.001){
+              float rigole=1.-smoothstep(.031,.129+largeurRue,abs(champs.g+.204));
+              vec3 enrobe=vec3(.153,.147,.14)*(.739+.39*grit+.18*earth.g+.14*(n1-.5))*(1.-.119*rigole);
+              diffuseColor.rgb=mix(diffuseColor.rgb,enrobe,voie*near);
+              groundRelief=mix(groundRelief,.00171*grain.b*near,voie);
+            }
             // Grèves de terre (IMG_6501) : terre sombre, paille couchée, galets calcaires rose-gris.
             for(int k=0;k<${GREVES.length};k++){
               float gd=distance(vLand.xz,greves[k].xy)/greves[k].z+.18*(n1-.5)+.12*(n2-.5);

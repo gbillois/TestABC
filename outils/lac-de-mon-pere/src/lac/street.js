@@ -293,6 +293,13 @@ uniform vec4 saison;
     float f=sn(q*vec2(11.,155.));
     diffuseColor.rgb*=.39+.74*b+.34*smoothstep(.64,.83,f);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.371,.38,.301)*(.451+.81*f),smoothstep(.537,.729,l));
+  } else if (pt == 21.) {
+    // Nervures du tablier. Sous le seuil du pixel elles prennent leur
+    // valeur moyenne au lieu de créer un moiré sur la porte blanche.
+    float u=vPuv.x/.074;
+    float bord=fract(u);
+    float ombre=.775+.246*smoothstep(.04,.19,bord)+.08*smoothstep(.79,.98,bord);
+    diffuseColor.rgb*=mix(ombre,.989,smoothstep(.26,.88,fwidth(u)));
   } else if (pt == 5.) {
     // panneau solaire : cellules sombres bleutées, fins cadres alu
     vec2 c = fract(vPuv / vec2(.166, .166));

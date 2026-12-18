@@ -4,6 +4,7 @@ import {estChapelle} from './chapelle.js';
 import {dansLudolac} from './ludolac-modele.js';
 import {dansPlage} from './plage-modele.js';
 import {dansBase} from './basevoile.js';
+import {quartiers} from './maisons.js';
 
 export async function orthoSampler(src, level) {
   const img = new Image();
@@ -28,7 +29,8 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color(), tile = new T.Color();
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const b of data.buildings) {
+  const proches=quartiers(data,roofColor);
+  for (const [id,b] of data.buildings.entries()) {
     if (skip && skip(b)) continue;
     // la chapelle de la Motte a son modèle détaillé (chapelle.js)
     if (estChapelle(b)) continue;
@@ -37,6 +39,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
     let ring = b.r;
     if (ring.length > 3 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]) ring = ring.slice(0, -1);
     if (ring.length < 3) continue;
+    if(proches.ajouter(id,b,ring))continue;
     let base = Infinity, cx = 0, cz = 0;
     for (const [x, z] of ring) { base = Math.min(base, data.heightAt(x, z)); cx += x; cz += z; }
     cx /= ring.length; cz /= ring.length;
@@ -125,11 +128,11 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
         bool house = vFacade.z < 1.5;
         float H = fract(vFacade.z) * 100.;
         // Lissage des bords à la taille du pixel (plus de crénelage ni de grésillement au bord des fenêtres) ;
-        // au loin, quand un pixel couvre plus de 12 cm de mur, les détails se fondent dans leur teinte moyenne.
+        // conserver le contraste des baies tant qu'elles occupent plusieurs pixels.
         float px = max(fwidth(u), fwidth(v));
         #define S(e, x) smoothstep((e) - px * .7, (e) + px * .7, (x))
         #define BOX(x0, x1, y0, y1) (S(x0, fu) * (1. - S(x1, fu)) * S(y0, fv) * (1. - S(y1, fv)))
-        float detail = 1. - smoothstep(.06, .16, px);
+        float detail = 1. - smoothstep(.24, .93, px);
         vec3 wallC = diffuseColor.rgb;
         vec3 c = wallC;
         // soubassement gris, un peu en retrait (ligne d'ombre au-dessus)
@@ -196,6 +199,10 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
       }`);
   };
   const mesh = new T.Mesh(geo, mat);
-  mesh.name = 'batiments';
-  return mesh;
+  mesh.name = 'batiments-lointains';
+  const groupe=new T.Group();
+  groupe.name='batiments';
+  groupe.add(mesh);
+  proches.ajouterAuGroupe(groupe);
+  return groupe;
 }

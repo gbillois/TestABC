@@ -41,12 +41,12 @@ const ombre=col(0x49453f), metal=col(0x423e37), vitre=col(0x5b717f);
 const penteGarage=u=>3.77+(u+7)*.309;
 
 export function maisonBleue(B,cylAxis) {
-  const p=point, vec=(u,v,h)=>point(u,v,h);
+  const p=point;
   function bloc(u,v,h,l,d,H,co,pat=0) {
     const [x,z]=monde(u,v);
     B.box(x,h,z,l,H,d,angle,co,pat);
   }
-  const tube=(a,b,r,teinte=zinc,pat=0,n=9)=>cylAxis(B,vec(...a),vec(...b),r,teinte,pat,n);
+  const tube=(a,b,r,teinte=zinc,pat=0,n=9)=>cylAxis(B,p(...a),p(...b),r,teinte,pat,n);
   const plaquette=(a,b,c,d,co,pat=0)=>B.quad(p(...a),p(...b),p(...c),p(...d),co,pat);
 
   // La maçonnerie s'arrête aux tableaux. Les vitres et les volets sont
@@ -98,8 +98,7 @@ export function maisonBleue(B,cylAxis) {
       if(!seuil)panneau(t,y-.123,.088,w+.19,.027,.077,col(0x978f7d),7);
       rect(l,r,y,haut,ombre,0,-.153);
       if(garage) {
-        panneau(t,y+.015,-.117,w-.042,h-.065,.043,socle);
-        for(let i=0;i<32;i++)panneau(l+.076+(w-.152)*i/31,y+.074,-.092,.014,h-.174,.012,blanc);
+        panneau(t,y+.015,-.117,w-.042,h-.065,.043,socle,21);
         panneau(t,y+.049,-.081,w-.134,.046,.026,zinc);
         panneau(t,y+.68,-.064,.135,.029,.083,metal);
         for(const e of [-1,1])panneau(t+e*(w/2-.022),y,-.07,.044,h,.088,socle);
@@ -147,7 +146,10 @@ export function maisonBleue(B,cylAxis) {
     facade(1,cote,u,-demi,demi,bord,[[0,appui,1.012,haut-appui]],egout);
     for(const k of [-1,1]){
       const vs=k*demi, ve=k*4.2;
-      const tri=(a,b,d)=>B.tri(p(u,...a),p(u,...b),p(u,...d),bleu,3,a,b,d);
+      const tri=(a,b,d)=>{
+        if(((b[0]-a[0])*(d[1]-a[1])-(d[0]-a[0])*(b[1]-a[1]))*cote<0)[b,d]=[d,b];
+        B.tri(p(u,...a),p(u,...b),p(u,...d),bleu,3,a,b,d);
+      };
       tri([ve,egout],[vs,egout],[vs,bord]);
       tri([vs,bord],[0,toit],[0,bord]);
     }
@@ -235,14 +237,15 @@ export function maisonBleue(B,cylAxis) {
   facade(0,-1,-2.746,-7,-3.6,3.77,[]);
   facade(1,-1,-7,-2.746,4.2,3.77,[]);
   for(const v of [-2.746,4.2]){
-    B.tri(p(-7,v,3.77),p(-3.6,v,3.77),p(-3.6,v,penteGarage(-3.6)),bleu,3,[0,3.77],[3.4,3.77],[3.4,4.82]);
-    plaquette([-7.225,v,3.59],[-3.568,v,4.723],[-3.568,v,4.927],[-7.225,v,3.81],bois,4);
+    const a=v>0?-3.6:-7,b=v>0?-7:-3.6;
+    B.tri(p(a,v,3.77),p(b,v,3.77),p(-3.6,v,penteGarage(-3.6)),bleu,3,[a,3.77],[b,3.77],[-3.6,4.82]);
   }
   const toitBas=(u,v,h)=>p(u,v,penteGarage(u)+h);
   B.quad(toitBas(-7.23,-3.04,.101),toitBas(-7.23,4.423,.101),toitBas(-3.58,4.423,.101),toitBas(-3.58,-3.04,.101),terre,2);
   for(const v of [-3.04,4.423]){
     B.quad(toitBas(-7.23,v,-.082),toitBas(-3.58,v,-.082),toitBas(-3.58,v,.119),toitBas(-7.23,v,.119),col(0x704635),4);
   }
+  B.quad(toitBas(-7.23,4.423,-.082),toitBas(-7.23,-3.04,-.082),toitBas(-3.58,-3.04,-.082),toitBas(-3.58,4.423,-.082),bois,4);
   tube([-7.288,-3,3.645],[-7.288,4.47,3.645],.07);
   tube([-7.288,4.08,3.645],[-7.086,4.08,3.347],.051);
   tube([-7.086,4.08,3.347],[-7.086,4.08,1.203],.05);

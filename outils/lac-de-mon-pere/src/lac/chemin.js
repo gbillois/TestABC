@@ -4,6 +4,7 @@ import * as T from 'three';
 import {TOUR as OSM} from './promeneurs-osm.js';
 import {barrage} from './hydrologie.js';
 import {versJeu} from './basevoile.js';
+import {rues} from './voirie-rives.js';
 
 // [indice du relevé OSM, déport en mètres vers le lac]. Coupes perpendiculaires
 // au chemin, interpolées sous les houppiers. 981 = premier point de la boucle.
@@ -57,9 +58,11 @@ export const accesPonton = [accesClub.at(-1),[-658.3,-334.5],[-655.2,-334.3],[-6
 // d'arbre ou une voiture claire sur l'orthophoto pour une coupure de la voie.
 const acces = [
   [2.4, [[-709.2,-449],[-727,-464.6],[-734.7,-465.1]]],
-  [2.1, [[-772.8,8.6],[-771.3,8.7],[-755,7.2]]],
+  [2.1, [[-783.9,8.43],[-772.8,8.6],[-771.3,8.7],[-755,7.2]]],
   [2.4, [[-697.2,203.7],[-711.4,226.4],[-716,235.2],[-716.6,239.7],[-718.7,252.8]]],
   [1.35,[[-520.3,273.5],[-539,326.8]]],
+  [1.9,[[-550.2,328.3],[-538.8,326.6],[-531.2,328.5],[-504.04,337.1],[-502.2,345.14]]],
+  [2.27,[[-337.7,324.38],[-335.5,320.8],[-331.1,319.4],[-324.8,319.6],[-288.7,333.6],[-289.3,334.3],[-301.3,344.8],[-320.3,358.2],[-331.8,366.5],[-334.4,368.8]]],
   [1.55,[[-293.6,332.7],[-290.8,330.2],[-287.4,325.2]]],
   [4.1, [[-130.1,279.8],[-131.8,292.1]]],
   [1.4, [[-30.6,270.2],[-24.8,295.4],[-22,310.7]]],
@@ -83,14 +86,15 @@ const acces = [
 ];
 const G = 10, key = (i,j) => i * 10000 + j;
 export function createChemin(g) {
-  const grid = new Map();
+  const grid = new Map(), voies = new Map();
   // Distance signée au bord, par pas de 2 cm. La texture est échantillonnée
   // sur le terrain lui-même, sans ruban en surépaisseur ni faces cachées.
   // Inclure le sentier de la dérivation, à l'est de la grille du lac.
   // Une bordure vide évite de répéter le dernier texel sur tout le relief.
   const x1Carte = Math.max(g.x1, 1030);
-  const w = x1Carte-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h);
-  function segment(ax,az,bx,bz,wa,wb,draw=true) {
+  const w = x1Carte-g.x0, h = g.z1-g.z0, pixels = new Uint8Array(w*h*2);
+  function segment(ax,az,bx,bz,wa,wb,draw=true,canal=0) {
+    const carte=canal?voies:grid;
     const dx = bx-ax, dz = bz-az, l2 = dx*dx+dz*dz;
     if (!l2) return;
     const d = (x,z,voisin) => {
@@ -108,12 +112,12 @@ export function createChemin(g) {
     const x1 = Math.ceil(Math.max(ax,bx)+m), z1 = Math.ceil(Math.max(az,bz)+m);
     for (let j=Math.floor(z0/G); j<=Math.floor(z1/G); j++) for (let i=Math.floor(x0/G); i<=Math.floor(x1/G); i++) {
       const k = key(i,j);
-      if (!grid.has(k)) grid.set(k,[]);
-      grid.get(k).push(d);
+      if (!carte.has(k)) carte.set(k,[]);
+      carte.get(k).push(d);
     }
     if (!draw) return;
     for (let z=Math.max(g.z0,z0); z<Math.min(g.z1,z1); z++) for (let x=Math.max(g.x0,x0); x<Math.min(x1Carte,x1); x++) {
-      const k = (z-g.z0)*w+x-g.x0;
+      const k = ((z-g.z0)*w+x-g.x0)*2+canal;
       pixels[k] = Math.max(pixels[k], Math.min(255, Math.round(128-50*d(x+.5,z+.5))));
     }
   }
@@ -125,11 +129,15 @@ export function createChemin(g) {
   }
   for (const [width,line,profil] of acces) for (let i=1;i<line.length;i++)
     segment(...line[i-1],...line[i],profil?.[i-1]??width,profil?.[i]??width,line!==accesClub);
-  const tex = new T.DataTexture(pixels,w,h,T.RedFormat);
+  // Canal vert pour la chaussée. Même projection sur le relief que le
+  // chemin, mais incidence indépendante sur la marche et les arbres.
+  for(const [largeur,ligne] of rues)for(let i=1;i<ligne.length;i++)
+    segment(...ligne[i-1],...ligne[i],largeur,largeur,true,1);
+  const tex = new T.DataTexture(pixels,w,h,T.RGFormat);
   tex.minFilter = tex.magFilter = T.LinearFilter;
   tex.needsUpdate = true;
-  function surChemin(x,z,marge=0) {
-    const list = grid.get(key(Math.floor(x/G),Math.floor(z/G)));
+  function surChemin(x,z,marge=0,carte=grid) {
+    const list = carte.get(key(Math.floor(x/G),Math.floor(z/G)));
     if (list) for (const d of list) if (d(x,z)<marge) return true;
     return false;
   }
@@ -143,5 +151,6 @@ export function createChemin(g) {
     }
     return p;
   }
-  return {tex,rect: new T.Vector4(g.x0,g.z0,w,h),surChemin,bordProche};
+  const surRue=(x,z)=>surChemin(x,z,.17,voies);
+  return {tex,rect: new T.Vector4(g.x0,g.z0,w,h),surChemin,bordProche,surRue};
 }

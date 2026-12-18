@@ -107,7 +107,7 @@ async function start() {
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
   // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
   const surRue = coverMask([street.group]);
-  const surRoute = (x,z) => data.plage.surMineral(x,z) || data.ouest.surMineral(x,z) || surRue(x,z);
+  const surRoute = (x,z) => data.plage.surMineral(x,z) || data.ouest.surMineral(x,z) || chemin.surRue(x,z) || surRue(x,z);
   // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
   data.surfaceAt = surfaceMap([street.group], data);
   // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
