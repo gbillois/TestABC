@@ -18,15 +18,17 @@ export function cadence({clips,fps}) {
     // Allure de jogging entre la marche et le sprint capturé. La longueur
     // de la foulée varie avec la vitesse et la taille du personnage.
     const transition=marcheSeule?0:seuil(v,1.58,2.4);
-    const bouge=seuil(v,.06,.65);
+    const bouge=seuil(v,.018,.288);
     const courseLente=course.images===15?.61:.75;
     const amplitude=transition*(courseLente+(1-courseLente)*seuil(v,2.5,course.vitesse));
     const k=depart===undefined?-Math.expm1(-dt*11):1;
     poids.repos+=((1-bouge)-poids.repos)*k;
     poids.course+=(bouge*amplitude-poids.course)*k;
     poids.marche=Math.max(0,1-poids.repos-poids.course);
-    const pas=fps/nm*Math.min(1.63,Math.max(.37,v/marche.vitesse));
-    const courseHz=Math.min(1.82,1.23+.151*(v-2));
+    // En ralentissant, raccourcir aussi le pas : un pied presque à
+    // l'arrêt ne doit pas parcourir une foulée complète au ralenti.
+    const pas=Math.max(.56,Math.min(2.15,1.104*fps/nm*Math.pow(v/marche.vitesse,.53)),v/1.435);
+    const courseHz=Math.min(1.82,1.294+.155*(v-2));
     const hz=pas+transition*(courseHz-pas);
     longueur=Math.min(2.85,v/hz);
     cycle=modulo(depart??(cycle+sens*hz*dt*bouge),2);

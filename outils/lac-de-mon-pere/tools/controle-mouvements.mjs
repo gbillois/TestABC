@@ -87,7 +87,30 @@ try {
       assert.ok(contacts>25 && cumul/contacts<.006 && erreurSol<.012,'Contact au sol incorrect '+cas);
       assert.ok(glissement<.003,'Semelle qui dérape '+cas);
     }
-    console.log(nom,{ecartMetres:erreur,maxParImage:+pointe.toFixed(5)});
+    // Changement de direction et de voie avec accélération : contrôler
+    // le talon puis l'avant-pied dans le repère du monde, du premier
+    // contact au dernier appui, indépendamment du mouvement du bassin.
+    let derive=0;
+    for (const allure of [1.32,2.88]) {
+      let x=0,z=0,origine,precedent;
+      groupe.demarrerPas(.07,allure);
+      for(let i=0;i<720;i++){
+        const t=i*dt, cap=.48*Math.sin(t*1.61), sin=Math.sin(cap),cos=Math.cos(cap);
+        const vitesse=allure+.27*Math.sin(t*2.7),ecart=.177*Math.cos(t*2.82);
+        x+=dt*(vitesse*sin+ecart*cos);z+=dt*(vitesse*cos-ecart*sin);
+        groupe.allure(dt,vitesse,1,allure<2,true,null,{x,z,sin,cos,k:1});
+        const f=groupe.pas.cycle,j=Math.round(f*2)%2,phase=f-Math.round(2*f)/2;
+        if(phase<(allure<2?-.214:-.086)||phase>(allure<2?.272:.101)){origine=null;continue;}
+        const idx=groupe.J[j?'RightFoot':'LeftFoot'],pivot=phase<-.055?-.042:.111;
+        const p=new T.Vector3(0,-groupe.P[idx].y,pivot).applyMatrix4(groupe.os[idx].matrixWorld);
+        const sol=new T.Vector2(x+p.x*cos+p.z*sin,z+p.z*cos-p.x*sin);
+        if(origine&&pivot===precedent)derive=Math.max(derive,sol.distanceTo(origine));
+        else origine=sol;
+        precedent=pivot;
+      }
+    }
+    assert.ok(derive<.003,'Décrochage dans un virage '+nom+' '+derive);
+    console.log(nom,{ecartMetres:erreur,maxParImage:+pointe.toFixed(5),deriveMm:+(derive*1000).toFixed(3)});
   }
 } finally {
   globalThis.fetch=lire;

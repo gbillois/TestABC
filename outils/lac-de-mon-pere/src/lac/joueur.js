@@ -28,6 +28,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   });
 
   const cible = new T.Vector3();
+  const repere={x:0,z:0,sin:0,cos:1,k:1};
   function hauteurPied(u,v) {
     const dx=Math.cos(lacet), dz=Math.sin(lacet);
     const x=c.x+dx*u+dz*v, z=c.z-dz*u+dx*v;
@@ -55,7 +56,8 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     H.groupe.position.set(c.x, sol, c.z);
     H.groupe.rotation.set(0, lacet, 0);
     // Toujours une démarche de marche (demande du propriétaire), à reculons quand il recule (il ne court plus en arrière).
-    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true,true,hauteurPied);
+    repere.x=c.x;repere.z=c.z;repere.sin=Math.sin(lacet);repere.cos=Math.cos(lacet);
+    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true,true,hauteurPied,repere);
     // Caméra : derrière et au-dessus, le tangage du regard fait monter ou descendre l'orbite.
     const pitch = THREE_clamp(c.pitch * Math.PI / 180, -.9, .5);
     const dx = Math.sin(h), dz = -Math.cos(h);

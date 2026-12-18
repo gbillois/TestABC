@@ -606,6 +606,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // Mesurer le sol sous chaque chaussure, dans le repère du squelette.
   // Le contact suit le bombé du pont et le dévers, sans bouger la racine.
   const origineSol=V(), avantSol=V();
+  const repere={x:0,z:0,sin:0,cos:1,k:1};
   function hauteurPied(u,v) {
     const x=origineSol.x+avantSol.z*u+avantSol.x*v;
     const z=origineSol.z-avantSol.x*u+avantSol.z*v;
@@ -615,7 +616,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     const k=A.taille;
     origineSol.set(x,y,z);
     avantSol.set(k*fx,k,k*fz);
-    A.H.allure(dt,v/k,1,A.role!=='course',vis,hauteurPied);
+    repere.x=x;repere.z=z;repere.sin=fx;repere.cos=fz;repere.k=k;
+    A.H.allure(dt,v/k,1,A.role!=='course',vis,hauteurPied,repere);
   }
   function placer(e, A, dt) {
     const H = A.H; if (!H) return 0;

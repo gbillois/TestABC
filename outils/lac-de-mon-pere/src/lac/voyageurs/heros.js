@@ -181,7 +181,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
 
   // Hors champ, seule l'horloge avance. En revenant dans le champ,
   // les jambes retrouvent leur phase sans pas de rattrapage.
-  function allure(dt, v, sens = 1, marcheSeule = false, visible = true, terrain) {
+  function allure(dt, v, sens = 1, marcheSeule = false, visible = true, terrain, repere) {
     if (!MV) return;
     pas.avancer(dt,v,sens,marcheSeule);
     souffle+=dt;
@@ -195,7 +195,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     const r = .02 * Math.sin(souffle * 1.7) * W.repos;
     if (J.Spine1 >= 0 && r) Rg[J.Spine1].premultiply(qt.setFromAxisAngle(V(1, 0, 0), r));
     Pg[J.Hips].copy(hc); fixe[J.Hips] = 1;
-    ajuster(tout,terrain,souffle);
+    ajuster(tout,terrain,souffle,repere);
     tout(); fondre(dt); appliquer();
     if(W.course>.002) {
       const souple=lisse(W.course,0,.65);

@@ -14,7 +14,7 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
   const dos=[J.Spine,J.Spine1,J.Spine2,J.Neck,J.LeftShoulder,J.RightShoulder];
   const membres=['Left','Right'].map((cot,i)=>{
     const main=J[cot+'Hand'], f=J[cot+'Foot'], h=J[cot+'UpLeg'], k=J[cot+'Leg'];
-    return {i,s:1-2*i,h,k,f,a:J[cot+'Arm'],b:J[cot+'ForeArm'],main,
+    return {i,cible:v(),t:0,pose:false,s:1-2*i,h,k,f,a:J[cot+'Arm'],b:J[cot+'ForeArm'],main,
       doigts:noms.map((n,j)=>n.startsWith(cot+'Hand')&&j!==main?j:-1).filter(j=>j>=0),
       cuisse:P[k].distanceTo(P[h]),tibia:P[f].distanceTo(P[k])};
   });
@@ -44,37 +44,88 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     }
   }
 
-  function jambe(m,course,marche,terrain) {
-    const {h,k,f,i,s,cuisse:a,tibia:b}=m;
-    const phase=pas.cycle+i*.5;
-    const t=phase-Math.floor(phase+.5);
-    // Appui bref en course, double appui en marche. La vitesse relative
-    // de la semelle pendant l'appui annule l'avancement du corps.
-    const contact=marche*smoothstep(t,lerp(-.34,-.185,course),lerp(-.21,-.064,course))*
-      (1-smoothstep(t,lerp(.204,.091,course),lerp(.34,.235,course)));
-    cheville.copy(Pg[f]);
-    const poseZ=lerp(long?.003:.043,0,course)-t*pas.longueur;
-    cheville.z=lerp(cheville.z,poseZ,contact);
-    cheville.x=lerp(cheville.x,s*(long?.088:.057),contact*.86);
-    // Pendule de retour. Éviter de ramener le talon aussi haut qu'au
-    // sprint pendant un footing sur la promenade.
-    if(!long)cheville.y-=.34*course*Math.max(0,cheville.y-.34);
-    const niveau=terrain?terrain(cheville.x,cheville.z):0;
-    const roll=lerp(-.14*(1-smoothstep(t,-.25,-.11))+.34*smoothstep(t,.145,.32),
-      -.078*(1-smoothstep(t,-.148,-.032))+.34*smoothstep(t,.092,.211),course);
-    const axe=s*(long?.064:.045);
-    q.setFromAxisAngle(X,roll).premultiply(delta.setFromAxisAngle(Y,axe));
-    Rg[f].slerp(q,contact);
-    Rg[J[i?'RightToeBase':'LeftToeBase']].slerp(q,contact);
-    const semelle=(z,dy)=>p.set(0,dy-P[f].y,z).applyQuaternion(Rg[f]).y;
+  // La capture donne le balancé. Pendant le contact c'est le sol qui
+  // guide le pied. Le point fixe est le centre de la semelle à plat.
+  // On y ajoute le déroulé autour du talon puis de l'avant-pied.
+  function objectif(m,course,marche,terrain,repere) {
+    const {h,f,i,s}=m;
+    const phase=pas.cycle+i*.5, t=phase-Math.floor(phase+.5);
+    const debut=lerp(-.218,-.092,course), fin=lerp(.291,.119,course);
+    const a=fin<t?t:t+1;
+    const u=clamp((a-fin)/(1+debut-fin),0,1);
+    const envol=t>fin||t<debut;
+    const mvt=1-smoothstep(u,.042,.206)*(1-smoothstep(u,.795,.975));
+    const ancre=envol?mvt:1;
+    const entree=lerp(.139,.086,course),sortie=lerp(.147,.084,course);
+    const amplitude=smoothstep(pas.longueur,.26,1.12);
+    const alignement=smoothstep(t,debut-entree,debut+.007)*(1-smoothstep(t,fin-.009,fin+sortie));
+    // À chaque pose de pied, mémoriser le point dans le repère du
+    // chemin (et non celui du marcheur). Réutiliser aussi le cap initial,
+    // notamment pendant un virage ou un déplacement latéral.
+    const avance=lerp(long?.003:.014,0,course);
+    let x=s*(long?.084:.06),z=avance-t*pas.longueur,cap=s*.055;
+    if(!repere||!alignement||marche<.12||Math.abs(t-m.t)>.54)m.pose=false;
+    if(repere&&alignement>0&&marche>=.12) {
+      const {x:ox,z:oz,cos:c,sin:d,k}=repere;
+      if(!m.pose&&t>=debut-.036&&t<fin){
+        m.x=ox+k*(x*c+z*d); m.z=oz+k*(z*c-x*d);
+        m.c=c; m.d=d; m.pose=true;
+      }
+      if(m.pose) {
+        const px=(m.x-ox)/k,pz=(m.z-oz)/k;
+        const vx=px*c-pz*d,vz=pz*c+px*d;
+        // Changement de vue ou de monture : ne jamais chercher un point
+        // devenu inaccessible sur le chemin précédent.
+        if(Math.hypot(vx-x,vz-z)>.46)m.pose=false;
+        else {
+          const verrou=1-smoothstep(t,fin,fin+sortie);
+          x=lerp(x,vx,verrou);z=lerp(z,vz,verrou);
+          cap+=verrou*Math.atan2(m.d*c-m.c*d,m.c*c+m.d*d);
+        }
+      }
+    }
+    m.t=t;
+    const attaque=lerp(-.16,-.084,course)*amplitude;
+    const pousse=lerp(.594,.392,course)*amplitude;
+    const rotation=attaque*(1-smoothstep(t,debut-.014,debut+.104))+
+      pousse*smoothstep(t,lerp(.138,.054,course),fin+.05);
+    const deroule=envol?lerp(pousse+.165*amplitude,attaque,smoothstep(u,.245,.847)):rotation;
+    const angle=lerp(deroule,rotation,alignement);
+    // Lors du retour en marche, ne pas traîner le pied au ras du sol
+    // entre les deux appuis. En course, conserver le rappel du talon.
+    const suivi=marche*lerp(1,ancre,course);
+    const pied=m.cible.copy(Pg[f]);
+    if(!long)pied.y-=.34*course*Math.max(0,pied.y-.34);
+    q.setFromAxisAngle(X,angle).premultiply(delta.setFromAxisAngle(Y,cap));
+    Rg[f].slerp(q,suivi);
+    Rg[J[i?'RightToeBase':'LeftToeBase']].slerp(q,suivi);
+    const pivot=lerp(-.042,.111,smoothstep(angle,-.02,.022));
+    p.set(0,-P[f].y,pivot).applyAxisAngle(X,angle);
+    const recul=pivot-p.z;
+    const eloignement=envol?smoothstep(u,0,1):0;
+    const trajet=avance+(eloignement-a)*pas.longueur;
+    const zz=envol?lerp(trajet,z,alignement):z;
+    pied.z=lerp(pied.z,zz+recul*Math.cos(cap),suivi);
+    pied.x=lerp(pied.x,x+recul*Math.sin(cap),suivi);
+    const niveau=terrain?terrain(pied.x,pied.z):0;
+    const semelle=(dz,dy)=>p.set(0,dy-P[f].y,dz).applyQuaternion(Rg[f]).y;
     const repos=-Math.min(semelle(-.042,.002),semelle(.111,0),semelle(long?.198:.175,.02));
-    const appui=clamp(niveau,-.136,.136)+repos+.003;
-    cheville.y=lerp(cheville.y,appui,contact);
-    cheville.y=Math.max(cheville.y,appui-.004);
-    // Cinématique inverse à deux segments dans le plan du genou. Le
-    // pôle reste dirigé vers l'avant à la fin de l'extension.
+    const sol=clamp(niveau,-.155,.155)+repos+.003;
+    const levee=envol?Math.sin(Math.PI*u)**1.53*lerp(.078,.209,course)*(.52+.48*amplitude):0;
+    pied.y=lerp(pied.y,sol+levee,suivi);
+    pied.y=Math.max(pied.y,sol+levee-.002);
+    m.correction=marche;
+    // Le bassin s'abaisse juste assez pour atteindre l'appui lorsque
+    // les deux jambes sont en extension et sur un dévers descendant.
+    const hanche=Pg[h];
+    const distance2=(hanche.x-pied.x)**2+(hanche.z-pied.z)**2;
+    const hauteur=Math.sqrt(Math.max(.01,(m.cuisse+m.tibia-.004)**2-distance2));
+    return ancre*marche*(1-course*.92)*clamp(hanche.y-pied.y-hauteur,0,.098);
+  }
+  function jambe(m) {
+    const {h,k,f,s,cuisse:a,tibia:b,correction}=m;
     origine.copy(Pg[h]);
-    direction.subVectors(cheville,origine);
+    direction.subVectors(m.cible,origine);
     const d=clamp(direction.length(),Math.abs(a-b)+.02,a+b-.002);
     direction.normalize();
     const l=(a*a-b*b+d*d)/(2*d);
@@ -82,26 +133,35 @@ export function appuis(nom,noms,J,P,Pg,Rg,pas) {
     p.addScaledVector(direction,-p.dot(direction)).normalize();
     genou.copy(origine).addScaledVector(direction,l).addScaledVector(p,Math.sqrt(Math.max(0,a*a-l*l)));
     cheville.copy(origine).addScaledVector(direction,d);
-    const correction=Math.max(contact,course,Math.min(1,Math.abs(cheville.y-Pg[f].y)*56));
     orienter(h,k,visee.subVectors(genou,origine),correction);
     orienter(k,f,visee.subVectors(cheville,genou),correction);
   }
-  return function corriger(parcourir,terrain,temps) {
+  return function corriger(parcourir,terrain,temps,repere) {
     const marche=1-pas.poids.repos;
-    if(marche<.001)return;
+    if(marche<.001){for(const m of membres)m.pose=false;return;}
     const course=smoothstep(pas.poids.course,0,long?.75:.61);
     jogging(course);
     const bassin=Pg[J.Hips];
     // Centrer le bassin à l'appui et amortir le mouvement longitudinal
     // (le déplacement du personnage fait déjà avancer la hanche).
     bassin.z=lerp(bassin.z,P[J.Hips].z,.53*marche);
-    bassin.y-=marche*(long?.013:lerp(.022,.008,course));
+    const extension=smoothstep(pas.longueur,.69,1.51);
+    // Le point bas précède le double appui. Anticiper la détente évite
+    // un à-coup lorsque le genou finit de se tendre (surtout en descente).
+    const baisse=(long?.014:.023)+(.02+(long?.035:.042)*extension)*Math.sin(tour*(pas.cycle+.026))**2;
+    bassin.y=lerp(bassin.y,P[J.Hips].y-baisse,marche*(1-course)*.83);
+    bassin.y-=marche*course*(long?.013:.008);
     // Phase aérienne entre la poussée et le prochain contact.
-    bassin.y+=course*(long?.036:.021)*smoothstep(Math.sin(tour*pas.cycle)**2,.36,1);
+    const rebond=long?.078:.058;
+    const hauteur=P[J.Hips].y-(long?.081:.053)+rebond*Math.sin(tour*(pas.cycle-.023))**2;
+    bassin.y=lerp(bassin.y,hauteur,course*.86);
     const balancement=Math.sin(tour*pas.cycle);
     bassin.x=lerp(bassin.x,P[J.Hips].x+.014*Math.cos(tour*pas.cycle),.36*marche);
     Rg[J.Head].premultiply(q.setFromAxisAngle(Y,(.012*balancement+.024*Math.sin(temps*1.35))*marche));
     parcourir();
-    for(const m of membres)jambe(m,course,marche,terrain);
+    let bas=0;
+    for(const m of membres)bas=Math.max(bas,objectif(m,course,marche,terrain,repere));
+    if(bas>0){bassin.y-=bas;parcourir();}
+    for(const m of membres)jambe(m);
   };
 }
