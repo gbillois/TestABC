@@ -117,11 +117,16 @@ class Builder {
   }
   // demi-sphère (bornes)
   dome(x, y, z, r, color, pat = 7) {
-    const n = 10, m = 4;
+    const n = 20, m = 7;
     for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
       const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2, b0 = j / m * Math.PI / 2, b1 = (j + 1) / m * Math.PI / 2;
       const p = (a, b) => new T.Vector3(x + Math.cos(a) * Math.cos(b) * r, y + Math.sin(b) * r, z + Math.sin(a) * Math.cos(b) * r);
-      this.quad(p(a0, b0), p(a1, b0), p(a1, b1), p(a0, b1), color, pat, [[a0 * 4, b0 * 4], [a1 * 4, b0 * 4], [a1 * 4, b1 * 4], [a0 * 4, b1 * 4]]);
+      const v=[[a0,b0],[a0,b1],[a1,b1],[a1,b0]];
+      const normal=v.map(([a,b])=>V3(Math.cos(a)*Math.cos(b),Math.sin(b),Math.sin(a)*Math.cos(b)));
+      const tri=ids=>this.tri(...ids.map(i=>p(...v[i])),color,pat,
+        ...ids.map(i=>v[i].map(u=>u*r)),ids.map(i=>normal[i]));
+      if(j<m-1)tri([0,1,2]);
+      tri([0,2,3]);
     }
   }
   geometry() {
@@ -706,23 +711,24 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // --- la chaussée
   band(0, last, -HALF, HALF, (i, d) => roadY[i] + .06, asphalt, 1);
   // axe en tirets (3 m / 5 m), ligne continue dans le virage du nord
-  const iCurve = sAtZ(-300);
+  const iCurve = sAtZ(-300), passage=sAtZ(-242.45);
+  const debutBus=sAtZ(-238.94), finBus=sAtZ(-223.4);
   for (let i = 0; i < last; i++) {
     const s = S[i].s;
-    if (i < iCurve || (s % 8) < 3) band(i, i + 1, -.065, .065, (k) => roadY[k] + .075, paint, 10);
+    if (i>=passage-3 && i<passage+4) continue;
+    if (i < iCurve || (i>=passage+4 && i<finBus) || (s % 8) < 3)
+      band(i, i + 1, -.065, .065, (k) => roadY[k] + .075, paint, 10);
   }
   // Peinture à l'entrée de la base, à la jonction de la voie prioritaire.
   band(sAtZ(-295.6),sAtZ(-285),HALF-.412,HALF-.063,i=>roadY[i]+.124,paint,10);
-  // passages piétons : bandes de 0,5 m parallèles à l'axe, 2,5 m de long
-  const zebra = (zc, d0, d1) => {
-    const ic = sAtZ(zc), i0 = ic - 2, i1 = ic + 3;
-    for (let d = d0 + .25; d + .5 <= d1; d += 1) band(i0, i1, d, d + .5, k => roadY[k] + .078, paint, 10);
-  };
-  zebra(-242.45, -HALF, HALF);
+  // Cinq bandes sur l'orthophoto. Même milieu longitudinal, à un
+  // demi-pas près, pour le bateau, les bandes et la paire de bornes.
+  for(let k=-2;k<=2;k++)
+    band(passage-2,passage+3,k*1.375-.277,k*1.375+.277,i=>roadY[i]+.078,paint,10);
 
   // Deux demi-zigzags au droit des arrêts, chacun de son côté de l’axe.
   for (const sens of [-1,1]) {
-    const i0 = sAtZ(-238.94), i1 = sAtZ(-223.4), step = 8;
+    const i0 = debutBus, i1 = finBus, step = 5;
     for (let i = i0; i < i1; i++) {
       const k = (i - i0) % step, up = Math.floor((i - i0) / step) % 2;
       const f0 = k / step, f1 = (k + 1) / step;
@@ -730,7 +736,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
       const d0 = zig(f0), d1 = zig(f1);
       band(i, i + 1, k2 => (k2 === i ? d0 : d1) - .08, k2 => (k2 === i ? d0 : d1) + .08, k2 => roadY[k2] + .078, yellow, 10);
     }
-    band(i0, i1, sens*(HALF - .42), sens*(HALF - .3), k => roadY[k] + .078, yellow, 10);
   }
   // bordures de granit des deux côtés (dessus et face), avec caniveau
   const j0=sAtZ(-295.6),j1=sAtZ(-284.8);
@@ -738,7 +743,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
   const entreeNord = sAtZ(-221.5), entreeSud = sAtZ(-210.5);
   const ouest = [[0, entreeNord], [entreeSud, last]];
   // Bateaux à plat dans l'axe du passage piéton, des deux côtés.
-  const passage=sAtZ(-242.45);
   const bateau=i=>T.MathUtils.smoothstep(Math.abs(i-passage-.5),2.6,6);
   const trottoir = i => roadY[i]+.06+.14*bateau(i)*T.MathUtils.smoothstep(Math.min(Math.abs(i-entreeNord),Math.abs(i-entreeSud)),0,5);
   for (const side of [-1, 1]) {
@@ -832,10 +836,23 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // --- mobilier : bornes, bacs à fleurs, lampadaires, arrêt de car
   const concrete = srgb(.6, .58, .55);
   const surTrottoir=(x,z)=>data.accotements.niveau(x,z)??ground(x,z);
-  for (const z of [-266,-270,-275.5,-244.42,-241.64]) {
-    const i = sAtZ(z), [x, zz] = off(i, -(HALF + .688));
-    B.dome(x,surTrottoir(x,zz)-.018,zz,.275,concrete.clone().multiplyScalar(.9+.2*rnd()));
+  const bornes=[];
+  function borne([x,z]) {
+    const y=surTrottoir(x,z), pierre=concrete.clone().multiplyScalar(.87+.09*Math.sin(x*77+z));
+    B.cyl(x,y-.08,z,.248,.239,.257,pierre,7,20);
+    B.dome(x,y+.177,z,.239,pierre);
+    bornes.push([x,z]);
   }
+  // Le milieu de la paire se projette exactement sur celui du passage,
+  // même dans la courbe. Décalage de 1,12 m derrière la bordure ouest.
+  const axeBorne=off(passage,-HALF-1.12).map((v,k)=>(v+off(passage+1,-HALF-1.12)[k])/2);
+  const tangent=V3(-S[passage].nz-S[passage+1].nz,0,S[passage].nx+S[passage+1].nx).normalize();
+  for(const s of [-1.57,1.57]) borne([axeBorne[0]+tangent.x*s,axeBorne[1]+tangent.z*s]);
+  for (const z of [-266,-270,-275.5]) borne(off(sAtZ(z),-HALF-.688));
+  // Deux autres plots encadrent la traversée de l'impasse.
+  for(const d of [1.01,4.78])borne(off(entreeNord-2,-HALF-d));
+  const bloqueBorne=(x,z)=>x< -747 && x> -770 && z> -284 && z< -218 &&
+    bornes.some(([u,v])=>(x-u)**2+(z-v)**2<.447**2);
   const planter = (x, z, rot) => {
     const y = surTrottoir(x,z);
     const local=(u,h,w)=>V3(x+u*Math.cos(rot)-w*Math.sin(rot),y+h,z+u*Math.sin(rot)+w*Math.cos(rot));
@@ -1271,5 +1288,6 @@ export function createStreet(data, {low, orthoColor} = {}) {
     glowMat.color.setRGB(.25 + 3.5 * n, .24 + 2.6 * n, .22 + 1.4 * n);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)
-  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: (B.pos.length+maison.pos.length) / 9, portes, solPortillon, bloque};
+  return {group, update, replaced, skip: b => replacedObjs.has(b), lamps, triangles: (B.pos.length+maison.pos.length) / 9, portes, solPortillon,
+    bloque:(x,z)=>bloque(x,z)||bloqueBorne(x,z)};
 }

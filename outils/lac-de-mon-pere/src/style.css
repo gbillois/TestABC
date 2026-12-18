@@ -471,3 +471,15 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #ecranSimple .tuiles.images { flex: 1 1 0; min-height: 0; max-height: none; align-content: stretch; }
 #ecranSimple .tuiles.images .tuile { min-height: 0; overflow: hidden; }
 #ecranSimple h2 { flex: none; } #ecranSimple .basEcran { flex: none; }
+#ecranSimple .tuiles.images.un-rang { grid-template-rows: 1fr; flex: 0 1 auto; height: min(55vh, 30vw); align-self: center; }
+
+/* bouton DÉMARRER de l'écran d'accueil */
+#demarrer { display: block; margin-top: 3vh; min-width: min(420px, 60vw); min-height: 96px; border-radius: 26px; background: #ffd84a; color: #0b1d3a;
+  border: 5px solid #fff; box-shadow: 0 10px 34px #000a; font: 900 clamp(32px, 4vw, 54px) system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+  animation: demarrerPouls 1.8s ease-in-out infinite; }
+#demarrer[hidden] { display: none; }
+#demarrer:hover, #demarrer:focus-visible { background: #fff3c4; outline: none; }
+@keyframes demarrerPouls { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+#loading.done #demarrer { display: none; }
+#loading:has(#demarrer:not([hidden])) .titre { bottom: 22vh; }
+#loading:has(#demarrer:not([hidden])) .bas { display: none; }

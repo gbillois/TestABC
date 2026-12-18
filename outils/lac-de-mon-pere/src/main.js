@@ -432,6 +432,7 @@ async function start() {
   });
   // Ouverture : on part de la vue de la fenêtre de l'étage (celle de l'écran d'accueil) et la caméra descend en 7 s,
   // en douceur, jusque derrière le personnage, au bord du lac, face à la Motte (sauf si une vue est demandée dans l'adresse).
+  const avecDemarrer = !params.get('view');
   if (!params.get('view')) {
     const vf = views.find(v => v.id === 'fenetre'), vb = views.find(v => v.id === 'bord');
     if (vf && vb) {
@@ -439,8 +440,10 @@ async function start() {
       const pA = camera.position.clone(), qA = camera.quaternion.clone(), fA = camera.fov;
       controls.go(vb); joueur.tiers = true; controls.update(0); joueur.update(.016); camera.updateMatrixWorld();
       const pB = camera.position.clone(), qB = camera.quaternion.clone(), fB = camera.fov;
-      let t = -1.2;   // (1,2 s d'arrêt sur la vue de la fenêtre pendant que l'écran d'accueil s'efface)
+      let t = -1.2, parti = false;   // (1,2 s d'arrêt sur la vue de la fenêtre pendant que l'écran d'accueil s'efface)
+      window.lacPartir = () => { parti = true; };
       intro = dt => {
+        if (!parti) { camera.position.copy(pA); camera.quaternion.copy(qA); camera.fov = fA; camera.updateProjectionMatrix(); return; }
         t += dt;
         const k = Math.min(1, Math.max(0, t / 7)), e = k * k * (3 - 2 * k);
         if (k >= 1) { intro = null; return; }
@@ -454,10 +457,20 @@ async function start() {
       intro(0);
     }
   }
+  // Bouton DÉMARRER (le propriétaire) : le jeu est prêt, l'écran d'accueil attend un clic ; ce clic lance aussi les sons
+  // (les navigateurs l'exigent) et le zoom de la fenêtre vers le personnage. Avec ?view=…, pas d'attente.
+  if (avecDemarrer) {
+    const bd = $('demarrer');
+    $('status').textContent = 'Prêt';
+    bd.hidden = false; bd.focus();
+    await new Promise(r => { bd.onclick = r; addEventListener('keydown', function k(e) { if (e.code === 'Enter' || e.code === 'Space') { removeEventListener('keydown', k); r(); } }); });
+    audio.start?.();
+    window.lacPartir?.();
+  }
   $('loading').classList.add('done');
   $('panel').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('pad').hidden = false;
-  window.lac = {trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {autour,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

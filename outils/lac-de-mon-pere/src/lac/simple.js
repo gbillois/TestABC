@@ -282,7 +282,7 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
       }
       ec.append(zone);
     } else {
-      const grille = document.createElement('div'); grille.className = 'tuiles' + (d.images ? ' images' : '');
+      const grille = document.createElement('div'); grille.className = 'tuiles' + (d.images ? ' images' : '') + (d.choix.length <= 3 ? ' un-rang' : '');
       for (const c of d.choix) {
         const b = document.createElement('button'); b.className = 'tuile' + (c.actif ? ' actif' : '');
         b.innerHTML = `${c.image ? `<img src="${c.image}" alt="">` : ''}<span class="mot">${c.label}</span>${c.sous ? `<span class="sous">${c.sous}</span>` : ''}`;
@@ -300,8 +300,8 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
   function fermerEcran() { ec.hidden = true; pile = []; }
 
   // ---- NAVIGUER : un bateau par tuile
-  const ecranNaviguer = () => ({titre: 'Naviguer', phrase: 'Naviguer. Choisissez un bateau.',
-    choix: vessels.map(v => ({label: NOMS[v.id] || v.name, phrase: false, action: () => monter(v.id)}))});
+  const ecranNaviguer = () => ({titre: 'Naviguer', phrase: 'Naviguer. Choisissez un bateau.', images: true,
+    choix: vessels.map(v => ({label: NOMS[v.id] || v.name, image: 'miniatures/bateau-' + v.id + '.jpg', phrase: false, action: () => monter(v.id)}))});
   // ---- ALLER À : neuf lieux, une vue miniature au-dessus du nom (grille de 3 x 3)
   const LIEUX9 = [['bord', 'Devant la maison', 'Au bord du lac, devant la maison bleue, face à la Motte.'], ['fenetre', 'Depuis la fenêtre', 'À la fenêtre de l\'étage.'],
     ['basevoile', 'La base de voile', 'À la base de voile.'], ['barrage', 'Le barrage', 'Au barrage du Durgeon.'], ['plage', 'La plage', 'À la plage.'],
@@ -312,7 +312,8 @@ export function simpleUI({controls, boat, instruments, autour, weather}) {
       action: () => { if (boat.current) instruments.home(); aller(vue); }}))});
   // ---- SE PROMENER
   const ecranBalade = () => ({titre: 'Se promener', phrase: 'Se promener autour du lac. À pied, à vélo ou en Rosalie ?',
-    choix: [['À pied', 'pied'], ['À vélo', 'vtt'], ['En Rosalie', 'rosalie']].map(([label, type]) => ({label,
+    images: true, colonnes: 3,
+    choix: [['À pied', 'pied'], ['À vélo', 'vtt'], ['En Rosalie', 'rosalie']].map(([label, type]) => ({label, image: 'miniatures/balade-' + type + '.jpg',
       phrase: label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
       action: () => { if (boat.current) instruments.home(); autour?.demarrer(type); }}))});
   // ---- MÉTÉO et VENT : des lignes de choix, sur la moitié droite de l'écran (le paysage change à gauche)
