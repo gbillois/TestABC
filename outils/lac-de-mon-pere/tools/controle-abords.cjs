@@ -186,7 +186,21 @@ function contourDuLac(dalle){
     const bilan=await p.evaluate(marcher);
     console.log(JSON.stringify(bilan,null,2));
     const {pier,south,berth,plage,amarrePlage}=await import('../src/lac/dock.js');
-    const {barrage}=await import('../src/lac/hydrologie.js');
+    const {barrage,bajoyers}=await import('../src/lac/hydrologie.js');
+    // Du nez de la fondation à la sortie du canal, y compris juste
+    // contre le béton, contrôler les triangles réellement affichés.
+    const canal=[];
+    for(let i=1;i<bajoyers.length;i++){
+      const a=bajoyers[i-1],b=bajoyers[i];
+      for(let v=Math.max(2.79,a[0]);v<b[0];v+=.08)for(const c of [1,2]){
+        const u=a[c]+(b[c]-a[c])*(v-a[0])/(b[0]-a[0]);
+        for(const d of [.26,.31,.43,.69,1.21,1.68,2.4,3.8])
+          canal.push(barrage.versMonde(u+(c===1?-d:d),v));
+      }
+    }
+    const marge=await p.evaluate(pts=>Math.max(...pts.map(([x,z])=>lac.data.solPieton(x,z))),canal);
+    console.log({sondages:canal.length,immersion:barrage.aval-marge});
+    assert.ok(marge<barrage.aval-.02,'Triangle du talus au-dessus du remous');
     const dalle=[];
     for(let i=-159;i<=159;i++)for(let j=-7;j<=7;j++)
       dalle.push([...barrage.versMonde(.1*i,.1*j),barrage.tablier]);

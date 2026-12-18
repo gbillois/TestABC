@@ -90,17 +90,20 @@ const fragmentShader=common+litGLSL+/* glsl */`
     vec2 bouillon=vec2(0.);
     if(chenal>0.){
       // La chute entretient deux rouleaux, séparés à l'aval de la pile.
-      float impact=1.838+.32*grainEau(vec2(u*2.,time*1.3));
+      float crete=nuage(vec2(.82*u,.91*time));
+      float impact=1.726+.619*crete;
       float avance=v-impact;
-      vec2 ruban=vec2(u+.22*sin(v*1.39+time),avance-time*1.87);
+      float tourbillon=grainEau(vec2(u*.39,(avance-1.42*time)*.71))-.5;
+      vec2 ruban=vec2(u+.219*sin(v*1.39+time)+.57*tourbillon,
+        avance-time*1.53+.322*sin(u*1.57+avance*.47)+.415*tourbillon);
       float masse=nuage(ruban*vec2(1.43,1.6));
       float remous=nuage(ruban*vec2(4.5,2.1)+.49*masse);
-      rouleau=chenal*(1.-smoothstep(.21,1.41,abs(avance)+.38*(masse-.5)));
+      rouleau=chenal*(1.-smoothstep(.14,1.82,abs(avance)+1.15*(masse-.5)+.73*tourbillon));
       float ile=1.-smoothstep(.16,.53+max(avance,0.)*.03,abs(u+1.8));
       float trace=chenal*exp(-.267*abs(avance))*(1.-ile*.95);
-      float moutons=smoothstep(.37,.73,remous*.48+.52*masse+trace*.238);
+      float moutons=smoothstep(.461,.728,remous*.48+.52*masse+trace*.127+.216*tourbillon);
       float creux=bulles(ruban*7.9+masse,pixel*7.9);
-      ecume=clamp(rouleau*(.67+.34*remous)+moutons*trace*.93,0.,1.)*(.727+.273*creux);
+      ecume=clamp(rouleau*(.223+remous*.56)+moutons*trace*1.19,0.,1.)*(.619+.381*creux);
       bouillon=.19*(.33*trace+rouleau)*(vec2(masse,remous)-.5);
     }
     // Eau lente, davantage de capillarité vers le milieu qu'à l'abri
@@ -202,28 +205,72 @@ export function placerEau(group,geo,mat,nom){
   group.add(m);
 }
 
-// Lame accélérée par la pesanteur. La coordonnée verticale de la nappe
-// est le temps depuis le seuil, plutôt qu'une vitesse de défilement fixe.
+// Une seule texture de bruit périodique mipmappée. Les nappes et leur
+// nuage d'écume l'échantillonnent à des échelles différentes. Les canaux
+// restent centrés sur une demi-teinte, même sous la taille d'un pixel.
+function turbulence(){
+  const n=256,a=new Uint8Array(n*n*4);
+  let seed=97675;
+  const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+  const x=new Float32Array(n*n);
+  for(let couche=0;couche<4;couche++){
+    x.fill(0);
+    for(let d=8,w=.6;d<=128;d*=2,w*=.579){
+      const noeuds=Float32Array.from({length:d*d},()=>2*rnd()-1);
+      const v=(i,j)=>noeuds[(i%d)+(j%d)*d];
+      for(let j=0;j<n;j++){
+        const py=j*d/n,b=Math.floor(py),ry=T.MathUtils.smoothstep(py-b,0,1);
+        for(let i=0;i<n;i++){
+          const px=i*d/n,l=Math.floor(px),rx=T.MathUtils.smoothstep(px-l,0,1);
+          const u=T.MathUtils.lerp(v(l,b),v(l+1,b),rx),e=T.MathUtils.lerp(v(l,b+1),v(l+1,b+1),rx);
+          x[i+n*j]+=w*T.MathUtils.lerp(u,e,ry);
+        }
+      }
+    }
+    for(let i=0;i<n*n;i++)a[i*4+couche]=T.MathUtils.clamp(127.5+153*x[i],0,255);
+  }
+  const m=new T.DataTexture(a,n,n);
+  m.wrapS=m.wrapT=T.RepeatWrapping;
+  m.magFilter=T.LinearFilter;m.minFilter=T.LinearMipmapLinearFilter;
+  m.generateMipmaps=true;m.needsUpdate=true;
+  return {value:m};
+}
+
+// La vitesse initiale d'un filet reste constante durant sa chute. Le
+// relief d'une onde au départ se retrouve dans son point d'impact.
+// x suit le seuil entier, y compris derrière la pile centrale.
+const poussee=/* glsl */`
+  uniform vec4 seuil;
+  float largeurJet(){
+    return dot(modelMatrix[3].xz-seuil.xy,seuil.zw);
+  }
+  float debit(float x,float depart){
+    return 1.27+.126*cos(2.84*x-.93*depart+.9*sin(x*1.52))
+      +.147*sin(5.15*x+3.06*depart+.58*sin(x*3.1+depart))
+      +.078*sin(10.73*x+4.25*depart)+.058*cos(13.13*x-6.57*depart);
+  }
+`;
 const jetVertex=/* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   #include <logdepthbuf_pars_vertex>
   uniform float time;
-  varying vec2 vFilet;
+  varying vec3 vFilet;
   varying vec3 vEau;
+  ${poussee}
   void main(){
-    float x=position.x;
-    float t=uv.y;
-    float bord=smoothstep(.04,.31,min(uv.x,1.-uv.x)*11.76);
-    float sortie=t*1.285;
-    float battement=.026*sin(9.4*x+1.6*time)+.019*cos(22.*x-time*3.2)+.035*sin(4.1*x+4.2*t-3.*time);
+    float x=position.x+largeurJet();
+    float t=uv.y,depart=time-t;
+    float bord=smoothstep(.03,.61,5.88-abs(position.x));
+    float courant=debit(x,depart);
     vec3 loc=position;
-    loc.z+=sortie*(.68+.32*bord+battement)+.046*t*sin(41.*(t-time)+x*9.);
+    loc.z+=t*(courant*(.75+.25*bord)+.037*cos(x*24.+depart*8.1));
+    loc.x+=.057*t*bord*sin(2.44*x+2.67*depart);
     loc.y-=4.905*t*t;
-    loc.y+=.022*sin(x*5.7+t*52.-time*6.)*smoothstep(.0,.32,t);
+    loc.y+=.016*sin(x*3.16-4.9*depart)*smoothstep(.0,.17,t);
     vec4 p=modelMatrix*vec4(loc,1.);
     vEau=p.xyz;
-    vFilet=vec2(x,t);
+    vFilet=vec3(x,t,bord);
     vec4 mvPosition=viewMatrix*p;
     gl_Position=projectionMatrix*mvPosition;
     #include <logdepthbuf_vertex>
@@ -231,32 +278,48 @@ const jetVertex=/* glsl */`
   }
 `;
 const jetFragment=common+/* glsl */`
-  varying vec2 vFilet;
+  varying vec3 vFilet;
+  uniform sampler2D mouvement;
+  uniform vec4 seuil;
   void main(){
     #include <logdepthbuf_fragment>
     float t=vFilet.y, x=vFilet.x;
     float passage=t-time;
-    float px=length(fwidth(vEau));
-    vec2 filets=vec2(x*7.9,passage*4.3);
-    float epaisseur=nuage(vec2(1.81*x+.133*time,passage*1.62));
-    float courant=nuage(filets+vec2(epaisseur,1.76*epaisseur));
-    float detail=1.-smoothstep(.024,.121,px);
-    float corde=mix(.5,grainEau(filets*vec2(4.5,2.4)+courant),detail);
-    float irise=mix(.5,bulles(vEau.xz*9.47+vec2(1.,-2.)*(t*2.9-time*3.76),px*9.47),detail);
-    float soleil=sunlight(vEau);
-    vec3 lumiere=skyLight*(.79+.91*smoothstep(-.19,.12,t))+sunColor*(.085+.54*soleil)*max(.0,sunDir.y);
-    float blanc=smoothstep(.015,.66,t+.29*(courant-.42)+.47*(epaisseur-.51));
-    float file=clamp(.276*corde+.28*epaisseur+.44*courant,0.,1.);
-    vec3 teinte=mix(vec3(.029,.075,.062),vec3(.243,.322,.301),smoothstep(-.19,.41,t+.22*(file-.5)));
-    teinte=mix(teinte,vec3(.391,.448,.419),blanc);
-    float ombre=1.-.33*smoothstep(5.41,5.88,abs(x));
-    float reflets=.091*smoothstep(.612,.92,corde+.26*courant);
-    vec3 couleur=lumiere*(teinte*(.42+.75*file+.127*irise)+reflets)*ombre;
-    gl_FragColor=vec4(couleur,1.);
+    // Un écoulement plus lent subsiste près des bajoyers. Les veines
+    // prennent progressivement l'air et restent translucides à la lèvre.
+    vec4 debit=texture2D(mouvement,vec2(.107*x,.19*passage));
+    vec2 plissement=vec2(.082*debit.a+.032*debit.r,.111*debit.b);
+    vec2 traits=vec2(.461*x,.335*passage)+plissement;
+    vec4 lame=texture2D(mouvement,traits);
+    vec4 fin=texture2D(mouvement,vec2(1.379*x,.762*passage)+.172*lame.rg+plissement);
+    vec4 air=texture2D(mouvement,vec2(4.128*x,1.421*passage)+lame.bg*.21);
+    float agitation=.79*(debit.g-.5)+.57*(lame.a-.5)+.366*(fin.g-.5)+.22*(air.b-.5);
+    float veine=.41*fin.a+.339*lame.b+.251*air.a;
+    float nuage=smoothstep(.156,.718,t+agitation+.27*(veine-.5));
+    float pente=atan(9.81*t,1.32);
+    vec3 N=vec3(0.,cos(pente),sin(pente));
+    N.x+=.79*(lame.r-.5)+.309*(fin.g-.5);
+    N.y+=.411*(fin.b-.5)+.24*(air.b-.5);
+    N=normalize(N);
+    vec3 V=normalize(cameraPosition-vEau);
+    float F=pow(1.-clamp(abs(dot(V,vec3(seuil.z*N.x-seuil.w*N.z,N.y,seuil.w*N.x+seuil.z*N.z))),0.,1.),3.);
+    vec3 soleil=sunColor*max(.0,sunDir.y)*(.083+.917*sunlight(vEau));
+    vec3 lum=skyLight*(.97+.354*N.y)+soleil*.32;
+    vec3 eau=vec3(.039,.099,.085)+vec3(.082,.116,.099)*(debit.b+.33*F);
+    float caresse=smoothstep(.582,.736,veine+.145*(lame.r-.5));
+    float lueur=(.31*caresse+.064*F)*(1.-smoothstep(.58,.8,t));
+    vec3 vitre=eau*lum+skyLight*(lueur+.061*(fin.r-.5));
+    float pores=.6*fin.r+.4*air.g;
+    vec3 creme=vec3(.387,.452,.431)*(skyLight*1.873+soleil*.682)*(.632+.51*pores+.229*veine);
+    float eclat=smoothstep(.49,.69,air.g+.27*fin.g-.149);
+    vec3 ecume=mix(vitre,creme,.454*nuage+.546*smoothstep(.17,.61,nuage+.41*(pores-.5)));
+    ecume+=eclat*(.066+.114*nuage)*(skyLight+soleil)*(.3+.7*smoothstep(.02,.31,t));
+    gl_FragColor=vec4(ecume*(.78+.22*vFilet.z),1.);
 `+sortie;
 
+
 function embruns(water,low){
-  const n=low?360:1070;
+  const n=low?680:1950;
   // Éventail de gouttes ballistiques. Une graine fixe par goutte, aucun
   // changement de position dans les tableaux de sommets en cours de jeu.
   const seeds=new Float32Array(n*3);
@@ -267,28 +330,37 @@ function embruns(water,low){
   }
   const geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
   geo.setAttribute('jet',new T.InstancedBufferAttribute(seeds,3));geo.instanceCount=n;
-  geo.boundingSphere=new T.Sphere(new T.Vector3(-1.8,barrage.aval,2.27),13.11);
+  geo.boundingSphere=new T.Sphere(new T.Vector3(-1.8,barrage.aval,2.27),13.65);
   const m=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{...parametres(water),aval:{value:barrage.aval}},
     vertexShader:/* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
       uniform float time,aval;
+      ${poussee}
       attribute vec3 jet;
       varying vec2 p;
       varying float force;
       void main(){
         float x=jet.x*24.09-13.84;
-        float phase=time*(1.59+.87*jet.z)+jet.y;
+        // Brume et gouttes partent du même point d'impact. Chaque
+        // particule conserve le débit du filet qui l'a projetée.
+        float brume=step(.921,fract(23.41*jet.y+jet.z));
+        float vitesse=(1.39+.74*jet.z)*(1.-.49*brume);
+        float phase=time*vitesse+jet.y;
         float rnd=fract(jet.y+floor(phase)*.618);
         float t=fract(phase);
-        float eclat=.082+.32*rnd*rnd;
-        float taille=.016+.081*jet.z;
-        vec3 base=vec3(x+.38*(jet.y-.5)*t,aval+.01+4.*eclat*t*(1.-t),1.85+1.312*jet.z*t);
+        float debitJet=debit(x,time-t/vitesse-.696);
+        float energie=smoothstep(.86,1.68,debitJet);
+        float eclat=.137+(.371+.365*energie)*rnd*rnd;
+        float taille=mix(.013+.062*jet.z,.43+.73*t,brume);
+        vec3 base=vec3(x+.59*(jet.y-.5)*t,aval+.056+4.*eclat*t*(1.-t)+brume*t*.48,
+          1.019+.698*debitJet+(.55+1.47*jet.z)*t);
         vec4 mv=modelViewMatrix*vec4(base,1.);
-        mv.xy+=vec2(1.,1.+.84*abs(2.*t-1.))*position.xy*taille;
+        mv.xy+=vec2(1.,1.+1.78*abs(2.*t-1.)*(1.-brume))*position.xy*taille;
         p=uv*2.-1.;
-        force=(1.-smoothstep(.42,1.,t))*(1.-smoothstep(27.,101.,-mv.z))*smoothstep(.28,.65,abs(x+1.8));
+        force=smoothstep(.0,.11,t)*(1.-smoothstep(.51,1.,t))*(1.-smoothstep(27.,101.,-mv.z))*smoothstep(.28,.65,abs(x+1.8));
+        force*=mix(1.,.167,brume)*(.51+.6*energie);
         gl_Position=projectionMatrix*mv;
         #include <logdepthbuf_vertex>
       }`,
@@ -307,18 +379,19 @@ function embruns(water,low){
   });
   const jets=new T.Mesh(geo,m);
   jets.userData.sansContact=true;
-  jets.renderOrder=2;
+  jets.renderOrder=3;
   jets.layers.set(1);
   jets.name='embruns-du-seuil';
   return jets;
 }
 
 export function chute(group,water,low){
+  const mouvement=turbulence();
   const mat=new T.ShaderMaterial({
-    uniforms:parametres(water),vertexShader:jetVertex,fragmentShader:jetFragment,
+    uniforms:{...parametres(water),mouvement},vertexShader:jetVertex,fragmentShader:jetFragment,
     fog:true,side:T.DoubleSide
   });
-  const geo=new T.PlaneGeometry(11.76,1,low?58:138,low?14:27);
+  const geo=new T.PlaneGeometry(11.76,1,low?81:196,low?16:31);
   const p=geo.attributes.position,uv=geo.attributes.uv;
   const duree=Math.sqrt((barrage.amont+.17-barrage.aval)/4.905);
   for(let i=0;i<p.count;i++){
@@ -326,12 +399,14 @@ export function chute(group,water,low){
     p.setY(i,barrage.amont+.013);p.setZ(i,1.006);
     uv.setY(i,t);
   }
-  geo.boundingSphere=new T.Sphere(new T.Vector3(0,barrage.aval*.5,1.48),6.13);
+  geo.boundingSphere=new T.Sphere(new T.Vector3(0,barrage.aval*.5,1.48),6.22);
   // Le bourrelet du ressaut a une vraie épaisseur. Ses deux bords
   // descendent sous le bief, sans deuxième plaque au ras de la surface.
-  const rouleau=new T.PlaneGeometry(11.714,1.83,low?58:145,low?11:23).rotateX(-Math.PI/2);
+  const rouleau=new T.PlaneGeometry(11.714,2.77,low?65:143,low?14:26).rotateX(-Math.PI/2);
+  rouleau.boundingSphere=new T.Sphere(new T.Vector3(),6.2);
   const mousse=new T.ShaderMaterial({
-    side:T.DoubleSide,fog:true,uniforms:parametres(water),
+    side:T.DoubleSide,fog:true,uniforms:{...parametres(water),mouvement},
+    transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:/* glsl */`
       #include <common>
       #include <fog_pars_vertex>
@@ -339,15 +414,17 @@ export function chute(group,water,low){
       uniform float time;
       varying vec3 vEau;
       varying vec2 filet;
+      ${poussee}
       void main(){
         vec3 q=position;
-        float x=q.x,t=q.z;
+        float x=q.x+largeurJet(),t=q.z;
         float a=sin(7.31*x-13.2*t+5.6*time)+cos(10.3*x+15.2*t-time*7.7);
         float b=sin(19.81*x-9.17*t+time*8.)+.7*sin(4.79*x+2.6*t-time*3.11);
-        float crete=exp(-6.14*pow(abs(t+.064*b),2.));
-        q.y+=-.049+(.245+.047*a+.032*b)*crete;
-        q.z+=.063*a+.023*b;
-        filet=vec2(q.x,q.z);
+        float front=.698*(debit(x,time-.696)-1.27);
+        float crete=exp(-3.43*pow(abs(t+.097*b),2.));
+        q.y+=-.054+(.291+.058*a+.059*b+.091*sin(2.37*x-4.1*time))*crete;
+        q.z+=.036*a+.028*b+front;
+        filet=vec2(x,t);
         vec4 p=modelMatrix*vec4(q,1.);
         vEau=p.xyz;
         vec4 mvPosition=viewMatrix*p;
@@ -357,16 +434,19 @@ export function chute(group,water,low){
       }`,
     fragmentShader:common+/* glsl */`
       varying vec2 filet;
+      uniform sampler2D mouvement;
       void main(){
         #include <logdepthbuf_fragment>
-        vec2 p=filet*vec2(4.27,5.86);
-        p.y-=time*5.2;
-        float grain=nuage(p+grainEau(p*.71));
-        float air=bulles(p*2.7+grain,14.*length(fwidth(filet)));
-        float houle=1.-smoothstep(.0,.68,abs(filet.y+.29*(grain-.5)));
-        vec3 lumiere=skyLight*(1.68+.46*houle)+sunColor*max(.0,sunDir.y)*(.1+.54*sunlight(vEau));
-        vec3 mousse=mix(vec3(.129,.207,.201),vec3(.439,.483,.449),.36*houle+.45*grain+.19*air);
-        gl_FragColor=vec4(mousse*lumiere,1.);
+        vec2 p=filet*vec2(.237,.319);
+        p.y-=time*.41;
+        vec4 grain=texture2D(mouvement,p);
+        vec4 air=texture2D(mouvement,p*3.19+grain.ag*.148);
+        float bruit=.45*grain.g+.33*air.r+.22*texture2D(mouvement,p*8.34+air.rg*.104).a;
+        float houle=1.-smoothstep(.0,.84,abs(filet.y+.562*(grain.r-.5)));
+        vec3 lumiere=skyLight*(1.71+.28*houle)+sunColor*max(.0,sunDir.y)*(.1+.565*sunlight(vEau));
+        vec3 mousse=mix(vec3(.071,.142,.133),vec3(.499,.538,.506),smoothstep(.264,.78,bruit+.18*houle));
+        float contour=1.-smoothstep(.257,.718,abs(filet.y)+.79*(grain.g-.51)+.412*(air.b-.5));
+        gl_FragColor=vec4(mousse*lumiere,contour*(.55+.45*houle));
     `+sortie
   });
   for(const x of [-8.025,4.425]){
@@ -376,7 +456,8 @@ export function chute(group,water,low){
     eau.position.x=x;
     group.add(eau);
     const remous=new T.Mesh(rouleau,mousse);
-    remous.position.set(x,barrage.aval,2.26);
+    remous.position.set(x,barrage.aval,2.208);
+    remous.renderOrder=2;remous.layers.set(1);
     remous.userData.sansContact=true;remous.name='ressaut';
     group.add(remous);
   }

@@ -494,10 +494,21 @@ async function vegetation() {
     if(!(haut.z>0&&haut.z<1&&bas.z>1))throw new Error('Rive exclue du reflet (profondeur inversée)');
   }else if(!(haut.z>-1&&haut.z<1&&bas.z< -1))throw new Error('Rive exclue du reflet');
   const durgeon=scene.getObjectByName('durgeon');
-  for(const nom of ['lame-du-deversoir','ressaut']){
-    if(durgeon.getObjectByName('barrage').children.filter(o=>o.name===nom).length!==2)
-      throw new Error('Partie manquante sur le barrage '+nom);
+  const seuil=durgeon.getObjectByName('barrage');
+  const nappes=seuil.children.filter(o=>o.name==='lame-du-deversoir');
+  const remous=seuil.children.filter(o=>o.name==='ressaut');
+  const embruns=seuil.getObjectByName('embruns-du-seuil');
+  if(nappes.length!==2||remous.length!==2||!(embruns?.geometry.instanceCount>=680))
+    throw new Error('Partie manquante sur le barrage');
+  const veines=nappes[0].material.uniforms.mouvement.value;
+  for(const o of [...nappes,...remous]){
+    if(!veines.generateMipmaps||veines!==o.material.uniforms.mouvement.value||
+      o.material.uniforms.time!==embruns.material.uniforms.time||!(o.geometry.boundingSphere.radius>6.1))
+      throw new Error('Remous et embruns désynchronisés ou coupés');
   }
+  const temps=embruns.material.uniforms.time.value;
+  await cadre();await cadre();
+  if(embruns.material.uniforms.time.value===temps)throw new Error('Déversoir immobile');
   stats.nenuphars=stats.roseaux=stats.fourres=0;
   for(const o of durgeon.children){
     if(!['nenuphars','carex-et-roseaux','fourres-riverains'].includes(o.name))continue;

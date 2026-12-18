@@ -264,7 +264,9 @@ function beds(g) {
       if(g.influence&&Math.abs(v)<6 && Math.abs(u)<16)g.influence[k]=1;
       const d=Math.hypot(u-(u<0?-16:15),v);
       if(d<5 && (u<-14.3 || u>11)) g.y[k]+= (barrage.tablier-.04-g.y[k])*Math.min(1,(5-d)*.37);
-      if(v>=1.73 && v<48){
+      // Revenir sous la pile avant le raccord visible à 1,73 m.
+      // Sinon une diagonale remontant vers la culée traverse l'eau.
+      if(v>=.19 && v<48){
         const c=u>-1.8?1:2;
         const b=bajoyers.findIndex(p=>p[0]>=v);
         const i=b<0?bajoyers.length-1:Math.max(1,b);
@@ -276,7 +278,7 @@ function beds(g) {
         const coeur=l[3]+t*(r[3]-l[3])-.18;
         const haut=coeur+Math.max(0,cote-.8)*.26;
         const fond=barrage.aval-.57;
-        const talus=fond+(haut-fond)*transition(cote,.08,.84);
+        const talus=fond+(haut-fond)*transition(cote,.35,1.12);
         const poids=(1-transition(v,46,48))*(1-transition(cote,1.15,4.6));
         g.y[k]+=(talus-g.y[k])*poids;
         if(g.influence)g.influence[k]=Math.max(g.influence[k],poids);
@@ -335,7 +337,8 @@ export function creuserRives(g,donnees,sample) {
       if(Math.abs(u)<16.52&&Math.abs(v)<1.53)y[k]=Math.min(y[k],barrage.tablier-.043);
       const d=Math.hypot(Math.abs(u)-16,v);
       if(d<3 && (u<-14.68 || u>11.26)){
-        const kPalier=1-transition(d,1.55,3);
+        const rampe=transition(Math.abs(u+1.8),13.58,14.24);
+        const kPalier=(1-transition(d,1.55,3))*(1-transition(v,.35,1.31)*(1-rampe));
         y[k]+=(barrage.tablier-.034-y[k])*kPalier;
         fin.influence[k]=Math.max(a,kPalier);
         continue;
