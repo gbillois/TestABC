@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
+import {deckAt} from './dock.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set(['bord', 'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
@@ -27,22 +28,34 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   });
 
   const cible = new T.Vector3();
+  function hauteurPied(u,v) {
+    const dx=Math.cos(lacet), dz=Math.sin(lacet);
+    const x=c.x+dx*u+dz*v, z=c.z-dz*u+dx*v;
+    const sol=deckAt(x,z)??data.pontAt?.(x,z)??Math.max(.2,data.groundAt(x,z),data.surfaceAt(x,z)??-Infinity);
+    const niveau=sol-H.groupe.position.y;
+    // Sur une passerelle, ignorer le fond du bassin sous les lattes.
+    return Math.abs(niveau)>.24?0:niveau;
+  }
   // À appeler après controls.update : la caméra y est à hauteur d'œil, au point où se tient le personnage.
   function update(dt) {
     const actif = !!H && tiers && c.mode === 'pied';
     if (H) H.groupe.visible = actif;
-    if (!actif) { px = null; return; }
+    if (!actif) { px = null; vitesse=0; return; }
     const sol = camera.position.y - (c.eye ?? 1.65);
     // Vitesse mesurée sur le déplacement (clavier, glisser ou marche guidée de l'interface simple).
-    if (px != null && dt > 0) vitesse += (Math.hypot(c.x - px, c.z - pz) / dt - vitesse) * Math.min(1, dt * 8);
+    const distance=px===null?Infinity:Math.hypot(c.x-px,c.z-pz);
+    const arrivee=distance>2.5;
+    if(arrivee) { vitesse=0; H.demarrerPas(0,0); }
+    else if(dt>0) vitesse+=(distance/dt-vitesse)*(-Math.expm1(-dt*10));
     px = c.x; pz = c.z;
     // Le modèle regarde vers +z ; un cap h (0 = nord, -z) donne la rotation π - h.
     const h = c.heading * Math.PI / 180;
-    lacet += (((Math.PI - h - lacet) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * Math.min(1, dt * 10);
+    if (arrivee) lacet=Math.PI-h;
+    else lacet += (((Math.PI - h - lacet) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * (-Math.expm1(-dt*11));
     H.groupe.position.set(c.x, sol, c.z);
     H.groupe.rotation.set(0, lacet, 0);
     // Toujours une démarche de marche (demande du propriétaire), à reculons quand il recule (il ne court plus en arrière).
-    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true);
+    H.allure(dt, Math.min(vitesse, 6), (c.speed ?? 0) < -.05 ? -1 : 1, true,true,hauteurPied);
     // Caméra : derrière et au-dessus, le tangage du regard fait monter ou descendre l'orbite.
     const pitch = THREE_clamp(c.pitch * Math.PI / 180, -.9, .5);
     const dx = Math.sin(h), dz = -Math.cos(h);

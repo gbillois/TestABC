@@ -11,6 +11,7 @@
 // La taille suit le bateau : 1 dans le kayak et le canot (le héros mesure 1,70 m, comme les personnages de Sierra), une figurine dans le
 // bateau de papier (`echelle`).
 import * as T from 'three';
+import {appuis} from './appuis.js';
 import {cadence,pose} from './foulee.js';
 
 const donnees = new Map(), textures = new Map();
@@ -100,10 +101,16 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     fixe[i2] = 1; viser(e0, paume0, e1, paume1 || V(0, -1, 0).applyQuaternion(Rg[i1]), Rg[i2]); Pg[i3].copy(W);
   }
   function serrer(s, k, pouce = .5) {
-    const D = DOIGTS[s]; qb.setFromAxisAngle(D.ax, D.signe * k);
+    const D = DOIGTS[s];
     for (const i of D.liste) { fixe[i] = 2; }
     for (const i of D.pouce) fixe[i] = 2;
-    return () => { for (const i of D.liste) os[i].quaternion.copy(qb); const q = new T.Quaternion().setFromAxisAngle(D.ax, D.signe * k * pouce); for (const i of D.pouce) os[i].quaternion.copy(q); };
+    return () => prise(D,k,pouce);
+  }
+  function prise(D,k,pouce,force=1) {
+    qb.setFromAxisAngle(D.ax,D.signe*k);
+    for (const i of D.liste) os[i].quaternion.slerp(qb,force);
+    qb.setFromAxisAngle(D.ax,D.signe*k*pouce);
+    for (const i of D.pouce) os[i].quaternion.slerp(qb,force);
   }
 
   // ----- la pose assise -----
@@ -161,6 +168,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   // (bras en A ou en T, jambes un peu plus longues), puis tourne comme lui ; le bassin monte à proportion des hanches.
   const MV = mouvements ? await preparerMouvements(nom, h, X, P, dossier) : null;
   const pas = MV && cadence(MV), cumul = new Float32Array(n * 4), qt = new T.Quaternion(), hc = V();
+  const ajuster = MV && appuis(nom,X.noms,J,P,Pg,Rg,pas);
   let souffle = 0;
   const lisse = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -173,7 +181,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
 
   // Hors champ, seule l'horloge avance. En revenant dans le champ,
   // les jambes retrouvent leur phase sans pas de rattrapage.
-  function allure(dt, v, sens = 1, marcheSeule = false, visible = true) {
+  function allure(dt, v, sens = 1, marcheSeule = false, visible = true, terrain) {
     if (!MV) return;
     pas.avancer(dt,v,sens,marcheSeule);
     souffle+=dt;
@@ -187,7 +195,13 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     const r = .02 * Math.sin(souffle * 1.7) * W.repos;
     if (J.Spine1 >= 0 && r) Rg[J.Spine1].premultiply(qt.setFromAxisAngle(V(1, 0, 0), r));
     Pg[J.Hips].copy(hc); fixe[J.Hips] = 1;
+    ajuster(tout,terrain,souffle);
     tout(); fondre(dt); appliquer();
+    if(W.course>.002) {
+      const souple=lisse(W.course,0,.65);
+      prise(DOIGTS[1],.58,.42,souple);
+      prise(DOIGTS[-1],.58,.42,souple);
+    }
   }
 
   // ----- une pose écrite par le calcul (la nage) -----

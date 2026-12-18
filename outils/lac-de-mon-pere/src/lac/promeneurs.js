@@ -603,6 +603,20 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
 
   // ---- placer et animer un acteur ; renvoie 0 (caché), 1 (visible), 2 (visible et animé cette image)
   const Pm = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0}, main = V(), qj = new T.Quaternion();
+  // Mesurer le sol sous chaque chaussure, dans le repère du squelette.
+  // Le contact suit le bombé du pont et le dévers, sans bouger la racine.
+  const origineSol=V(), avantSol=V();
+  function hauteurPied(u,v) {
+    const x=origineSol.x+avantSol.z*u+avantSol.x*v;
+    const z=origineSol.z-avantSol.x*u+avantSol.z*v;
+    return (sol(x,z)-origineSol.y)/avantSol.y;
+  }
+  function marcher(A,dt,v,x,y,z,fx,fz,vis) {
+    const k=A.taille;
+    origineSol.set(x,y,z);
+    avantSol.set(k*fx,k,k*fz);
+    A.H.allure(dt,v/k,1,A.role!=='course',vis,hauteurPied);
+  }
   function placer(e, A, dt) {
     const H = A.H; if (!H) return 0;
     const sm = e.s + e.dir * A.a;
@@ -635,7 +649,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     A.rig.visible = vis;
     // on avance les roues et le pédalier même hors du champ (quelques additions)
     if (velo) { A.roue += e.v * dt / (A.f.R * A.taille); A.manivelle += e.v * dt / (5.2 * A.taille) * Math.PI * 2; }
-    if(!velo) H.allure(dt,e.v/A.taille,1,A.role!=='course',vis);
+    if(!velo) marcher(A,dt,e.v,x,y,z,fx,fz,vis);
     // le chien : devant, à droite de son maître ; sa laisse va à la main droite
     if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis);
     if(!vis)return 0;
@@ -770,7 +784,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
       if (A.rosalie) A.rosalie.traverse(o => { if (o.userData.roue) o.rotation.x = A.roue * A.f.R / .26; });
       pedaler(A, dt);
-    } else A.H.allure(dt, v, 1, true);
+    } else marcher(A,dt,v,x,y,z,fx,fz,true);
     A.rig.position.set(x, y, z);
     A.rig.rotation.set(-tangage, A.yaw, 0, 'YXZ');
     out.x = x; out.y = y; out.z = z; out.yaw = A.yaw;

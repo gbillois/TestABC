@@ -13,7 +13,7 @@ export function cadence({clips,fps}) {
   const appui=course.images===15?5.54:7.39;
   const poids={repos:1,marche:0,course:0};
   const image={repos:0,marche:0,course:0};
-  let cycle=0;
+  let cycle=0, longueur=0;
   function avancer(dt,v,sens,marcheSeule,depart) {
     // Allure de jogging entre la marche et le sprint capturé. La longueur
     // de la foulée varie avec la vitesse et la taille du personnage.
@@ -28,11 +28,12 @@ export function cadence({clips,fps}) {
     const pas=fps/nm*Math.min(1.63,Math.max(.37,v/marche.vitesse));
     const courseHz=Math.min(1.82,1.23+.151*(v-2));
     const hz=pas+transition*(courseHz-pas);
+    longueur=Math.min(2.85,v/hz);
     cycle=modulo(depart??(cycle+sens*hz*dt*bouge),2);
     image.marche=modulo(cycle*nm-.64,marche.images);
     image.course=modulo(cycle*nc+appui,course.images);
   }
-  return {poids,image,avancer,get cycle(){return cycle;}};
+  return {poids,image,avancer,get cycle(){return cycle;},get longueur(){return longueur;}};
 }
 
 // B-spline cubique périodique sur les quatre poses voisines du fichier

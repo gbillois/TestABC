@@ -61,6 +61,32 @@ try {
       variantes.push(groupe.ou('LeftFoot').clone());
     }
     for (const p of variantes)assert.ok(p.distanceTo(variantes[0])<1e-6);
+    // Appui central de la foulée, avant le déroulé de la pointe.
+    // Chaque échantillon est replacé dans le repère du chemin.
+    for(const pente of [0,.054,-.048])for(const v of [1.32,2.88]) {
+      const dt=1/120;
+      const sol=(x,z)=>z*pente;
+      const pieds=['LeftFoot','RightFoot'].map(n=>groupe.os[groupe.J[n]]);
+      let cumul=0, contacts=0, erreurSol=0, glissement=0, ancien;
+      groupe.demarrerPas(.03,v);
+      for(let i=0;i<320;i++){
+        groupe.allure(dt,v,1,v<2,true,sol);
+        const t=groupe.pas.cycle,j=Math.round(t*2)%2;
+        if(Math.abs(t*2-Math.round(t*2))>.115) { ancien=null; continue; }
+        const idx=groupe.J[j?'RightFoot':'LeftFoot'];
+        const pied=new T.Vector3(0,-groupe.P[idx].y,0).applyMatrix4(pieds[j].matrixWorld);
+        const e=pied.y-sol(pied.x,pied.z);
+        cumul+=Math.abs(e);
+        erreurSol=Math.max(erreurSol,Math.abs(e));
+        pied.z+=i*dt*v;
+        if(ancien) glissement=Math.max(glissement,ancien.distanceTo(pied));
+        ancien=pied;
+        contacts++;
+      }
+      const cas=nom+' à '+v+' m/s, pente '+pente;
+      assert.ok(contacts>25 && cumul/contacts<.006 && erreurSol<.012,'Contact au sol incorrect '+cas);
+      assert.ok(glissement<.003,'Semelle qui dérape '+cas);
+    }
     console.log(nom,{ecartMetres:erreur,maxParImage:+pointe.toFixed(5)});
   }
 } finally {
