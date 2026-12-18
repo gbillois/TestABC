@@ -1,4 +1,4 @@
-// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-boucle.cjs [--leger]
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-boucle.cjs [--leger] [--rosalie]
 const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 
@@ -16,21 +16,22 @@ const {chromium}=require('playwright');
     await p.goto(url.href);
     await p.waitForFunction(()=>window.lac?.ready&&lac.joueur.pret&&lac.promeneurs,null,{timeout:180000});
     await p.evaluate(()=>{for(let i=0;i<96;i++)lac.promeneurs.update(0,lac.camera,lac.weather,lac.controls.state);});
-    await p.waitForFunction(()=>!!lac.promeneurs.monture('vtt'));
+    const type=process.argv.includes('--rosalie')?'rosalie':'vtt';
+    await p.waitForFunction(t=>!!lac.promeneurs.monture(t),type);
     const resultats=[];
     for(const dir of [1,-1]){
-      const r=await p.evaluate((dir)=>{
+      const r=await p.evaluate(({dir,type})=>{
         const {autour:a,controls:c,promeneurs:p,camera,weather,data}=lac;
         const s=a.etat,k=c.keys,ch=p.chemin,m=data.contacts;
         const P=ch.en(120,{});
         c.go({mode:'pied',x:P.x,z:P.z,heading:Math.atan2(dir*P.tx,-dir*P.tz)*180/Math.PI,pitch:-4});
-        c.update(0);a.demarrer('vtt');a.update(.001,k);a.automatique();
+        c.update(0);a.demarrer(type);a.update(.001,k);a.automatique();
         const refus=[];
         let monde=0,d=0,vmin=7,arrets=0,mini=Infinity,ecart=0, maxPas=0;
         const dt=.096;
         let angleMax=0,gauche=0,droite=0;
         const ete={state:{...weather.state,hours:15,night:0,month:6,sky:'beau'}};
-        for(let i=0;i<10500&&d<ch.L;i++){
+        for(let i=0;i<17500&&d<ch.L;i++){
           const {x,z,s:avant,boucle,cap}=s;
           c.update(dt);a.update(dt,k);p.update(dt,camera,ete,c.state);
           if(!s.auto)throw Error('Perdu le tour');
@@ -46,7 +47,7 @@ const {chromium}=require('playwright');
           const j=c.state;
           if(d>20){
             vmin=Math.min(vmin,s.v);
-            if(s.v<6.49)ecart++;
+            if(s.v<(type==='rosalie'?3.59:6.49))ecart++;
           }
           m.preparer(j);
           mini=Math.min(mini,m.ecartMobile(j.x+j.fx*j.ar,data.groundAt(j.x,j.z),j.z+j.fz*j.ar,j.largeur,(j.av-j.ar)*j.fx,(j.av-j.ar)*j.fz));
@@ -57,13 +58,21 @@ const {chromium}=require('playwright');
         }
         a.arreter();
         return {dir,monde,d,angleMax,gauche,droite,L:ch.L,mini,vmin,maxPas,ecart,refus};
-      },dir);
+      },{dir,type});
       console.log(JSON.stringify(r));resultats.push(r);
     }
     for(const r of resultats){
       assert.ok(r.d>=r.L&&r.mini>=-.001&&r.maxPas<.88);
-      assert.ok(r.angleMax<1.341&&r.gauche<-.06&&r.droite>.06&&Math.max(-r.gauche,r.droite)<=.391);
-      assert.equal(r.refus.length,0);assert.ok(r.monde>=5&&r.ecart===0);
+      assert.ok(r.angleMax<1.341&&r.monde>=5);
+      if(type==='rosalie'){
+        // La voiturette reste d'aplomb. Une brève attente est possible
+        // au croisement des allées, sans traverser qui que ce soit.
+        assert.ok(!r.gauche&&!r.droite&&r.ecart<70);
+        assert.ok(r.refus.every(e=>e[3]==='passage occupé'));
+      }else{
+        assert.ok(r.gauche<-.06&&r.droite>.06&&Math.max(-r.gauche,r.droite)<=.391);
+        assert.equal(r.refus.length,0);assert.equal(r.ecart,0);
+      }
     }
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}

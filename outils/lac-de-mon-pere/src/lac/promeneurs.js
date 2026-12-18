@@ -24,6 +24,7 @@ import {ajuster,pedaler,poseCycliste} from './voyageurs/pedalage.js';
 import {appui} from './berge.js';
 import * as T from 'three';
 import {creerRosalie} from './rosalie.js';
+import {developpement} from './transmission.js';
 import {ecartJoueur} from './contacts.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -413,7 +414,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // composition de chaque genre de sortie : [acteur ('A' aventurier ou 'B' Arlen), rôle, taille, a (en avant), b (à droite)]
   function composer(e, genre, cond) {
     e.genre = genre;
-    e.file=0;
+    e.file=0;e.laisselibre=.5;e.retrait=0;
     e.cote=0;
     const unDe = () => hasard() < .55 ? 'A' : 'B';
     let m;
@@ -600,7 +601,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const dx = joueur.x - Pe.x, dz = joueur.z - Pe.z;
       const devant = (dx * Pe.tx + dz * Pe.tz) * e.dir, travers = dx * Pe.nx + dz * Pe.nz;
       proche=dx*dx+dz*dz<64;
-      const velo=joueur.mode==='autour'&&joueur.velo;
+      const velo=joueur.mode==='autour'&&(joueur.velo||joueur.rosalie);
       if(velo){
         // Réserver la trajectoire à l'avance, même quand le vélo arrive
         // par derrière. Dans un virage, regarder l'abscisse sur le chemin
@@ -615,8 +616,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
           // leur allure. Les groupes de cyclistes sont déjà en file.
           if(!e.cote||Math.abs(lat)>.16&&reste>2)e.cote=Math.abs(lat)<.16?e.dir:-Math.sign(lat);
           if(!e.velo&&e.membres.length===2)file=1;
-          const cible=Math.max(.56,1.02+e.cote*lat);
-          latT=e.cote*Math.min(Pe.largeur*.5-.38,Math.max(cible,.78));
+          const cible=Math.max(.56,(joueur.rosalie?1.34:1.02)+e.cote*lat);
+          latT=e.cote*Math.min(Pe.largeur*.5-(joueur.rosalie?.32:.38),Math.max(cible,.78));
           if(e.velo&&e.dir*(joueur.guide?joueur.sens:face)>0&&reste>3&&reste<14)vT=Math.min(vT,4.35);
         }
       }
@@ -642,6 +643,11 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     }
     const acc = e.velo ? 1.2 : 1.1, frein = e.velo ? 3.5 : 3;
     e.v += clamp(vT - e.v, -frein * dt, acc * dt);
+    // En croisant une voiturette, le chien passe devant son maître.
+    // Le même déport sert à son dessin et au contrôle de la laisse.
+    e.retrait+=((priorite&&joueur.rosalie?1:0)-e.retrait)*-Math.expm1(-dt*4);
+    const laisse=priorite?.035:.5;
+    e.laisselibre+=(laisse-e.laisselibre)*-Math.expm1(-dt*(priorite?5.8:2));
     const vl=priorite?(e.velo?2.45:1.55):e.velo?1.22:.78;
     e.latV += (clamp((latT-e.lat)*(priorite?5:2.4),-vl,vl)-e.latV)*-Math.expm1(-dt*(priorite?10:6));
     const enPaire=e.membres.length>1&&!e.velo;
@@ -699,8 +705,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   function pose(e,A,s,deport,file,dt) {
     const sm=s+e.dir*(A.a-(A.b<0?file*1.04:0));
     chemin.en(sm,Pm);
-    const limite = Pm.largeur / 2 - .38;
-    const b=A.b*(1-file);
+    const limite = Pm.largeur / 2 - .38+.06*e.retrait;
+    const b=A.b*(1-file)*(A.role==='chien'?1-e.retrait:1);
     const rayon=e.membres.length===2&&!e.velo?Math.abs(b):0;
     const bord=Math.max(0,limite-rayon);
     const lat=clamp(deport,-bord,bord)+e.dir*b;
@@ -720,7 +726,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       if(ecartJoueur(joueur,x+fx*A.ar,z+fz*A.ar,A.rayon,fx*A.axe,fz*A.axe)<-1e-6)return false;
       if(A.role==='chien'){
         const k=A.chien.groupe.scale.x,d=1.15-.21*k;
-        if(ecartJoueur(joueur,x+fx*d-fz*.5,z+fz*d+fx*.5,.186*k,.54*k*fx,.54*k*fz)<-1e-6)return false;
+        if(ecartJoueur(joueur,x+fx*d-fz*e.laisselibre,z+fz*d+fx*e.laisselibre,.186*k,.54*k*fx,.54*k*fz)<-1e-6)return false;
       }
     }
     return true;
@@ -785,7 +791,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     const C = A.chien, k = C.groupe.scale.x;
     const rx = -fz, rz = fx;                                // la droite du maître (repère du jeu : x est, z sud)
     // (rx, rz) = droite quand on regarde (fx, fz) ? f = (0, -1) (nord) → droite = (1, 0) (est) : oui
-    const cx = x + fx * 1.15 + rx * .5, cz = z + fz * 1.15 + rz * .5;
+    const cx = x + fx * 1.15 + rx * e.laisselibre, cz = z + fz * 1.15 + rz * e.laisselibre;
     C.groupe.position.set(cx, sol(cx, cz, e.s + e.dir * 1.15), cz);
     C.groupe.rotation.y = A.yaw + .05 * Math.sin(t * 1.3 + A.phase);
     C.groupe.visible = vis;
@@ -838,7 +844,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   const amont={},aval={};
   function voie(P,A,s,dir) {
     chemin.en(s,P);
-    if(A.role==='vtt'){
+    if(A.role==='vtt'||A.rosalie){
       // Moyenner sur une longueur de vélo de part et d'autre. Le léger
       // arrondi est borné, y compris au niveau de la passerelle étroite.
       chemin.en(s-1.42,amont);chemin.en(s+1.42,aval);
@@ -851,9 +857,9 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const n=Math.hypot(tx,tz)||1;
       P.tx=tx/n;P.tz=tz/n;P.nx=-P.tz;P.nz=P.tx;
     }
-    // Laisser assez de place à gauche pour se croiser. Recentrer
-    // progressivement sur la passerelle, entre les deux garde-corps.
-    const lat=dir*(A.rosalie?clamp(P.largeur/2-1.11,0,.24):Math.min(.6,P.largeur/2-.411));
+    // Laisser assez de place à gauche pour se croiser. Entre les
+    // garde-corps, la Rosalie conserve une marge à sa droite.
+    const lat=dir*(A.rosalie?clamp(P.largeur/2-.951,0,.324):Math.min(.6,P.largeur/2-.411));
     P.x+=P.nx*lat;P.z+=P.nz*lat;
     return lat;
   }
@@ -861,7 +867,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   // exponentiel garde sa constante de temps à 20, 30 et 60 images/s.
   function rotationGuide(A,delta,dt){
     const d=Math.atan2(Math.sin(delta),Math.cos(delta));
-    return A.role==='vtt'?clamp(d*(-Math.expm1(-6.8*dt)),-1.34*dt,1.34*dt):d*Math.min(1,dt*4);
+    return A.role==='vtt'||A.rosalie?clamp(d*(-Math.expm1(-6.8*dt)),-1.34*dt,1.34*dt):d*Math.min(1,dt*4);
   }
   const controle={};
   function franchir(A,s,dir,distance,dt,c){
@@ -919,15 +925,36 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     else if (Number.isNaN(A.yaw)) A.yaw = yawT;
     else A.yaw+=rotationGuide(A,yawT-A.yaw,dt);
     const fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
-    const solRoue=A.role==='vtt'?appuiVelo:sol;
+    const solRoue=A.role==='vtt'||A.rosalie?appuiVelo:sol;
     let y = solRoue(x, z, s), tangage = 0;
     if (A.role !== 'marche') {
-      const za = A.f.Av.z, zr = A.f.Ar.z, ya = solRoue(x + fx * za, z + fz * za, s + dir * za), yr = solRoue(x + fx * zr, z + fz * zr, s + dir * zr);
+      const za=A.f.Av.z+(A.rosalie?.25:0),zr=A.f.Ar.z-(A.rosalie?.25:0);
+      let ya=solRoue(x+fx*za,z+fz*za,s+dir*za),yr=solRoue(x+fx*zr,z+fz*zr,s+dir*zr);
+      if(A.rosalie){
+        // Donner à chaque pneu sa course de suspension sur les dévers.
+        ya=yr=0;
+        for(const r of A.rosalie.roues){
+          const u=r.position.x,l=r.position.z;
+          const h=solRoue(x+fx*l+fz*u,z+fz*l-fx*u,s+dir*l);
+          r.userData.niveau=h;
+          if(l>0)ya+=.5*h;else yr+=.5*h;
+        }
+        for(const r of A.rosalie.roues){
+          const h=r.userData.niveau-(r.position.z>0?ya:yr);
+          r.position.y=.258+clamp(h,-.107,.107);
+        }
+      }
       tangage = Math.atan2(ya - yr, za - zr); y = yr + (ya - yr) * (-zr / (za - zr));
-      A.roue += v * dt / A.f.R; A.manivelle += v * dt / (A.role === 'ville' ? 3.2 : 5.2) * Math.PI * 2;
+      A.roue += v * dt / A.f.R; A.manivelle += v * dt / (A.rosalie ? developpement : 5.2) * Math.PI * 2;
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
       A.velo.ped.rotation.x = A.manivelle % (Math.PI * 2);
-      if (A.rosalie) A.rosalie.traverse(o => { if (o.userData.roue) o.rotation.x = A.roue * A.f.R / .26; });
+      if(A.rosalie){
+        const d=Number.isFinite(avant)?A.yaw-avant:0;
+        const virage=dt>0&&Math.abs(v)>.12?(za-zr)*Math.atan2(Math.sin(d),Math.cos(d))/(dt*v):0;
+        const angle=clamp(Math.atan(virage),-.544,.544);
+        A.volant=(A.volant||0)+(angle-(A.volant||0))*(-Math.expm1(-10*dt));
+        A.rosalie.entrainer(A.manivelle,A.volant);
+      }
       pedaler(A,dt,v,t);
     } else marcher(A,dt,v,x,y,z,fx,fz,true);
     A.rig.position.set(x, y, z);

@@ -185,7 +185,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const close2 = close.cloneNode(true);
   close2.onclick = fermer;
   lieux.append(close2);
-  const baladeVelo='À vélo. GAUCHE et DROITE pour tourner, AVANCER pour pédaler. AUTOMATIQUE pour suivre le chemin du lac.';
+  const conduite=type=>(type==='vtt'?'À vélo. ':'En Rosalie. ')+
+    'GAUCHE et DROITE pour tourner, AVANCER pour pédaler. AUTOMATIQUE pour suivre le chemin du lac.';
   const tour = $('simpleAutour');
   for (const [nom, type, phrase] of [['À pied', 'pied', 'À pied autour du lac.'], ['En vélo', 'vtt', 'À vélo autour du lac.'], ['En Rosalie', 'rosalie', 'En Rosalie autour du lac.']]) {
     const b = document.createElement('button');
@@ -195,7 +196,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       stop(); fermer();
       if (boat.current) instruments.home();
       autour?.demarrer(type);
-      dire(type==='vtt'?baladeVelo:phrase + ' AVANCER pour accélérer, FREINER pour ralentir, GAUCHE et DROITE pour regarder, VUE pour changer de vue.');
+      dire(type!=='pied'?conduite(type):phrase + ' AVANCER pour accélérer, FREINER pour ralentir, GAUCHE et DROITE pour regarder, VUE pour changer de vue.');
     };
     tour.append(b);
   }
@@ -325,7 +326,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const ecranBalade = () => ({titre: 'Se promener', phrase: 'Se promener autour du lac. À pied, à vélo ou en Rosalie ?',
     images: true, colonnes: 3,
     choix: [['À pied', 'pied'], ['À vélo', 'vtt'], ['En Rosalie', 'rosalie']].map(([label, type]) => ({label, image: 'miniatures/balade-' + type + '.jpg',
-      phrase: type==='vtt'?baladeVelo:label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
+      phrase: type!=='pied'?conduite(type):label + ' autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir, GAUCHE et DROITE pour regarder.',
       action: () => { stop(); if (boat.current) instruments.home(); autour?.demarrer(type); }}))});
   // ---- MÉTÉO et VENT : des lignes de choix, sur la moitié droite de l'écran (le paysage change à gauche)
   const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
@@ -474,7 +475,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   appuiUnique(bAuto,()=>{
     const actif=autour.automatique();
     bAuto.setAttribute('aria-pressed',String(actif));
-    dire(actif?'Le vélo suit le chemin du lac. Freinez pour faire une pause.':'Balade libre. Vous dirigez le vélo.');
+    const rosalie=autour.etat.type==='rosalie';
+    dire(actif?(rosalie?'La Rosalie':'Le vélo')+' suit le chemin du lac. Freinez pour faire une pause.':
+      'Balade libre. Vous dirigez '+(rosalie?'la Rosalie.':'le vélo.'));
   });
   maintenu($('sFrein'), 'forward', -1);
   $('sVue').onclick = e => { e.currentTarget.blur(); if (autour?.actif) dire(autour.basculerVue() === 'yeux' ? 'Vue dans les yeux.' : 'Vue de derrière.'); else if (boat.current) $('changeView')?.click(); };
@@ -586,7 +589,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       if(instruments.embark(action.bateau))dire('À bord. AVANCER pour partir, GAUCHE et DROITE pour tourner.');
       majAction();
     }
-    else { stop(); autour?.demarrer(action.type); dire(action.type==='vtt'?baladeVelo:'En Rosalie autour du lac. AVANCER pour aller plus vite, FREINER pour ralentir.'); }
+    else { stop(); autour?.demarrer(action.type); dire(conduite(action.type)); }
   };
   // Où poser le pied en descendant du bateau : un ponton (planches) à moins de 4,6 m ; avec la Louisette, aussi la rive.
   let lieuT = -Infinity, lieu = null, voyage = -1;
@@ -643,13 +646,13 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('tour', tourne);
-    const velo=tourne&&autour.etat.type==='vtt';
+    const velo=tourne&&autour.etat.type!=='pied';
     barre.classList.toggle('velo',velo);
     const auto=String(velo&&autour.etat.auto);
     if(bAuto.getAttribute('aria-pressed')!==auto)bAuto.setAttribute('aria-pressed',auto);
     if(velo&&autour.etat.defaut){
       autour.etat.defaut=false;
-      dire('Le passage est bloqué. Rapprochez-vous du chemin à vélo et relancez AUTOMATIQUE.');
+      dire('Le passage est bloqué. Rapprochez-vous du chemin et relancez AUTOMATIQUE.');
     }
     // Sur tablette et téléphone (pas de clavier) : à pied aussi, la barre du bas sert à marcher (gauche, avancer, reculer, droite).
     const aPied = TACTILE && !bord && c.mode === 'pied';

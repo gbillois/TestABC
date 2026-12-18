@@ -8,7 +8,7 @@ import {deckAt} from './dock.js';
 const {cos,sin,atan2,abs,min,max,hypot}=Math;
 const angle=a=>atan2(sin(a),cos(a));
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
-const R=.338;
+
 const directions=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
 
 // Recherche A* découpée entre les images. D'abord le retour direct dans
@@ -57,7 +57,10 @@ export function guidon(data,promeneurs,c) {
   const {chemin}=promeneurs, m=data.contacts;
   const P={};
   const roues=[0,0,0];
-  let recherche=null;
+  let recherche=null,R=.338,large=false;
+  // Deux demi-trains de la Rosalie. Pour le vélo, une seule colonne
+  // de disques sur les deux roues et le boîtier de pédalier suffit.
+  const velo=[0],voiture=[-.351,.351];
   function sec(x,z,r=R) {
     return auSec(data,x,z,r)&&!data.gardePont?.(x,z)&&!data.inBuilding?.(x,z);
   }
@@ -65,15 +68,18 @@ export function guidon(data,promeneurs,c) {
     const n=max(1,Math.ceil(distance(a,b)/.147)),dx=(b.x-a.x)/n,dz=(b.z-a.z)/n;
     let x=a.x,z=a.z,y=appui(data,x,z);
     for(let i=0;i<n;i++){
-      if(m.avancer(x,y,z,dx,dz,.437,true).objet)return false;
+      const k=large?.37/Math.max(.0001,hypot(dx,dz)):0;
+      if(m.avancer(x-k*dz,y,z+k*dx,dx,dz,.437,true).objet||
+         large&&m.avancer(x+k*dz,y,z-k*dx,dx,dz,.437,true).objet)return false;
       x+=dx;z+=dz;
       const h=appui(data,x,z);
-      if(!sec(x,z,.43)||abs(h-y)>.218)return false;
+      if(!sec(x,z,large?.78:.43)||abs(h-y)>.218)return false;
       y=h;
     }
     return true;
   }
   function depart(s,proche) {
+    large=s.type==='rosalie';R=large?.698:.338;
     const yaw=Math.PI-(c.heading||0)*Math.PI/180;
     // À pied, on enfourche le vélo là où on se trouve. Depuis un bateau,
     // une vue aérienne ou une position trop étroite, partir sur l'allée.
@@ -115,7 +121,7 @@ export function guidon(data,promeneurs,c) {
     const buts=[];
     for(const d of [min(7,max(.8,p.d*1.7)),0,12,-5,19,-13,28,-23]){
       const b=chemin.en(p.s+sens*d,{});
-      const lat=sens*min(.6,b.largeur/2-.411);
+      const lat=sens*(large?max(0,min(.324,b.largeur/2-.951)):min(.6,b.largeur/2-.411));
       b.x+=lat*b.nx;b.z+=lat*b.nz;
       b.s=chemin.wrap(p.s+sens*d);
       buts.push(b);
@@ -144,9 +150,9 @@ export function guidon(data,promeneurs,c) {
     return s.auto;
   }
   function libre(s,dt,tourne,avant,frein) {
-    c.largeur=R;c.ar=s.A.f.Ar.z-.116;c.av=s.A.f.Av.z+.116;
+    c.largeur=R;c.ar=s.A.f.Ar.z-(large?.11:.116);c.av=s.A.f.Av.z+(large?.11:.116);
     c.obstacle=null;
-    const limite=6.5;
+    const limite=large?3.6:6.5;
     let vmax=limite;
     if(s.auto){
       if(frein)s.pause=true;
@@ -182,14 +188,17 @@ export function guidon(data,promeneurs,c) {
       // Un braquage progressif, moins sensible à grande vitesse.
       const demande=max(-1,min(1,tourne));
       s.braquage+=(demande-s.braquage)*(-Math.expm1(-12*dt));
-      rotation=-s.braquage*dt*(1.9-.11*abs(s.v))*(s.v<0?-1:1);
+      // À petite vitesse, braquer les roues avant sans faire pivoter
+      // toute la voiture sur place. À vélo on peut poser le pied à terre.
+      const vitesse=large?min(1.11,abs(s.v)*.55):1.9-.11*abs(s.v);
+      rotation=-s.braquage*dt*vitesse*(s.v<0?-1:1);
     }
     if(frein||s.pause){
       s.recul+=s.v<=.001?dt:0;
       s.v=max(!s.auto&&s.recul>.38?-1.35:0,s.v-(s.v>0?4.6:1.75)*dt);
     }else{
       s.recul=0;
-      s.v=avant||s.auto?min(vmax,s.v+1.8*dt):Math.sign(s.v)*max(0,abs(s.v)-(s.v<0?2.8:.39)*dt);
+      s.v=avant||s.auto?min(vmax,s.v+(large?.9:1.8)*dt):Math.sign(s.v)*max(0,abs(s.v)-(s.v<0?2.8:.39)*dt);
     }
     let dx,dz;
     if(but){
@@ -231,10 +240,11 @@ export function guidon(data,promeneurs,c) {
       c.obstacle='passage occupé';return false;
     }
     roues[0]=c.av;roues[2]=c.ar;
-    for(const u of roues){
-      const px=s.x+u*ux,pz=s.z+u*uz,X=x+u*fx,Z=z+u*fz;
-      const pas=m.avancer(px,y,pz,X-px,Z-pz,R,true);
-      if(pas.objet||!sec(X,Z)||abs(appui(data,X,Z)-y)>.58){
+    for(const u of roues)for(const l of large?voiture:velo){
+      const px=s.x+u*ux-l*uz,pz=s.z+u*uz+l*ux,X=x+u*fx-l*fz,Z=z+u*fz+l*fx;
+      const rayon=large?.35:R;
+      const pas=m.avancer(px,y,pz,X-px,Z-pz,rayon,true);
+      if(pas.objet||!sec(X,Z,rayon)||abs(appui(data,X,Z)-y)>.58){
         c.obstacle=pas.objet||'bord';return false;
       }
     }

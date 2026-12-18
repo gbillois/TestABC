@@ -1,5 +1,5 @@
-// La marche et la Rosalie gardent la boucle guidée. À vélo, on dirige le
-// guidon soi-même ou on rejoint la boucle à partir de la position réelle.
+// À pied, la balade suit la boucle. À vélo ou en Rosalie, la conduite
+// est libre jusqu'à l'activation du guidage depuis la position réelle.
 import {guidon} from './velo.js';
 import * as T from 'three';
 
@@ -13,7 +13,7 @@ export function createAutour({controls, camera, promeneurs, data}) {
   addEventListener('keydown', e => { if (st.actif && e.code === 'KeyV' && !e.repeat) basculerVue(); });
 
   function automatique(){
-    if(!st.actif||st.type!=='vtt')return false;
+    if(!st.actif||st.type==='pied')return false;
     st.yaw=0;
     return velo.basculer(st);
   }
@@ -23,8 +23,9 @@ export function createAutour({controls, camera, promeneurs, data}) {
     const dir = Math.sin(h) * p.tx - Math.cos(h) * p.tz >= 0 ? 1 : -1;
     Object.assign(st, {actif: true, type, s: p.s, dir, v: 0, vue: 'derriere', yaw: 0, pitch: -4, A: null, attente: 0});
     Object.assign(st,{auto:false,boucle:false,defaut:false,pause:false,braquage:0,recul:0,raccord:null,recherche:false});
-    if(type==='vtt')velo.depart(st,p);
+    if(type!=='pied')velo.depart(st,p);
     Object.assign(pos,{x:c.x,z:c.z,yaw:Math.PI-h});
+    c.rosalie=type==='rosalie';c.fx=Math.sin(Math.PI-h);c.fz=Math.cos(Math.PI-h);
     c.velo=type==='vtt';c.guide=false;bras=1;
     controls.stop?.();
     c.mode = 'autour';
@@ -33,7 +34,7 @@ export function createAutour({controls, camera, promeneurs, data}) {
   }
   function arreter() {
     if (!st.actif) return;
-    st.actif=false;c.velo=false;c.guide=false;
+    st.actif=false;c.velo=false;c.rosalie=false;c.guide=false;
     promeneurs.monture(null);
     // on reste là, à pied, face au chemin
     controls.go({mode: 'pied', x: pos.x, z: pos.z, heading: (180 - pos.yaw * 180 / Math.PI + 360) % 360, pitch: -3, fov: 60});
@@ -42,13 +43,13 @@ export function createAutour({controls, camera, promeneurs, data}) {
 
   function update(dt, keys) {
     if (!st.actif) return;
-    if (c.mode !== 'autour') { st.actif=false; c.velo=false; c.guide=false; promeneurs.monture(null); return; }   // une autre vue a été choisie
+    if (c.mode !== 'autour') { st.actif=false; c.velo=false; c.rosalie=false; c.guide=false; promeneurs.monture(null); return; }   // une autre vue a été choisie
     if (!st.A) { st.A = promeneurs.monture(st.type); if (!st.A) return; st.A.yaw = NaN; }
     const k = code => keys?.has(code);
     const avant = (k('KeyW') || k('ArrowUp') || k('KeyZ') ? 1 : 0) + Math.max(0, controls.touch.forward);
     const frein = (k('KeyS') || k('ArrowDown') ? 1 : 0) + Math.max(0, -controls.touch.forward);
     const tourne = (k('ArrowRight') || k('KeyD') ? 1 : 0) - (k('ArrowLeft') || k('KeyA') || k('KeyQ') ? 1 : 0) + controls.touch.turn;
-    const libre=st.type==='vtt'&&!st.boucle;
+    const libre=st.type!=='pied'&&!st.boucle;
     if(libre) {
       velo.libre(st,dt,tourne,avant,frein);
       promeneurs.piloter(st.A,st.s,st.dir,st.v,dt,pos,st);
@@ -61,7 +62,7 @@ export function createAutour({controls, camera, promeneurs, data}) {
       else st.v=Math.max(0,st.v-.25*dt);
       // Les promeneurs laissent la voie du VTT libre à l'avance. Garder
       // le contrôle du contact physique, sans limite de vitesse à 12 m.
-      if(st.type!=='vtt'){
+      if(st.type==='pied'){
         const p=promeneurs.devant(st.s,st.dir,c.voie??st.dir*.6,c.largeur??.4);
         if (p.d < 12) { const lim = Math.max(0, Math.min(p.d - 1.6, Math.max(0, p.v) + (p.d - 3) * .6)); if (st.v > lim) st.v = Math.max(lim, st.v - 4 * dt); }
       }
@@ -82,7 +83,7 @@ export function createAutour({controls, camera, promeneurs, data}) {
       cible.set(camera.position.x + fx * 10, camera.position.y - .9, camera.position.z + fz * 10);
     } else {
       const d = st.type === 'rosalie' ? 5 : 3.8, hh = st.type === 'rosalie' ? 2.6 : 2.1;
-      if(c.velo){
+      if(c.velo||c.rosalie){
         data.contacts.preparer(pos,false);
         const libre=data.contacts.recul(pos.x,pos.y+1.6,pos.z,pos.x-fx*d,pos.y+hh,pos.z-fz*d,data.mur);
         bras=Math.min(libre,bras+(libre-bras)*(-Math.expm1(-dt*5.7)));
