@@ -77,6 +77,20 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
   }
   const cap=w*h+extra+subdivide*(refine+1)**2+talus*(pas+1)**2+margelles*(pieces+1)**2;
   const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
+  // Conserver l'index des seules mailles détaillées de la rive. Le joueur
+  // prend appui sur les triangles affichés, y compris les petites bosses
+  // de la grève et les coupes différentes du profil léger.
+  const appuis=g.berges&&stride===1&&fin?new Map():null;
+  if(appuis)g.grève=(x,z)=>{
+    const u=(x-g.x0)/maille-.5,v=(z-g.z0)/maille-.5;
+    if(u<0||v<0||u>=w-1||v>=h-1)return null;
+    const i=Math.floor(u),j=Math.floor(v),debut=appuis.get(i+j*w);
+    if(debut==null)return null;
+    const fx=(u-i)*refine,fz=(v-j)*refine,ix=Math.floor(fx),iz=Math.floor(fz);
+    const rx=fx-ix,rz=fz-iz,a=3*(debut+ix+iz*(refine+1))+1,c=a+3*(refine+1);
+    return rx+rz<=1?pos[a]+rx*(pos[a+3]-pos[a])+rz*(pos[c]-pos[a]):
+      pos[c+3]+(1-rx)*(pos[c]-pos[c+3])+(1-rz)*(pos[a+3]-pos[c+3]);
+  };
   const origine=g.ortho ?? g;
   const W = origine.x1 - origine.x0, H = origine.z1 - origine.z0;
   let k = 0;
@@ -112,6 +126,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
       if(!shore[a]){tri(a,c,b,b,c,d);continue;}
       if(shore[a]===5)continue;
       const start=k, trottoir=shore[a]===2, piscine=shore[a]===4, parts=piscine?pieces:trottoir?pas:refine;
+      if(appuis&&!piscine&&!trottoir)appuis.set(a,start);
       for(let nz=0;nz<=parts;nz++)for(let nx=0;nx<=parts;nx++){
         const u=nx/parts,v=nz/parts, x=pos[a*3]+u*maille,z=pos[a*3+2]+v*maille;
         const y=(1-v)*(A+(B-A)*u)+v*(C+(D-C)*u);
@@ -216,6 +231,8 @@ function shoreTexture(g, lake) {
 export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   const L = data.levels.lake;
   const shore = shoreTexture(L, data.lacEtBras);
+  data.rive=shore.at;
+  data.solPieton=(x,z)=>L.grève?.(x,z)??data.groundAt(x,z);
   const group = new T.Group();
   group.name = 'terrain';
   data.ombrePied=carteAssises(data,low);

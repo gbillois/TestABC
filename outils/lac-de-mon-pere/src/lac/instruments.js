@@ -65,9 +65,9 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     nearest=location.id;
   }
 
-  const proche=()=>c.mode==='pied'&&boat.boarding(c.x,c.z,c.heading);
+  const proche=()=>c.mode==='pied'&&boat.boarding(c.x,c.z);
   function embark(id){
-    // Un sprint ou un demi-tour peut précéder le prochain rafraîchissement du HUD.
+    // Le joueur a pu s'éloigner depuis le dernier rafraîchissement du HUD.
     const lieu=proche();
     if(!lieu||id&&id!==lieu.id)return false;
     rejoindre(lieu.id);

@@ -3,7 +3,7 @@
 // Les pièces de manœuvre sont une interprétation de la photo du club.
 import * as T from 'three';
 import {model} from './models.js';
-import {barrage} from './hydrologie.js';
+import {barrage,bajoyers} from './hydrologie.js';
 import {chute} from './courant.js';
 
 function maconnerie(){
@@ -31,7 +31,8 @@ function maconnerie(){
       float cote=mix(${barrage.amont.toFixed(3)},${barrage.aval.toFixed(3)},exposition);
       float coulee=bruit(p*vec2(8.102,1.1))*.58+.42*bruit(p*vec2(21.3,1.5));
       float relief=.61*bruit(p*2.7)+.39*bruit(p*12.23);
-      float humidite=1.-smoothstep(-.1,.48,y-cote+.18*(relief-.5));
+      float embrun=smoothstep(.78,1.58,vPile.z)*(1.-smoothstep(2.4,6.1,vPile.z));
+      float humidite=1.-smoothstep(-.1,.48+1.52*embrun,y-cote+.24*(relief-.5)+.28*(coulee-.47));
       float lichen=smoothstep(.53,.87,relief*.86+coulee*.34);
       vec2 mesure=p*vec2(.73,1.23);
       vec2 joint=.5-abs(fract(mesure)-.5);
@@ -40,10 +41,42 @@ function maconnerie(){
       float fin=mix(.5,bruit(p*127.),1.-smoothstep(.002,.021,largeur));
       diffuseColor.rgb*=.49+.37*relief+.29*coulee+.32*fin-.23*coffrage;
       diffuseColor.rgb*=mix(vec3(1.),vec3(.35,.385,.262),humidite);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.066,.077,.034),(.16+.51*humidite)*lichen);
+      float depot=bruit(vec2(vPile.z*1.163+vPile.x*.19,y*.417))*(1.-n.y);
+      float mousse=smoothstep(.23,.76,depot+.35*humidite)*smoothstep(1.7,4.2,vPile.z);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.054,.072,.026),(.16+.51*humidite)*lichen+.32*mousse);
+      diffuseColor.rgb*=1.-.33*embrun*(1.-smoothstep(-1.3,1.5,y))*(1.-n.y);
     `);
   };
   return m;
+}
+
+// Parement, lit de pose et arêtes chanfreinées. Les faces partagent les
+// mêmes profils que la découpe des berges et du plan d'eau.
+function construireCanal(structure,sol,beton,arase,fonce){
+  for(const cote of [-1,1]){
+    const c=cote>0?1:2;
+    const profil=(rang,d,y)=>new T.Vector3(bajoyers[rang][c]+cote*d,y,bajoyers[rang][0]);
+    const grandeurs=[
+      [-.259,sol],[-.259,-.186],[-.306,-.153],[-.306,-.042],
+      [-.267,0],[.26,0],[.302,-.039],[.302,-.181],[.245,-.192],[.245,sol]
+    ];
+    const point=(i,j)=>{
+      const [d,y]=grandeurs[j];
+      return profil(i,d,y===sol?sol:bajoyers[i][3]+y);
+    };
+    const dernier=bajoyers.length-1;
+    for(let j=0;j<grandeurs.length-1;j++){
+      const axe=j===4?[0,1,0]:[j<4?-cote:cote,j===3||j===5?1:0,0];
+      structure.grid((s,t)=>point(Math.round(s*dernier),j+t),dernier,1,axe,
+        j===0||j===8?beton:j===1||j===7?fonce:arase,'tissu');
+    }
+    // Fermer le nez côté rivière libre. Le bout opposé est dans la pile.
+    structure.grid((s,t)=>profil(dernier,.49*(s-.5),T.MathUtils.lerp(sol,bajoyers[dernier][3],t)),1,1,[0,0,1],beton,'tissu');
+    for(let i=1;i<dernier;i++){
+      const [v,,,h]=bajoyers[i];
+      structure.box([bajoyers[i][c],h+.001,v],[.548,.006,.014],fonce,'tissu');
+    }
+  }
 }
 
 // Un panneau soudé par travée, à maille rectangulaire. Le trait
@@ -100,6 +133,7 @@ export function deversoir(group,data,water,low){
     for(const u of [-12.8,-6.4,0,6.4,12.8])
       tube([u-.055,H+1.069,v],[u+.055,H+1.069,v],.035,acier);
   }
+  construireCanal(structure,sol,beton,arase,fonce);
   for(const u of [-14.25,-1.8,10.65]){
     // Piles depuis la fondation sous le niveau aval, même au centre.
     pierre([u,(sol+H-.4)/2,.072],[.78,H-.4-sol,5.057],beton,.054);
@@ -134,17 +168,6 @@ export function deversoir(group,data,water,low){
   for(const [u,e] of [[-14.25,-1],[10.65,1]]){
     const w=e<0?1.713:5.198;
     pierre([u+e*(.316+w/2),H-1.732,0],[w,2.667,1.726],beton,.024);
-    // Bajoyers en retour. Sur chaque rive ils s'enfoncent dans le talus.
-    const a=aval+.257,b=H-.28;
-    const L=5.8,angle=Math.atan2(1.41,L);
-    const x=u+e*.72;
-    pierre([x,(sol+a)/2,4.686],[.57,a-sol,6.025],fonce,.041,[0,e*angle,0]);
-    const q=(s,y,cote)=>[u+e*1.41*s+cote,y,1.786+L*s];
-    for(const face of [-1,1]){
-      structure.grid((s,t)=>new T.Vector3(...q(s,T.MathUtils.lerp(sol,b-(b-a)*s,t),.247*face)),1,1,
-        [face,0,0],beton,'tissu');
-    }
-    structure.grid((s,t)=>new T.Vector3(...q(s,b-(b-a)*s,.247*(2*t-1))),1,1,[0,1,0],arase,'tissu');
     pierre([u+.672*e,.21,-2.832],[.46,1.54,4.86],beton,.029,[0,-e*.265,0]);
   }
   for(const u of [-8.025,4.425]){

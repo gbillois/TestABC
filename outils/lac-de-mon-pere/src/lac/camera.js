@@ -3,6 +3,7 @@ import * as T from 'three';
 import {deckAt,pier,berth,entrance} from './dock.js';
 import {vessels} from './fleet.js';
 import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
+import {appui,auSec,bordProche} from './berge.js';
 
 // Point de vue de la photo de référence n° 1 (docs/REFERENCES.md). Champ vertical 34°, soit 25,8° en largeur.
 export const PHOTO1 = {x: -701.64, z: -270.91, heading: 103.67, pitch: -3.4, fov: 34};
@@ -194,6 +195,10 @@ export function createControls(camera, dom, data, water, boat) {
       const chase=view.chase ?? true;
       Object.assign(s,{x:boat.state.x,z:boat.state.z,heading:0,pitch:chase?(view.chase?view.pitch:-6):-5,chase});
     } else boat.moor();
+    if(s.mode==='pied'&&data.rive?.(s.x,s.z)<3.5&&!auSec(data,s.x,s.z)){
+      const sec=bordProche(data,s.x,s.z);
+      if(sec)Object.assign(s,sec);
+    }
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
     camera.near=view.mode==='bateau'?.075:.21;
     camera.fov = view.fov ?? 55;
@@ -209,12 +214,10 @@ export function createControls(camera, dom, data, water, boat) {
     // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée
     // sous les pieds ne doit pas barrer l'accès au snack.
     if(niveau!==0) return niveau>0;
-    return !data.dansBassin(x,z,.21) && !isWater(x,z) &&
-      data.niveauRiviere(x,z)==null && !data.inBuilding?.(x,z);
+    return auSec(data,x,z) && !data.inBuilding?.(x,z);
   };
 
-  const solPied=()=>passerelle>0 ? data.ludoSol+passerelle : deckAt(s.x,s.z) ?? data.pontAt?.(s.x,s.z)
-    ?? Math.max(data.heightAt(s.x,s.z),data.surfaceAt?.(s.x,s.z)??-Infinity,.2);
+  const solPied=()=>passerelle>0 ? data.ludoSol+passerelle : appui(data,s.x,s.z);
   // Sous-pas plus courts que le rayon du joueur, y compris au sprint,
   // en diagonale et à faible cadence. La marche guidée emprunte le même
   // passage entre un montant, le vantail en mouvement et la berge.

@@ -6,6 +6,7 @@
 import * as T from 'three';
 import {weatherUniforms, empreinteGLSL} from './precip.js';
 import {inGreve, noPave, gravelAt} from './terrain.js';
+import {barrage,distanceMur} from './hydrologie.js';
 
 const vertexShader = /* glsl */`
   attribute vec4 blade;   // x, z, y du sol, hauteur
@@ -168,6 +169,10 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
   };
 
   function grassy(x, z) {
+    if(x>995&&x<1056&&z>138&&z<204){
+      const u=barrage.u(x,z),v=barrage.v(x,z);
+      if((Math.abs(u)<16.23&&Math.abs(v)<1.02)||distanceMur(u,v)<.49)return null;
+    }
     const y = data.groundAt(x, z);
     if (y < .12 || data.niveauRiviere(x,z)!=null) return null;    // eau ou rive mouillée
     if (shoreAt(x, z) < (gravelAt(x, z) > .5 ? 1.1 : .4) + .25 * hash(x * 9, z * 9, 7)) return null;   // grève de galets, berge de terre

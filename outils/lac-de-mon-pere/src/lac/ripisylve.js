@@ -2,7 +2,7 @@
 // coupe du terrain et garde sa position à tous les niveaux de détail.
 import * as T from 'three';
 import {seeded} from './props/outils.js';
-import {biefs,barrage} from './hydrologie.js';
+import {biefs,barrage,distanceMur} from './hydrologie.js';
 import {BRAS_EST} from './hydro-ign.js';
 import {saisonGLSL,weatherUniforms} from './precip.js';
 
@@ -17,11 +17,11 @@ function bouquet(bois,low){
     else col.push(k*(.88+.261*r()),k,k*(.61+.426*r()));
   }
   // Une nervure courbe décroît en épaisseur jusqu'à l'extrémité.
-  function brin(x,y,z,a,h,long,retombe,w,teinte,sec,n){
+  function brin(x,y,z,a,h,long,retombe,w,teinte,sec,n,axe=false){
     const c=Math.cos(a),s=Math.sin(a);
     for(let i=0;i<=n;i++){
       const t=i/n,f=t*(.34+.66*t),k=pos.length/3;
-      const rayon=w*(sec?.84+.16*t:.07+Math.sin(Math.PI*(.17+.83*t)));
+      const rayon=w*(axe?1.-.32*t:sec?.84+.16*t:.07+Math.sin(Math.PI*(.17+.83*t)));
       for(const q of [-1,1]){
         point(x+c*long*f-q*s*rayon,y+h*t-retombe*f,z+s*long*f+q*c*rayon,
           c+.23*s*q,.32+t,s-.23*c*q,teinte*(.49+.51*t),sec);
@@ -35,12 +35,12 @@ function bouquet(bois,low){
     for(let i=0;i<(low?13:24);i++){
       const a=i*2.39996,c=Math.cos(a),s=Math.sin(a);
       const longueur=.12+.653*r(),h=.72+.33*r()-.31*longueur,flexion=.33*longueur;
-      brin(0,-.116,0,a,h,longueur,flexion,.011,.351,true,3);
+      brin(0,-.116,0,a,h,longueur,flexion,.014,.351,true,5,true);
       for(let j=0;j<7;j++){
         const t=.39+j*.103,d=t*(.34+.66*t),y=h*t-flexion*d-.116;
         const teinte=(.42+.89*r())*(.63+.8*y);
         const dir=a+(j%2?1:-1)*(.46+r()*1.04);
-        brin(c*longueur*d,y,s*longueur*d,dir,.115+.106*r(),.122+.154*r(),.091+.144*r(),.027+.034*r(),teinte,false,2);
+        brin(c*longueur*d,y,s*longueur*d,dir,.115+.106*r(),.11+.136*r(),.091+.144*r(),.022+.027*r(),teinte,false,low?2:4);
       }
     }
   }else{
@@ -51,8 +51,21 @@ function bouquet(bois,low){
       brin(x,-.145,z,a,h,l,l*h*(.41+.686*r()),.017+.019*r(),.65+.74*r(),r()<.153,low?3:5);
       if(i%11===0){
         const y=.83+.176*r();
-        brin(x,-.145,z,a,y+.145,.116,0,.009,.73,false,2);
-        brin(x+Math.cos(a)*.116,y,z,a,.113,.029,0,.016,.613,true,2);
+        // Une tige en volume évite de voir l'épi seul sous un angle rasant.
+        // Les anneaux partagent les mêmes points, y compris au vent.
+        const n=low?3:5;
+        const debut=pos.length/3;
+        for(const [dy,d,ray] of [[-.19,0,.014],[.48,.054,.012],[y,.116,.01],
+          [y+.007,.118,.023],[y+.103,.144,.019],[y+.114,.147,.002]]){
+          const k=pos.length/3;
+          for(let j=0;j<n;j++){
+            const dx=Math.cos(tour*j/n),dz=Math.sin(tour*j/n);
+            point(x+Math.cos(a)*d+dx*ray,dy,z+Math.sin(a)*d+dz*ray,
+              dx,.22,dz,dy>y?.53:.74,dy>y);
+            const v=k+j,b=k+(j+1)%n;
+            if(k>debut)idx.push(v-n,v,b,b,b-n,v-n);
+          }
+        }
       }
     }
   }
@@ -104,6 +117,7 @@ export function ripisylve(data,group,water,low){
       (v<7.6&&v>0&&Math.abs(u+1.8)<13.7+.185*v)))return;
     const haut=bois?(grand?.82+3.26*r():.69+1.67*r()):.31+.83*r();
     const rad=bois?Math.min(2.42,haut*(.52+.613*r())):.216+.46*r();
+    if(distanceMur(u,v)<.36+rad*.87 || Math.hypot(u-16.34,v-14.5)<1.2+rad)return;
     if(data.surChemin(x,z,rad*1.21+.21)||data.surRoute(x,z)||data.inBuilding(x,z))return;
     const t=r(),angle=r()*tour;
     const color=new T.Color().setHSL(bois?.235+.064*t:.177+.087*t,.42+.222*r(),
@@ -151,7 +165,18 @@ export function ripisylve(data,group,water,low){
       const [x,z]=barrage.versMonde(u+(r()-.5)*2.1,v+(r()-.5)*4.91);
       const niveau=data.groundAt(x,z);
       if(niveau<barrage.aval+.02||data.niveauRiviere(x,z)!=null)continue;
-      semer(x,z,niveau-.15,v>14&&j<3,false);
+      semer(x,z,niveau-.15,v>18&&j<3,false);
+    }
+  }
+  // Chemin côté est, bois plus continu côté ouest. Garder la perspective
+  // sur la chute depuis le replat et les deux accès de la passerelle.
+  for(const [u,v,w,h] of [[24,11,4,4],[26,18,4,6],[24,27,6,9],[24,-11,6,6],
+    [18,-16,5,5],[-25,12,4,5],[-27,20,6,5],[-18,28,4,4],[-14,34,4,5]]){
+    for(let i=0;i<34;i++){
+      const [x,z]=barrage.versMonde(u+(2*r()-1)*w,v+(2*r()-1)*h);
+      if(data.niveauRiviere(x,z)!=null)continue;
+      const y=data.groundAt(x,z);
+      if(y>-.77)semer(x,z,y-.19,i%3!==0,i%5===1);
     }
   }
   for(const {bois,liste} of cellules.values()){

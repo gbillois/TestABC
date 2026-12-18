@@ -4,7 +4,7 @@
 import * as T from 'three';
 import {creerHeros} from './voyageurs/heros.js';
 import {vestiaire,tenueJoueur} from './vestiaire.js';
-import {deckAt} from './dock.js';
+import {appui} from './berge.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set(['bord', 'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire']);
@@ -33,7 +33,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   function hauteurPied(u,v) {
     const dx=Math.cos(lacet), dz=Math.sin(lacet);
     const x=c.x+dx*u+dz*v, z=c.z-dz*u+dx*v;
-    const sol=deckAt(x,z)??data.pontAt?.(x,z)??Math.max(.2,data.groundAt(x,z),data.surfaceAt(x,z)??-Infinity);
+    const sol=appui(data,x,z);
     const niveau=sol-H.groupe.position.y;
     // Sur une passerelle, ignorer le fond du bassin sous les lattes.
     return Math.abs(niveau)>.24?0:niveau;

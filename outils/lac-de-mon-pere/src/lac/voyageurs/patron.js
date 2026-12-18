@@ -26,6 +26,31 @@ export function patron() {
       indices.push(a+i,a+j,b+i,a+j,b+j,b+i);
     }
   }
+  // Recoudre un contour découpé dans une autre pièce (l'emmanchure).
+  // La couture partage à la fois ses sommets, ses poids et ses normales.
+  function coudre(contour,anneau){
+    for(let i=0;i<contour.length;i++){
+      const j=(i+1)%contour.length;
+      indices.push(contour[i],contour[j],anneau+i,contour[j],anneau+j,anneau+i);
+    }
+    // Arrondir le chemin de couture dans la pose de référence. Les
+    // deux anneaux suivants donnent la tangente de la tête de manche.
+    const n=contour.length;
+    for(let k=0;k<2;k++){
+      const ligne=contour.concat(Array.from({length:2*n},(_,i)=>anneau+i));
+      const avant=ligne.map(i=>pos.slice(3*i,3*i+3));
+      for(let j=0;j<ligne.length;j++){
+        const i=j%n;
+        const a=avant[j-i+(i+1)%n],b=avant[j-i+(i+n-1)%n];
+        const poids=j<n?.39:.18;
+        for(let l=0;l<3;l++){
+          const x=avant[j][l];
+          const tangente=j<n?x:.5*(avant[j-n][l]+pos[3*(ligne[j]+n)+l]);
+          pos[3*ligne[j]+l]=x+poids*((a[l]+b[l])*.5-x)+.32*(tangente-x);
+        }
+      }
+    }
+  }
   // Suite de sections, enroulée suivant l'axe croissant du membre.
   function serie(n,liste,evaluer,omettre,fond=false) {
     let debut;
@@ -86,7 +111,7 @@ export function patron() {
     g.setIndex(indices);g.computeVertexNormals();
     return g;
   }
-  return {point,serie,ovale,galon,finir};
+  return {point,serie,ovale,galon,finir,coudre};
 }
 
 export function textile(palette) {

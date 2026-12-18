@@ -32,9 +32,12 @@ export function visage(H,source,forme,profil) {
     const rayon=forme==='court'?-.152:forme==='plaque'?-.094:forme==='volume'?.103:0;
     const f=1+m*rayon;
     const z0=homme?.008:-.016;
-    points.setXYZ(i,(x-.002)*(f+joue*(.051+.048*menton))+.002,
+    // Rentrer sous le cou les triangles découpés au bas du modèle
+    // d'origine, pour qu'aucune pointe ne traverse la nuque.
+    const nuque=lerp(.72,1,smoothstep(y,cou+.003,cou+.023));
+    points.setXYZ(i,(x-.002)*(f+joue*(.051+.048*menton))*nuque+.002,
       (y-1.566)*(1+m*rayon*.63-joue*.038)+1.566,
-      (z-z0)*(1+m*rayon*.76)+z0+joue*.003);
+      (z-z0)*(1+m*rayon*.76)*nuque+z0+joue*.003);
     cheveux[i]=max(tempe,derriere*smoothstep(y,cou+.032,cou+.108),smoothstep(y,1.611,1.661));
   }
   g.setIndex(idx);g.setAttribute('position',points);

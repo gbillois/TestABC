@@ -329,15 +329,10 @@ export function createFleet(data,water) {
     const frame=camera.aspect>1.92?-.081*dist:0;
     camera.lookAt(s.x+Math.sin(a)*1.25,targetHeight+s.y*.31+frame,s.z-Math.cos(a)*1.25);
   }
-  function boarding(x,z,heading){
-    // L'invite locale correspond à la coque devant les pieds. La
-    // commande Naviguer, elle, permet toujours de choisir toute la flotte.
+  function boarding(x,z){
+    // On peut surveiller le lac ou longer le ponton en cherchant sa place.
+    // L'invite ne dépend que de la distance à la coque, jamais du regard.
     const plateau=deckAt(x,z)!=null;
-    const devant=p=>{
-      if(heading==null)return true;
-      const dx=p.x-x,dz=p.z-z;
-      return Math.sin(heading*deg)*dx-Math.cos(heading*deg)*dz>.59*Math.hypot(dx,dz);
-    };
     let proche=null,seuil=PAS_DEBARQUEMENT+.05;
     for(const e of entries)if(e.parked){
       const p=e.parked,d=Math.hypot(x-p.x,z-p.z);
@@ -346,7 +341,6 @@ export function createFleet(data,water) {
       // du débarquement, même si son centre est à plus de quatre mètres.
       if(plateau||data.pontAt?.(x,z)!=null) {
         if(p.reprise&&Math.hypot(x-p.reprise.x,z-p.reprise.z)>1.08)continue;
-        if(!devant(p))continue;
       }
       seuil=d;proche=e.spec;
     }
@@ -358,19 +352,19 @@ export function createFleet(data,water) {
     if(!plateau)return null;
     const [a,b]=pier.local(x,z);
     // Amarrés perpendiculairement, tableau arrière à b=-1,47 m.
-    // Côté large seulement, au droit du tableau. Les intervalles,
-    // le retour du ponton et toute la rampe restent libres.
-    if(b>=-.952 && b<=.18 && a>0 && a<26) {
+    // Le milieu de l'allée (b=0) et la demi-largeur côté eau sont
+    // accessibles. La marge de 38 cm permet de dévier en marchant.
+    // La rampe commence à b=.946, au-delà de la zone d'embarquement.
+    if(b>=-.952 && b<=.38 && a>0 && a<26) {
       for(const e of entries){
         if(e.parked||e.spec.slot==null)continue;
         const ecart=Math.abs(a-e.spec.slot);
-        if(ecart>Math.max(.54,e.spec.beam*.5+.09))continue;
-        if(devant(e.loc))return {id:e.spec.id,south:false};
+        if(ecart<=Math.max(.69,e.spec.beam*.5+.22))return {id:e.spec.id,south:false};
       }
     }
     const [u,v]=south.local(x,z);
     const rouge=entries.find(e=>e.spec.south&&!e.parked);
-    if(rouge&&v>=.83&&v<=1.81&&Math.abs(u-6.72)<=rouge.spec.beam*.5+.13&&devant(rouge.loc))
+    if(rouge&&u>=6.52&&v>=-.28&&v<=1.811&&Math.abs(u-6.72)<=rouge.spec.beam*.5+.44)
       return {id:rouge.spec.id,south:true};
     return null;
   }

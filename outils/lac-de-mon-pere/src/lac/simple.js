@@ -3,6 +3,7 @@
 // boutons pour barrer et rentrer. L'interface détaillée reste disponible (panneau en haut à gauche).
 import {vessels,PAS_DEBARQUEMENT} from './fleet.js';
 import {pier, berth, deckAt} from './dock.js';
+import {auSec} from './berge.js';
 import {accesClub, accesPonton} from './chemin.js';
 import {portillon} from './impasse.js';
 
@@ -504,7 +505,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     for (let r = 1; r <= PAS_DEBARQUEMENT+1e-6; r += .4) for (let k = 0; k < 24; k++) {
       const a = k / 24 * Math.PI * 2, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
       if (deckAt(x, z) != null || data?.pontAt?.(x, z) != null) return {x, z};
-      if (lou && data && data.heightAt(x, z) > .08 && !data.inBuilding?.(x, z)) return {x, z};
+      if (lou && data && auSec(data,x,z) && !data.inBuilding?.(x, z)) return {x, z};
     }
     return null;
   }

@@ -96,14 +96,16 @@ function embarquement({positions,approches}) {
   }
   const verifies=[];
   for(const p of positions){
-    if(affiche({...p,heading:p.heading+180}))throw Error('Invitation de dos '+p.id);
-    if(!affiche(p)||bouton.hidden||instruments.selected!==p.id)throw Error('Place non reconnue '+p.id);
-    // Changer de direction juste avant le clic. Le bouton affiché à
-    // l'image précédente ne doit plus autoriser le départ.
-    controls.state.heading+=180;
+    for(const lieu of [p,...p.cotes])for(let i=0;i<8;i++){
+      if(!affiche({...lieu,heading:p.heading+i*45})||bouton.hidden||instruments.selected!==p.id)
+        throw Error('Place non reconnue '+p.id+' azimut '+i*45);
+    }
+    // Simuler un pas qui éloigne le joueur juste avant le clic.
+    Object.assign(controls.state,approches[0]);
     bouton.click();
     if(boat.current)throw Error('Embarquement périmé '+p.id);
     affiche(p);
+    controls.state.heading+=180;
     if(verifies.length%2)bouton.click();
     else window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE'}));
     if(boat.current?.id!==p.id)throw Error('Mauvais bateau '+p.id);
@@ -112,6 +114,49 @@ function embarquement({positions,approches}) {
     if(!affiche(retour)||instruments.selected!==p.id)throw Error('Coque perdue au retour '+p.id);
   }
   return {verifies,approches:approches.length};
+}
+
+function contourDuLac(dalle){
+  const {data:d,controls:c,camera}=window.lac,s=c.state;
+  const r=d.lacEtBras.outline;
+  let eprouves=0,galets=0,limite=Infinity,visites=0;
+  // Partir du côté sec de chaque tronçon, puis courir normalement et
+  // en biais vers l'eau. Ne retenir que les sections dégagées.
+  for(let i=0;i<r.length;i++){
+    const [x,z]=r[i],[a,b]=r[(i+1)%r.length];
+    const l=Math.hypot(a-x,b-z);
+    if(l<1||x>759)continue;
+    for(let j=.5;j<l;j+=8){
+      const u=x+(a-x)*j/l,v=z+(b-z)*j/l;
+      const sens=d.heightAt(u+3*(b-z)/l,v-3*(a-x)/l)<0?1:-1;
+      const dx=sens*(b-z)/l,dz=sens*(x-a)/l;
+      const px=u-3*dx,pz=v-3*dz;
+      if(d.solPieton(px,pz)<.14||d.inBuilding(px,pz)||d.niveauRiviere(px,pz)!=null||
+        d.solPieton(u+3*dx,v+3*dz)>-.055)continue;
+      const cap=Math.atan2(dx,-dz)*180/Math.PI;
+      c.go({mode:'pied',x:px,z:pz,heading:cap,pitch:0});
+      for(let k=0;k<8;k++){
+        const devers=(i%3-1)*.177;
+        c.avancer(dx*.86-devers*dz,dz*.86+devers*dx);
+        if(Math.hypot(s.x+648,s.z+358)<30||Math.hypot(s.x+557,s.z-252)<18||d.pontAt(s.x,s.z)!=null)break;
+        const sol=d.solPieton(s.x,s.z);
+        if(d.rive(s.x,s.z)<3&&d.surfaceAt(s.x,s.z)<.01){
+          visites++;
+          if(sol<.037)throw Error('Marche sur l’eau '+[s.x,s.z,sol]);
+          if(sol<.12){
+            limite=Math.min(limite,sol);
+            c.update(0);
+            if(Math.abs(camera.position.y-s.eye-sol)>.002)throw Error('Appui flottant sur la grève');
+          }
+        }
+      }
+      if(x< -630&&z> -394&&z< -150)galets++;
+      eprouves++;
+    }
+  }
+  for(const [x,z,h] of dalle)if(d.solPieton(x,z)>=h-.005)
+    throw Error('Relief traversant le béton de la passerelle '+[x,z]);
+  return {eprouves,galets,visites,limite,tablier:dalle.length};
 }
 
 (async()=>{
@@ -130,15 +175,22 @@ function embarquement({positions,approches}) {
     const bilan=await p.evaluate(marcher);
     console.log(JSON.stringify(bilan,null,2));
     const {pier,south,berth}=await import('../src/lac/dock.js');
+    const {barrage}=await import('../src/lac/hydrologie.js');
+    const dalle=[];
+    for(let i=-159;i<=159;i++)for(let j=-7;j<=7;j++)
+      dalle.push([...barrage.versMonde(.1*i,.1*j),barrage.tablier]);
+    const rives=await p.evaluate(contourDuLac,dalle);
+    console.log(rives);
+    assert.ok(rives.eprouves>185&&rives.galets>5&&rives.limite<.09);
     const positions=await p.evaluate(()=>lac.boat.entries.filter(e=>!e.shore).map(e=>e.spec));
     const approches=[];
-    for(let b=.24;b<=10;b+=.06)approches.push({...pier.at(berth,b),heading:pier.heading-90});
-    for(let a=0;a<26;a+=.08)approches.push({...pier.at(a,-.42),heading:pier.heading});
+    for(let b=.46;b<=10;b+=.06)approches.push({...pier.at(berth,b),heading:pier.heading-90});
+    for(let a=0;a<26;a+=.08)approches.push({...pier.at(a,.69),heading:pier.heading});
     for(const a of [1.2,5.4,10,13.4,16.45,20.5,24.4])approches.push({...pier.at(a,-.55),heading:pier.heading-90});
     for(let a=0;a<6.45;a+=.08)approches.push({...south.at(a,0),heading:south.heading+90});
     console.log(await p.evaluate(embarquement,{approches,positions:positions.map(v=>v.south?
-      {...south.at(7.10,1.27),id:v.id,heading:south.heading+90}:
-      {...pier.at(v.slot,-.31),id:v.id,heading:pier.heading-90})}));
+      {...south.at(7.45,0),cotes:[south.at(7.10,1.27),south.at(7.6,.42)],id:v.id,heading:south.heading+90}:
+      {...pier.at(v.slot,0),cotes:[pier.at(v.slot,-.74),pier.at(v.slot+.32,.26)],id:v.id,heading:pier.heading-90})}));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
     assert.ok(bilan.base>0&&bilan.arbres>6000&&bilan.rate===0,'Franchissement des arbres');
     assert.ok(bilan.tests.length===7&&bilan.tests.every(r=>!r.rate),'Franchissement des râteliers');

@@ -27,7 +27,7 @@ const coupes={
 export const modeles=Object.keys(coupes);
 export function confection(H,modele,corpulence=1,flottaison=false) {
   const {P,J}=H;
-  const {point,serie,ovale,galon,finir}=patron();
+  const {point,serie,ovale,galon,finir,coudre}=patron();
   const homme=H.nom==='aventurier', coupe=coupes[modele];
   const {sport,manche,short,col,zip,sac,capuche,panneau,plage}=coupe;
   const maillot=modele==='nage', bain=modele==='bain';
@@ -71,7 +71,7 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
       [yEpaule+.01,.873,.086,-.018],[yCol+.002,.601,.073,-.015],
       [yCol+.012,.068/largeur,.066,-.012],[yCol+.027,.053/largeur,.054,-.009]);
   }
-  const fermeture=[];
+  const fermeture=[],buste=[];
   serie(28,haut,([y,large,r,z],s,c,a,j)=>{
     const aisselle=smoothstep(y,yEpaule-.118,yEpaule+.012);
     const bord=smoothstep(y,yEpaule-.035,yCol+.01);
@@ -80,11 +80,15 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
     const plis=pli*(sin(y*80+2*a)*.53+sin(y*58-3*a)*.55+sin(11*a+y*14))*(1-bord);
     const volume=lerp(k,1,bord)+plis;
     const devant=max(c,0);
-    const x=.003+s*large*largeur*(1-creux)*lerp(volume,1,aisselle*.84);
-    const yy=y-bord*devant*devant*(degage?.023:col||capuche?.012:.049)+.003*cos(3*a)*(1-bord);
+    const epaule=smoothstep(y,yEpaule-.16,yEpaule-.016)*smoothstep(abs(s),.52,.917);
+    const x=.003+s*large*largeur*(1-creux)*lerp(volume,1,aisselle*.84)*(1-.169*epaule);
+    const yy=y-bord*devant*devant*(degage?.023:col||capuche?.012:.049)+.003*cos(3*a)*(1-bord)-.002*epaule;
     const poitrine=homme?0:.027*smoothstep(y,yEpaule-.21,yEpaule-.105)*(1-smoothstep(y,yEpaule-.09,yEpaule+.017));
-    const zz=z+c*(r*volume+devant*poitrine);
-    const ancre=dos(y);
+    // Élargir la découpe vers le haut du dos et le pectoral pour
+    // répartir la rotation du bras sans pincer la couture latérale.
+    const raccord=smoothstep(y,yEpaule-.18,yEpaule-.07)*(1-smoothstep(y,yEpaule,yCol+.01));
+    const zz=z+c*(r*volume+devant*poitrine)+.026*sin(2.74*c)*raccord*abs(s);
+    const ancre=epaule>0?[J.Spine2,s>0?J.LeftShoulder:J.RightShoulder,.54*epaule]:dos(y);
     let fil=bain?PEAU:maillot?BAS:HAUT;
     if(maillot&&abs(s)>.838)fil=PAN;
     if(bain&&y<=yBas+.012)fil=ACCENT;
@@ -95,11 +99,11 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
       if(y>yCol+.006)fil=PEAU;
       else if(y>yCol||abs(s)>.965&&y>yEpaule-.131)fil=ACCENT;
     }
-    point(x,yy,zz,fil,ancre,(y<=yBas?.69:1)+plis*2.85-.108*abs(s)**6);
+    buste.push(point(x,yy,zz,fil,ancre,(y<=yBas?.69:1)+plis*2.85-.108*abs(s)**6));
     if(!j)fermeture.push([x,yy,zz+.002,ancre]);
-  });
+  },(ligne,j)=>ligne>10&&ligne<=15&&((j>=5&&j<9)||(j>=19&&j<23)));
   const colHaut=yCol+(capuche?.046:col?.032:.019);
-  if(!degage)serie(28,[[yCol+.002,.084],[yCol+.016,.081],[colHaut,.073],[colHaut+.003,.061],[yCol-.024,.05]],
+  if(!degage)serie(28,[[yCol-.026,.078],[yCol+.002,.084],[yCol+.016,.081],[colHaut,.073],[colHaut+.003,.061],[yCol-.024,.05]],
     ([y,r],s,c)=>point(.003+s*r,y-max(c,0)**2*(col||capuche?.012:.049),-.016+c*r*.94,
       col?PAN:HAUT,J.Spine2,y<colHaut?.82:1.08));
   if(zip||col){
@@ -198,31 +202,42 @@ export function confection(H,modele,corpulence=1,flottaison=false) {
       const u=t<1?a:b,v=t<1?b:c,f=t<1?t:t-1;
       return [lerp(P[u].x,P[v].x,f),lerp(P[u].y,P[v].y,f),lerp(P[u].z,P[v].z,f)];
     }
-    // Le deltoïde se prolonge dans la manche. Les sommets extérieurs
-    // suivent le bras, le dessous se raccorde à la clavicule.
-    function manchette(rows,fil,plisse=false) {
-      serie(14,rows,([t,r,clair=1],st,ct,a)=>{
+    // Partir du sommet du trapèze, longer le grand pectoral, passer
+    // sous l'aisselle et revenir par l'omoplate. Les deux pièces restent
+    // soudées pendant toute la rotation de la clavicule et de l'humérus.
+    const contour=[];
+    const bord=(i,j)=>contour.push(buste[i*28+(s===1?7:21)-j]);
+    for(let j=0;j<2;j++)bord(15,j);
+    for(let i=15;i>10;i--)bord(i,2);
+    for(let j=2;j> -2;j--)bord(10,j);
+    for(let i=10;i<15;i++)bord(i,-2);
+    for(let j=-2;j<0;j++)bord(15,j);
+    function manchette(rows,fil,plisse=false,raccorder=false) {
+      let debut;
+      serie(contour.length,rows,([t,r,clair=1],st,ct,a)=>{
         const [x,y,z]=axe(bras,coude,main,t);
-        const epaule=(.54+.385*smoothstep(ct,-.6,.38))*(.84+.16*smoothstep(t,-.17,.03));
-        const attache=t<.24?[os('Shoulder'),bras,lerp(epaule,1,smoothstep(t,.012,.24))]:
+        const rotation=smoothstep(t,-.114,.254);
+        const attache=t<.25?[os('Shoulder'),bras,rotation]:
           t>1.8?[coude,main,smoothstep(t,1.84,2.1)]:[bras,coude,smoothstep(t,.79,1.21)];
         const replis=plisse?pli*(sin(4.5*a-22*t)+.68*sin(7*a+8*t))*.89:0;
         const rayon=r*(1+replis)*(1+(gabarit-1)*.62)*(homme?1:.856);
         const teinte=fil===HAUT&&panneau&&t<.29?PAN:fil;
-        const raccord=1-smoothstep(t,.012,.34);
-        point(x,y+ct*rayon-.011*raccord,z+s*st*rayon*.99+.014*raccord,teinte,attache,clair+replis*3);
+        const raccord=1-smoothstep(t,-.012,.36);
+        const i=point(x,y+ct*rayon-(.016+.011*max(0,ct))*raccord,z+s*st*rayon*(.99+.06*raccord)+.015*raccord,teinte,attache,clair+replis*3);
+        if(debut==null)debut=i;
       });
+      if(raccorder)coudre(contour,debut);
     }
-    const brasNu=[[-.145,.009],[-.109,.041],[-.037,.061],[.066,.067],[.16,.068],[.31,.064],[.54,.059],[.73,.049],[.91,.046],
+    const brasNu=[[-.151,.074],[-.067,.076],[.032,.073],[.16,.068],[.31,.064],[.54,.059],[.73,.049],[.91,.046],
       [1,.045],[1.08,.044],[1.21,.049],[1.39,.047],[1.65,.039],[1.91,.032],[2,.032],[2.19,.028]];
-    if(manche<1)manchette(brasNu.filter(([t])=>!manche||t>manche-.18),PEAU);
+    if(manche<1)manchette(brasNu.filter(([t])=>!manche||t>manche-.18),PEAU,false,!manche);
     if(manche) {
-      const lignes=[[-.162,.007],[-.107,.046],[-.041,.066],[.035,.076],[.133,.079],[.289,.073],[.492,.071],
+      const lignes=[[-.161,.082],[-.069,.085],[.035,.082],[.133,.079],[.213,.076],[.289,.073],[.492,.071],
         [.701,.065],[.87,.063],[.936,.058],[1,.062],[1.064,.06],[1.173,.063],[1.34,.059],
         [1.451,.054],[1.62,.054],[1.68,.049],[1.795,.051],[1.855,.05]];
       const r=manche<1?(velo?.061:.073):.043;
       manchette([...lignes.filter(([t])=>t<manche-.107),[manche-.094,r*1.046],
-        [manche-.071,r,.82],[manche-.016,r*1.02],[manche,r*.99,.88],[manche+.002,r*.63,.49]],HAUT,true);
+        [manche-.071,r,.82],[manche-.016,r*1.02],[manche,r*.99,.88],[manche+.002,r*.63,.49]],HAUT,true,true);
       if(manche>1) manchette([[manche-.043,.032],[2,.032],[2.19,.028]],PEAU);
       if(velo||modele==='maillot')manchette([[manche-.092,r*1.07],[manche-.067,r*1.042]],ACCENT);
     }

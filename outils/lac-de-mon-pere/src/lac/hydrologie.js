@@ -61,8 +61,42 @@ function seuil(points, x, z) {
   if(i<0) throw Error('Raccord du barrage à vérifier dans la BD TOPO');
   return [...points.slice(0,i+1),ouest,est,...points.slice(i+2)];
 }
+// Couronnements relevés sur la BD ORTHO à 20 cm. Abscisse aval, centres
+// des murs ouest/est et cote de leur tête, en mètres. Les cotes sont
+// interpolées à partir des profils LiDAR, notamment dans les ombres.
+export const bajoyers=[
+  [1.73,10.96,-14.56,1.42],[3.32,11.44,-14.81,1.19],
+  [6.8,11.52,-14.78,.76],[10.5,11.53,-14.64,.42],
+  [13,11.47,-14.54,.21],[15,11.31,-14.28,.07],
+  [20,10.65,-13.12,-.33],[25,9.47,-11.72,-.61],
+  [30,8.06,-9.81,-.83],[35,6.74,-8.07,-.93],
+  [38,6.17,-7.35,-.96],[41.4,5.91,-6.61,-.98],
+  [44,5.83,-6.41,-1.01],[46.65,5.86,-6.36,-1.05]
+];
+export function distanceMur(u,v) {
+  if(v<1.73||v>46.65)return Infinity;
+  const c=u>-1.8?1:2;
+  for(let i=1;i<bajoyers.length;i++){
+    const a=bajoyers[i-1],b=bajoyers[i];
+    if(v>b[0])continue;
+    return Math.abs(u-a[c]-(b[c]-a[c])*(v-a[0])/(b[0]-a[0]));
+  }
+  return Infinity;
+}
+function canal(){
+  const points=seuil(BIEF_AVAL,1018.3,192.7);
+  // La BD TOPO simplifie le canal en trois segments. L'eau passe sous
+  // le parement jusqu'au milieu de chaque mur, puis retrouve ses rives.
+  const i=points.indexOf(ouest);
+  let a=i,b=i+1;
+  while(a>0 && barrage.v(...points[a-1])<47)a--;
+  while(b+1<points.length && barrage.v(...points[b+1])<47)b++;
+  if(!a||b===points.length-1)throw Error('Extrémités du canal du Durgeon absentes');
+  const rive=c=>bajoyers.map(l=>barrage.versMonde(l[c],l[0]));
+  return [...points.slice(0,a),...rive(1).reverse(),ouest,est,...rive(2),...points.slice(b+1)];
+}
 export const biefs = [
-  {points:seuil(BIEF_AVAL,1018.3,192.7), niveau:aval, nom:'Durgeon'},
+  {points:canal(), niveau:aval, nom:'Durgeon'},
   {points:seuil(BIEF_AMONT,1020.6,198.6), niveau:()=>barrage.amont, nom:'amont', haut:true},
   {points:PETIT_BASSIN, niveau:()=>-.025, nom:'bassin', haut:true},
   {axe:LIAISON_OUEST, niveau:x=>.005-.03*transition(x,1008.48,1012.8), nom:'liaison-ouest', haut:true, bouts:[BRAS_EST,PETIT_BASSIN]},
@@ -221,24 +255,31 @@ function beds(g) {
   // Les deux culées rejoignent le chemin à hauteur du tablier.
   for (let j=0; j<g.h; j++) {
     const z=g.z0+(j+.5)*g.cell;
-    if (Math.abs(z-cz)>18) continue;
+    if (Math.abs(z-cz)>53) continue;
     for (let i=0; i<g.w; i++) {
       const x=g.x0+(i+.5)*g.cell;
-      if (Math.abs(x-cx)>24) continue;
+      if (Math.abs(x-cx)>45) continue;
       const u=barrage.u(x,z), v=barrage.v(x,z), k=j*g.w+i;
       if (u>-14.45 && u<10.85 && v>-3.5 && v<4) g.y[k]=Math.min(g.y[k],barrage.aval-.45);
       if(g.influence&&Math.abs(v)<6 && Math.abs(u)<16)g.influence[k]=1;
       const d=Math.hypot(u-(u<0?-16:15),v);
       if(d<5 && (u<-14.3 || u>11)) g.y[k]+= (barrage.tablier-.04-g.y[k])*Math.min(1,(5-d)*.37);
-      // Pied de la chute. La limite des deux MNT laissait deux triangles
-      // d'herbe verticaux devant les bajoyers. Le pied du talus prolonge
-      // la maçonnerie, pente raccordée au relevé des deux rives en aval.
-      const cote=Math.abs(u+1.8)-12.45;
-      if(v>1.3 && v<11 && cote>-1.6 && cote<6){
-        const kRive=transition(v,1.3,3.8)*(1-transition(v,6,11))*(1-transition(cote,3,6));
-        const talus=barrage.aval+Math.max(-.51,Math.min(3.55,.09+cote*.94+.08*Math.sin(v*.87)));
-        g.y[k]+=(talus-g.y[k])*kRive;
-        if(g.influence)g.influence[k]=Math.max(g.influence[k],kRive);
+      if(v>=1.73 && v<48){
+        const c=u>-1.8?1:2;
+        const b=bajoyers.findIndex(p=>p[0]>=v);
+        const i=b<0?bajoyers.length-1:Math.max(1,b);
+        const l=bajoyers[i-1],r=bajoyers[i],t=Math.min(1,(v-l[0])/(r[0]-l[0]));
+        const cote=(u-l[c]-t*(r[c]-l[c]))*(c===1?1:-1);
+        if(cote< -1.6||cote>5)continue;
+        // L'ouvrage retient le talus. La pente immergée reste derrière
+        // le parement même lorsque les triangles du sol coupent en biais.
+        const coeur=l[3]+t*(r[3]-l[3])-.18;
+        const haut=coeur+Math.max(0,cote-.8)*.26;
+        const fond=barrage.aval-.57;
+        const talus=fond+(haut-fond)*transition(cote,.08,.84);
+        const poids=(1-transition(v,46,48))*(1-transition(cote,1.15,4.6));
+        g.y[k]+=(talus-g.y[k])*poids;
+        if(g.influence)g.influence[k]=Math.max(g.influence[k],poids);
       }
     }
   }
@@ -286,6 +327,20 @@ export function creuserRives(g,donnees,sample) {
     const base=sample(g,x,z,true);
     const grain=.026*Math.sin(2.31*x+3.45*z)+.016*Math.cos(4*x-1.42*z)+.036*Math.sin(x*1.93-z*1.03);
     y[k]=base+a*(y[k]-base+grain);
+    // L'ajout du grain du sol après le nivellement faisait ressortir
+    // des triangles aux deux bouts. Garder la sous-face de la dalle
+    // en prise sur un palier régulier, raccordé à l'allée en pente douce.
+    if(Math.abs(x-cx)<21 && Math.abs(z-cz)<12){
+      const u=barrage.u(x,z),v=barrage.v(x,z);
+      if(Math.abs(u)<16.52&&Math.abs(v)<1.53)y[k]=Math.min(y[k],barrage.tablier-.043);
+      const d=Math.hypot(Math.abs(u)-16,v);
+      if(d<3 && (u<-14.68 || u>11.26)){
+        const kPalier=1-transition(d,1.55,3);
+        y[k]+=(barrage.tablier-.034-y[k])*kPalier;
+        fin.influence[k]=Math.max(a,kPalier);
+        continue;
+      }
+    }
     fin.influence[k]=a;
   }
   for(let j=0;j<h;j+=4)for(let i=0;i<w;i+=4){
