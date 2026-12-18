@@ -186,7 +186,9 @@ export function clubAccess(B,group,data,tools) {   // (B est réaffecté plus ba
     const red = i>5 && i<10, height = red ? 1.73 : 1.17+.28*rnd();
     B.blob(x,h(x,z)+height,z,1.49,height,1.54,C(red ? 0x69223a : 0x394d29),rnd);
   }
-  for(const [x,z,r,hei] of [[-694,-326,2.25,1.5],[-720,-283.6,2.1,1.35],[-715,-280,2.3,1.6],[-692,-332,1.7,1.25],[-704,-337,2.4,1.5],[-706,-336,1.75,1.5]]){
+  // Le massif s'arrête sur l'îlot. L'ancien semis débordait de deux
+  // mètres sur le chemin entre le portail et le parc des camping-cars.
+  for(const [x,z,r,hei] of [[-694,-326,2.25,1.5],[-726.7,-283.13,1.07,1.63],[-692,-332,1.7,1.25],[-704,-337,2.4,1.5],[-706,-336,1.75,1.5]]){
     for(let i=0;i<12;i++){
       const a=2.4*i,u=x+Math.sin(a)*r*rnd(),v=z+Math.cos(a)*r*rnd();
       B.blob(u,h(u,v)+hei*.39,v,.47+rnd()*.6,hei*(.23+.46*rnd()),.76,spruce.clone().multiplyScalar(.64+.93*rnd()),rnd);

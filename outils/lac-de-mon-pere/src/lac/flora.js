@@ -11,6 +11,7 @@
 //    Hors de la pelouse tondue de la base de loisirs.
 // Calendrier de floraison : périodes habituelles de ces espèces (À vérifier sur place).
 import * as T from 'three';
+import {butomes} from './props/butomes.js';
 
 function rng(seed) {
   let a = (seed * 2654435761) >>> 0 || 1;
@@ -66,15 +67,9 @@ function atlas() {
     const r = rng(t * 17 + row * 5 + 3), ox = t * CW, oy = row * CH, flower = row === 0;
     const bx = ox + CW / 2, by = oy + CH - 2, gr = () => greens[Math.floor(r() * greens.length)];
     const name = PLANTS[t].name;
-    if (name === 'butome') {
-      for (let k = 0; k < 11; k++) { const a = (r() - .5) * .5; blade(bx + (r() - .5) * 16, by, bx + Math.sin(a) * 120, by - 150 - r() * 70, 2.2, gr(), (r() - .5) * 20); }
-      if (flower) for (let s = 0; s < 3; s++) {
-        const tx = bx + (r() - .5) * 50, ty = oy + 18 + r() * 25;
-        stroke([[bx + (r() - .5) * 6, by], [tx, ty]], 2, '#4a6a2a');
-        for (let k = 0; k < 14; k++) { const a = -Math.PI / 2 + (r() - .5) * 2.6, l = 10 + r() * 14, fx = tx + Math.cos(a) * l, fy = ty + Math.sin(a) * l * .8;
-          stroke([[tx, ty], [fx, fy]], 1, '#5a7a3a'); star(fx, fy, 4.5, 3, r() < .5 ? '#e7a6bf' : '#d88aa8', '#8a2a4a'); }
-      }
-    } else if (name === 'salicaire' || name === 'reine-des-prés') {
+    // Le premier type est désormais modélisé en trois dimensions.
+    if (!t) continue;
+    if (name === 'salicaire' || name === 'reine-des-prés') {
       const n = 4 + Math.floor(r() * 3);
       for (let s = 0; s < n; s++) {
         const x0 = bx + (r() - .5) * 30, top = oy + 15 + r() * 40, x1 = x0 + (r() - .5) * 30;
@@ -210,11 +205,11 @@ function crossGeometry() {
   return g;
 }
 
-export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
+export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} = {}) {
   const group = new T.Group();
   group.name = 'flore';
   const r = rng(1992);
-  const lake = data.meta.lake;
+  const lake = data.lacEtBras || data.meta.lake;
   const H = (x, z) => data.heightAt(x, z);
   const isWater = (x, z) => H(x, z) < -.15;
   const pois = data.meta.pois || {};
@@ -246,9 +241,10 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
     data.surRoute?.(x, z) || data.niveauRiviere(x,z)!=null || data.inBuilding?.(x,z);
   const plant = (type, x, z, s = 1) => {
     x=Math.fround(x); z=Math.fround(z);
-    if (sansPlantes(x, z) || (type !== 0 && surChemin(x, z))) return;
-    const P = PLANTS[type], y = Math.max(H(x, z), type === 0 ? 0 : -10);
-    inst.push([x, type === 0 ? Math.max(y, -.6) : y, z, r() * TAU, type, P.h * s * (.75 + .5 * r()), P.w * s * (.8 + .4 * r()), r()]);
+    if (sansPlantes(x, z) || surChemin(x,z))return;
+    const P = PLANTS[type], y = data.groundAt(x,z);
+    if(y<.046)return;
+    inst.push([x, y-.023, z, r() * TAU, type, P.h * s * (.75 + .5 * r()), P.w * s * (.8 + .4 * r()), r()]);
   };
   // points le long d'une ligne, tous les pas mètres, avec la normale
   function along(line, step, cb) {
@@ -260,17 +256,6 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
     }
   }
   const rings = [lake.outline, ...(lake.islands || [])].map(r0 => [...r0, r0[0]]);
-
-  // Butome : quelques touffes sur les bords peu profonds (eau de 10 à 60 cm)
-  const butome = [];
-  for (const ring of rings) along(ring, 6, (x, z, nx, nz) => {
-    for (const sgn of [1, -1]) { const d = 1 + r() * 2, px = x + nx * d * sgn, pz = z + nz * d * sgn, h = H(px, pz);
-      if (h < -.1 && h > -.6) butome.push([px, pz]); }
-  });
-  for (let k = 0; k < (low ? 8 : 16) && butome.length; k++) {
-    const [x, z] = butome[Math.floor(r() * butome.length)];
-    for (let j = 0; j < 8 + r() * 8; j++) plant(0, x + (r() - .5) * 2.5, z + (r() - .5) * 2.5);
-  }
 
   // Mégaphorbiaies : lisière des berges boisées (ripisylve) et bords du Durgeon, par taches
   const mega = (x, z) => {
@@ -341,6 +326,8 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
   }
   const fixed = mesh(inst.length);
   fixed.fill(inst);
+  const stations=butomes(data,roseaux,sansPlantes,rng(19377),low,uniforms);
+  group.add(stations);
 
   // Fleurs des prairies de fauche : générées autour de l'observateur, par cases de 5 m, toujours les mêmes à un endroit.
   const MAXM = low ? 2500 : 7000, CELL = 5, RAD = 70;
@@ -369,7 +356,9 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
         const t = cr() < .65 ? dom : 5 + Math.floor(cr() * 5);
         const x = Math.fround(cx + (cr() - .5) * CELL), z = Math.fround(cz + (cr() - .5) * CELL), P = PLANTS[t];
         if (sansPlantes(x, z) || surChemin(x, z)) continue;
-        list.push([x, H(x, z), z, cr() * TAU, t, P.h * (.7 + .5 * cr()), P.w * (.8 + .4 * cr()), cr()]);
+        const y=data.groundAt(x,z);
+        if(y<.055) continue;
+        list.push([x, y-.015, z, cr() * TAU, t, P.h * (.7 + .5 * cr()), P.w * (.8 + .4 * cr()), cr()]);
       }
     }
     meadow.fill(list);
@@ -394,5 +383,5 @@ export async function createFlora(data, {low, shoreAt, orthoColor} = {}) {
     if (state.windSpeed != null) uniforms.wind.value = Math.min(2, state.windSpeed / 5);
     if (env) { uniforms.sunDir.value.copy(env.sunDir); uniforms.sunColor.value.copy(env.sunColor); uniforms.skyLight.value.copy(env.skyLight); }
   }
-  return {group, update, count: inst.length};
+  return {group, update, count: inst.length+stations.geometry.instanceCount};
 }

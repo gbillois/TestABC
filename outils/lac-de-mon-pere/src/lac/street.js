@@ -35,7 +35,10 @@ import {aggregate, pavementGLSL} from './surfaces.js';
 // pat : 0 uni, 1 enrobé, 2 tuiles, 3 enduit, 4 bois, 5 panneau solaire, 6 vitre, 7 béton / granit,
 // 8 brique, 9 feuillage taillé, 10 marquage routier (peinture usée), 11 bardage métallique nervuré.
 class Builder {
-  constructor() { this.shrubs = []; this.pos = []; this.nrm = []; this.col = []; this.pat = []; this.uv = []; }
+  constructor(data) {
+    this.data=data;
+    this.shrubs = []; this.pos = []; this.nrm = []; this.col = []; this.pat = []; this.uv = [];
+  }
   tri(a, b, c, color, pat, ua, ub, uc, normals) {
     const e1 = new T.Vector3().subVectors(b, a), e2 = new T.Vector3().subVectors(c, a);
     const n0 = e1.cross(e2).normalize();
@@ -68,7 +71,18 @@ class Builder {
   }
   // ellipsoïde bosselé (haies, arbustes, plantes)
   blob(x, y, z, rx, ry, rz, color, rnd, pat = 9, detail = 1) {
+    let minimum=-.35;
     if (pat === 9) {
+      // Même dégagement pour la masse opaque et les feuilles en relief.
+      // Un centre hors du chemin ne suffit pas pour une haie de 2 m.
+      const sol=this.data.groundAt(x,z);
+      if(y-.7*ry-sol<2.6){
+        const libre=this.data.bordChemin(x,z).distance-.13;
+        const taille=Math.min(1,libre/(1.31*Math.max(rx,rz)));
+        if(taille<.34)return;
+        rx*=taille; rz*=taille;
+      }
+      if(y-ry<sol+.16)minimum=-.98;
       this.shrubs.push({x,y,z,rx,ry,rz,color});
       rx *= .91; ry *= .91; rz *= .91;
     }
@@ -78,7 +92,7 @@ class Builder {
     for (let i = 0; i < a.count; i++) {
       const key = `${a.getX(i).toFixed(3)},${a.getY(i).toFixed(3)},${a.getZ(i).toFixed(3)}`;
       if (!bump.has(key)) bump.set(key, .9 + .2 * rnd());
-      const k = bump.get(key), ay = Math.max(a.getY(i), -.35);
+      const k = bump.get(key), ay = Math.max(a.getY(i), minimum);
       v.push(new T.Vector3(x + a.getX(i) * rx * k, y + ay * ry * k, z + a.getZ(i) * rz * k));
       // normale lisse de l'ellipsoïde (pas de facettes)
       nn.push(new T.Vector3(a.getX(i) / rx, Math.max(ay, 0) / ry + .15 / ry, a.getZ(i) / rz).normalize());
@@ -91,6 +105,9 @@ class Builder {
   }
   // touffe de graminées : lames fines en éventail, pointes arquées
   tuft(x, y, z, h, r, color, rnd, n = 26) {
+    const libre=this.data.bordChemin(x,z).distance-.07;
+    if(libre<.11)return;
+    r=Math.min(r,libre);h=Math.min(h,libre/.94);
     for (let k = 0; k < n; k++) {
       const a = rnd() * Math.PI * 2, lean = .25 + .6 * rnd(), hh = h * (.6 + .5 * rnd()), w = .008 + .008 * rnd();
       const dx = Math.cos(a), dz = Math.sin(a);
@@ -671,7 +688,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   group.name = 'avenue';
   let seed = 4242;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const B = new Builder();
+  const B = new Builder(data);
   const flags=flagRig(group);
   const ground = (x, z) => data.heightAt(x, z);
 
@@ -1153,7 +1170,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
     }
   };
 
-  const maison = new Builder();
+  const maison = new Builder(data);
   maisonBleue(maison,cylAxis);
   const {solPortillon,bloque}=abords(maison,group,data,{cylAxis,van,portes,rnd});
   const ventJardin=fruitiers(maison,group,data,{cylAxis,low});

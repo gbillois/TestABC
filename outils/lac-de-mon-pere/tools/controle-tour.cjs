@@ -247,6 +247,28 @@ async function vegetation() {
   const herbe=scene.getObjectByName('herbe'), flore=scene.getObjectByName('flore');
   const cadre=()=>new Promise(r=>requestAnimationFrame(r));
   const stats={brins:0,fleurs:0,racinesStables:0,arbresDetail:0};
+  stats.arbustes=0;
+  const m=camera.matrix.clone();
+  scene.traverse(o=>{
+    if(o.name!=='repousses'||!o.isInstancedMesh)return;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      const {elements:a}=m, x=a[12],z=a[14];
+      if(a[13]-.7*a[5]-d.groundAt(x,z)>=2.6)continue;
+      const rayon=1.28*Math.max(Math.hypot(a[0],a[2]),Math.hypot(a[8],a[10]));
+      if(d.surChemin(x,z,rayon+.09))throw new Error('Buisson dans le passage '+x+' / '+z);
+      stats.arbustes++;
+    }
+  });
+  const station=flore.getObjectByName('butomes').geometry;
+  const p=station.attributes.iPos;
+  stats.butomes=station.instanceCount;
+  if(!stats.butomes)throw new Error('Roselières sans butomes');
+  for(let i=0;i<station.instanceCount;i++) {
+    const x=p.getX(i),z=p.getZ(i),h=d.groundAt(x,z);
+    if(h<.015||h>.184||Math.abs(h-p.getY(i)-.042)>.001)
+      throw new Error('Racine de butome hors de la berge humide '+x+' / '+z);
+  }
   const cle=(x,z)=>Math.fround(x)+'/'+Math.fround(z);
   async function placer(x,z) {
     controls.go({mode:'pied',x,z,heading:50,pitch:-9,eye:1.65});

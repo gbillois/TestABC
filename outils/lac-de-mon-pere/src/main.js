@@ -205,7 +205,7 @@ async function start() {
   // Faune et flore d'après le cahier des charges du Refuge LPO du lac (2008).
   const fauna = await createFauna(data, water, {low, shoreAt: terrain.shoreAt});
   scene.add(fauna.group);
-  const flora = await createFlora(data, {low, shoreAt: terrain.shoreAt, orthoColor});
+  const flora = await createFlora(data, {low, roseaux:props.roseaux, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(flora.group);
   const night = await createNight(data, {low});
   scene.add(night.group);
@@ -332,7 +332,9 @@ async function start() {
       attente=refletTous-1;
     }; }
   const detail = o => o?.traverse(m => m.layers.set(1));
-  detail(grass.mesh); detail(flora.group); detail(precip.drops); detail(spray.drops);
+  detail(grass.mesh); detail(flora.group);
+  flora.group.getObjectByName('butomes').layers.set(0);
+  detail(precip.drops); detail(spray.drops);
   scene.traverse(o => { if (o.name === 'repousses') o.layers.set(1); });
   // Petits objets (moins de 1,2 m) : hors du reflet et des ombres. Ils faisaient la moitié des appels de dessin du reflet
   // (chaque maillage d'un bateau voisin, d'un équipage, d'une table) sans s'y distinguer.

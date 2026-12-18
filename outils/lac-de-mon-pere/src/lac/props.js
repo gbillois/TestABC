@@ -430,5 +430,5 @@ export function createProps(data, water, {low, shoreAt, orthoColor}) {
       b.obj.position.y = b.base + w * b.k + .01 * Math.sin(time * 1.1 + b.phase);
     }
   }
-  return {group, update};
+  return {group, update, roseaux:reeds.positions};
 }
