@@ -6,6 +6,7 @@
 //  - des tables de pique-nique en bois grisé sur la pelouse de la pointe ;
 //  - les petites bouées blanches de mouillage devant la plage et une bouée orange devant l'enrochement.
 import * as T from 'three';
+import {flagRig} from './flags.js';
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import {createOptimist, paddle} from './props/bateaux.js';
 import {parcVoile} from './parc-voile.js';
@@ -152,7 +153,7 @@ export function createBase(data, {low} = {}) {
   // ---- la grève de la face sud-est, d'après les photos du club (été) : entre le grand bâtiment et l'eau, une bande de
   // gravier des pédalos et planches (props.js) et, sur la pelouse,
   // des oriflammes bleues, un rack de paddles turquoise, des kayaks jaunes.
-  const flags = [];
+  const flags=flagRig(group), voiles=[];
   {
     const A = osm(-8, -61), Bp = osm(13, -36);
     const L = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), tx = (Bp[0] - A[0]) / L, tz = (Bp[1] - A[1]) / L;
@@ -183,13 +184,10 @@ export function createBase(data, {low} = {}) {
       const [x, z] = at(u, d);
       const of = new T.Group();
       const mat0 = new T.Mesh(new T.CylinderGeometry(.025, .03, 3.6, 6), mat(0x9a9a9a)); mat0.position.y = 1.8; of.add(mat0);
-      // voile d'oriflamme : un bord droit le long du mât, l'autre courbe
-      const sh = new T.Shape(); sh.moveTo(0, .3); sh.lineTo(0, 3.5); sh.quadraticCurveTo(.75, 3.3, .7, 1.4); sh.lineTo(.55, .3); sh.lineTo(0, .3);
-      const fl = new T.Mesh(new T.ShapeGeometry(sh, 10), new T.MeshStandardMaterial({color: 0x23337f, roughness: .6, side: T.DoubleSide}));
-      of.add(fl);
-      of.position.set(x, h(x, z), z);
+      const y=h(x,z);
+      of.position.set(x,y,z);
       group.add(of);
-      flags.push(fl);
+      flags.add(x,y+3.5,z,.71,3.2,'bleu',0,'courbe');
     }
     // kayaks jaunes sit-on-top, posés sur l'herbe
     for (let k = 0; k < (low ? 2 : 4); k++) {
@@ -222,7 +220,7 @@ export function createBase(data, {low} = {}) {
       voile.position.set(.74, .45, 0); voile.rotation.y = .4 + .2 * k; o.add(voile);
       restOnGround(data,o,px,pz,90-(1.2+.05*k)*180/Math.PI,o.userData.size.halfL,o.userData.size.halfW);
       group.add(o);
-      flags.push(voile);
+      voiles.push({voile,angle:voile.rotation.y,phase:3.71*px-1.6*pz});
     });
     // oriflammes FFV bleues et rouges le long de la grève
     for (const [u, c] of [[-2, 0x23337f], [1, 0xc8262a], [4, 0x23337f], [7, 0xc8262a]]) {
@@ -230,9 +228,9 @@ export function createBase(data, {low} = {}) {
       if (h(px, pz) < .2 || data.surChemin(px, pz, 1.65)) continue;
       const of = new T.Group();
       const m0 = new T.Mesh(new T.CylinderGeometry(.025, .03, 3.4, 6), new T.MeshStandardMaterial({color: 0x9a9a9a})); m0.position.y = 1.7; of.add(m0);
-      const sh = new T.Shape(); sh.moveTo(0, .3); sh.lineTo(0, 3.3); sh.quadraticCurveTo(.7, 3.1, .65, 1.3); sh.lineTo(.5, .3); sh.lineTo(0, .3);
-      const fl = new T.Mesh(new T.ShapeGeometry(sh, 10), new T.MeshStandardMaterial({color: c, roughness: .6, side: T.DoubleSide}));
-      of.add(fl); of.position.set(px, h(px, pz), pz); group.add(of); flags.push(fl);
+      const y=h(px,pz);
+      of.position.set(px,y,pz); group.add(of);
+      flags.add(px,y+3.3,pz,.668,3,c===0xc8262a?'rouge':'bleu',0,'courbe');
     }
   }
   // ---- façades des hangars de la base (photos du club : grandes portes ouvertes sur un intérieur sombre où l'on voit les
@@ -303,7 +301,11 @@ export function createBase(data, {low} = {}) {
     t += dt;
     ecole.update(dt, camera, weather);
     buoys.forEach((b, i) => { b.position.y = .06 + .025 * Math.sin(t * 1.7 + i * 2.1); });
-    flags.forEach((f, i) => { f.rotation.y = .25 * Math.sin(t * 1.4 + i * 1.7); });
+    flags.update(t,dt,weather.state,camera);
+    // Les écoutes retiennent les voiles gréées à terre.
+    const battement=.015+.157*(1-Math.exp(-(weather.state.windSpeed??0)*.24));
+    for(const {voile,angle,phase} of voiles)
+      voile.rotation.y=angle+battement*(.69*Math.sin(t*(1.51+.31*Math.cos(phase))+phase)+.31*Math.sin(t*3.13-phase));
   }
   return {group, update};
 }

@@ -204,7 +204,7 @@ async function start() {
   // Le barreur (l'aventurier roux, le personnage du joueur) est visible par défaut en vue extérieure ; ?sansbarreur le cache.
   $('crew').checked=boat.showCrew=!params.has('sansbarreur');
   $('crew').onchange=()=>{boat.showCrew=$('crew').checked;$('crew').blur();};
-  const props = createProps(data, water, {low, arbres:trees.trees, shoreAt: terrain.shoreAt, orthoColor});
+  const props = createProps(data, water, {low, msaa:renderer.getContext().getContextAttributes()?.antialias, arbres:trees.trees, shoreAt: terrain.shoreAt, orthoColor});
   scene.add(props.group);
   boat.onShore = (name, visible) => { const o = props.group.getObjectByName(name); if (o) o.visible = visible; };
   // Abords de la base de voile (OpenStreetMap et photos du club) : enrochement, parc à catamarans, anse, bouées.
@@ -459,11 +459,11 @@ async function start() {
     perf.t('spray', () => spray.update(dt,boat.current?boat.state:null,weather.env,camera,canvas.height));
     perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera, renderer));
     perf.t('trees', () => trees.update(weather.env, weather.state, camera));
-    perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera));
+    perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera, canvas.height));
     perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));
     perf.t('flora', () => flora.update(weather.env, weather.state, camera));
     perf.t('night', () => night.update(weather.state.night || 0, weather.state.hours, camera, renderer));
-    perf.t('street', () => street.update(weather.env, weather.state, time, dt));
+    perf.t('street', () => street.update(weather.env, weather.state, time, dt, camera));
     // reflet de la Lune : la lune est un disque bien moins intense que le Soleil ; l'eau calme n'en montre qu'une tache et
     // quelques éclats (IMG_5277). Avec l'exposition de nuit, un scintillement plus fort saturait en trait blanc continu.
     water.mesh.material.uniforms.dusk.value = weather.state.night || 0;

@@ -8,7 +8,9 @@
 import * as T from 'three';
 import {deg, segDist, seeded} from './outils.js';
 
-const NEAR = 12, MID = 40, MARGIN = 8;
+// Décaler chaque limite par tige. À la limite elle-même il ne reste
+// exactement que les organes communs aux deux maillages.
+const NEAR = 21, MID = 105, MARGIN = 8, ECART = .19;
 
 const reedVertex = /* glsl */`
   attribute vec4 rp;      // partie (0 tige, 1 feuille, 2 plumet), hauteur d'attache, azimut, longueur (m) ou carte face caméra
@@ -44,15 +46,19 @@ const reedVertex = /* glsl */`
     vec3 base = vec3(reed.x, reed.z, reed.y);
     float H = reed.w;
     float seed = rshape.z;
+    vec3 toCam = cameraPosition - base;
+    float dc = length(toCam.xz)*(1.+${ECART}*seed);
+    if(dc<=lodMin || dc>lodMax){
+      gl_Position=vec4(2.,2.,2.,1.);return;
+    }
     float gust = .6 + .4 * sin(time * 1.3 + base.x * .21 + base.z * .17 + seed * 6.28) * sin(time * .37 + seed * 3.);
     vec2 lean = vec2(cos(rshape.x), sin(rshape.x)) * rshape.y;
     vec2 bend = lean + windDir * windForce * gust * .3;
-    vec3 toCam = cameraPosition - base;
     vec3 side = normalize(vec3(toCam.z, 0., -toCam.x) + 1e-4);
     // Taille d'un pixel à cette distance : un organe plus fin qu'un pixel est élargi et rendu partiellement couvrant.
     float pix = 1.6 * length(toCam) / (projectionMatrix[1][1] * screenH);
-    float dc = length(toCam.xz);
-    bool drop = dc <= lodMin || dc > lodMax;
+    float fin=1.-smoothstep(${NEAR*.47},${NEAR}.0,dc);
+    float milieu=1.-smoothstep(${MID*.45},${MID}.0,dc);
     vec3 p;
     vec3 n = normalize(vec3(toCam.x, 0., toCam.z));
     float part = rp.x;
@@ -61,16 +67,19 @@ const reedVertex = /* glsl */`
       float t = position.y;
       float w = 2. * abs(rshape.w) * (1. - .6 * t), we = max(w, pix);
       vCov = w / we;
-      p = stemAt(t, base, H, bend) + side * position.x * we;
+      // Au loin, réduire progressivement la courbure à une corde.
+      p = mix(mix(base,stemAt(1.,base,H,bend),t),stemAt(t,base,H,bend),milieu)
+          +side*position.x*we;
       vT = t;
     } else if (part < 1.5) {
       float s = position.y, at = rp.y;
       float hs = h11(seed * 91.7 + at * 13.3);
       // Les feuilles tombent l'hiver, les plus basses d'abord.
-      if (hs * .7 + (1. - at) * .3 > leafAmount) drop = true;
+      float vie = smoothstep(-.036,.058,leafAmount - (hs*.7 + (1.-at)*.3));
+      float poids=vie*(rp.w>0.?milieu:fin);
       float az = seed * 6.2832 + rp.z + (hs - .5) * .7;
       vec2 d = normalize(vec2(cos(az), sin(az)) + windDir * windForce * gust * .55);
-      float L = rp.w * (.87 + .52 * h11(seed * 3.1 + at)) * (rshape.w < 0. ? 1.36 : 1.);
+      float L = abs(rp.w) * (.87 + .52 * h11(seed * 3.1 + at)) * (rshape.w < 0. ? 1.36 : 1.);
       float th0 = mix(.32 + .75 * hs, .065+.15*hs, (1.-dry)*smoothstep(.42,.88,at));
       float droop = .85 + 1.16 * h11(seed * 7.7 + at * 5.) + .73 * dry;
       vec3 tg;
@@ -80,8 +89,9 @@ const reedVertex = /* glsl */`
       float tw = .35 + (hs - .5) * 1.4 * s;
       vec3 across = normalize(a0 * cos(tw) + cross(tg, a0) * sin(tw));
       float w = (.014 + .014 * hs) * clamp(abs(rshape.w)*238.,1.,1.62) * pow(max(0.,sin(3.14159265 * (.05 + .95 * s))), .55) * (1. - .25 * s), we = max(w, pix);
-      vCov = w / we;
-      p = stemAt(rp.y, base, H, bend) + q + across * position.x * we;
+      vCov = (w / we)*poids;
+      vec3 pied=mix(mix(base,stemAt(1.,base,H,bend),at),stemAt(at,base,H,bend),milieu);
+      p = pied + (q + across * position.x * we)*sqrt(poids);
       n = normalize(cross(tg, across));
       vT = at + .2 * s;
       vLeaf = hs;
@@ -99,14 +109,15 @@ const reedVertex = /* glsl */`
       o = normalize(o - tg * dot(o, tg));
       // Enveloppe : effilée aux deux bouts, la plus large au tiers supérieur ; plus ébouriffée une fois sèche.
       float env = (.031 + .017 * hp) * (1. + .19 * dry) * pow(max(0.,sin(3.14159265 * pow(t, .7))), .75);
+      float poids=plumeAmount*(rp.w>.5?1.:rp.z<.5?milieu:fin);
+      if (rshape.w < 0. || seed < .31) poids=0.;
       float w = 2. * env, we = max(w, pix);
       vCov = w / we;
-      p = top + q + o * position.x * we;
+      vCov*=poids;
+      p = top + (q + o * position.x * we)*sqrt(poids);
       n = normalize(cross(tg, o));
       vT = t;
-      if (plumeAmount < .05 || rshape.w < 0. || seed < .31) drop = true;
     }
-    if (drop) p = base;
     vU = position.x;
     vPart = part;
     vSeed = seed;
@@ -167,7 +178,10 @@ const reedFragment = /* glsl */`
       // En novembre la panicule est un plumet clairsemé de fins rameaux : peu de cœur plein, surtout des brins.
       float a = max(core * (.28 + .4 * fray), line * smoothstep(0., .25, edge + .15 * fray) * .9);
       a *= smoothstep(0., .08, vT) * (1.-smoothstep(.9, 1., vT));
-      alpha *= a;
+      // Fondre les barbes devenues plus fines qu'un échantillon.
+      float filtre=smoothstep(.35,1.3,fwidth(k));
+      alpha *= mix(a,.49*smoothstep(.0,.56,edge),filtre);
+      fray=mix(fray,.5,filtre);
       // Mesuré sur IMG_3092 (novembre, ciel blanc) : panicules brun-gris, sRGB 120 à 140, 100 à 115, 80 à 95.
       vec3 purple = vec3(.2, .11, .11), tawny = vec3(.27, .2, .14), silver = vec3(.32, .26, .2);
       col = mix(mix(purple, tawny, smoothstep(0., .5, d)), silver, smoothstep(.45, 1., d)) * (.8 + .35 * fray);
@@ -200,17 +214,20 @@ function reedGeometry(level) {
   };
   if (level === 2) {
     strip(1, 0, 0, 0, 0);
-    strip(1, 2, 0, 0, 1);
+    strip(2, 2, 0, 0, 1);
   } else {
     const full = level === 0;
-    strip(full ? 6 : 3, 0, 0, 0, 0);
-    // Feuilles distiques : deux rangs opposés, de plus en plus courtes vers le haut.
-    const leaves = full
-      ? [[.13, .40], [.23, .45], [.33, .45], [.43, .43], [.53, .38], [.63, .38], [.72, .385],[.79,.357],[.86,.309],[.92,.261]]
-      : [[.2, .44], [.38, .44], [.55, .37], [.7, .26]];
-    leaves.forEach(([at, len], k) => strip(full ? 8 : 3, 1, at, (k % 2) * Math.PI, len));
-    const cards = full ? 3 : 2;
-    for (let c = 0; c < cards; c++) strip(full ? 4 : 2, 2, 0, c * Math.PI / cards, 0);
+    strip(5, 0, 0, 0, 0);
+    // Mêmes attaches et azimuts aux deux distances. Longueur négative
+    // pour les limbes supplémentaires du premier plan.
+    const leaves = [[.13,-.40],[.23,.45],[.33,-.45],[.43,-.43],[.53,.38],
+      [.63,.38],[.72,-.385],[.79,-.357],[.86,.309],[.92,-.261]];
+    leaves.forEach(([at,len],k)=>{
+      if(full||len>0)strip(len>0?4:6,1,at,(k%2)*Math.PI,len);
+    });
+    strip(2,2,0,0,1);
+    strip(3,2,0,0,0);
+    if(full)strip(4,2,0,Math.PI*.5,0);
   }
   const g = new T.InstancedBufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -219,7 +236,7 @@ function reedGeometry(level) {
   return g;
 }
 
-export function createReeds(data, shoreAt, low, {clumps, avoid}) {
+export function createReeds(data, shoreAt, low, {clumps, avoid, msaa=true}) {
   const max = low ? 6000 : 18000;
   const lake = data.lacEtBras || data.meta.lake;
   // Roselières vues sur les photos et l'orthophoto (poids relatifs).
@@ -312,13 +329,13 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
   const uniforms = T.UniformsUtils.merge([T.UniformsLib.fog, {
     time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()},
-    dry: {value: 0}, plumeAmount: {value: 1}, leafAmount: {value: 1}, screenH: {value: 900}, hardAlpha: {value: low ? 1 : 0},
+    dry: {value: 0}, plumeAmount: {value: 1}, leafAmount: {value: 1}, screenH: {value: 900}, hardAlpha: {value: msaa ? 0 : 1},
   }]);
   // Couverture alpha (multi-échantillonnage) : rameaux des panicules et tiges lointaines se fondent au lieu de crénelures.
   // Les trois niveaux partagent les mêmes objets uniformes, sauf les bornes de distance.
   const material = (lodMin, lodMax) => new T.ShaderMaterial({
     uniforms: {...uniforms, lodMin: {value: lodMin}, lodMax: {value: lodMax}}, vertexShader: reedVertex,
-    fragmentShader: reedFragment, side: T.DoubleSide, fog: true, alphaToCoverage: !low});
+    fragmentShader: reedFragment, side: T.DoubleSide, fog: true, alphaToCoverage: msaa});
   const build = (level, rA, sA, count, lodMin, lodMax) => {
     const geo = reedGeometry(level);
     const usage = level === 2 ? T.StaticDrawUsage : T.DynamicDrawUsage;
@@ -330,7 +347,7 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
     m.frustumCulled = false;
     return m;
   };
-  // Niveau lointain : tous les roseaux, 4 triangles chacun (ceux qui sont plus près sont réduits à un point).
+  // Niveau lointain : tous les roseaux, 6 triangles chacun (ceux qui sont plus près sont réduits à un point).
   const far = build(2, reedA.slice(0, n * 4), shapeA.slice(0, n * 4), n, MID, 1e9);
   far.name = 'roseaux-loin';
   // Niveaux proche et moyen : les roseaux de leur couronne (avec une marge), recopiés quand la caméra s'est déplacée.
@@ -338,18 +355,18 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
     const rA = new Float32Array(Math.max(4, n * 4)), sA = new Float32Array(Math.max(4, n * 4));
     const m = build(level, rA, sA, 0, lodMin, lodMax);
     m.name = name;
-    return {m, rA, sA, lo: Math.max(0, lodMin - MARGIN), hi: lodMax + MARGIN};
+    return {m, rA, sA, lo: Math.max(0, lodMin/(1+ECART) - MARGIN), hi: lodMax + MARGIN};
   };
   const tiers = [tier(0, -1, NEAR, 'roseaux-pres'), tier(1, NEAR, MID, 'roseaux-moyen')];
   const mesh = new T.Group();
   mesh.name = 'roseaux';
   mesh.add(far, ...tiers.map(t => t.m));
   const cam = new T.Vector3(), last = new T.Vector3(1e9, 0, 1e9);
-  let seen = false;
-  // La caméra n'est pas passée à update() : on retient celle de la dernière image (une image de retard, couverte par la marge).
-  far.onBeforeRender = (r, s, camera) => { camera.getWorldPosition(cam); seen = true; };
-  function select(force) {
-    if (!force && (!seen || Math.hypot(cam.x - last.x, cam.z - last.z) < MARGIN * .5)) return;
+  // La sélection précède le dessin et utilise la caméra de cette image,
+  // même lors du survol initial, d’un changement de lieu ou d’un reflet.
+  function select(camera,force=false) {
+    if(camera)cam.copy(camera.position);
+    if(!force&&Math.hypot(cam.x-last.x,cam.z-last.z)<MARGIN*.5)return;
     last.copy(cam);
     for (const t of tiers) {
       let k = 0;
@@ -361,12 +378,14 @@ export function createReeds(data, shoreAt, low, {clumps, avoid}) {
         k++;
       }
       const g = t.m.geometry;
-      g.attributes.reed.needsUpdate = true;
-      g.attributes.rshape.needsUpdate = true;
+      for(const a of [g.attributes.reed,g.attributes.rshape]){
+        a.clearUpdateRanges();
+        if(k){a.addUpdateRange(0,k*4);a.needsUpdate=true;}
+      }
       g.instanceCount = k;
     }
   }
   // Pour placer la caméra avant la première image (mesures).
-  function at(x, z) { cam.set(x, 0, z); seen = true; select(true); }
+  function at(x, z) { cam.set(x, 0, z); select(null,true); }
   return {mesh, uniforms, count: n, select, at, far, tiers: tiers.map(t => t.m), positions: reedA.subarray(0, n * 4)};
 }

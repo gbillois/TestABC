@@ -27,11 +27,14 @@ function cloth(pattern) {
   return new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.89});
 }
 
+// Le vent moyen donne la direction commune. Un train de risées se
+// propage sur la rive tandis que chaque toile a son propre battement.
 export function flagRig(group) {
-  const fabric=new Map(), flags=[];
-  const cols=30,rows=12;
+  const fabric=new Map(),flags=[];
   function add(x,y,z,length,height,pattern='france',tilt=0,pointed=false) {
     if(!fabric.has(pattern))fabric.set(pattern,cloth(pattern));
+    const courbe=pointed==='courbe';
+    const cols=pointed?11:21,rows=pointed?16:10;
     const geometry=new T.PlaneGeometry(length,height,cols,rows);
     geometry.attributes.position.setUsage(T.DynamicDrawUsage);
     geometry.attributes.normal.setUsage(T.DynamicDrawUsage);
@@ -40,32 +43,47 @@ export function flagRig(group) {
     mesh.name='pavillon-'+pattern;
     mesh.position.set(x,y,z);
     group.add(mesh);
-    flags.push({geometry,length,height,tilt,pointed,seed:x*2.35+z*.78});
+    const phase=Math.sin(x*.813+z*2.507)*7.476;
+    const tension=.99+.164*Math.sin(phase*1.72)+.079*Math.sin(z*1.37);
+    flags.push({mesh,geometry,length,height,tilt,pointed,courbe,phase,tension,cols,rows,
+      onde:phase,cap:null,dernier:-1});
   }
-  let angle, travel=0;
-  function update(time,dt,state){
-    const U=state.windSpeed ?? 0;
-    const target=((state.windFrom ?? 225)+180)*Math.PI/180;
-    if(angle===undefined)angle=target;
-    angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*3.1));
-    travel+=Math.min(14,1.66+U*2.94)*dt;
+  let trajet=0;
+  function update(time,dt,state,camera){
+    const U=state.windSpeed??0;
+    const cible=((state.windFrom??225)+180)*Math.PI/180;
+    trajet+=dt*U;
     for(const f of flags){
-      const {geometry,length,height,tilt,pointed,seed}=f;
-      const wind=U*(.86+.15*Math.sin(time*1.6+seed)+.08*Math.sin(time*3.5+seed));
-      const pull=wind/(wind+1.24), gust=Math.sin(time*1.27+seed)*.14;
-      const direction=angle+gust*.58;
+      const {geometry,length,height,tilt,pointed,courbe,phase,tension,cols,rows}=f;
+      const {x:X,z:Z}=f.mesh.position;
+      const risee=.63*Math.sin(.124*X-.088*Z-trajet*.147)+.37*Math.sin(.38*Z+.51*X-trajet*.311+phase);
+      const local=U*(.94+.23*risee+.077*Math.sin(time*(1.9*tension)+phase));
+      const pull=local/(local+1.48);
+      const vitesse=(pointed?.87:1)*tension*Math.sqrt(1.46/length);
+      f.onde+=dt*vitesse*(.66+15.2*(1-Math.exp(-local*.187)));
+      const direction=cible+.17*risee+.13*Math.cos(time*.91*tension+phase);
+      if(f.cap===null)f.cap=direction;
+      f.cap+=Math.atan2(Math.sin(direction-f.cap),Math.cos(direction-f.cap))*
+        -Math.expm1(-dt*(.95+4.1*pull)*tension);
+      // L'onde continue hors champ. Seul le calcul des plis et des
+      // normales est espacé quand le tissu n'occupe que quelques pixels.
+      const d=camera?camera.position.distanceToSquared(f.mesh.position):0;
+      if(f.dernier>=0&&time-f.dernier<(d>310**2?.22:d>150**2?.064:0))continue;
+      f.dernier=time;
       const p=geometry.attributes.position;
+      const amp=(.22+.78*pull)*(.94+.18*risee)*(pointed?.74:1.);
       for(let j=0;j<=rows;j++){
         const v=j/rows;
         let x=-tilt*height*v,y=-height*v,z=0;
-        const ds=length/cols*(pointed?.08+.92*v:1);
+        const ds=length/cols*(courbe?.045+.96*Math.sqrt(1-(1-v)**6)-.208*v*v:pointed?.08+.92*v:1);
         p.setXYZ(j*(cols+1),x,y,z);
+        const pli=v*.91+Math.sin(phase+time*.96)*v*.53;
         for(let i=1;i<=cols;i++){
           const u=i/cols;
-          const phase=u*8.46-travel+v*.74+seed;
-          const flutter=Math.sin(phase)+.42*Math.sin(phase*1.84-v*1.72+time*.27);
-          const yaw=direction+(.36+.24*u)*flutter+.13*Math.cos(4.3*v+phase*2);
-          const sag=(1-pull)*(1.12+.44*u)+gust*.32+(.05+pull*.25)*Math.sin(phase+2.35+v*.56)*u;
+          const onde=u*(6.61+1.34*tension)-f.onde+pli;
+          const flutter=Math.sin(onde)+.41*Math.sin(onde*1.84-v*1.72+time*.27*tension);
+          const yaw=f.cap+amp*((.34+.31*u)*flutter+.13*Math.cos(4.3*v+onde*2));
+          const sag=(1-pull)*(pointed?.21+.32*u:1.04+.459*u)+amp*.218*Math.sin(onde+2.35+v*.56)*u;
           const d=ds*Math.cos(sag);
           x+=Math.sin(yaw)*d;y-=Math.sin(sag)*ds;z-=Math.cos(yaw)*d;
           p.setXYZ(j*(cols+1)+i,x,y,z);
@@ -75,6 +93,5 @@ export function flagRig(group) {
       geometry.computeVertexNormals();
     }
   }
-  update(0,0,{});
   return {add,update};
 }

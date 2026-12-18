@@ -1300,8 +1300,8 @@ export function createStreet(data, {low, orthoColor} = {}) {
   mesh.name = 'avenue-maisons';
   group.add(parSecteurs(mesh,48));
 
-  function update(env, state = {}, time=0, dt=0) {
-    flags.update(time,dt,state);
+  function update(env, state = {}, time=0, dt=0, camera) {
+    flags.update(time,dt,state,camera);
     ventJardin(time,state.wind);
   }
   // skip(b) : vrai pour un bâtiment de la BD TOPO refait ici (à ne pas dessiner par buildings.js)

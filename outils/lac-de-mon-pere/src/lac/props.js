@@ -151,7 +151,7 @@ function placeOnShore(data, x, z, heading, minDepth) {
 // sur la photo IMG_6501 : regard à 201° du cap du canot) ; hors de portée du bouton MONTER À BORD (3,5 m) au lancement.
 export const LOUISETTE = {x: -701.70, z: -250.98, cap: 276};
 
-export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor}) {
+export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor,msaa}) {
   const group = new T.Group();
   group.name = 'objets';
   const bobbers = [];
@@ -350,7 +350,7 @@ export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor}) 
       clumps.push({x: cam[0] + fx * d, z: cam[1] + fz * d, r, n, h: [2.4, 3.4]});
     }
   }
-  const reeds = createReeds(data, shoreAt, low, {clumps, avoid});
+  const reeds = createReeds(data, shoreAt, low, {clumps, avoid,msaa});
   group.add(reeds.mesh);
 
   // Positions des objets (pour caler les vues et les vérifier).
@@ -361,13 +361,13 @@ export function createProps(data, water, {low, arbres=[], shoreAt, orthoColor}) 
   group.userData.reedsAt = reeds.at;
   const fanion=group.getObjectByName('pedalo-greve');
 
-  function update(dt, time, env, state, camera) {
+  function update(dt, time, env, state, camera, hauteur) {
     if(fanion?.visible&&(!camera||camera.position.distanceToSquared(fanion.position)<180**2))
       fanion.userData.vent(dt,water.state,fanion.rotation.y);
     const u = reeds.uniforms;
-    reeds.select();
+    reeds.select(camera);
     u.time.value = time;
-    u.screenH.value = innerHeight * Math.min(devicePixelRatio, 2);
+    u.screenH.value = hauteur || innerHeight;
     u.sunDir.value.copy(env.sunDir);
     u.sunColor.value.copy(env.sunColor);
     u.skyLight.value.copy(env.skyLight);
