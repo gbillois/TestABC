@@ -21,12 +21,41 @@ function boisPlage([[x,z],[u,v]],raccord){
   function dessus(x,z,m=0){
     if(Math.abs(x-repere.x)>19+m||Math.abs(z-repere.z)>19+m)return null;
     const [a,b]=repere.local(x,z);
-    return a>=bout+.10-m&&a<=terre+m&&Math.abs(b)<=.62+m?niveau:null;
+    return a>=bout-m&&a<=terre+m&&Math.abs(b)<=.701+m?niveau:null;
   }
   return {...repere,bout,terre,niveau,dessus};
 }
 export const plage=boisPlage(OSM.ponton1,.63);
 export const coucher=boisPlage(OSM.ponton2,1.08);
+const pontons=[plage,coucher];
+const lisser=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+// Un raccord en gravier monte au niveau des dernières lames. Conserver
+// l'eau sous le reste des pilotis, y compris devant les deux flancs.
+export function raccordPlage(x,z,sol){
+  if(x<767||x>776||z<399||z>410)return sol;
+  for(const p of pontons){
+    const [a,b]=p.local(x,z),d=a-p.terre;
+    const poids=lisser((d+1.66)/.77)*(1-lisser((d-.18)/1.44))*(1-lisser((Math.abs(b)-.94)/1.36));
+    if(poids>0)sol+=(p.niveau-.041+Math.max(0,d)*.38-sol)*poids;
+  }
+  return sol;
+}
+
+// Un pied ne doit pas retomber sur la grève 40 cm plus bas quand
+// l'autre est encore sur le bord du ponton. Passage libre aux abouts.
+export function bordTablier(x,z,X,Z){
+  if(X<756||X>776||Z<387||Z>410)return true;
+  for(const p of pontons){
+    const [a,b]=p.local(X,Z);
+    if(a<p.bout-.32||a>p.terre-.84||Math.abs(b)>1.01)continue;
+    const marge=Math.min(a-p.bout,.701-Math.abs(b));
+    if(marge>=.205||marge<=-.275)continue;
+    const [u,v]=p.local(x,z),avant=Math.min(u-p.bout,.701-Math.abs(v));
+    // Un ancien départ au bord reste libre de s'en écarter.
+    if(avant>=0?marge<avant-1e-6:marge>avant+1e-6)return false;
+  }
+  return true;
+}
 export const amarrePlage={a:2.72,b:2.54};
 export const passagersPlage=()=>({...plage.at(amarrePlage.a,0),heading:plage.heading+90,pitch:-14,mode:'pied',fov:66});
 export const berth=3.12;

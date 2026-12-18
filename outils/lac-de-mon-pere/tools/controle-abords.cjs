@@ -185,7 +185,46 @@ function contourDuLac(dalle){
     await p.waitForFunction(()=>window.lac?.ready&&lac.joueur.pret,null,{timeout:180000});
     const bilan=await p.evaluate(marcher);
     console.log(JSON.stringify(bilan,null,2));
-    const {pier,south,berth,plage,amarrePlage}=await import('../src/lac/dock.js');
+    const {pier,south,berth,plage,coucher,amarrePlage}=await import('../src/lac/dock.js');
+    const marches=await p.evaluate(ponts=>{
+      const {controls:a,data,camera}=lac;
+      let total=0,saut=0;
+      for(const [x,z,h,l] of ponts){
+        const u=Math.sin(h*Math.PI/180),v=-Math.cos(h*Math.PI/180);
+        const depart=(s,b)=>{
+          a.go({mode:'pied',x:x+u*s-v*b,z:z+v*s+u*b,heading:h+180,pitch:0});
+          a.update(0);
+        };
+        const suivre=(ds,db)=>{
+          const n=Math.ceil(Math.hypot(ds,db)/.066);
+          const X=(u*ds-v*db)/n,Z=(v*ds+u*db)/n;
+          for(let i=0;i<n;i++){
+            const avant=camera.position.y,px=a.state.x,pz=a.state.z;
+            a.avancer(X,Z);a.update(0);
+            if(Math.hypot(a.state.x-px-X,a.state.z-pz-Z)>.003)
+              throw Error('Accès au ponton bloqué '+[x,z,a.state.x,a.state.z,a.state.obstacle]);
+            const dessus=data.pontAt(a.state.x,a.state.z);
+            if(dessus!=null&&Math.abs(camera.position.y-a.state.eye-dessus)>.002)
+              throw Error('Semelles sous les lattes');
+            saut=Math.max(saut,Math.abs(camera.position.y-avant));total++;
+          }
+        };
+        for(const b of [-.43,0,.43]){
+          depart(l+1.25,b);suivre(-l-1.25,0);suivre(l+1.25,0);
+        }
+        for(const s of [-1,1]){
+          depart(l-.41,s*1.5);suivre(0,-s*3);suivre(0,s*3);
+          depart(l-1.15,0);
+          for(let i=0;i<20;i++)a.avancer(-.125*s*v,.125*s*u);
+          const lat=-(a.state.x-x)*v+(a.state.z-z)*u;
+          if(Math.abs(lat)>.501)throw Error('Chute entre le ponton et les galets');
+          suivre(0,-lat);suivre(2.4,0);
+        }
+      }
+      return {total,saut};
+    },[plage,coucher].map(p=>[p.x,p.z,p.heading,p.terre]));
+    console.log(marches);
+    assert.ok(marches.saut<.156&&marches.total>2350,'Raccord entre le bois et la grève');
     const {barrage,bajoyers}=await import('../src/lac/hydrologie.js');
     // Du nez de la fondation à la sortie du canal, y compris juste
     // contre le béton, contrôler les triangles réellement affichés.

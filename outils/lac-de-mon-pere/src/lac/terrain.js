@@ -10,6 +10,7 @@ import {litGLSL,litRiviere} from './lit.js';
 import {carteAssises,ombrePiedGLSL} from './assises.js';
 import {aggregate,pavementGLSL} from './surfaces.js';
 import {dansBassin} from './ludolac-modele.js';
+import {raccordPlage} from './dock.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -56,7 +57,8 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
     if(accotements?.affiner(g.x0+(i+.5)*g.cell,g.z0+(j+.5)*g.cell)){shore[k]=2;talus++;}
     else if(g.berges?.masque[k]){shore[k]=3;subdivide++;}
-    else if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121){shore[k]=1;subdivide++;}
+    else if(Math.min(a,b,c,d)<.096&&Math.max(a,b,c,d)>-.121||
+      g.x0+i*g.cell>763&&g.x0+i*g.cell<777&&g.z0+j*g.cell>395&&g.z0+j*g.cell<411){shore[k]=1;subdivide++;}
   }
   const pas=accotements?.n ?? 1;
   // La grille de relief sous la dalle masquait les jambes des nageurs.
@@ -167,6 +169,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
           pos[k*3+1]=lit.y[Math.round((z-lit.z0)*2-.5)*lit.w+Math.round((x-lit.x0)*2-.5)];
           ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
         } else pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
+        if(appuis)pos[k*3+1]=raccordPlage(x,z,pos[k*3+1]);
         pos[k*3+2]=z;
         uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
       }

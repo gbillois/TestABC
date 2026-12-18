@@ -1,6 +1,6 @@
 // Déplacements : à pied sur les rives, sur l'eau (assis dans un bateau) ou en vol libre.
 import * as T from 'three';
-import {deckAt,pier,berth,entrance,passagersPlage} from './dock.js';
+import {deckAt,pier,berth,entrance,passagersPlage,bordTablier} from './dock.js';
 import {vessels} from './fleet.js';
 import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
 import {appui,auSec,bordProche} from './berge.js';
@@ -210,6 +210,7 @@ export function createControls(camera, dom, data, water, boat) {
   const isWater = (x, z) => data.heightAt(x, z) < -.25;
 
   const canWalk=(x,z)=>{
+    if(!bordTablier(s.x,s.z,x,z))return false;
     if(data.gardePont?.(x,z)) return false;
     if(deckAt(x,z)!=null || data.pontAt?.(x,z)!=null) return true;
     const niveau=niveauPasserelle(x,z,passerelle);
