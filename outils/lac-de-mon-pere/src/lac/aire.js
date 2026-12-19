@@ -8,6 +8,9 @@ import {seeded} from './props/outils.js';
 const rgb=hex=>new T.Color(hex);
 const stone=rgb(0xaca89e), asphalt=rgb(0x797471), white=rgb(0xefece0);
 const X=-780,Z=-302;
+// Petits arbres sur tige au droit des massifs et de la traversée : [x, z, rayon du houppier], en mètres du jeu.
+// Dessinés par trees.js comme les autres arbres (feuilles détaillées de près) et non plus en boules.
+export const ARBRES_AIRE=[[43.42,60.84,1.6],[37.18,78.54,1.46],[33.66,88.27,1.14]].map(([x,z,r])=>[x+X,z+Z,r]);
 const mix=T.MathUtils.lerp;
 const stripLength=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 
@@ -223,15 +226,6 @@ export function motorhomeArea(B,group,data,tools) {
       }
     }
   }
-  // Petits arbres sur tige au droit des massifs et de la traversée.
-  for(const [x,z,r] of [[43.42,60.84,1.6],[37.18,78.54,1.46],[33.66,88.27,1.14]]){
-    const p=point([x,z],-.14);
-    B.cyl(p.x,p.y,p.z,.105,.069,2.57,rgb(0x534031),4,10);
-    for(let i=0;i<13;i++){
-      const a=i*2.4,d=r*(.25+.41*rnd()),b=p.clone().add(new T.Vector3(Math.cos(a)*d,2.2+1.43*rnd(),Math.sin(a)*d));
-      cylAxis(B,p.clone().add(new T.Vector3(0,1.42,0)),b,.043,rgb(0x544336),4,6);
-      B.blob(b.x,b.y,b.z,r*(.5+.24*rnd()),r*(.55+.28*rnd()),r*.62,rgb(0x405e25).multiplyScalar(.76+.41*rnd()),rnd);
-    }
-  }
+  // (les petits arbres sur tige au droit des massifs sont plantés par trees.js : ARBRES_AIRE)
   return finVoirie;
 }

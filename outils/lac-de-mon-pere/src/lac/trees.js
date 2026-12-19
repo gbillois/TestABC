@@ -466,7 +466,7 @@ const common = /* glsl */`
   attribute vec4 iPos;     // x, y (pied), z, rotation
   attribute vec4 iSize;    // échelle horizontale, échelle verticale, graine, 0
   attribute vec3 iTint;
-  uniform float limit;
+  uniform float limit, echelleLod;
   uniform vec3 observer;
   varying float vDetail;
   // Le même œil pilote les passes de couleur, de profondeur et de reflet.
@@ -475,7 +475,7 @@ const common = /* glsl */`
   vec2 detailArbre() {
     float d = distance(observer, iPos.xyz);
     vDetail = 1. - smoothstep(limit - 32., limit, d);
-    return smoothstep(vec2(38., 82.), vec2(59., 113.), vec2(d));
+    return smoothstep(vec2(38., 82.), vec2(59., 113.), vec2(d / echelleLod));
   }
   #include <common>
   #include <fog_pars_vertex>
@@ -795,7 +795,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   const atlas = sprayAtlas(low ? 512 : 1024);
   const shared = {
     sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color(1, 1, 1)}, skyLight: {value: new T.Color(.4, .45, .55)},
-    observer: {value: new T.Vector3()}, time: {value: 0}, wind: {value: .5}, limit: {value: 150}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, brise: {value: new T.Vector2(1,0)}, ecorce: {value: reliefEcorce()},
+    observer: {value: new T.Vector3()}, time: {value: 0}, wind: {value: .5}, limit: {value: 150}, echelleLod: {value: 1}, snowCover: weatherUniforms.snowCover, saison: weatherUniforms.saison, brise: {value: new T.Vector2(1,0)}, ecorce: {value: reliefEcorce()},
   };
   const fog = T.UniformsUtils.clone(T.UniformsLib.fog);
   const leafShared = {albedo: {value: atlas.albedo}, relief: {value: atlas.normal}, autumn: {value: 0}, leafAmount: {value: 1}};
@@ -854,7 +854,8 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   // Contrôle final aussi pour les plants ajoutés à la main. Le masque
   // horizontal de la rue inclut les accès, le parvis et les stationnements.
   if (!given) for (let i=list.length-1;i>=0;i--) {
-    const [x,z,h,rad] = list[i];
+    const [x,z,h,rad,,,,,massif] = list[i];
+    if (massif) continue;   // (planté à la main dans un massif au milieu de l'enrobé : aire de camping-cars)
     const marge = Math.min(2.5, .8 + (rad || 2)*.12);
     if (data.groundAt(x,z)<.08 || data.niveauRiviere(x,z)!=null || data.surDalle(x, z, .65) || data.surChemin?.(x,z,marge) || data.surRoute?.(x,z) || data.inBuilding?.(x,z)) list.splice(i,1);
   }
@@ -1108,6 +1109,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   const champ = new Champ();
   const horsChamp=[],ecranSeul=[];
   function ranger(t,d){
+    d/=shared.echelleLod.value;
     let li=0;
     while(li<LODS.length-1&&d>LODS[li].d)li++;
     const b=buckets[t.k*LODS.length+li],i=b.total++;
@@ -1166,6 +1168,13 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     }
   }
 
+  // Détail des arbres sur l'écran d'accueil et pendant le zoom d'ouverture (demande du propriétaire) : les
+  // distances des niveaux de détail sont multipliées par k, puis on revient à 1 une fois dans le jeu.
+  function detail(k){
+    if(shared.echelleLod.value===k)return;
+    shared.echelleLod.value=k;last.set(1e9,0,0);
+  }
+
   function reflet(actif){
     shared.limit.value=actif?porteeReflet:porteeEcran;
     for(const b of buckets){
@@ -1203,5 +1212,5 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     leafShared.leafAmount.value+=(s.leaves-leafShared.leafAmount.value)*k;
     leafShared.autumn.value+=(s.autumn-leafShared.autumn.value)*k;
   }
-  return {group, update, sort, trees, species,reflet};
+  return {group, update, sort, trees, species,reflet,detail};
 }

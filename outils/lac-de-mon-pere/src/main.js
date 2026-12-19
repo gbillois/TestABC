@@ -40,6 +40,7 @@ import {createGate} from './lac/portes.js';
 import {creerContacts} from './lac/contacts.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
+import {ARBRES_AIRE} from './lac/aire.js';
 import {rendreVues} from './lac/matrices.js';
 import {chronometreGPU} from './lac/chrono-gpu.js';
 import {compteurLocal} from './lac/diagnostic.js';
@@ -206,6 +207,8 @@ async function start() {
     const nord = z < -360 && x > -720, est = x > 450 && z < 470;
     return (nord || est) && ht > (nord ? 10 : 14) && rive(x, z) < 45 && rive(x, z) > -1 ? 4 : null;
   };
+  // Les petits tilleuls sur tige de l'aire de camping-cars (aire.js).
+  for (const [x, z, r] of ARBRES_AIRE) peupliers.push([x, z, 3.1 + 1.6 * r, r * 1.05, 0, 9, false, 0, true]);
   const trees = await createTrees(data, {low, orthoColor, skip: skipArbre, extra: peupliers, espece});
   scene.add(trees.group);
   progress(.6, 'Le ciel de Haute-Saône');
@@ -554,6 +557,8 @@ async function start() {
   if (!params.get('view')) {
     const vf = views.find(v => v.id === 'fenetre'), vb = views.find(v => v.id === 'bord');
     if (vf && vb) {
+      // Arbres de près jusqu'à deux fois plus loin pendant l'accueil et le zoom (rive et avenue au-delà de 63 m de la fenêtre).
+      trees.detail(2);
       controls.go(vf); controls.update(0); camera.updateMatrixWorld();
       const pA = camera.position.clone(), qA = camera.quaternion.clone(), fA = camera.fov;
       controls.go(vb); joueur.tiers = true; controls.update(0); joueur.update(.016); camera.updateMatrixWorld();
@@ -575,7 +580,8 @@ async function start() {
         // personnage n'était pas encore chargé, elle tombait à hauteur de ses yeux, puis la caméra repartait en arrière)
         if (joueur.pret && joueur.tiers) { pB.copy(camera.position); qB.copy(camera.quaternion); }
         const k = Math.min(1, Math.max(0, t / 7)), e = k * k * (3 - 2 * k);
-        if (k >= 1) { intro = null; perf.gel = false; return; }
+        if (k >= 1) { intro = null; perf.gel = false; trees.detail(1); return; }
+        trees.detail(2 - e);   // (retour progressif au détail du jeu pendant la descente)
         camera.position.lerpVectors(pA, pB, e);
         // (la caméra monte un peu au milieu du trajet : une courbe au-dessus du jardin et de l'avenue)
         camera.position.y += Math.sin(Math.PI * e) * 4;
