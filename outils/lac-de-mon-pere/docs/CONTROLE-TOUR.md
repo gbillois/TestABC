@@ -204,3 +204,9 @@ Ancien maillage du lac à quatre mètres, comparé aux points intermédiaires de
 Les nouveaux maillages partagent leurs sommets et normales. Seuls changent les triangles intérieurs, selon la distance et la focale. Les cellules qui touchent un autre lot gardent chaque point de bord, jusqu’au pas de 12,5 cm des accotements. Le profil de marche et le fond des bassins restent indépendants de la distance à la caméra.
 
 `node tools/controle-mailles.mjs` examine les deux profils, avec les accotements et cinq camping-cars. Le test exige les mêmes arêtes orientées en périphérie des trois niveaux, la même aire projetée pour les bassins ouverts, des normales unitaires et une erreur bornée sur les altitudes aux points de grille intérieurs. Il contrôle **32 112 segments** en mode léger et **38 064** en mode détaillé, comptés par côté de tuile. Entre les grilles, chaque côté doit coïncider exactement.
+
+## Arbres au bord de l’écran
+
+Pour chaque essence, le tri tient compte des extrémités des branches, du grossissement du feuillage à distance et de la flexion sous les rafales. Les arbres, les grandes herbes et la prairie partagent le même calcul du secteur visible. Il inclut la vue réfléchie, la rotation entre deux tris et le décalage d’un échantillon à l’autre du lissage temporel.
+
+`node tools/controle-champ.mjs` déprojette **242 400 rayons** sur des écrans verticaux, carrés et panoramiques. Le test combine zoom, roulis et rotation à la limite du secteur déjà préparé. Il reproduit aussi un changement d’écran à diagonale constante. En jeu, `node tools/controle-tour.cjs` vérifie les limites des ramures sur huit orientations, dans le champ et dans le reflet.

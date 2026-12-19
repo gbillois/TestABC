@@ -154,8 +154,8 @@ function gerbes(low,partages,ombrage,rayon){
 // visibles. Le calque 1 ne contribue ni aux reflets ni aux ombres portées.
 export function graminees(data,group,low,partages){
   const taille=10,quantite=low?196:256,rayon=low?52:82;
-  const champ=new Champ(),regard=new T.Quaternion();
-  let m,coord,formes,dernierX,dernierZ,ouverture;
+  const champ=new Champ();
+  let m,coord,formes,dernierX,dernierZ;
   const cellules=new Map();
   function installer(){
     const mat=gerbes(low,partages,data.ombrage?.uniforms,rayon);
@@ -207,12 +207,8 @@ export function graminees(data,group,low,partages){
     const a=(meteo.windFrom??225)*Math.PI/180;
     u.ventPre.value.set(-Math.sin(a),Math.cos(a));
     const i=Math.floor(x/taille),j=Math.floor(z/taille);
-    const proj=camera.projectionMatrix.elements;
-    const angle=Math.atan(Math.hypot(1/proj[0],1/proj[5]));
-    if(i!==dernierX||j!==dernierZ||Math.abs(regard.dot(camera.quaternion))<.9973||
-       Math.abs(angle-ouverture)>.015){
+    if(i!==dernierX||j!==dernierZ||!champ.conserve(camera)){
       dernierX=i;dernierZ=j;
-      regard.copy(camera.quaternion);ouverture=angle;
       champ.cadrer(camera,.175);
       const r=Math.ceil(rayon/taille)+1;
       let p=0;

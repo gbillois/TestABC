@@ -603,10 +603,13 @@ async function vegetation() {
       for(const t of trees.trees) {
         const p=vue.position;
         if(Math.hypot(p.x-t.x,p.y-t.y,p.z-t.z)>limite)continue;
+        if(!Number.isFinite(t.rayonVent)||t.rayonVent<t.rad)
+          throw new Error('Emprise de ramure invalide '+t.x+' / '+t.z);
         const id=cle(t.x,t.z);
         if(!vus.has(id)) {
-          for(const [dx,dz,h] of [[0,0,0],[0,0,t.h],[t.rad,0,t.h*.7],[-t.rad,0,t.h*.7],
-              [0,t.rad,t.h*.7],[0,-t.rad,t.h*.7]])for(const sens of [1,-1]){
+          const r=t.rayonVent;
+          for(const [dx,dz,h] of [[0,0,0],[0,0,t.h],[r,0,t.h*.7],[-r,0,t.h*.7],
+              [0,r,t.h*.7],[0,-r,t.h*.7]])for(const sens of [1,-1]){
             point.set(t.x+dx,(t.y+h)*sens,t.z+dz).applyMatrix4(vue.matrixWorldInverse);
             if(point.z>=-vue.near)continue;
             point.applyMatrix4(vue.projectionMatrix);

@@ -190,16 +190,12 @@ export function herbesHautes(group,inst,uniforms,low) {
     mesh.frustumCulled=false;mesh.layers.set(1);group.add(mesh);
     return {position,donnees,g,mesh};
   });
-  const champ=new Champ(),regard=new T.Quaternion(),precedent=new T.Vector3(Infinity,0,0);
-  let ouverture=0;
+  const champ=new Champ(),precedent=new T.Vector3(Infinity,0,0);
   return camera=>{
     const {x,z}=camera.position;
-    const m=camera.projectionMatrix.elements;
-    const angle=Math.atan(Math.hypot(1/m[0],1/m[5]));
-    if(precedent.distanceToSquared(camera.position)<2.5**2 &&
-      Math.abs(regard.dot(camera.quaternion))>.99955 && Math.abs(angle-ouverture)<.025)return;
-    precedent.copy(camera.position);regard.copy(camera.quaternion);ouverture=angle;
-    // Couvrir un pas de déplacement, la rotation de 3,44°, le zoom
+    if(precedent.distanceToSquared(camera.position)<2.5**2 && champ.conserve(camera))return;
+    precedent.copy(camera.position);
+    // Couvrir un pas de déplacement, la rotation jusqu'à 5,12°, le zoom
     // et toute la largeur d'un bouquet ployé avant le prochain tri.
     champ.cadrer(camera,.095);
     const marge=portee+2.7;

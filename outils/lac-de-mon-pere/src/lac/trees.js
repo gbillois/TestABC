@@ -747,6 +747,28 @@ function enveloppeBasse(wood, leaves) {
   return y => rayons[T.MathUtils.clamp(Math.floor(y*10),0,rayons.length-1)];
 }
 
+// Limites du modèle déformé, avant orientation du tronc. Les rameaux
+// conservés à distance grandissent à mesure que les autres s'effacent.
+// Les deux extrêmes suffisent pour cette interpolation linéaire.
+function volumeRamure(wood,leaves){
+  let r2=0,haut=0;
+  const inclure=(x,y,z)=>{r2=Math.max(r2,x*x+z*z);haut=Math.max(haut,y);};
+  const {position:p,center:c}=leaves.geometry.attributes;
+  const maxi=1.2/Math.sqrt(.155);
+  for(let i=0;i<p.count;i++){
+    const x=c.getX(i),y=c.getY(i),z=c.getZ(i);
+    inclure(x,y,z);
+    inclure(x+(p.getX(i)-x)*maxi,y+(p.getY(i)-y)*maxi,z+(p.getZ(i)-z)*maxi);
+  }
+  const {position:b,normal:n,wdata}=wood.geometry.attributes;
+  for(let i=0;i<b.count;i++){
+    const x=b.getX(i),y=b.getY(i),z=b.getZ(i),r=wdata.getY(i);
+    inclure(x,y,z);
+    inclure(x-n.getX(i)*r,y-n.getY(i)*r,z-n.getZ(i)*r);
+  }
+  return {rayon:Math.sqrt(r2),haut};
+}
+
 export function buildSpecies(low, atlas) {
   return SPECIES.map((sp, k) => {
     const tree = grow(sp, 100 + k * 17);
@@ -758,7 +780,7 @@ export function buildSpecies(low, atlas) {
     // Garder les axes des fûts et des grosses fourches avant les
     // changements de détail. Les cépées ont plusieurs pieds distincts.
     const futs=tree.axes.filter(a=>a.ord===0||(a.ord===1&&a.radii[0]>.085));
-    return {sp, wood, leaves, top: leaves.top, rayonBas, futs};
+    return {sp, wood, leaves, top: leaves.top, rayonBas, futs,volume:volumeRamure(wood,leaves)};
   });
 }
 
@@ -1014,7 +1036,11 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     if(ornement)col.setHex(ornement);
     const rayonTronc=Math.max(.086,(.1+.016*s.H)*sx);
     const rot=r()*TAU,seed=r(),automne=teinteAutomne(s.name,seed,x,z);
-    return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot, sx, sy, seed, col, automne};
+    const {rayon,haut}=species[k].volume;
+    // Au vent limite (2,4), le sommet dévie de 2,904 % de sa hauteur
+    // et la vibration des petites branches reste sous 19 cm.
+    const rayonVent=Math.max(rad,Math.abs(sx)*rayon+.030*sy*haut+.20);
+    return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, rayonVent, willow, rot, sx, sy, seed, col, automne};
   }).filter((t,i)=>given||!data.motte||i>=anciennes||
     Math.abs(t.x-2658)>=140||Math.abs(t.z-524)>=140);
 
@@ -1079,7 +1105,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   });
 
   const last = new T.Vector3(1e9, 0, 0);
-  const champ = new Champ(), regard = new T.Quaternion();
+  const champ = new Champ();
   const horsChamp=[],ecranSeul=[];
   function ranger(t,d){
     let li=0;
@@ -1090,7 +1116,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     b.iFall.setXYZ(i,t.automne.r,t.automne.g,t.automne.b);
     b.iTint.setXYZ(i,t.col.r,t.col.g,t.col.b);
   }
-  let previousLimit = 0, ouverture = 0,porteeEcran=0,porteeReflet=0;
+  let previousLimit=0,porteeEcran=0,porteeReflet=0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
     shared.observer.value.copy(camera.position);
@@ -1100,24 +1126,22 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // À cette échelle, passer plus tôt aux silhouettes de la même
     // essence. La transition conserve ses 32 m de recouvrement.
     const miroir=Math.min(limit,low?Math.max(51,2710/camera.fov):Math.max(83,4640/camera.fov));
-    // La sélection vaut encore après trois mètres ou un mouvement de
-    // tête de cinq degrés. Une couronne et son ombre restent visibles
-    // même lorsque le tronc sort du cadre.
-    const champDiagonal = camera.aspect*camera.fov;
-    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1 && Math.abs(miroir-porteeReflet)<1 &&
-        Math.abs(regard.dot(camera.quaternion)) > .999 && Math.abs(ouverture - champDiagonal) < 1) return;
-    regard.copy(camera.quaternion);
-    ouverture = champDiagonal;
-    champ.cadrer(camera,.11);
+    // Couvrir un déplacement de 1,8 m et une rotation jusqu'à 3,4°
+    // en l'absence de zoom avant le prochain tri.
+    if (camera.position.distanceToSquared(last)<1.8**2 && Math.abs(limit-previousLimit)<1 && Math.abs(miroir-porteeReflet)<1 &&
+        champ.conserve(camera)) return;
+    champ.cadrer(camera,.063);
     previousLimit = limit;
     porteeReflet=miroir;
     last.copy(camera.position);
     for(const b of buckets)b.total=0;
     horsChamp.length=ecranSeul.length=0;
+    const limite2=(limit+4)**2;
     for(const t of trees){
-      const d=Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y);
-      if(d>limit+4)continue;
-      if(champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad))){
+      const dx=t.x-cx,dz=t.z-cz,d2=dx*dx+dz*dz+(t.y-camera.position.y)**2;
+      if(d2>limite2)continue;
+      const d=Math.sqrt(d2);
+      if(champ.contient(dx,dz,1.9+t.rayonVent)){
         if(d<=miroir+4)ranger(t,d);
         else ecranSeul.push(t);
       }else if(!low&&d<=77)horsChamp.push(t);

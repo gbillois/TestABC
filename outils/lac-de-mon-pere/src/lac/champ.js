@@ -3,25 +3,53 @@
 import * as T from 'three';
 
 // Dans le plan XZ la projection de la caméra et celle de son reflet
-// sont identiques. Envelopper le rectangle de l'écran d'un cône, puis
-// projeter ce cône horizontalement. À la verticale on garde tout.
+// sont identiques. Projeter les quatre coins du champ de vision. Le
+// secteur horizontal contient aussi toutes leurs combinaisons positives.
+// Quand le cadre englobe la verticale on garde toutes les directions.
 export class Champ {
   constructor() {
     this.axe = new T.Vector3();
+    this.coin = new T.Vector3();
+    this.regard = new T.Quaternion();
+    this.marge = 0;
     this.ouvert = true;
+  }
+  // La variation de (x,y) sur le plan z = -1 majore l'angle balayé
+  // par le rayon. Inclure le décentrage du lissage temporel. Deux vues
+  // de même diagonale peuvent avoir des bords très différents.
+  conserve(camera) {
+    if(!this.marge || camera.isOrthographicCamera)return false;
+    const m=camera.projectionMatrix.elements;
+    const u=1/m[0],v=1/m[5];
+    const d=Math.abs(u-this.u)+Math.abs(v-this.v)+
+      Math.abs(u*m[8]-this.dx)+Math.abs(v*m[9]-this.dy);
+    const reste=this.marge*.94-d;
+    return reste>0 && Math.abs(this.regard.dot(camera.quaternion))>Math.cos(.5*reste);
   }
   cadrer(camera, marge = 0) {
     this.axe.set(0,0,-1).applyQuaternion(camera.quaternion);
     const horizontal = Math.hypot(this.axe.x,this.axe.z);
     const m = camera.projectionMatrix.elements;
-    const demiAngle = Math.atan(Math.hypot(1/m[0],1/m[5])) + marge;
-    const sin = Math.sin(Math.min(demiAngle,Math.PI/2));
-    this.ouvert = horizontal <= sin;
+    this.marge=marge;
+    this.regard.copy(camera.quaternion);
+    this.u=1/m[0];this.v=1/m[5];
+    this.dx=m[8]*this.u;this.dy=m[9]*this.v;
+    this.ouvert = horizontal<1e-6||camera.isOrthographicCamera||marge>=Math.PI/2;
     if (this.ouvert) return;
     this.x = this.axe.x/horizontal;
     this.z = this.axe.z/horizontal;
-    this.sin = sin/horizontal;
-    this.cos = Math.sqrt(1-this.sin*this.sin);
+    const garde=Math.sin(marge);
+    let angle=0;
+    for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2){
+      const c=this.coin.set((i+m[8])/m[0],(j+m[9])/m[5],-1).normalize().applyQuaternion(camera.quaternion);
+      const avant=c.x*this.x+c.z*this.z;
+      if(avant<=garde){this.ouvert=true;return;}
+      const cote=Math.abs(c.x*this.z-c.z*this.x);
+      // Près du zénith un même mouvement de tête couvre plus d'azimut.
+      angle=Math.max(angle,Math.atan2(cote,avant)+Math.asin(garde/Math.hypot(c.x,c.z)));
+    }
+    this.sin=Math.sin(angle);
+    this.cos=Math.cos(angle);
   }
   contient(dx,dz,r) {
     if (this.ouvert) return true;

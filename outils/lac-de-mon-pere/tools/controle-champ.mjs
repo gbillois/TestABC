@@ -10,7 +10,7 @@ import {avecBras,biefs} from '../src/lac/hydrologie.js';
 import {surfaceBief} from '../src/lac/courant.js';
 import {baiePlage} from '../src/lac/sols-plage.js';
 import {geometrieDuLac} from '../src/lac/water.js';
-import {champDuLac,fenetreMiroir,PORTEE_BIEF} from '../src/lac/champ.js';
+import {Champ,champDuLac,fenetreMiroir,PORTEE_BIEF} from '../src/lac/champ.js';
 
 const meta=JSON.parse(readFileSync(new URL('../../../lac-de-mon-pere/data/lake.json',import.meta.url)));
 // Grille de hauteur vide. Seul le tracé du plan d'eau est nécessaire.
@@ -133,3 +133,51 @@ for(let j=0;j<TOUR.length-2;j+=10){
 console.log(bilan);
 assert.ok(bilan.projections>100000&&bilan.bras>10000&&bilan.reprises>5000);
 assert.ok(bilan.boitesSeules>2500&&bilan.horsChamp<bilan.cadrages*.5);
+
+// La vue, le miroir et les ombres partagent les mêmes positions d'arbres.
+// Déprojeter le cadre sans reprendre les calculs angulaires du tri. Tourner
+// ensuite jusqu'à la limite du mouvement autorisé entre deux mises à jour.
+{
+  const c=new T.PerspectiveCamera(54,1,.1,10000),champ=new Champ(),p=new T.Vector3();
+  const axe=new T.Vector3(.37,.91,-.22).normalize();
+  let rayons=0,rejets=0;
+  for(const format of [.48,1,1.77,2.38])for(const fov of [9,30,55,80])
+    for(let i=0;i<101;i++)for(const garde of [0,.063,.175]){
+      c.aspect=format;c.fov=fov;
+      c.rotation.set((i/100-.5)*Math.PI,i*.418,.34*Math.sin(i),'YXZ');
+      c.updateProjectionMatrix();c.updateMatrixWorld(true);
+      c.projectionMatrix.elements[8]=.002*Math.cos(i);
+      c.projectionMatrix.elements[9]=.003*Math.sin(i);
+      c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+      champ.cadrer(c,garde);
+      for(const x of [-1,-.82,-.1,.35,1])for(const y of [-1,-.5,0,.7,1])
+        for(const sens of [-1,1]){
+          p.set(x,y,.23).unproject(c).normalize().applyAxisAngle(axe,sens*garde).multiplyScalar(118);
+          if(!champ.contient(p.x,p.z,1e-6))throw Error('Rayon visible écarté '+[format,fov,i,garde,x,y]);
+          if(!champ.contient(p.x+1.79,p.z-.18,1.81))throw Error('Marge de déplacement insuffisante');
+          rayons++;
+        }
+      if(!champ.contient(-50,0,1.3))rejets++;
+    }
+  assert.ok(rejets>750);
+  console.log({rayons,rejets});
+
+  // Portrait et paysage à diagonale constante, puis zoom, roulis et
+  // décentrage. Ne jamais réutiliser un tri au-delà de sa réserve.
+  c.aspect=.5;c.fov=64;c.rotation.set(0,0,0);c.updateProjectionMatrix();
+  champ.cadrer(c,.063);
+  assert.ok(champ.conserve(c));
+  c.aspect=2;c.fov=2*Math.atan(.5*Math.tan(32*Math.PI/180))*180/Math.PI;
+  c.updateProjectionMatrix();
+  assert.ok(!champ.conserve(c));
+  champ.cadrer(c,.063);
+  c.rotation.z=.049;c.projectionMatrix.elements[8]=.002;
+  assert.ok(champ.conserve(c));
+  c.projectionMatrix.elements[8]=-.08;
+  assert.ok(!champ.conserve(c));
+  c.zoom=1.5;c.updateProjectionMatrix();
+  assert.ok(!champ.conserve(c));
+  champ.cadrer(c,.063);
+  c.rotation.z+=.072;
+  assert.ok(!champ.conserve(c));
+}
