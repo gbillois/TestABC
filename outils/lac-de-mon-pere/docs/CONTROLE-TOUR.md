@@ -15,6 +15,7 @@ node tools/controle-tour.cjs --geometrie
 node tools/contacts.mjs
 node tools/controle-mouvements.mjs
 node tools/controle-vol.mjs
+node tools/controle-chiens.mjs
 node tools/controle-talus.mjs
 node tools/controle-glissiere.mjs
 node tools/controle-champ.mjs
@@ -251,3 +252,9 @@ Sur 24 des 25 vues, le nombre de triangles diminue. Le cadrage `midi` vers l’a
 Le miroir du lac adapte les détails des voitures à sa propre résolution. Les véhicules proches restent détaillés et la vue directe retrouve son état à la fin de chaque reflet. `node tools/controle-avenue.cjs` et sa variante `--leger` vérifient les 71 véhicules, leur visibilité dans les deux passes, le zoom et les collisions sur neuf cadrages.
 
 Le mobilier de la plage et les deux montures garées conservent leurs détails à proximité et au zoom. À distance, les petites pièces du vélo et de la rosalie se regroupent. Les vitres et l’éclairage de la plage conservent leurs matériaux. `node tools/controle-detail.cjs` vérifie les bascules dans les deux sens et contrôle qu’une seule représentation est active.
+
+## Chiens de promenade
+
+La longueur de la foulée suit la distance réellement parcourue. À chaque appui, le pied garde ses coordonnées sur le sol pendant que le chien passe au-dessus. Le coude avant et le grasset arrière se plient en sens opposé. La laisse rejoint l’anneau du collier. Les cinq robes utilisent les mêmes 23 os et un seul maillage par chien.
+
+`node tools/controle-chiens.mjs` vérifie les contacts, les flexions, les arrêts et le volume de visibilité sur une courbe en dévers à 20, 30, 60 et 120 images par seconde. `node tools/controle-contacts.cjs` vérifie aussi le croisement avec le maître et son chien dans le jeu.

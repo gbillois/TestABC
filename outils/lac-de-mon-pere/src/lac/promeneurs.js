@@ -21,6 +21,7 @@
 //    ombres et reflet dans le lac seulement à moins de 45 m. Géométries et matériaux partagés, rien
 //    d'alloué à chaque image dans ce module.
 import {ajuster,pedaler,poseCycliste} from './voyageurs/pedalage.js';
+import {chenil, marcherChien, nombreRobes} from './fauna/chien.js';
 import {appui} from './berge.js';
 import * as T from 'three';
 import {creerRosalie} from './rosalie.js';
@@ -176,29 +177,6 @@ function geoCasque() {
   const vi = new T.BoxGeometry(.16, .007, .045); vi.rotateX(-.35); vi.translate(0, .032, .152); gs.push(peindre(vi, '#1c1c1c'));
   return fondre(gs);
 }
-// Chien de taille moyenne (labrador, berger) : corps, tête, oreilles, queue, collier ; les pattes à part (elles marchent).
-function geoChien() {
-  const gs = [];
-  const corps = new T.CapsuleGeometry(.11, .38, 4, 10); corps.rotateX(Math.PI / 2); corps.translate(0, .42, 0); gs.push(peindre(corps, '#ffffff'));
-  gs.push(boule(V(0, .44, .2), .1, .115, .12, '#ffffff'));                             // poitrail
-  gs.push(tube(V(0, .47, .24), V(0, .58, .33), .06, '#ffffff', 8));                  // cou
-  gs.push(boule(V(0, .61, .36), .075, .072, .085, '#ffffff'));                         // crâne
-  gs.push(boule(V(0, .585, .45), .04, .038, .065, '#ffffff'));                         // museau
-  gs.push(boule(V(0, .6, .51), .018, .016, .014, '#121212', 8, 6));                    // truffe
-  for (const s of [1, -1]) {
-    const o = new T.SphereGeometry(1, 8, 6); o.scale(.012, .05, .035); o.rotateZ(s * .35); o.translate(s * .065, .6, .33); gs.push(peindre(o, '#ffffff'));
-    gs.push(boule(V(s * .03, .625, .43), .009, .009, .006, '#121212', 6, 4));          // yeux
-  }
-  gs.push(tube(V(0, .46, -.27), V(0, .52, -.42), .022, '#ffffff', 6, .012));          // queue
-  const col = new T.TorusGeometry(.062, .012, 5, 16); col.rotateX(Math.PI / 2 - .7); col.translate(0, .53, .29); gs.push(peindre(col, '#c0392b'));
-  return fondre(gs);
-}
-function geoPatte() {
-  const g = new T.CylinderGeometry(.032, .024, .36, 6); g.translate(0, -.18, 0);
-  const p = new T.SphereGeometry(.03, 6, 4); p.scale(1, .6, 1.3); p.translate(0, -.36, .012);
-  return fondre([peindre(g, '#ffffff'), peindre(p, '#ffffff')]);
-}
-
 // ------------------------------------------------------------------------------------------------ le vélo taillé pour un héros
 function geoCadre(f, couleur) {
   const gs = [], {vtt, BB, Ar, Av, Ht, Hb, collier, selle, prise, centreCintre, R} = f;
@@ -315,10 +293,10 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   const R = low ? 150 : 220, MAX = low ? 7 : 14;
   const matVelo = new T.MeshStandardMaterial({vertexColors: true, roughness: .5, metalness: .2});
   const matCasques = ['#e8e8e8', '#1f1f1f', '#d62828', '#1d5fbf', '#f5c400', '#2a9d5c', '#ff7a1a', '#7b2cbf'].map(c => new T.MeshStandardMaterial({color: c, vertexColors: true, roughness: .35, metalness: .05}));
-  const matChiens = ['#c8964f', '#1e1a17', '#6b4226', '#e6d8b8', '#8a8178'].map(c => new T.MeshStandardMaterial({color: c, vertexColors: true, roughness: .9}));
+  const chiens=chenil(low);
   const matLaisse = new T.MeshStandardMaterial({color: '#b0302a', roughness: .7});
   const GEO = {roue: {vtt: geoRoue(.35, .027, true), ville: geoRoue(.35, .018, false)}, pedalier: geoPedalier(.17, .14), casque: geoCasque(),
-    chien: geoChien(), patte: geoPatte(), laisse: new T.CylinderGeometry(.005, .005, 1, 4).translate(0, .5, 0)};
+    laisse: new T.CylinderGeometry(.0055, .0055, 1, 6, 8, true).translate(0, .5, 0)};
   const COULEURS = {vtt: ['#1d1d1d', '#c8102e', '#0b5fa5', '#f2a900', '#2e7d32', '#e8e8e8', '#ff6a13', '#5c6b73'], ville: ['#ece6d2', '#1f3a5f', '#7a1f2b', '#3d6b4f', '#151515', '#9fc5d9', '#c9b07a']};
   const ajustes = new Map(), cadres = new Map();
   const fit = (H, type) => { const k = H.nom + type; if (!ajustes.has(k)) ajustes.set(k, ajuster(H, type)); return ajustes.get(k); };
@@ -326,14 +304,14 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
 
   // Vitrine : un exemplaire de chaque matériau, visible le temps que main.js compile les shaders (compileAsync), puis caché.
   const vitrine = new T.Group();
-  vitrine.add(new T.Mesh(GEO.roue.vtt, matVelo), new T.Mesh(GEO.casque, matCasques[0]), new T.Mesh(GEO.chien, matChiens[0]), new T.Mesh(GEO.laisse, matLaisse));
+  vitrine.add(new T.Mesh(GEO.roue.vtt, matVelo), new T.Mesh(GEO.casque, matCasques[0]), chiens.creer().groupe, new T.Mesh(GEO.laisse, matLaisse));
   vitrine.position.set(chemin.X[0], -30, chemin.Z[0]);
   group.add(vitrine);
 
   // ---- un acteur : un héros (chargé une fois), son vélo, son casque, son chien ; réhabillé à chaque sortie
   function nouvelActeur(nom) {
     const A = {nom, rig: new T.Group(), H: null, velo: null, casque: null, chien: null, laisse: null, yaw: 0, proche: -1,
-      vestiaire: null, taille: 1, role: 'marche', type: 'vtt', pose: null, manivelle: 0, roue: 0, pas: 0, phase: hasard() * 7,
+      vestiaire: null, taille: 1, role: 'marche', type: 'vtt', pose: null, manivelle: 0, roue: 0, phase: hasard() * 7,
       px: 0, pz: 0, py: 0, vis: false, couleur: '', meshes: []};
     A.rig.visible = false;
     group.add(A.rig);
@@ -370,18 +348,17 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   }
   function equiperChien(A) {
     if (!A.chien) {
-      const c = {groupe: new T.Group(), corps: new T.Mesh(GEO.chien, matChiens[0]), pattes: []};
-      c.groupe.add(c.corps);
-      for (const [x, z] of [[.07, .19], [-.07, .19], [.07, -.2], [-.07, -.2]]) {
-        const p = new T.Mesh(GEO.patte, matChiens[0]); p.position.set(x, .38, z); c.groupe.add(p); c.pattes.push(p);
-      }
-      A.chien = c; group.add(c.groupe);
-      A.laisse = new T.Mesh(GEO.laisse, matLaisse); group.add(A.laisse);
+      A.chien = chiens.creer();
+      group.add(A.chien.groupe);
+      A.laisse = new T.Mesh(GEO.laisse.clone(), matLaisse);
+      A.laisse.name='Laisse';
+      A.laisse.geometry.attributes.position.setUsage(T.DynamicDrawUsage);
+      A.laisse.geometry.boundingSphere=new T.Sphere(V(0,.5,0),.73);
+      group.add(A.laisse);
       A.proche = -1;
     }
-    const m = pick(matChiens), t = entre(.85, 1.1);
-    A.chien.corps.material = m; for (const p of A.chien.pattes) p.material = m;
-    A.chien.groupe.scale.setScalar(t); A.chien.groupe.visible = A.laisse.visible = false;
+    chiens.habiller(A.chien,Math.floor(hasard()*nombreRobes),entre(.85,1.1),A.phase);
+    A.chien.groupe.visible = A.laisse.visible = false;
   }
 
   // Graine des apparences indépendante des trajectoires et des vélos.
@@ -765,20 +742,27 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     A.rig.position.set(x, y, z);
     A.rig.rotation.set(-tangage,A.yaw,velo?pencher(A,e.v,dt,avant):0,'YXZ');
     const dCam = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
-    const vis = dCam < R * 1.05 && dansChamp(x, y, z);
+    // Centrer le volume sur le duo. Le chien peut encore occuper tout
+    // le bord de l'image alors que son maître est déjà hors champ.
+    const vis = dCam < R * 1.05 && (A.role==='chien' ?
+      dansChamp(x+.56*fx-.5*e.laisselibre*fz,y-.1,z+.56*fz+.5*e.laisselibre*fx) :
+      dansChamp(x,y,z));
     A.rig.visible = vis;
     // on avance les roues et le pédalier même hors du champ (quelques additions)
     if (velo) { A.roue += e.v * dt / (A.f.R * A.taille); A.manivelle += e.v * dt / (5.2 * A.taille) * Math.PI * 2; }
     if(!velo) marcher(A,dt,Math.min(vitesse,e.vBase*1.7),x,y,z,fx,fz,vis);
     // le chien : devant, à droite de son maître ; sa laisse va à la main droite
-    if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis);
+    if (A.role === 'chien') majChien(e, A, x, y, z, fx, fz, dt, vis, dCam);
     if(!vis)return 0;
     // ombres et reflet dans le lac de près seulement (calque 0) ; au loin, calque « détail » (1) de main.js
     const proche = dCam < (low ? 25 : 45) ? 1 : 0;
     if (proche !== A.proche) {
       A.proche = proche;
       for (const m of A.meshes) { m.layers.set(proche ? 0 : 1); m.castShadow = !!proche; m.receiveShadow = true; }
-      if (A.chien) for (const m of [A.chien.corps, ...A.chien.pattes]) { m.layers.set(proche ? 0 : 1); m.castShadow = !!proche; }
+      if(A.chien){
+        A.chien.corps.layers.set(proche?0:1); A.chien.corps.castShadow=!!proche;
+        A.laisse.layers.set(proche?0:1);
+      }
     }
     if (velo) {
       A.velo.av.rotation.x = A.velo.ar.rotation.x = A.roue % (Math.PI * 2);
@@ -787,8 +771,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     if(velo)pedaler(A,dt,e.v,t);
     return 2;
   }
-  function majChien(e, A, x, y, z, fx, fz, dt, vis) {
-    const C = A.chien, k = C.groupe.scale.x;
+  function majChien(e, A, x, y, z, fx, fz, dt, vis, dCam) {
+    const C = A.chien;
     const rx = -fz, rz = fx;                                // la droite du maître (repère du jeu : x est, z sud)
     // (rx, rz) = droite quand on regarde (fx, fz) ? f = (0, -1) (nord) → droite = (1, 0) (est) : oui
     const cx = x + fx * 1.15 + rx * e.laisselibre, cz = z + fz * 1.15 + rz * e.laisselibre;
@@ -796,21 +780,30 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     C.groupe.rotation.y = A.yaw + .05 * Math.sin(t * 1.3 + A.phase);
     C.groupe.visible = vis;
     A.laisse.visible = vis;
-    // les pattes au trot : diagonales ensemble, une foulée de 0,9 m
-    A.pas += e.v * dt / (.9 * k) * Math.PI * 2;
-    if (!vis) return;
-    const a = .5 * Math.min(1, e.v / .8) * Math.sin(A.pas);
-    C.pattes[0].rotation.x = a; C.pattes[3].rotation.x = a; C.pattes[1].rotation.x = -a; C.pattes[2].rotation.x = -a;
+    if(!vis){C.initialise=false;return;}
+    marcherChien(C,dt,t,A.phase,e.v,sol,dCam<(low?25:45));
     // la laisse : de la main droite au collier
     main.copy(A.H.ou('RightHand')).multiplyScalar(A.taille);
     const cy = Math.cos(A.yaw), sy = Math.sin(A.yaw);
     const hx = x + main.x * cy + main.z * sy, hy = y + main.y, hz = z - main.x * sy + main.z * cy;
-    const col = V0.set(0, .53 * k, .3 * k).applyAxisAngle(_y, C.groupe.rotation.y).add(C.groupe.position);
+    const col = C.anneau;
     const L = A.laisse; L.position.set(hx, hy, hz);
-    V1.set(col.x - hx, col.y - hy - .12, col.z - hz);            // un peu de mou
-    const l = V1.length(); L.scale.set(1, l, 1); L.quaternion.setFromUnitVectors(_y, V1.normalize());
+    V1.set(col.x - hx, col.y - hy, col.z - hz);
+    const l = Math.max(.001,V1.length());
+    L.scale.set(1,l,1); L.quaternion.setFromUnitVectors(_y,V1.normalize());
+    // Mou au milieu de la laisse. Les deux extrémités suivent la main
+    // et l'anneau, même lorsque le bras accompagne le pas.
+    const bas=V1.set(0,-1,0).applyQuaternion(_q.copy(L.quaternion).invert());
+    bas.y/=l;
+    const mou=.022+.17*(1-T.MathUtils.smoothstep(l,1.14,1.77));
+    const ref=GEO.laisse.attributes.position,pos=L.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const u=ref.getY(i),f=4*mou*u*(1-u);
+      pos.setXYZ(i,ref.getX(i)+f*bas.x,u+f*bas.y,ref.getZ(i)+f*bas.z);
+    }
+    pos.needsUpdate=true;
   }
-  const V0 = V(), V1 = V();
+  const V1 = V();
 
   // ---- pour les essais (rendus de contrôle) : la k-ième personne visible d'un genre, et une sortie posée à la demande
   const suiviOut = [0, 0, 0, 0, 0];
