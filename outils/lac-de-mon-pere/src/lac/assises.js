@@ -13,6 +13,12 @@ const W=3584,H=3200;
 const zones=[
   [-866,-412,256,264,7,0,0],
   [524,361,448,324,4,1792,0],
+  // Trois découpes à 8-12 px/m dans les vides de l'atlas existant.
+  // Les petites pierres de l'anse ont un contact lisible même sans
+  // ombres projetées. Aucune texture ou passe de rendu supplémentaire.
+  [71,-551,148,45,12,1792,1300],
+  [212,-550,110,78,12,2250,1852],
+  [316,-491,40,47,8,2250,2794],
   [-1220,-730,2560,1536,.875,0,1848]
 ];
 const decimale=x=>x.toFixed(7);
@@ -37,7 +43,7 @@ function emprises(data){
   return [...data.assises,...maison,...assisesBase,...Object.values(BATIMENTS),...Object.values(BATIMENTS_PLAGE)];
 }
 
-export function carteAssises(data,low){
+export function carteAssises(data,low,galets=[]){
   const e=low?.5:1,w=W*e,h=H*e;
   const pixels=new Uint8Array(w*h);
   const murs=emprises(data);
@@ -104,6 +110,7 @@ export function carteAssises(data,low){
         }
     }
     for(const [x,z,r] of data.piedsMobilier)trait(x,z,x,z,r);
+    if(k>=8)for(const [x,z,r] of galets)trait(x,z,x,z,r);
   }
   const tex=new T.DataTexture(pixels,w,h,T.RedFormat);
   tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;

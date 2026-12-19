@@ -15,6 +15,7 @@ import {dansBassin} from './ludolac-modele.js';
 import {reliefMotte} from './sol-motte.js';
 import {surMotte} from './relief-motte.js';
 import {raccordPlage} from './dock.js';
+import {blocsNord,pierresNord,pierresNordGLSL} from './calcaire.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -43,11 +44,11 @@ export function noPave(x, z) {
   return false;
 }
 
-// Grève de galets au bord de l'eau : seulement sur la rive ouest (base de voile, aire de camping-cars : photo 1,
-// IMG_6501, photo 2) et à la plage. Ailleurs (rive sud : IMG_3092, IMG_8184), l'herbe et la terre vont jusqu'à l'eau.
+// Grève de galets sur la rive ouest (IMG_6501), à la plage et sur
+// l'anse nord (BD ORTHO). Terre et herbe au sud (IMG_3092, IMG_8184).
 export function gravelAt(x, z) {
-  const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  return Math.min(1, ss(-590, -620, x) + ss(180, 140, Math.hypot(x - 790, z - 470)));
+  const ss=T.MathUtils.smoothstep;
+  return Math.min(1,1-ss(x,-620,-590)+1-ss(Math.hypot(x-790,z-470),140,180)+pierresNord(x,z));
 }
 
 function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accotements=null) {
@@ -258,6 +259,12 @@ function shoreTexture(g, lake) {
     if (j < h - 1) { d[k] = Math.min(d[k], d[k + w] + a); if (i < w - 1) d[k] = Math.min(d[k], d[k + w + 1] + b); if (i > 0) d[k] = Math.min(d[k], d[k + w - 1] + b); }
   }
   const signed = new Float32Array(w * h), out = new Uint16Array(w * h);
+  // Sur les talus, utiliser le même bord oblique que le relief. Une
+  // maille binaire de 2 m laissait des carrés de gravier et de gazon.
+  for(const [k,q] of g.traitRive){
+    const a=d[k]===0?-cell/2:d[k]-cell/2;
+    d[k]=cell/2+Math.max(-cell/2,a+q.influence*(q.d-a));
+  }
   for (let i = 0; i < d.length; i++) {
     signed[i] = Math.min(60, d[i] === 0 ? -cell / 2 : d[i] - cell / 2);
     out[i] = T.DataUtils.toHalfFloat(signed[i]);
@@ -282,9 +289,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   data.solPieton=(x,z)=>L.grève?.(x,z)??data.groundAt(x,z);
   const group = new T.Group();
   group.name = 'terrain';
-  data.ombrePied=carteAssises(data,low);
   const shared = {
-    ...data.ombrage.uniforms, assises:{value:data.ombrePied}, veille,eclairement,
+    ...data.ombrage.uniforms, assises:{value:null}, veille,eclairement,
     gritMap:{value:aggregate()},
     ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
@@ -335,7 +341,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.uniforms.nopave = {value: NOPAVE.map(([a, b, c, d]) => new T.Vector4(a, b, c, d))};
       shader.uniforms.nopaveR = {value: NOPAVE.map(n => n[4])};
       Object.assign(shader.uniforms, shared);
-      shader.fragmentShader='uniform float plongee;varying float vPrairie;\n'+shader.fragmentShader;
+      shader.fragmentShader=pierresNordGLSL+'uniform float plongee;varying float vPrairie;\n'+shader.fragmentShader;
       shader.uniforms.saison = weatherUniforms.saison;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;attribute float pre;varying float vPrairie;')
@@ -370,7 +376,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           // fond du lac seulement dans le lac (carte des rives : négatif dans l'eau) : derrière la digue nord, les prés et les
           // bois plus bas que le niveau du lac gardent leur couleur (ils étaient noirs, vue aérienne)
           float lakeIn=gravelBand>.5?1.-smoothstep(-.6,.4,texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r):0.;
-          float under=smoothstep(.02,-.12,vLand.y)*lakeIn;
+          float under=(1.-smoothstep(-.12,.02,vLand.y))*lakeIn;
           // Fond de vase sombre dès 15 cm d'eau (eau turbide : on ne voit plus le fond au-delà).
           vec3 bed=mix(diffuseColor.rgb*.75,lakeTint,smoothstep(.0,.3,-vLand.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,bed,under);
@@ -428,9 +434,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           // et de la bande d'herbe qui les surplombe, y compris au téléobjectif.
           if(inMirror>.5 && gravelBand>.5 && relatif<1.6){
             float berge=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r;
-            float grevesOuest=1.-smoothstep(-638.,-579.,vLand.x);
+            float grevesClaires=max(1.-smoothstep(-638.,-579.,vLand.x),pierresNord(vLand.xz));
             float sec=smoothstep(.12,1.42,berge+.27*(wetGrain-.5));
-            vec3 rive=mix(vec3(.108,.083,.051),vec3(.243,.196,.137),grevesOuest);
+            vec3 rive=mix(vec3(.108,.083,.051),vec3(.243,.196,.137),grevesClaires);
             rive=mix(rive,vec3(.095,.132,.052),sec)*(.74+.56*wetGrain);
             float libre=1.-max(max(solPlage.a,solOuest.a),max(voie,fondPiste));
             diffuseColor.rgb=mix(diffuseColor.rgb,rive,(1.-smoothstep(1.44,3.,berge))*libre*(1.-smoothstep(1.,1.6,relatif)));
@@ -443,14 +449,14 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             vec4 grain=texture2D(soilMap,mat2(.8,.6,-.6,.8)*q*.925);
             float crumbs=.36+.38*earth.b+.33*grain.g+.36*grain.b+.48*grain.a;
             // (les galets — une cellule de Voronoï par pixel — ne sont calculés que sur la grève, plus bas)
-            vec3 stones=vec3(0.);
+            vec3 stones=vec3(-1.,0.,0.);
             // Bruits lissés : plus de mosaïque de petits carrés sous les brins d'herbe.
             float n1=vn(q*2.3);
             float n2=vn(q*6.1+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
             // Brins : bruit lisse étiré, filtré selon la taille du pixel au sol (fwidth) : plus de carrés
             // pixelisés de près ni de moiré de loin (vérificateur, vue de la Louisette).
-            float fw=length(fwidth(q));
+            float fw=taillePixelSol;
             float fine=1.-smoothstep(.006,.03,fw);
             float mid=1.-smoothstep(.03,.12,fw);
             float n3=mix(.5,.55*vn(q*vec2(11.,47.))+.45*vn(q*vec2(29.,113.)+3.),fine);
@@ -500,13 +506,14 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             vec3 grass=mix(diffuseColor.rgb,lawn,max(grassy,.93)*(1.-under));
             grass=mix(grass,asphalt,paved)*mix(.74,1.26,earth.g)*crumbs;
             float sd=texture2D(shoreMap,(vLand.xz-shoreRect.xy)/shoreRect.zw).r+.25*(n1-.5);
-            float gw=min(1.,smoothstep(-590.,-620.,vLand.x)+smoothstep(180.,140.,distance(vLand.xz,vec2(790.,470.))));
+            float nord=pierresNord(q);
+            float gw=min(1.,(1.-smoothstep(-620.,-590.,q.x))+(1.-smoothstep(140.,180.,distance(q,vec2(790.,470.))))+nord*(.69+.31*n2));
             float shore=gravelBand*(1.-smoothstep(mix(.07,.74,gw),mix(.62,1.56,gw),sd+.14*(grain.g-.5)))*smoothstep(-1.6,-1.2,sd);
             // Eau turbide : sous 25 cm d'eau, plus de galets visibles, seulement la vase (vérificateur, vue colvert).
             shore*=smoothstep(-.25,-.05,vLand.y);
-            if(shore>.001)stones=clasts(q*22.,earth.rgb);
+            if(shore>.001)stones=clasts(q*22.,earth.rgb,fw*22.);
             vec3 pebble=mix(vec3(.24,.18,.092),vec3(.54,.447,.29),stones.y)*(.24+.78*stones.z)*crumbs;
-            pebble*=mix(1.,.4,smoothstep(.05,-.12,vLand.y));
+            pebble*=mix(.4,1.,smoothstep(-.12,.05,vLand.y))*mix(vec3(1.),vec3(1.,1.04,1.19),nord);
             // Hors des grèves de galets (gravelAt) : berge de terre humide et de vase, étroite, au ras de l'eau.
             vec3 bankMud=mix(vec3(.1,.085,.058),vec3(.17,.145,.1),vn(q*2.9))*mix(.8,1.15,n2);
             // terre mêlée d'herbe rase vers le haut de la berge
@@ -528,9 +535,9 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             // Grèves de terre (IMG_6501) : terre sombre, paille couchée, galets calcaires rose-gris.
             for(int k=0;k<${GREVES.length};k++){
               float gd=distance(vLand.xz,greves[k].xy)/greves[k].z+.18*(n1-.5)+.12*(n2-.5);
-              float gm=smoothstep(1.,.78,gd)*(1.-under);
+              float gm=(1.-smoothstep(.78,1.,gd))*(1.-under);
               if(gm>0.){
-                if(stones.z==0.)stones=clasts(q*22.,earth.rgb);
+                if(stones.x<0.)stones=clasts(q*22.,earth.rgb,fw*22.);
                 vec3 mud=mix(vec3(.06,.052,.035),vec3(.12,.105,.062),vn(q*3.7))*mix(.8,1.15,n2);
                 // Berge sans galets (IMG_3092) : terre tassée sèche, brun gris clair (sRGB 125 à 150, 110 à 128, 88 à 100).
                 mud=mix(mix(vec3(.17,.14,.1),vec3(.26,.21,.15),vn(q*3.7))*mix(.85,1.1,n2),mud,min(greves[k].w,1.));
@@ -540,7 +547,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
                 mud=mix(mud,vec3(.36,.29,.15)*mix(.7,1.1,n3),max(st1,st2)*fine*.9);
                 mud*=(.355+.46*earth.g+.29*grain.r+.31*earth.r)*crumbs;
                 vec3 peb=mix(vec3(.132,.12,.099),vec3(.32,.273,.245),stones.y);
-                peb*=mix(vec3(1.),vec3(1.14,.91,.93),step(.7,fract(stones.y*7.)));
+                peb*=mix(vec3(1.),vec3(1.14,.91,.93),step(.7,fract(stones.y*7.))*fine);
                 peb*=(.45+.73*stones.z)*crumbs*(.55+.81*earth.g);
                 float blend=vn(q*.7+31.)*.44+vn(q*2.3+7.)*.2+.2*earth.g+.16*grain.g;
                 float plaque=clamp(smoothstep(.51,.68,blend)*min(greves[k].w,1.)+max(0.,greves[k].w-1.),0.,1.);
@@ -551,7 +558,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             }
             if(solOuest.a>.001){
               float galets=solOuest.b;
-              if(galets>.001 && stones.z==0.)stones=clasts(q*22.,earth.rgb);
+              if(galets>.001 && stones.x<0.)stones=clasts(q*22.,earth.rgb,fw*22.);
               // Placettes et cales. La trame d'usure de plusieurs mètres
               // survit à la réduction de résolution. Granulats et fissures
               // restent fins et se fondent progressivement à distance.
@@ -570,7 +577,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               clair*=1.+grainSec+.191*(n1-.48)-.51*fente;
               clair=mix(clair,clair*vec3(.57,.52,.408),pied*(.46+.815*earth.g));
               if(sable>.001&&galets<.981){
-                vec3 eclat=clasts(q*41.,grain.rgb);
+                vec3 eclat=clasts(q*41.,grain.rgb,fw*41.);
                 clair*=1.+sable*(.199+.29*lave)*((eclat.y-.5)+.37*(eclat.z-.71));
               }
               vec3 graviers=mix(vec3(.134,.116,.094),vec3(.38,.346,.28),stones.y)*(.56+.8*stones.z);
@@ -632,7 +639,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               float voile=.53+.44*sol.b+.37*fin.b+.16*fin.r+.125*grainLimite.y;
               float detail=.0013*sol.b+.0017*fin.b;
               if(irr*cailloux>.01){
-                vec3 sable=clasts(q*29.,fin);
+                vec3 sable=clasts(q*29.,fin,taillePixelSol*29.);
                 voile+=cailloux*irr*(.56*(sable.y-.5)+.57*(sable.z-.55));
                 detail+=.0052*cailloux*irr*sable.z;
               }
@@ -702,9 +709,13 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   });
   const sommet=reliefMotte(data,group,shared,orthoVoisine,low);
   group.add(shoreDetail(data,low,shore.at));
+  const appuis=[];
+  const galets=blocsNord(group,data,low,appuis,shared.soilMap);
+  shared.assises.value=data.ombrePied=carteAssises(data,low,appuis);
   // Choix du détail de chaque tuile du lac : la distance de la caméra au bord de la tuile (sa sphère englobante).
   function lod(camera) {
     sommet(camera.position);
+    galets(camera);
     const p = camera.position;
     for (const t of paires) {
       const near = Math.hypot(p.x - t.c.x, p.z - t.c.z) - t.r < 110;

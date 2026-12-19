@@ -3,6 +3,7 @@ import {solsPlans} from './aires-stade.js';
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
 import {lireMotte,surMotte} from './relief-motte.js';
+import {profilerTalus} from './talus.js';
 import {avecBras, creuserRives, niveauRiviere} from './hydrologie.js';
 import {DALLE, surDalle, dansBassin} from './ludolac-modele.js';
 import {distanceContour} from './contour.js';
@@ -25,7 +26,7 @@ async function grid(name, info, meta) {
 }
 
 // Interpolation bilinéaire sur les centres des cellules.
-function sampleGrid(g, x, z, triangles=false) {
+export function sampleGrid(g, x, z, triangles=false) {
   const fx = (x - g.x0) / g.cell - .5, fz = (z - g.z0) / g.cell - .5;
   if (fx < 0 || fz < 0 || fx > g.w - 1 || fz > g.h - 1) return null;
   const i = Math.min(g.w - 2, Math.floor(fx)), j = Math.min(g.h - 2, Math.floor(fz));
@@ -128,6 +129,7 @@ export async function loadData(progress) {
   const buildings = await (await fetch(url('buildings.json'))).json();
   const lake = prolonger(centre,near);
   shoreProfile(lake);
+  profilerTalus(lake,meta.lake.outline,sampleGrid);
   // Resserrement sur la digue est. Sur trois mailles, le filtre du trait
   // de rive rongeait l'accotement. Continuité du chemin à +22 cm, sans
   // déplacer le pied du talus ni niveler les roseaux en contrebas.

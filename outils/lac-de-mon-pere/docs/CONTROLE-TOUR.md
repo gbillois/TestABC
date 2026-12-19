@@ -15,6 +15,7 @@ node tools/controle-tour.cjs --geometrie
 node tools/contacts.mjs
 node tools/controle-mouvements.mjs
 node tools/controle-vol.mjs
+node tools/controle-talus.mjs
 node tools/controle-glissiere.mjs
 node tools/controle-champ.mjs
 # Les étapes suivantes nécessitent Playwright avec Chromium disponible dans le chemin de modules de Node.
@@ -34,6 +35,10 @@ node tools/controle-embarquement.cjs
 node tools/controle-embarquement.cjs --leger
 node tools/controle-nage.cjs
 node tools/controle-ludolac.cjs
+node tools/controle-greve.cjs
+node tools/controle-detail.cjs
+node tools/controle-prairie.cjs
+node tools/controle-motte.cjs
 node tools/controle-miroir.cjs
 node tools/controle-miroir.cjs --leger --classique
 export LAC_OUT=/tmp/lactour
@@ -167,3 +172,13 @@ Pour le stationnement, `node tools/controle-avenue.cjs` et sa variante `--leger`
 Pour les chercher, choisir la plage et regarder vers les pontons. Chaque [mouette rieuse](https://www.lpo.fr/decouvrir-la-nature/fiches-especes/fiches-especes/oiseaux/mouette-rieuse) a une envergure de 92 cm dans le modèle au repos. Deux articulations par aile permettent le vol battu et le plané. Les deux ailes et le corps partagent le même maillage. Le groupe entier se dessine en un seul appel par vue.
 
 `node tools/controle-vol.mjs` examine 1 200 instants pour chacun des deux profils de rendu. Le contrôle porte sur l’envergure latérale, la course verticale des pointes, l’orientation du bec et le volume utilisé pour la visibilité du groupe. Les hérons, milans et sternes ont également un contrôle de symétrie des ailes et de séparation de la queue. Les trajectoires, les horaires de vol et les effectifs sont simulés.
+
+## Talus et herbiers de la rive nord
+
+Sur la [vue aérienne de l’anse nord (IGN)](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:2154&BBOX=934084,6731097,934401,6731256&WIDTH=1585&HEIGHT=795&FORMAT=image%2Fjpeg), une bande claire longe la pelouse par endroits. Le jeu y distingue les petits granulats, dont le contraste diminue à distance, des pierres en relief. Leurs positions individuelles sont simulées. L'image ne permet pas de reconnaître chaque bloc.
+
+Les taches végétales en pleine eau sont localisées d’après la même image. Le [Conservatoire botanique national de Franche-Comté, p. 25](https://cbnfc-ori.org/sites/default/files/2024-01/Nappelachnille-N10_V6_WEB.pdf#page=25) signale *Vallisneria australis* dans le lac. En été, le jeu évoque ces herbiers avec de longs rubans verts visibles sous la surface. Les taches vues du ciel ne suffisent pas à déterminer l’espèce ni la densité de chaque peuplement. Pour les observer, approcher le virage nord-est en pédalo, s’arrêter en eau libre et utiliser **Sauter du pédalo**, puis **Plonger**.
+
+`node tools/controle-talus.mjs` examine la ligne d’eau à partir du relief utilisé pour marcher. Le test relève **4 163 coupes** des berges hautes naturelles, tous les 50 cm, en cherchant le rivage par pas de 5 cm. L’écart absolu moyen au tracé BD TOPO vaut 17 cm, avec 95 % des coupes à 60 cm ou moins et un écart maximal de 1,60 m. Pour les 670 coupes de la grande courbe nord-est, la moyenne vaut 13 cm et le maximum 35 cm. Ces mesures décrivent la cohérence interne du jeu. Le niveau du lac réel varie et le contour IGN sert lui-même au calcul du relief.
+
+Le même test isole l’effet du profilage sur le sentier, avant la pose des équipements. Les hauteurs des 60 471 points répartis sur l’axe et les bords restent inchangées. Les 782 pierres de la courbe sont réparties en 14 groupes. Leur contrôle sur grille est complété par `node tools/controle-greve.cjs` pour la marche sur les triangles dessinés et par `node tools/controle-nage.cjs` pour la vue immergée.

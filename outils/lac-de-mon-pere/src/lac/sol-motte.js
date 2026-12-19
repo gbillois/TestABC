@@ -113,7 +113,7 @@ function matiere(data,shared,ortho,low){
           float aa=length(fwidth(st));
           float force=(1.-smoothstep(.012,.063,aa))*calcaire;
           if(force>.001){
-            vec3 caillou=clasts(st*24.,grain);
+            vec3 caillou=clasts(st*24.,grain,aa*24.);
             chemin*=1.+force*((caillou.y-.5)*.41+.19*(caillou.x-.5));
             grainMotte=.0036*caillou.z*force;
           }

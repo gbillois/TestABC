@@ -47,7 +47,12 @@ export function soilMap(low) {
 export const soilGLSL = /* glsl */`
   uniform sampler2D soilMap;
   // Distance aux cassures d'une cellule, grain et galbe d'une pierre.
-  vec3 clasts(vec2 p, vec3 grain) {
+  // Une cellule mesure 2 à 5 cm. À incidence rasante, fondre le relief
+  // et la teinte individuels dans leur moyenne avant le sous-échantillonnage.
+  vec3 clasts(vec2 p, vec3 grain, float empreinte) {
+    float detail=1.-smoothstep(.18,1.08,empreinte);
+    vec3 moyen=vec3(.817,.5+.13*(grain.g-.5),.598+.12*(grain.b-.5));
+    if(detail<.001)return moyen;
     vec2 uv=vec2(1.13,.834)*p+grain.gb*.321;
     vec2 cell=floor(uv), f=fract(uv);
     float closest=9., nextDist=10., tint=0.;
@@ -62,7 +67,7 @@ export const soilGLSL = /* glsl */`
     float joint = sqrt(nextDist)-sqrt(closest);
     float silhouette = smoothstep(.015,.103,joint-.041*grain.g);
     float height = (.63+.51*tint)*(.48+.48*sqrt(max(0.,1.-closest*1.6)))*silhouette;
-    return vec3(silhouette,tint,height);
+    return mix(moyen,vec3(silhouette,tint,height),detail);
   }
   vec3 surfaceBump(vec3 N, vec3 P, float h){
     vec3 a=dFdx(P), b=dFdy(P);
