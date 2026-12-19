@@ -250,9 +250,16 @@ export function createOptics(renderer,camera,{low,direct=false,stable=true}={}) 
     return {mode:'direct',render: scene => renderer.render(scene, camera), resize() {}, setQualite() {}};
   }
   if(!possible)return lisserEcran(renderer,camera);
+  // Première passe HDR du profil léger. L'opacité est déjà composée
+  // au moment de la lecture de sceneMap. Ne conserver que les couleurs,
+  // sur 32 bits par échantillon, si le pilote permet le même MSAA 4×.
+  // L'historique reste en RGBA16F (son alpha porte la profondeur).
+  // https://registry.khronos.org/webgl/extensions/EXT_color_buffer_float/
+  const compact=low&&gl.getInternalformatParameter(gl.RENDERBUFFER,gl.R11F_G11F_B10F,gl.SAMPLES)?.includes(4);
   const screen = new T.WebGLRenderTarget(1, 1, {
-    type: T.HalfFloatType, samples: 4, // profondeur flottante : avec le tampon inversé (main.js), précision constante jusqu'à l'horizon sans profondeur
-    // logarithmique (qui écrivait la profondeur à chaque pixel et coupait le test précoce : 4 à 8 fois plus lent)
+    format:compact?T.RGBFormat:T.RGBAFormat,
+    type:compact?T.UnsignedInt101111Type:T.HalfFloatType,
+    samples:4,
     depthTexture: new T.DepthTexture(1, 1, renderer.capabilities.reversedDepthBuffer ? T.FloatType : T.UnsignedIntType),
   });
   const small = (format = T.RGBAFormat, filter = T.LinearFilter) => new T.WebGLRenderTarget(1, 1, {
@@ -335,5 +342,5 @@ export function createOptics(renderer,camera,{low,direct=false,stable=true}={}) 
     renderer.setRenderTarget(null);
     develop.render(renderer);
   }
-  return {mode:stable?'stabilisé':'linéaire',render, resize, setQualite};
+  return {mode:stable?'stabilisé':'linéaire',couleur:compact?'R11G11B10F':'RGBA16F',render,resize,setQualite};
 }

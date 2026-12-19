@@ -359,6 +359,7 @@ async function start() {
   const compteur=params.has('fluidite')?compteurLocal(perf,canvas):null;
   perfRef = perf;
   perf.carte = carte; perf.faible = faible; perf.leger = low; perf.rendu = optics.mode;
+  perf.couleur = optics.couleur ?? 'écran';
   $('qualite').value = choixQualite;
   $('qualite').onchange = () => {
     choixQualite = $('qualite').value;
