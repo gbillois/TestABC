@@ -124,7 +124,8 @@ function glissiere(m,points,low){
     const p=section(points,i);
     const [x,h,z]=p(0,-.041);
     m.cylinder([x,-.08,z],[x,h,z],.088,acier,'trim',9);
-    m.cylinder(p(-.484,.044),p(.484,.044),.061,bleu,'trim',8);
+    // Traverse sous la coque (5,6 cm d’épaisseur à l’axe) : à +4 cm, elle perçait le fond de glisse.
+    m.cylinder(p(-.484,-.125),p(.484,-.125),.061,bleu,'trim',8);
   }
   const p=section(points,250);
   for(const s of [-1,1]){
