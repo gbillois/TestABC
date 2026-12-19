@@ -18,8 +18,9 @@ const {chromium}=require('playwright');
     const resultat=await p.evaluate(async()=>{
       const {scene,camera,controls,boat,joueur}=lac;
       const ecole=scene.getObjectByName('école-de-voile');
-      const grilles=['petit-pont','ludolac-maquette'];
-      const doubles=['passerelle-lointaine','ludolac-lointain'].map(n=>scene.getObjectByName(n));
+      const grilles=['petit-pont','ludolac-maquette','mobilier-plage','la Rosalie','le vélo'];
+      const doubles=['passerelle-lointaine','ludolac-lointain','mobilier-plage-lointain',
+        'rosalie-gare-lointain','vtt-gare-lointain'].map(n=>scene.getObjectByName(n));
       const originaux=grilles.map(n=>scene.getObjectByName(n));
       const echelles=[];
       const attente=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -64,10 +65,10 @@ const {chromium}=require('playwright');
     assert.ok(resultat.masques>0&&resultat.masques===resultat.actifs,'Occlusion des fonds de coque');
     for(const etat of resultat.echelles){
       const loin=etat.x<0&&etat.fov>10;
-      assert.deepEqual(etat.lointains,[loin,loin]);
-      for(let i=0;i<2;i++){
+      assert.deepEqual(etat.lointains,[loin,loin,loin,loin,etat.x>0]);
+      for(let i=0;i<etat.lointains.length;i++){
         assert.ok(etat.peau[i]>0&&etat.peau[i]<etat.total[i]);
-        if(loin)assert.ok(etat.detail[i]<.1*etat.total[i],'Éviter le rendu en double');
+        if(etat.lointains[i])assert.ok(etat.detail[i]<.1*etat.total[i],'Éviter le rendu en double');
         else assert.equal(etat.detail[i],etat.total[i]);
       }
     }

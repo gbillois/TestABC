@@ -18,6 +18,8 @@ node tools/controle-vol.mjs
 node tools/controle-talus.mjs
 node tools/controle-glissiere.mjs
 node tools/controle-champ.mjs
+node tools/controle-mailles.mjs
+node tools/banc-faune/mesures.mjs
 # Les étapes suivantes nécessitent Playwright avec Chromium disponible dans le chemin de modules de Node.
 # LAC_URL peut désigner une autre instance locale du jeu compilé.
 node tools/controle-tour.cjs
@@ -28,9 +30,17 @@ node tools/controle-lieux.cjs
 node tools/controle-commandes.cjs
 node tools/controle-commandes.cjs --tactile
 node tools/controle-velo.cjs
+node tools/controle-rosalie.cjs
 node tools/controle-boucle.cjs
 node tools/controle-boucle.cjs --leger
 node tools/controle-demarrage.cjs
+node tools/controle-zoom.cjs --leger
+node tools/controle-horloge.cjs
+node tools/controle-saisons.cjs
+node tools/controle-vent.cjs
+node tools/controle-vagues.cjs
+node tools/controle-abords.cjs
+node tools/controle-avenue.cjs
 node tools/controle-embarquement.cjs
 node tools/controle-embarquement.cjs --leger
 node tools/controle-nage.cjs
@@ -41,6 +51,9 @@ node tools/controle-prairie.cjs
 node tools/controle-motte.cjs
 node tools/controle-miroir.cjs
 node tools/controle-miroir.cjs --leger --classique
+node tools/controle-charge.cjs --leger
+node tools/controle-rendu.cjs --faible
+node tools/controle-rendu.cjs --ancien-gpu --auto
 export LAC_OUT=/tmp/lactour
 node tools/tour-aerien.cjs --pied
 python3 tools/comparer-tour.py
@@ -220,3 +233,19 @@ Dans Chromium, simuler l’absence des extensions de couleur flottante et de pro
 ## Cygnes vus de loin
 
 Les yeux et le lorum, entre le bec et l’œil, utilisent une partie distincte de la liste de triangles. La focale et la hauteur réelle du tampon déterminent si l’un des cygnes peut en montrer le détail. Sinon, le groupe conserve les formes du bec, du cou et des ailes avec **2 528 triangles** par oiseau. Le zoom rétablit les **6 099 triangles** du modèle intermédiaire. Les cygnes de près gardent **44 045 triangles** en qualité élevée. `node tools/controle-tour.cjs` vérifie le sillage, la séquence de zoom et le retour à la vue large.
+
+## Charge mesurée sur le sentier et sur l’eau
+
+`node tools/controle-charge.cjs --leger` utilise 25 cadrages de jour, cinq camping-cars, le profil léger fixe et une fenêtre large de 1 200 pixels. Chaque mesure comporte dix images de mise en place, puis six images avec les mises à jour et les réutilisations du miroir. Le test lit les compteurs WebGL du jeu, y compris les passes supplémentaires. Il ne capture pas l’écran pendant le relevé.
+
+Sur ces mêmes cadrages, comparaison avec la révision `01ede84` du 19 décembre dans Chromium. Les personnages, le vent et les bateaux continuent de bouger. De petites variations restent possibles.
+
+| Indicateur par image | 01ede84 | Avec les optimisations |
+| --- | ---: | ---: |
+| Appels de dessin, moyenne | 431 | 345 |
+| Triangles, moyenne | 2 758 855 | 1 871 226 |
+| Triangles, maximum | 7 894 800 | 4 114 962 |
+
+Sur 24 des 25 vues, le nombre de triangles diminue. Le cadrage `midi` vers l’avenue du Lac conserve davantage de détail sur le relief à cette focale et augmente d’environ 11 %. Le contrôle de débit en Full HD se lance séparément avec `node tools/controle-rendu.cjs --faible`.
+
+Le mobilier de la plage et les deux montures garées conservent leurs détails à proximité et au zoom. À distance, les petites pièces du vélo et de la rosalie se regroupent. Les vitres et l’éclairage de la plage conservent leurs matériaux. `node tools/controle-detail.cjs` vérifie les bascules dans les deux sens et contrôle qu’une seule représentation est active.

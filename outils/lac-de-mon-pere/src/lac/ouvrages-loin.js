@@ -62,14 +62,15 @@ function silhouette(originaux,materiau) {
   return mesh;
 }
 
-export function ouvragesLointains(loisirs,low) {
+export function ouvragesLointains(loisirs,low,plage,garage) {
   const maquettes=new T.Group();
   maquettes.name='ouvrages-lointains';
   const materiau=new T.MeshStandardMaterial({roughness:.84,vertexColors:true,side:T.DoubleSide});
   const inclus=new WeakSet(), lots=[];
-  function lot(nom,parties) {
+  function lot(nom,parties,racine=loisirs) {
     const originaux=[];
-    loisirs.traverseVisible(o=>{
+    racine.updateWorldMatrix(true,true);
+    racine.traverseVisible(o=>{
       const m=o.material;
       if(!o.isMesh||o.isSkinnedMesh||!m?.isMeshStandardMaterial||m.transparent||
           m.alphaTest||m.map||!m.colorWrite||o.geometry.isInstancedBufferGeometry)return;
@@ -84,19 +85,24 @@ export function ouvragesLointains(loisirs,low) {
     modele.name=nom;
     maquettes.add(modele);
     for(const {o} of originaux)inclus.add(o);
-    lots.push({modele,originaux,sphere:modele.geometry.boundingSphere});
+    lots.push({modele,originaux,sphere:modele.geometry.boundingSphere,racine});
   }
   lot('passerelle-lointaine',new Set(['petit-pont']));
   lot('ludolac-lointain',new Set(['ludolac-maquette','equipements-bassins',
     'Ludolac • ouvrages du toboggan','Ludolac • jeux de bassin','grille-ludolac • ouvrages']));
+  // Les baies lumineuses du restaurant et les ombrières gardent leurs
+  // matériaux. Seuls les mâts, bancs, garde-corps et tuteurs sont réunis.
+  lot('mobilier-plage-lointain',new Set(['mobilier-plage']),plage);
+  for(const p of garage.places)lot(p.type+'-gare-lointain',new Set([p.obj.name]),p.obj);
   loisirs.add(maquettes);
 
   function choisir(camera,h) {
     const focale=.5*h*camera.projectionMatrix.elements[5];
     const distance=Math.max(low?315:490,focale/(low?1.82:1.32));
-    for(const {modele,originaux,sphere} of lots){
+    for(const {modele,originaux,sphere,racine} of lots){
       // Rétablir les vraies pièces à l'approche ou dès qu'on zoome.
-      const loin=sphere.distanceToPoint(camera.position)>distance*(modele.visible?1:1.14);
+      // Une monture empruntée disparaît aussi de sa place au loin.
+      const loin=racine.visible&&sphere.distanceToPoint(camera.position)>distance*(modele.visible?1:1.14);
       if(loin===modele.visible)continue;
       modele.visible=loin;
       for(const {o,masque} of originaux){

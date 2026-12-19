@@ -417,7 +417,7 @@ async function start() {
     const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
     if (r < 1.2) o.layers.set(1);
   });
-  const ouvrages=ouvragesLointains(loisirs.group,low);
+  const ouvrages=ouvragesLointains(loisirs.group,low,plage,garage);
   const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group,boat.group],low,ouvrages.inclus);
   const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
