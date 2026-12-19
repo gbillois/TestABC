@@ -1,6 +1,7 @@
 // Réduire les sommets envoyés à la carte, sans modifier la simulation,
 // le masque de marche ou les coordonnées des objets dans les données IGN.
 import * as T from 'three';
+import {plagesDeDessin} from './tranches.js';
 
 // Dans le plan XZ la projection de la caméra et celle de son reflet
 // sont identiques. Projeter les quatre coins du champ de vision. Le
@@ -70,6 +71,7 @@ export function cadrerTuiles(scene,terrain,camera,reflet){
   const tuiles=terrain.children.filter(o=>o.geometry?.boundingBox&&o.name.startsWith('terrain-'));
   const vp=new T.Matrix4(),champ=new T.Frustum();
   const vue=[],eau=[];
+  const principal=plagesDeDessin(),miroir=plagesDeDessin();
   function filtrer(cam,masque){
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     champ.setFromProjectionMatrix(vp,cam.coordinateSystem,cam.reversedDepth);
@@ -82,20 +84,28 @@ export function cadrerTuiles(scene,terrain,camera,reflet){
   scene.onBeforeRender=function(r,s,cam,...args){
     // D'abord le recadrage horizontal et le plan de coupe de l'eau.
     avant.call(this,r,s,cam,...args);
-    if(cam===camera)filtrer(cam,vue);
+    if(cam===camera){
+      filtrer(cam,vue);
+      principal.preparer(tuiles);
+    }
     if(cam===reflet){
+      principal.retablir();
       // Une colline hors champ peut être visible dans le miroir.
       for(const o of vue)o.visible=true;
       filtrer(cam,eau);
+      miroir.preparer(tuiles);
     }
   };
   scene.onAfterRender=function(r,s,cam,...args){
     if(cam===reflet){
+      miroir.retablir();
       for(const o of eau)o.visible=true;
       eau.length=0;
       for(const o of vue)o.visible=false;
+      principal.appliquer();
     }
     if(cam===camera){
+      principal.retablir();
       for(const o of vue)o.visible=true;
       vue.length=0;
     }

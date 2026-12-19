@@ -1,3 +1,4 @@
+import {indexCommun} from './tranches.js';
 import {sudGLSL} from './sols-sud.js';
 import {prairie,prairieGLSL} from './prairie.js';
 import {ombrageGLSL} from './ombrage.js';
@@ -150,7 +151,7 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
   // Découpage spatial pour que le GPU ne traite pas la moitié du lac
   // derrière la caméra. Les indices et les volumes sont propres à la tuile,
   // les sommets et normales restent partagés jusqu'au raccord.
-  const tiles=[],size=!inner?COTE_TUILE:104;
+  const tiles=[],size=!inner?COTE_TUILE:skirt?40:104;
   const raccords=new Map();
   for(let z0=0;z0<h-1;z0+=size)for(let x0=0;x0<w-1;x0+=size){
     const from=q,x1=Math.min(x0+size,w-1),z1=Math.min(z0+size,h-1);
@@ -404,6 +405,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     g.motte?.raccorder(stride);
     const {tiles,simples,distantes}=buildGrid(g,stride,name==='far'?0:name==='lake'?4:12,inner,low,
       name==='lake'?data.accotements:null);
+    // Chaque niveau utilise les mêmes sommets et la même matière.
+    // Les lots de premier plan du lac restent indépendants.
+    if(inner)indexCommun(tiles);
+    indexCommun(simples);
+    indexCommun(distantes);
     const map = name === 'near' ? orthoVoisine : loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = anisotropy;
