@@ -9,7 +9,7 @@ import {nord as a,sud as d,parc,refoulement,largeur,centre} from './entree-voile
 const acier=0x5c686b, hauteur=1.62;
 const milieu=(a,b)=>a.map((v,k)=>(v+b[k])/2);
 
-function grillage(pos,uv) {
+export function grillage(pos,uv) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));

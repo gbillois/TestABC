@@ -1,3 +1,4 @@
+import {sudGLSL} from './sols-sud.js';
 import {ombrageGLSL} from './ombrage.js';
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
@@ -286,6 +287,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     cheminRect: {value: chemin.rect},
     plageMap: {value: data.plage.tex},
     plageRect: {value: data.plage.rect},
+    sudMap:{value:data.sud.tex},
     ouestMap: {value: data.ouest.tex},
     ouestRect: {value: data.ouest.rect},
     marquesMap: {value: data.ouest.peinture.tex},
@@ -329,7 +331,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = (low?ombrageGLSL:"")+horloge+cheminNuitGLSL+pavementGLSL+ombrePiedGLSL+litGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
+      shader.fragmentShader = (low?ombrageGLSL:"")+horloge+cheminNuitGLSL+pavementGLSL +ombrePiedGLSL+litGLSL+sudGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
         // profondeur précoce, et chaque pixel du sol était calculé jusqu'à trois fois. Les sommets d'un niveau grossier qui
@@ -396,6 +398,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           vec3 plageLoin=solPlage.r*vec3(.39,.362,.312)+solPlage.g*vec3(.119,.116,.11)
             +solPlage.b*vec3(.605,.511,.354)+dalle*vec3(.447,.401,.338);
           diffuseColor.rgb=diffuseColor.rgb*(1.-solPlage.a)+plageLoin;
+          vec4 sud=solSud(vLand.xz,distVue);
           vec2 champs=(128.-255.*texture2D(cheminMap,(vLand.xz-cheminRect.xy)/cheminRect.zw).rg)*.02;
           float bord=champs.r;
           float largeurRue=clamp(.65*fwidth(champs.g),.108,.73);
@@ -605,6 +608,28 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               diffuseColor.rgb=mix(diffuseColor.rgb,gritColor,trail);
               groundRelief=mix(groundRelief,.0018*grain.b+.0014*grain.a+.002*earth.b,trail);
             }
+          }
+          // Revêtements du stade et du square. Le gravier est plus
+          // grossier et plus poreux que les plages souples des agrès.
+          if(sud.a>.002){
+            if(near>.001){
+              vec2 q=vLand.xz;
+              vec3 fin=texture2D(gritMap,q*.263).rgb;
+              vec4 sol=texture2D(soilMap,q*.268);
+              float ton=sud.r-sud.b;
+              float cailloux=smoothstep(.058,.142,ton)*(1.-smoothstep(.115,.224,abs(sud.r-sud.g)));
+              float irr=1.-smoothstep(.008,.038,taillePixelSol);
+              float voile=.53+.44*sol.b+.37*fin.b+.16*fin.r+.125*grainLimite.y;
+              float detail=.0013*sol.b+.0017*fin.b;
+              if(irr*cailloux>.01){
+                vec3 sable=clasts(q*29.,fin);
+                voile+=cailloux*irr*(.56*(sable.y-.5)+.57*(sable.z-.55));
+                detail+=.0052*cailloux*irr*sable.z;
+              }
+              sud.rgb*=mix(1.,voile-.29*fin.g*(1.-cailloux),near);
+              groundRelief=mix(groundRelief,detail,sud.a*near);
+            }
+            diffuseColor.rgb=mix(diffuseColor.rgb,sud.rgb,sud.a);
           }
           // Au pied des berges, le niveau de chaque cours d'eau remplace le
           // zéro du lac, jusqu'à plusieurs mètres en dessous de la digue.

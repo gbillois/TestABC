@@ -20,6 +20,9 @@ import {createPromeneurs} from './lac/promeneurs.js';
 import {createChemin} from './lac/chemin.js';
 import {createAutour} from './lac/autour.js';
 import {createBaseVoile, distBase} from './lac/basevoile.js';
+import {amenagerStade} from './lac/stade.js';
+import {amenagerSquare} from './lac/square.js';
+import {carteSud} from './lac/sols-sud.js';
 import {carteOuest} from './lac/sols-ouest.js';
 import {clotureBase} from './lac/cloture-base.js';
 import {dansLudolac} from './lac/ludolac-modele.js';
@@ -121,6 +124,10 @@ async function start() {
   // l'avenue et les maisons en face de l'aire de camping-cars, refaites en détail ; leurs boîtes IGN sont retirées
   const street = createStreet(data, {low, orthoColor});
   data.ouest = carteOuest(data.parvis);
+  const places = stationnement(data);
+  const montrerStade=amenagerStade(scene,data,low);
+  const animerSquare=amenagerSquare(scene,data,low,places);
+  data.sud = carteSud(low,data.sousCaisses);
   const batiments=await createBuildings(data, nearColor, {skip: street.skip});
   // Les bordures sont nécessaires au maillage fin des pelouses.
   data.ombrage=creerOmbrage(low);
@@ -132,7 +139,7 @@ async function start() {
   // Pas d'arbre planté sur l'enrobé ni sur un toit refait (avenue, aire, base de voile) : les maxima LiDAR y tombaient
   // au milieu de la chaussée. Masque des surfaces horizontales de la rue, tronc et 1 m autour.
   const surRue = coverMask([street.group]);
-  const surRoute = (x,z) => data.plage.surMineral(x,z) || data.ouest.surMineral(x,z) || chemin.surRue(x,z) || surRue(x,z);
+  const surRoute = (x,z) => data.sud.surMineral(x,z) || data.plage.surMineral(x,z) || data.ouest.surMineral(x,z) || chemin.surRue(x,z) || surRue(x,z);
   // Marche : hauteur des surfaces de la rue et emprises des bâtiments (sol.js).
   data.surfaceAt = surfaceMap([street.group], data);
   // (autour de la base de voile, les murs sont ceux de la maquette du propriétaire, pas les emprises BD TOPO décalées ;
@@ -143,6 +150,10 @@ async function start() {
     data.surfaceAt = (x, z) => {
       const marche = x>2500?(data.motte.marche?.(x,z)??data.motte.dalle?.(x,z)):street.solPortillon(x,z);
       if (marche != null) return marche;
+      if(x< -723&&z>175&&z<202){
+        const rampe=data.solRampe(x,z);
+        if(rampe!=null)return rampe;
+      }
       const bord = data.accotements.niveau(x,z);
       if (bord != null) return bord;
       if (data.surDalle(x, z)) return data.ludoSol;
@@ -158,7 +169,6 @@ async function start() {
   scene.add(locaux);
   const enceinte = clotureBase(data,street.portes);
   scene.add(enceinte.group);
-  const places = stationnement(data);
   scene.add(places.group);
   const interieur = data.inBuilding;
   data.inBuilding = (x,z) => street.bloque(x,z) || enceinte.bloque(x,z) || places.bloque(x,z) || interieur(x,z);
@@ -166,7 +176,7 @@ async function start() {
   const plage=createPlageModele(data);
   scene.add(plage);
   data.surRoute = surRoute;
-  const skipArbre = (x, z) => data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
+  const skipArbre = (x, z) => data.sud.surMineral(x,z) || data.heightAt(x, z) < .1 || data.surDalle(x, z, .65) || chemin.surChemin(x, z, 1) || data.inBuilding(x, z) || ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => surRoute(x + a, z + b)).length >= 3 && gris(x, z));
   // Rideau de peupliers d'Italie (OpenStreetMap, alignement d'arbres de la rive est ; photos du propriétaire : grands
   // peupliers fuselés au bord de l'eau) : un peuplier tous les 7 m, 24 à 29 m de haut.
   const peupliers = [];
@@ -436,6 +446,8 @@ async function start() {
     vent(dt);
     perf.t('simple', () => simple.update(dt));
     perf.t('base', () => base.update(dt, camera, weather));
+    montrerStade(camera);
+    animerSquare(time,camera,weather.state.wind);
     perf.t('loisirs', () => loisirs.update(dt, camera, weather));
     chapelle.update(weather.state.night || 0);
     belvedere(camera.position);

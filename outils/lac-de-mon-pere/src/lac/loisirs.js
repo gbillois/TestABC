@@ -12,7 +12,6 @@ import {capBassin,obstaclePiscine,sousPasserelle} from './circulation-ludolac.js
 import {OSM} from './loisirs-osm.js';
 import {ligneBaignade, serviette} from './baignade.js';
 import {parasol as toileParasol} from './parasols.js';
-import {squareSud} from './voirie-rives.js';
 import {createCalcaire} from './calcaire.js';
 import {plagesBassins} from './abords-ludolac.js';
 import {amenagerBassins,retraitEau} from './cuves.js';
@@ -33,16 +32,6 @@ function inPoly(x, z, poly) {
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
   }
   return c;
-}
-// Un contour (x, z) en forme plate posée à la hauteur y (repère du monde).
-function flat(poly, y, mat, inset = 0) {
-  const [cx, cz] = centre(poly);
-  const shape = new T.Shape(poly.map(([x, z]) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; return new T.Vector2(x - dx / d * inset - cx, -(z - dz / d * inset - cz)); }));
-  const g = new T.ShapeGeometry(shape, 4);
-  g.rotateX(-Math.PI / 2);
-  const m = new T.Mesh(g, mat);
-  m.position.set(cx, y, cz);
-  return m;
 }
 export function createLoisirs(data, {low, water} = {}) {
   const group = new T.Group();
@@ -99,85 +88,6 @@ export function createLoisirs(data, {low, water} = {}) {
   const pontons=pontonsPlage(data,low);
   group.add(pontons.quais);
   group.add(petitPont(data));
-
-  // ---------------------------------------------------------------- aire de jeux pour enfants (rive est, derrière la plage)
-  // D'après l'orthophoto IGN (demande du propriétaire) : une aire en sable clair bordée de rondins, entre la plage et le
-  // parking ; une balançoire double (portique en A), une tour à toboggan, une pyramide de cordes, des jeux à ressort, un banc.
-  function aireDeJeux({zone, balancoire, tour, pyramide, ressorts, banc, sols = [], fond = 0xd9c7a2}) {
-    const y0 = h(...zone[0]) + .018;
-    const sableJ = new T.MeshStandardMaterial({color: fond, roughness: .95});
-    // Un contour exact sur le plateau nivelé du square. Les aires colorées
-    // et les pieds des agrès partagent la même altitude.
-    {
-      const sol=flat(zone,y0,sableJ);
-      sol.receiveShadow=true;
-      group.add(sol);
-      const rondin = new T.MeshStandardMaterial({color: 0x7a5a3c, roughness: .9});
-      for (let i = 0; i < zone.length; i++) {
-        const [ax, az] = zone[i], [bx, bz] = zone[(i + 1) % zone.length], L = Math.hypot(bx - ax, bz - az);
-        for (let d = 0; d < L; d += 1) { const t0 = d / L, t1 = Math.min(1, (d + 1) / L), x0 = ax + (bx - ax) * t0, z0 = az + (bz - az) * t0, x1 = ax + (bx - ax) * t1, z1 = az + (bz - az) * t1;
-          const a = V(x0, h(x0, z0) + .1, z0), b = V(x1, h(x1, z1) + .1, z1), dd = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(.1, .1, dd.length() + .02, 6), rondin);
-          m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), dd.normalize()); group.add(m); }
-      }
-    }
-    const boisJ = new T.MeshStandardMaterial({color: 0x9a6b42, roughness: .85}), rougeJ = new T.MeshStandardMaterial({color: 0xd33a2c, roughness: .5});
-    const jaune = new T.MeshStandardMaterial({color: 0xf2c21b, roughness: .5}), vertJ = new T.MeshStandardMaterial({color: 0x3fa34d, roughness: .5});
-    const bleuJ = new T.MeshStandardMaterial({color: 0x2a6fc0, roughness: .5}), acierJ = new T.MeshStandardMaterial({color: 0x9aa3a8, roughness: .4, metalness: .7});
-    const corde = new T.MeshStandardMaterial({color: 0xc9b48a, roughness: .9});
-    const mk = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
-    const poutre = (a, b, r, mat) => { const d = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 8), mat); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); m.castShadow = true; group.add(m); return m; };
-    // balançoire double
-    {
-      const [cx, cz] = balancoire, L = 2.4, H = 2.3;
-      for (const e of [-1, 1]) for (const f of [-.75, .75]) poutre(V(cx + e * L / 2 + f * .25, y0, cz + f), V(cx + e * L / 2, y0 + H, cz), .07, boisJ);
-      poutre(V(cx - L / 2 - .1, y0 + H, cz), V(cx + L / 2 + .1, y0 + H, cz), .08, boisJ);
-      for (const [dx, mat] of [[-.55, rougeJ], [.55, bleuJ]]) {
-        for (const g of [-.22, .22]) poutre(V(cx + dx + g, y0 + H, cz), V(cx + dx + g, y0 + .45, cz), .012, acierJ);
-        mk(new T.BoxGeometry(.5, .05, .2), mat, cx + dx, y0 + .44, cz);
-      }
-    }
-    // tour à toboggan : quatre poteaux, plate-forme à 1,5 m, toit en pointe, échelle, glissière jaune
-    {
-      const [cx, cz] = tour, P = 1.5;
-      for (const [a, b] of [[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]]) poutre(V(cx + a, y0, cz + b), V(cx + a, y0 + 3, cz + b), .07, boisJ);
-      mk(new T.BoxGeometry(1.5, .08, 1.5), boisJ, cx, y0 + P, cz);
-      mk(new T.ConeGeometry(1.15, .9, 4), rougeJ, cx, y0 + 3.4, cz, 0, Math.PI / 4, 0);
-      for (const z2 of [-.72, .72]) mk(new T.BoxGeometry(1.4, .5, .05), vertJ, cx, y0 + P + .35, cz + z2);
-      for (let k = 0; k < 5; k++) mk(new T.BoxGeometry(.55, .04, .04), boisJ, cx - .95, y0 + .3 * (k + 1), cz);
-      poutre(V(cx - 1, y0, cz - .3), V(cx - .75, y0 + P, cz - .3), .03, boisJ); poutre(V(cx - 1, y0, cz + .3), V(cx - .75, y0 + P, cz + .3), .03, boisJ);
-      const gl = mk(new T.BoxGeometry(.55, .06, 3), jaune, cx + 1.85, y0 + P / 2 + .05, cz);
-      gl.rotation.set(Math.atan2(P, 2.7), Math.PI / 2, 0, 'YXZ');
-      for (const e of [-.29, .29]) { const b2 = mk(new T.BoxGeometry(.05, .2, 3), jaune, cx + 1.85, y0 + P / 2 + .15, cz + e); b2.rotation.copy(gl.rotation); }
-    }
-    // pyramide de cordes
-    {
-      const [cx, cz] = pyramide, R = 2, H2 = 3.2, top = V(cx, y0 + H2, cz);
-      poutre(V(cx, y0, cz), top, .06, acierJ);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; poutre(V(cx + Math.cos(a) * R, y0 + .05, cz + Math.sin(a) * R), top, .025, corde); }
-      for (const t of [.3, .55, .8]) { const r = R * (1 - t), yy = y0 + H2 * t; const anneau = mk(new T.TorusGeometry(r, .02, 4, 6), corde, cx, yy, cz, Math.PI / 2, 0, 0); anneau.rotation.z = Math.PI / 6; }
-    }
-    // jeux à ressort et banc
-    for (const [[x, z], mat] of ressorts.map((r, i) => [r, [rougeJ, vertJ, bleuJ][i % 3]])) {
-      poutre(V(x, y0, z), V(x, y0 + .45, z), .06, acierJ);
-      mk(new T.CapsuleGeometry(.18, .5, 4, 8), mat, x, y0 + .62, z, 0, 0, Math.PI / 2);
-      mk(new T.SphereGeometry(.14, 10, 8), mat, x + .35, y0 + .85, z);
-    }
-    for (const [bx, bz] of banc) { mk(new T.BoxGeometry(1.8, .06, .4), boisJ, bx, y0 + .45, bz, 0, -.2, 0);
-    for (const e of [-.75, .75]) mk(new T.BoxGeometry(.08, .45, .38), boisJ, bx + e * Math.cos(.2), y0 + .22, bz + e * Math.sin(.2), 0, -.2, 0); }
-    // sols souples colorés (taches de l'orthophoto), posés sur le sable
-    for (const [poly, c] of sols) { const m = flat(poly, y0+.012, new T.MeshStandardMaterial({color: c, roughness: .9})); m.receiveShadow = true; group.add(m); }
-  }
-  // L'aire de jeux du sud du lac, entre la promenade et les immeubles (celle dont parle le propriétaire, près de la
-  // pharmacie ; OpenStreetMap et orthophoto IGN) : un triangle bordé par la rue, sols souples rouge, bleu et vert.
-  aireDeJeux({
-    zone: squareSud, fond: 0xcfc6b4,
-    sols: [[[[-327, 329.5], [-319.5, 328.5], [-318.5, 337], [-322, 340], [-327, 338.5]], 0xc4553a],
-           [[[-326, 342.5], [-317, 341.5], [-314.5, 345.5], [-317.5, 349.5], [-325, 349]], 0x5d93c9],
-           [[[-313, 337.5], [-310.5, 336.5], [-307.5, 338], [-307.5, 341.5], [-310, 343], [-313, 341.5]], 0x8fc77d]],
-    balancoire: [-323, 333.5], tour: [-321.5, 345.5], pyramide: [-310.3, 339.8], ressorts: [[-311.5, 334.8], [-306, 331], [-303.5, 335]],
-    banc: [[-318, 324.8], [-311, 327.4]],
-  });
-  // Les jeux de la rive est sont désormais ceux de la maquette de la plage.
 
   // ---------------------------------------------------------------- pêcheurs
   const pecheurs = [];

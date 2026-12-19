@@ -1,3 +1,4 @@
+import {solsPlans} from './aires-stade.js';
 // Chargement des données préparées par tools/bake.py (sources IGN, Licence Ouverte Etalab 2.0).
 // Repère du jeu : x = est, z = sud (le nord est -z), y = altitude - niveau du lac (en mètres).
 
@@ -140,16 +141,17 @@ export async function loadData(progress) {
   calerPlage(lake);
   // Le parc aquatique du Ludolac est une plage de béton plane : le relief y est aplani au niveau moyen (raccord en 6 m).
   const ludoSol = aplanirLudolac([lake, near], (x, z) => sampleGrid(lake, x, z) ?? sampleGrid(near, x, z) ?? 0);
-  // Le square est de plain-pied. Inclure les sommets qui interpolent
+  // Niveler les plateaux de jeu et inclure les sommets qui interpolent
   // le bord du revêtement, puis rejoindre doucement la rue et le pré.
-  const place=squareSud.reduce((a,[x,z])=>a+sampleGrid(lake,x,z),0)/squareSud.length;
-  for(let j=0;j<lake.h;j++){
-    const z=lake.z0+(j+.5)*lake.cell;
-    if(z<311 || z>361)continue;
-    for(let i=0;i<lake.w;i++){
-      const x=lake.x0+(i+.5)*lake.cell;
-      if(x< -338 || x> -287)continue;
-      const t=Math.max(0,Math.min(1,(distanceContour(x,z,squareSud)-2.84)/5));
+  for(const contour of [squareSud,...solsPlans]){
+    const place=contour.reduce((a,[x,z])=>a+sampleGrid(lake,x,z),0)/contour.length;
+    const X=contour.map(p=>p[0]),Z=contour.map(p=>p[1]);
+    const i0=Math.floor((Math.min(...X)-lake.x0-9)/lake.cell),i1=Math.ceil((Math.max(...X)-lake.x0+9)/lake.cell);
+    const j0=Math.floor((Math.min(...Z)-lake.z0-9)/lake.cell),j1=Math.ceil((Math.max(...Z)-lake.z0+9)/lake.cell);
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+      const x=lake.x0+(i+.5)*lake.cell,z=lake.z0+(j+.5)*lake.cell;
+      const t=Math.max(0,Math.min(1,(distanceContour(x,z,contour)-2.84)/5));
+      if(t>=1)continue;
       const k=i+j*lake.w;
       lake.y[k]=place+(lake.y[k]-place)*t*t*(3-2*t);
     }

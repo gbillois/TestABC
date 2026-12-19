@@ -908,9 +908,27 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   }
   // Ajouter les relevés en fin de liste pour conserver la graine des
   // arbres des rives. Les anciennes cimes de cette zone seront retirées.
+  if(!given){
+    // Petits sujets ornementaux, souvent confondus avec les ombres du
+    // bâti. Le dernier champ est la couleur du feuillage en été.
+    const prune=0x613337;
+    for(const t of [
+      [-323.32,351.93,6.27,3.01,0,9,false,prune],[-292.14,337.36,5.94,2.61,0,9,false,prune],
+      [-307.21,351.31,7,3.33,0,7],[-314.16,361.27,8.35,3.7,0,6],[-299.69,315.2,8.5,4.1,0,3],
+      [-208.3,287.29,13.3,3.17,0,4],[-215.15,287.21,15.7,2.8,0,4],[-219.86,287.76,14.2,3.33,0,4],
+      [-798.21,139.61,5,2.4,0,9,false,prune],[-797.93,145.5,4.3,2.29,0,9,false,prune],
+      [-795.51,151.2,5.24,2.14,0,9,false,prune],[-806.32,174.43,6.57,3.81,0,9,false,prune],
+      [-774.56,155.97,7.15,3.56,0,1],[-758.01,161.29,7.47,3.62,0,6]
+    ]){
+      const [x,z]=t;
+      if(data.inBuilding(x,z)||data.surChemin(x,z,1.37)||
+        list.some(([a,b])=>Math.abs(a-x)<2.78&&Math.hypot(a-x,b-z)<2.78))continue;
+      list.push(t);
+    }
+  }
   const anciennes=list.length;
   if(!given&&data.motte)list.push(...data.motte.arbres);
-  const trees = list.map(([x, z, h, rad, kind, forced, willow]) => {
+  const trees = list.map(([x, z, h, rad, kind, forced, willow, ornement]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
     let k;
     if (forced != null) k = forced;
@@ -963,6 +981,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     // Un toit clair ou un reflet dans la cellule IGN ne doit pas blanchir le feuillage.
     col.lerp(new T.Color(.053, .098, .025), .48);
     col.multiplyScalar(Math.min(1, .147 / col.g));
+    if(ornement)col.setHex(ornement);
     const rayonTronc=Math.max(.086,(.1+.016*s.H)*sx);
     const rot=r()*TAU,seed=r(),automne=teinteAutomne(s.name,seed,x,z);
     return {k, x, y: ground, z, h, rad, rayonTronc, rayonRendu: sx * s.R, willow, rot, sx, sy, seed, col, automne};

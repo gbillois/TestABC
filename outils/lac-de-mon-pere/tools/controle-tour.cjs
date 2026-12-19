@@ -242,6 +242,30 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin}) 
     bilan.essais[nom]={pas:total,ressautMaxCm:Math.round(saut*1000)/10};
   };
 
+  // Entrées dans les deux sens, en passant entre les potelets et les
+  // vantaux rabattus. Le plateau central a le même profil dans les
+  // deux modes graphiques, même si les carres sont moins détaillées.
+  const point=(x,z,a,u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  const terrain=v=>point(-734.8,206.2,-.45,-9.214,v);
+  const table=v=>point(-743.92,192.65,-2.049,0,v);
+  const acces={
+    squareNord:[[-313.42,320.27],[-313.42,325.44]],
+    squareSud:[[-316.58,352.98],[-316.58,347.07]],
+    traversée:[[-716.04,235.17],[-716.58,239.69],[-718.68,252.81]],
+    portillon:[[-751.74,213.94],[-750.35,212.19],[-749.05,210.6]],
+    multisport:[terrain(-7.23),terrain(7.23)],
+    skate:[table(-4.05),table(4.05)],
+    abri:[point(-769.6,189.66,-.465,-4,0),[-769.6,189.66]]
+  };
+  for(const [nom,pts] of Object.entries(acces)){
+    pas(nom,pts);pas(nom+'Retour',pts.slice().reverse());
+  }
+  verifier(Math.abs(d.surfaceAt(-743.92,192.65)-d.groundAt(-743.92,192.65)-.663)<.005,
+    'Hauteur de table',-743.92,192.65);
+  for(const [x,z] of [[-317.25,344.42],[-323.73,333.04],[-322.47,345.61],[-742,192],[-734.8,206.2],
+    [-769.6,189.66],[-793,167],[-720,248],[-194,306]]){
+    verifier(d.sud.surMineral(x,z),'Herbe dans une zone aménagée',x,z);
+  }
   const tour=[];
   // La hauteur de marche est imposée sur le pont. Elle peut masquer un
   // relief qui traverse les planches, surtout le long des garde-corps.
