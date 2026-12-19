@@ -1,9 +1,9 @@
 // Mesures séparées. La lecture des pixels synchronise le GPU, jamais pendant la mesure de débit.
-// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu] [--direct]
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu] [--direct] [--sans-chrono] [--fluidite] [--immobile]
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
-async function mesurer(n) {
+async function mesurer({n,immobile}) {
   const {controls, joueur, data, camera, renderer, perf, boat} = window.lac;
   const ecran = renderer.domElement;
   const image = () => new Promise(requestAnimationFrame);
@@ -43,9 +43,13 @@ async function mesurer(n) {
     const res = {site, largeur:ecran.width, hauteur:ecran.height, ips:+(1000*n/somme).toFixed(1),
       p50:+temps[Math.floor(n*.5)].toFixed(1), p90:+temps[Math.floor(n*.9)].toFixed(1),
       lentes:temps.filter(t=>t>50.5).length, appels:Math.round(appels/n), triangles:Math.round(triangles/n),
-      cpu:rapport.cpu, niveau:perf.niveau, echelle:rapport.echelle, etapes:rapport.etapes.slice(0,5)};
+      cpu:rapport.cpu, gpu:rapport.gpu, allege:rapport.allege, niveau:perf.niveau, echelle:rapport.echelle, etapes:rapport.etapes.slice(0,5)};
     // À-coups de ±0,12 pixel de la caméra. Comparer les luminances de la même fenêtre à l'échelle 1:1.
     // On relève aussi le contraste spatial pour repérer les faux gains de stabilité par floutage.
+    // Sur demande, isoler les bords fins des mouvements des passants,
+    // drapeaux et vaguelettes. Ne rien geler pendant la mesure du débit.
+    const pause=Object.getOwnPropertyDescriptor(window.lac.chart,'paused');
+    if(immobile)Object.defineProperty(window.lac.chart,'paused',{configurable:true,value:true});
     panorama = 0;
     for (let i=0;i<14;i++) await image();
     const cible = document.createElement('canvas'), ctx = cible.getContext('2d',{willReadFrequently:true});
@@ -70,7 +74,8 @@ async function mesurer(n) {
       ancien = y;
     }
     perf.gel = false;
-    essais.push({...res, luminance:+(lumiere/pixels).toFixed(1), variation:+(variation/pixels).toFixed(2),
+    if(immobile)Object.defineProperty(window.lac.chart,'paused',pause);
+    essais.push({...res,immobile, luminance:+(lumiere/pixels).toFixed(1), variation:+(variation/pixels).toFixed(2),
       sautsPourMille:+(abrupt*1000/pixels).toFixed(2), contraste:+(piqué/pixels).toFixed(2)});
   }
   // Observer le poids de la dernière image au cours d'une translation
@@ -120,18 +125,20 @@ async function mesurer(n) {
   const preset = option('auto') ? '' : option('faible') ? 'faible&qualite=0&fixe' :
     option('leger') ? 'low&qualite=0&fixe' : 'high&qualite=4&fixe';
   url.search = (process.env.LAC_REGLAGE ?? preset)+'&view=depart&date=2025-06-21&h=12.5&sky=beau&wind=0&campings=2'+(option('direct')?'&direct':'');
+  if(option('fluidite'))url.searchParams.set('fluidite','');
   const args = ['--enable-gpu','--ignore-gpu-blocklist'];
   if (process.platform==='darwin') args.push('--use-angle=metal');
   const navigateur = await chromium.launch({args});
   try {
     const page = await navigateur.newPage({viewport:{width:1920,height:1080}});
-    if(option('ancien-gpu'))await page.addInitScript(()=>{
+    if(option('ancien-gpu')||option('sans-chrono'))await page.addInitScript(({ancien,sans})=>{
       const proto=WebGL2RenderingContext.prototype,extension=proto.getExtension;
       proto.getExtension=function(nom){
-        if(['EXT_clip_control','EXT_color_buffer_float','EXT_color_buffer_half_float'].includes(nom))return null;
+        if(sans&&nom==='EXT_disjoint_timer_query_webgl2')return null;
+        if(ancien&&['EXT_clip_control','EXT_color_buffer_float','EXT_color_buffer_half_float'].includes(nom))return null;
         return extension.call(this,nom);
       };
-    });
+    },{ancien:option('ancien-gpu'),sans:option('sans-chrono')});
     const erreurs = [];
     page.on('pageerror',e=>erreurs.push(e.message));
     page.on('console',m=>{ if(m.type()==='error') erreurs.push(m.text().slice(-800)); });
@@ -143,7 +150,13 @@ async function mesurer(n) {
     const attente = (Date.now()-debut)/1000;
     const ralenti = option('ralenti') ? 3 : 1;
     if (ralenti>1) await session.send('Emulation.setCPUThrottlingRate',{rate:ralenti});
-    const bilan = await page.evaluate(mesurer,option('court') ? 45 : 135);
+    const bilan = await page.evaluate(mesurer,{n:option('court')?45:135,immobile:option('immobile')});
+    const compteur=page.locator('#fluidite');
+    if(option('fluidite')){
+      assert.match(await compteur.textContent(),/\d+ i\/s.*sur \d+/);
+      assert.ok(await compteur.isVisible());
+      if(process.env.LAC_APERCU)await page.screenshot({path:process.env.LAC_APERCU});
+    }else assert.equal(await compteur.count(),0);
     console.log(JSON.stringify({attente,ralenti,...bilan},null,2));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
     if(option('direct'))assert.equal(bilan.rendu,'direct');
@@ -166,6 +179,7 @@ async function mesurer(n) {
       }
     }
     for (const r of bilan.essais) {
+      if(option('sans-chrono'))assert.equal(r.gpu,null);
       assert.ok(r.luminance>30 && r.luminance<245,'Image vide ou brûlée');
       assert.ok(r.contraste>1 && r.variation<25,'Perte de détail ou clignotement massif');
     }

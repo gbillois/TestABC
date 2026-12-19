@@ -2,6 +2,18 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1418; color: #f3efe2; font: 15px/1.4 system-ui, sans-serif; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+/* Compteur volontaire du lien de diagnostic, sous les menus. */
+#fluidite {
+  position:fixed; z-index:2; left:50%; transform:translateX(-50%); top:var(--edge);
+  display:flex; gap:12px; align-items:baseline; color:#f8faf2; background:#0e2228e8;
+  border:1px solid #ffffff25; border-radius:12px; padding:7px 14px; white-space:nowrap;
+  font-size:13px; font-variant-numeric:tabular-nums; pointer-events:none;
+}
+#fluidite strong {color:var(--gold); font-size:16px;}
+@media (max-width:980px) {
+  #fluidite { top:70px; font-size:12px; gap:8px; padding:5px 9px; }
+}
+@media (max-width:480px) { #fluidite span { display:none; } }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px;
   background: radial-gradient(circle at 50% 40%, #29424a, #0c1418 70%); transition: opacity .8s; }
 #loading.done { opacity: 0; pointer-events: none; }

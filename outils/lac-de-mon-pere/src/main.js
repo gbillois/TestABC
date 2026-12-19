@@ -41,6 +41,9 @@ import {creerContacts} from './lac/contacts.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {rendreVues} from './lac/matrices.js';
+import {chronometreGPU} from './lac/chrono-gpu.js';
+import {compteurLocal} from './lac/diagnostic.js';
+import {profilModeste} from './lac/profil.js';
 import {createPerf} from './lac/perf.js';
 import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
@@ -82,9 +85,10 @@ async function start() {
   // On part du niveau minimal et d'au plus 1 million de pixels ; la résolution dynamique fait le reste.
   const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const carte = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
-  const faible = params.has('faible') || (!params.has('high') && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
-    || renderer.capabilities.maxTextureSize < 8192 || !renderer.extensions.has('EXT_color_buffer_float')
-    || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
+  const faible=params.has('faible')||(!params.has('high')&&profilModeste({
+    carte,coeurs:navigator.hardwareConcurrency,memoire:navigator.deviceMemory,
+    taille:renderer.capabilities.maxTextureSize,flottant:renderer.extensions.has('EXT_color_buffer_float')
+  }));
   // À faire AVANT de décoder les orthophotos et de préparer les maillages.
   // Une petite carte ne doit pas déjà avoir chargé toute la scène haute
   // définition lorsque la mesure de la première image devient disponible.
@@ -346,11 +350,13 @@ async function start() {
   const reflections = polish(scene, low);
   const optics = createOptics(renderer,camera,{low,direct:params.has('direct'),stable:!params.has('sansLissage')});
   // Mesure des performances (window.lac.perf.report(renderer)) et qualité adaptative (?qualite=0..5 la fige).
-  // Qualité : automatique par défaut (au moins 30 images/s, la résolution baisse d'abord), ou forcée dans le panneau
+  // Qualité : automatique par défaut (objectif de 30 images/s), ou forcée dans le panneau
   // (mémorisée sur cet appareil) ou par ?qualite=0..5.
   let choixQualite = params.get('qualite') ?? (() => { try { return localStorage.getItem('lac:qualite'); } catch (e) { return null; } })() ?? 'auto';
-  const perf = createPerf({cible: 30, auto: choixQualite === 'auto', dynamique: !params.has('fixe'),
+  const perf = createPerf({cible: 30, leger: low, auto: choixQualite === 'auto', dynamique: !params.has('fixe'),
     depart: choixQualite === 'auto' ? (low || faible ? 0 : 2) : +choixQualite});
+  const chrono=chronometreGPU(gl);
+  const compteur=params.has('fluidite')?compteurLocal(perf,canvas):null;
   perfRef = perf;
   perf.carte = carte; perf.faible = faible; perf.leger = low; perf.rendu = optics.mode;
   $('qualite').value = choixQualite;
@@ -441,7 +447,7 @@ async function start() {
     weather.setOmbres(r.ombres);
     grass.setDensity(r.herbe);
     voisins.poseEvery = r.poses;
-    refletTous = r.pixels < 2e6 ? 2 : 1;
+    refletTous = r.refletTous ?? (r.pixels < 2e6 ? 2 : 1);
   };
   // Modifier les tampons en bloc au début d'une image. Changer les
   // dimensions du canvas juste après le rendu efface l'image à afficher.
@@ -534,8 +540,11 @@ async function start() {
     accessoires(camera,canvas.height);
     ouvrages.choisir(camera,canvas.height);
     voitures.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
-    perf.t('optics', () => rendreVues(scene,()=>controls.nage.rendre(dt,weather.env,vue)));
-    perf.fin(dt);
+    const dureeGPU=chrono.debut();
+    try { perf.t('optics', () => rendreVues(scene,()=>controls.nage.rendre(dt,weather.env,vue))); }
+    finally { chrono.fin(); }
+    perf.fin(dt,dureeGPU);
+    if(compteur&&enJeu)compteur();
   }
   // Mise en route derrière l'écran de chargement (demande du propriétaire : « je préfère attendre sur l'écran de chargement
   // et que ça ne rame pas après ») : tous les shaders compilés d'avance, puis le jeu tourne caché jusqu'à ce que le
@@ -589,7 +598,7 @@ async function start() {
       const ecoule = (performance.now() - debut) / 1000;
       progress(.95 + .05 * Math.min(1, ecoule / 12), 'Mise en route');
       const pret = joueur.pret && ecoule > 3;
-      stable = pret && (perf.frameMs < budget * 1.12 || (perf.echelle <= .5 && perf.niveau === 0)) ? stable + 1 : 0;
+      stable = pret && (perf.frameMs < budget * 1.12 || perf.plancher) ? stable + 1 : 0;
       if (stable >= 8) break;   // 1,6 s de suite à la bonne cadence
     }
     perf.rapide = false;

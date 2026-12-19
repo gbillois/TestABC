@@ -1,11 +1,5 @@
-// Mesure des performances et qualité adaptative.
-//  - mesure : temps CPU de chaque étape de l'image (moyenne glissante), durée réelle entre deux images (CPU + GPU),
-//    appels de dessin et triangles ; lisible dans window.lac.perf.report() ;
-//  - qualité adaptative : un niveau de 0 (le plus léger) à 5 (le plus beau). Si l'image dépasse le budget (60 i/s visées,
-//    30 au moins), on descend d'un niveau ; si elle tient largement pendant plusieurs secondes, on remonte. Chaque niveau
-//    règle la résolution de rendu, l'anticrénelage, l'occlusion ambiante, la résolution du reflet, les ombres, la densité
-//    de l'herbe et la distance de détail des arbres (voir NIVEAUX).
-
+// Budgets de rendu du lac. Les temps détaillés, les appels de dessin et
+// le bilan de cadence sont accessibles avec window.lac.perf.report(renderer).
 export const NIVEAUX = [
   // échelle de rendu (fraction de la résolution de l'écran, plafonnée en pixels), MSAA, post (occlusion + halo),
   // reflet (fraction), ombres (taille de la carte, 0 = sans), herbe (fraction des brins), équipages (images entre deux poses)
@@ -19,90 +13,156 @@ export const NIVEAUX = [
   {nom: 'superbe', pixels: 4e6, msaa: 4, post: true, reflet: .6, ombres: 2048, herbe: 1, poses: 1},
 ];
 
-export function createPerf({cible = 60, depart = 3, auto = true, dynamique = true} = {}) {
-  const etapes = new Map();
-  // Résolution dynamique (comme Sierra Water, stage.js) : une échelle de 0,5 à 1 appliquée à la résolution du niveau.
-  // Une « pression » monte à chaque image trop lente et descend vite sinon ; à 20, on baisse l'échelle d'un cran
-  // (au plus une fois toutes les 36 images) ; on la remonte après 7 s de marge confortable. Les niveaux de qualité ne
-  // changent qu'une fois l'échelle au plus bas (ou au plus haut) : la résolution bouge d'abord, le reste ensuite.
-  let echelle = 1, pression = 0, depuis = 0, est = 1000 / cible, cpuEst = 0;
-  const surEchelle = [];
-  let t0 = 0, derniere = performance.now(), frameMs = 16.7, cpuMs = 0;
-  let niveau = depart, attente = 2.5, bonnes = 0, rapide = false, gel = false;
-  const ecouteurs = [];
+// 30 i/s demandent 33,3 ms. À 60 Hz une seule présentation manquée
+// coûte 16,7 ms. Mesurer aussi la proportion d'images au-delà de 40 ms
+// pour distinguer ces trous d'une cadence régulière proche de la cible.
+export function createPerf({cible=30,depart=3,auto=true,dynamique=true,leger=false,
+  maintenant=()=>performance.now()}={}){
+  const budget=1000/cible, etapes=new Map(), ecouteurs=[],surEchelle=[];
+  const maxAuto=leger?2:NIVEAUX.length-1;
+  const borner=v=>Number.isInteger(v)?Math.max(0,Math.min(NIVEAUX.length-1,v)):0;
+  let niveau=borner(depart),echelle=1,allege=0,rapide=false,gel=false;
+  let t0=0,debutPrecedent=null,frameMs=budget,cpu=0,gpu=null,anciennete=Infinity;
+  let attente=1800,pression=0,bonnes=0,retard=0,marge=7600;
+  const historique=new Float32Array(120);
+  let prochain=0,nb=0;
+  const pixels=n=>Math.min(NIVEAUX[n].pixels,leger?1e6:Infinity);
+  function reglage(){
+    const base=NIVEAUX[niveau];
+    // Économiser d'abord dans le miroir. Garder les textures, le
+    // lissage et la cadence des animations au premier plan.
+    if(!allege)return base;
+    return {...base,reflet:base.reflet*(allege===1?.83:.68),refletTous:allege===1?3:4};
+  }
+  function changer(n,e,a){
+    const palier=n!==niveau||a!==allege,taille=e!==echelle;
+    if(!palier&&!taille)return;
+    niveau=n;echelle=e;allege=a;
+    pression=bonnes=0;
+    attente=rapide?400:1550;
+    // Un changement de cible de rendu peut coûter une image. Attendre
+    // les premiers échantillons du nouveau réglage avant d'agir à nouveau.
+    gpu=null;anciennete=Infinity;
+    if(palier)for(const f of ecouteurs)f(reglage(),niveau);
+    if(taille)for(const f of surEchelle)f(echelle);
+  }
+  function processeur(){
+    // La soumission peut attendre la carte. Si elle a consommé le
+    // budget à elle seule, ne pas imputer cette attente au jeu.
+    return cpu>frameMs*.72&&(gpu==null||gpu<Math.max(cpu*.76,budget*.9));
+  }
+  function baisser(){
+    const cpuSeul=processeur();
+    if(auto&&niveau>0&&(!dynamique||cpuSeul||echelle<=.82)){
+      const n=niveau-1;
+      // Conserver au mieux la définition effective pendant le changement
+      // de niveau au lieu de multiplier deux baisses de résolution.
+      const e=dynamique?Math.min(1,echelle*Math.sqrt(pixels(niveau)/pixels(n))):1;
+      changer(n,e,0);
+    }else if(auto&&niveau===0&&allege<2&&(cpuSeul||!allege||echelle<=.81||!dynamique)){
+      changer(0,echelle,allege+1);
+    }else if(dynamique&&!cpuSeul){
+      const pas=frameMs>budget*1.52?.15:.1;
+      const minimum=rapide?.65:.5;
+      if(echelle>minimum)changer(niveau,Math.max(minimum,Math.round((echelle-pas)*100)/100),allege);
+    }
+  }
+  function remonter(){
+    if(dynamique&&echelle<1)changer(niveau,Math.min(1,echelle+.075),allege);
+    else if(auto&&allege)changer(niveau,1,allege-1);
+    else if(auto&&niveau<maxAuto)changer(niveau+1,1,0);
+    bonnes=0;
+  }
+  function pause(ms){
+    pression=bonnes=retard=0;
+    attente=ms;
+    debutPrecedent=null;
+    gpu=null;anciennete=Infinity;
+    nb=prochain=0;
+  }
+  function mesurer(d,c,g){
+    const borne=Math.min(d,budget*3);
+    const k=rapide?.16:.083;
+    frameMs+=k*(borne-frameMs);
+    cpu+=k*(Math.min(c,budget*3)-cpu);
+    if(g!=null&&g>0&&g<500){
+      gpu=gpu==null?g:gpu+.27*(g-gpu);
+      anciennete=0;
+    }else if(++anciennete>38)gpu=null;
+    retard+=k*((d>budget*1.22?1:0)-retard);
+    historique[prochain]=d;
+    prochain=(prochain+1)%historique.length;
+    nb=Math.min(nb+1,historique.length);
+    if(gel||(!auto&&!dynamique))return;
+    if((attente-=borne)>0)return;
+    const trop=frameMs>budget*1.073||frameMs>budget*.92&&retard>.24;
+    pression=Math.max(0,pression+borne*(trop?1:-2));
+    if(pression>=(rapide?314:frameMs>budget*1.32?470:900)){
+      // Réessayer plus tard un niveau qui vient tout juste d'échouer.
+      if(attente>-3300&&!rapide)marge=Math.min(30000,marge+4000);
+      pression=bonnes=0;
+      baisser();
+      return;
+    }
+    const confortable=frameMs<budget*(echelle<1?.79:.69)&&retard<.055&&
+      (gpu==null||gpu<budget*.74);
+    if(!rapide&&confortable){
+      bonnes+=borne;
+      if(bonnes>=(echelle<1?Math.min(marge,5500):marge))remonter();
+    }else bonnes=0;
+  }
   return {
-    // Mise en route (derrière l'écran de chargement) : on s'adapte vite, un cran toutes les 8 images, pour que le jeu soit
-    // fluide dès qu'il s'affiche (avant : jusqu'à 30 s de saccades le temps de trouver la bonne résolution).
-    set rapide(v) { rapide = !!v; },
-    // Gel (accueil et zoom d'ouverture) : on mesure sans rien changer, pour qu'aucun réglage ne saute sous les yeux.
-    set gel(v) { gel = !!v; },
-    get rapide() { return rapide; },
-    debut() { t0 = performance.now(); cpuMs = 0; },
-    // Chronomètre une étape : perf.t('eau', () => water.update(...)).
-    t(nom, f) {
-      const a = performance.now();
-      const r = f();
-      const d = performance.now() - a;
-      cpuMs += d;
-      etapes.set(nom, (etapes.get(nom) ?? d) * .95 + d * .05);
+    set rapide(v){rapide=!!v;pause(rapide?540:1300);},
+    get rapide(){return rapide;},
+    set gel(v){gel=!!v;pause(1300);},
+    get gel(){return gel;},
+    debut(){t0=maintenant();},
+    t(nom,f){
+      const a=maintenant();
+      const r=f();
+      const d=maintenant()-a;
+      etapes.set(nom,(etapes.get(nom)??d)*.95+d*.05);
       return r;
     },
-    // Fin d'image : temps réel entre deux images, puis décision d'adapter la qualité.
-    fin(dt) {
-      const maintenant = performance.now();
-      const intervalle = maintenant - derniere;
-      derniere = maintenant;
-      if (intervalle < 250) frameMs = frameMs * .93 + intervalle * .07;
-      if (gel) return;
-      const budget0 = 1000 / cible;
-      // Baisser la résolution n'aide que si la carte graphique freine. Quand le calcul du jeu (le processeur) prend
-      // presque tout le temps de l'image, l'image reste aussi lente en moins net : on garde la résolution (c'était
-      // la « perte de qualité » à l'arrivée dans le jeu : 56 % de la résolution pour rien, et l'herbe qui scintillait).
-      if (intervalle < 250) cpuEst += .065 * (Math.min(cpuMs, 80) - cpuEst);
-      const processeur = cpuEst > est * .8;
-      if (dynamique && intervalle < 250 && !document.hidden) {
-        est += .065 * (Math.min(intervalle, 80) - est);
-        pression = Math.max(0, Math.min(40, pression + (est > budget0 * 1.04 && !processeur ? 1 : -2)));
-        depuis++;
-        const avant = echelle;
-        if (pression >= (rapide ? 5 : 20) && depuis > (rapide ? 8 : 36)) echelle = Math.max(rapide ? .7 : .5, echelle - .1);
-        else if (pression === 0 && echelle < 1 && (est < budget0 * .78 ? depuis > 240 : processeur && depuis > 300)) echelle = Math.min(1, echelle + .05);
-        if (echelle !== avant) { depuis = 0; pression = 0; for (const f of surEchelle) f(echelle); }
-      }
-      if (!auto) return;
-      attente -= dt;
-      if (attente > 0) return;
-      const budget = 1000 / cible;
-      // (au-dessus de 30 images/s visées : on descend dès qu'on passe sous 27 ; on remonte quand on dépasse 45)
-      // (quand c'est le processeur qui freine nettement, sous 23 images/s, on allège le niveau : moins d'herbe, d'ombres,
-      // de poses ; pas pendant la mise en route, dont les à-coups de chargement feraient tomber la qualité au plus bas)
-      if (niveau > 0 && (frameMs > budget * 1.1 && (!dynamique || echelle <= .5) || processeur && !rapide && frameMs > budget * 1.3)) {
-        // trop lent : on descend tout de suite, puis on laisse 2 s au nouveau réglage
-        this.niveau = niveau - 1; attente = rapide ? .5 : 2; bonnes = 0;
-      } else if (frameMs < budget * .66 && niveau < NIVEAUX.length - 1 && (!dynamique || echelle >= 1)) {
-        // large marge pendant 6 s de suite : on remonte d'un cran
-        if ((bonnes += dt) > 6) { this.niveau = niveau + 1; attente = 3; bonnes = 0; }
-      } else bonnes = 0;
+    fin(dt,gpuMs){
+      // La cadence se mesure de début à début, indépendamment de la
+      // simulation (pause, navigation, etc.). Tout le JS de l'image
+      // compte, même entre deux sections chronométrées.
+      const duree=maintenant()-t0;
+      const d=debutPrecedent==null?0:t0-debutPrecedent;
+      debutPrecedent=t0;
+      if(globalThis.document?.hidden||d>1000){pause(1300);return;}
+      if(d>0)mesurer(d,duree,gpuMs);
     },
-    get niveau() { return niveau; },
-    set niveau(n) {
-      n = Math.max(0, Math.min(NIVEAUX.length - 1, n));
-      if (n === niveau) return;
-      niveau = n;
-      for (const f of ecouteurs) f(NIVEAUX[n], n);
+    get niveau(){return niveau;},
+    set niveau(n){changer(borner(n),echelle,0);},
+    get reglage(){return reglage();},
+    get echelle(){return echelle;},
+    get allege(){return allege;},
+    surEchelleChange(f){surEchelle.push(f);},
+    surChangement(f){ecouteurs.push(f);f(reglage(),niveau);},
+    get frameMs(){return frameMs;},
+    // En mode rapide la définition a une limite plus haute. Ne pas
+    // immobiliser l'écran de chargement en attendant de la franchir.
+    get plancher(){
+      return (!auto||niveau===0&&allege===2)&&(processeur()||!dynamique||echelle<=(rapide?.65:.5));
     },
-    get reglage() { return NIVEAUX[niveau]; },
-    get echelle() { return echelle; },
-    surEchelleChange(f) { surEchelle.push(f); },
-    surChangement(f) { ecouteurs.push(f); f(NIVEAUX[niveau], niveau); },
-    get frameMs() { return frameMs; },
-    set auto(v) { auto = !!v; },
-    get auto() { return auto; },
+    set auto(v){
+      auto=!!v;pause(1500);
+      changer(auto?Math.min(niveau,maxAuto):niveau,1,0);
+    },
+    get auto(){return auto;},
     report(renderer) {
-      const lignes = [...etapes].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k.padEnd(12)} ${v.toFixed(2)} ms`);
-      const info = renderer?.info.render;
-      return {image: +frameMs.toFixed(2), ips: +(1000 / frameMs).toFixed(1), cpu: +[...etapes.values()].reduce((a, b) => a + b, 0).toFixed(2),
-        niveau: `${niveau} (${NIVEAUX[niveau].nom})`, echelle: +echelle.toFixed(2), processeur: +cpuEst.toFixed(1), appels: info?.calls, triangles: info?.triangles, etapes: lignes};
+      const lignes=[...etapes].sort((a,b)=>b[1]-a[1]).map(([k,v])=>k.padEnd(12)+' '+v.toFixed(2)+' ms');
+      const info=renderer?.info.render;
+      const liste=historique.slice(0,nb).sort();
+      const p90=nb?+liste[Math.ceil(nb*.9)-1].toFixed(1):null;
+      const moyenne=nb?liste.reduce((a,b)=>a+b,0)/nb:frameMs;
+      const lentes=liste.reduce((n,t)=>n+(t>40),0);
+      return {image:+moyenne.toFixed(2),ips:+(1000/moyenne).toFixed(1),lentes,cpu:+cpu.toFixed(2),
+        gpu:gpu==null?null:+gpu.toFixed(2),p90,echantillons:nb,allege,
+        niveau:niveau+' ('+NIVEAUX[niveau].nom+')',echelle:+echelle.toFixed(2),processeur:+cpu.toFixed(1),
+        appels:info?.calls,triangles:info?.triangles,etapes:lignes};
     },
   };
 }
