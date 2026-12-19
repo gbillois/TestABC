@@ -723,3 +723,39 @@ body:has(#simpleBarre.abord) #meteoBarre, html.tactile #meteoBarre { bottom: cal
   #ecranSimple.bateaux .tuile img { border-radius: 9px; }
   #ecranSimple.bateaux .tuile .mot { font-size: 16px; }
 }
+
+/* Trajets de mesure volontaires. Le jeu reste visible derrière la barre. */
+body.en-essai > :not(#scene):not(#essai-lac):not(#loading) {visibility:hidden;}
+#essai-lac {
+  width:min(440px,calc(100vw - 24px)); max-width:100%; max-height:calc(100dvh - 24px);
+  margin:auto auto max(18px,env(safe-area-inset-bottom)); border:1px solid #d5f7ea38;
+  border-radius:21px; padding:19px 22px; background:#0a2329f5; color:#f7f8f2;
+  box-shadow:0 12px 40px #03161b40; font-variant-numeric:tabular-nums;
+}
+#essai-lac::backdrop {background:transparent;}
+#essai-lac.bilan {width:min(630px,calc(100vw - 24px));margin:auto;padding:26px 28px;}
+#essai-lac.bilan::backdrop {background:#0b1c255c;}
+#essai-lac header,#essai-lac footer {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+#essai-lac header {justify-content:space-between;}
+#essai-lac h2 {font-size:19px;line-height:1.28;margin:0;}
+#essai-lac strong {color:var(--gold);font-size:14px;}
+#essai-lac progress {display:block;width:100%;height:8px;margin:12px 0 10px;accent-color:var(--sea);}
+#essai-lac p {margin:8px 0 16px;color:#c1d5d4;font-size:14px;line-height:1.45;}
+#essai-lac h3 {font-size:16px;margin:20px 0 4px;line-height:1.35;}
+#essai-lac button {border-radius:100px;border:1px solid #ffffff47;padding:8px 15px;min-height:40px;
+  color:inherit;background:transparent;font:inherit;font-weight:600;cursor:pointer;}
+#essai-lac.bilan button:first-child {background:var(--gold);color:var(--ink);border-color:transparent;padding-inline:24px;}
+#essai-lac button:hover {background:#ffffff18;}
+#essai-lac table {border-collapse:collapse;width:100%;margin-top:18px;font-size:15px;}
+#essai-lac th,#essai-lac td {padding:10px 0 10px 9px;border-bottom:1px solid #e6fffb23;text-align:right;font-weight:500;}
+#essai-lac th:first-child {text-align:left;padding-left:0;}
+#essai-lac thead th {font-size:13px;font-weight:500;color:#b1ccce;}
+#essai-lac td {white-space:nowrap;}
+#essai-lac td.souple {color:var(--sea);font-weight:700;}
+#essai-lac td.mesure {color:var(--gold);font-weight:700;}
+@media (max-width:560px) {
+  #essai-lac,#essai-lac.bilan {padding:16px;}
+  #essai-lac table {font-size:13px;}
+  #essai-lac th,#essai-lac td {padding:8px 0 8px 7px;}
+  #essai-lac tr > :last-child, #essai-lac p span {display:none;}
+}

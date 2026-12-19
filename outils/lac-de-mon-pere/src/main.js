@@ -42,6 +42,7 @@ import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {rendreVues} from './lac/matrices.js';
 import {chronometreGPU} from './lac/chrono-gpu.js';
+import {essaiLocal} from './lac/essai.js';
 import {compteurLocal} from './lac/diagnostic.js';
 import {profilModeste} from './lac/profil.js';
 import {createPerf} from './lac/perf.js';
@@ -67,6 +68,12 @@ import {daylight} from './lac/sun.js';
 import {createAudio} from './lac/audio.js';
 
 const params = new URLSearchParams(location.search);
+const essai=params.get('essai')==='fluidite';
+if(essai){
+  params.set('view','bord');
+  for(const [k,v] of Object.entries({qualite:'auto',date:'2025-07-14',h:13,sky:'beau',wind:2,campings:5}))
+    if(!params.has(k))params.set(k,v);
+}
 
 const $ = id => document.getElementById(id);
 // Écran d'accueil : la vue de la fenêtre de la maison bleue (accueil.jpg, rendue par le jeu) en fond, dès qu'elle est là.
@@ -631,6 +638,21 @@ async function start() {
   $('panel').hidden = false;
   // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
   window.lac = {autour,base,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  if(essai){
+    window.lac.essai=essaiLocal({autour,controls,renderer,perf,promeneurs},{
+      suspendre(){renderer.setAnimationLoop(null);},
+      reprendre(){
+        const url=new URL(location.href);
+        url.searchParams.delete('essai');
+        weather.tempsReel=!url.searchParams.has('h');
+        try{history.replaceState(history.state,'',url);}catch{/* Navigation locale restreinte */}
+        controls.go(first);
+        joueur.tiers=true;
+        clock.getDelta();
+        renderer.setAnimationLoop(frame);
+      }
+    });
+  }
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

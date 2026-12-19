@@ -546,14 +546,16 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             float n1=vn(q*2.3);
             float n2=vn(q*6.1+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
-            // Brins : bruit lisse étiré, filtré selon la taille du pixel au sol (fwidth) : plus de carrés
-            // pixelisés de près ni de moiré de loin (vérificateur, vue de la Louisette).
+            // Le grain fin et la terre sont déjà filtrés et tournés
+            // l'un par rapport à l'autre. Leur croisement remplace les
+            // quatre bruits étirés qui dessinaient des stries parallèles.
             float fw=taillePixelSol;
             float fine=1.-smoothstep(.006,.03,fw);
             float mid=1.-smoothstep(.03,.12,fw);
-            float n3=mix(.5,.55*vn(q*vec2(11.,47.))+.45*vn(q*vec2(29.,113.)+3.),fine);
-            float n4=mix(.5,vn(q*vec2(3.1,9.)+5.),mid);
-            float dry=smoothstep(.74,.86,vn(q*vec2(7.,29.)+19.))*fine+(1.-fine)*.08;
+            float n3=mix(.5,.53*grain.r+.47*earth.b-.018,fine);
+            float n4=mix(.5,.71*earth.r+.29*grain.g,mid);
+            float paille=.61*earth.g+.39*grain.b;
+            float dry=mix(.072,smoothstep(.625,.773,paille),fine);
             vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.62,1.32,n3)*mix(.85,1.12,n4)*mix(.85,1.12,n2);
             lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             // Saisons : pelouse plus tendre au printemps, jaunie et terne en hiver (gel, herbe sèche), un peu à l'automne.
