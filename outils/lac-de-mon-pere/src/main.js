@@ -281,7 +281,8 @@ async function start() {
       const box = new T.Box3(); o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert();
       o.traverse(q => { if (!q.isMesh || /masque|ombre/.test(q.name) || !q.geometry.attributes.position) return;
         const pos = q.geometry.attributes.position, m = new T.Matrix4().multiplyMatrices(inv, q.matrixWorld);
-        for (let i = 0; i < pos.count; i += 3) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m)); });
+        // Les sommets indexés sont partagés. Chaque sommet peut constituer une extrémité.
+        for (let i = 0; i < pos.count; i++) box.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m)); });
       if (!box.isEmpty()) { box.expandByScalar(.15); obst.push({objet:o,inv: inv.clone(), box, c: o.getWorldPosition(new T.Vector3()), r: box.getSize(v).length() / 2 + .3}); }
     });
     const inBuilding0 = data.inBuilding, maison=data.mur;

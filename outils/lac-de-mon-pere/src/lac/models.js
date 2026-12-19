@@ -1,7 +1,7 @@
 // Petites pièces de carrosserie et d'accastillage. Les pièces statiques qui
 // partagent une finition sont assemblées en une seule géométrie par objet.
 import * as T from 'three';
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {arrondiPeint} from './arrondis.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {loft, tube, seeded} from './props/outils.js';
 
@@ -92,7 +92,7 @@ export function model(leger=false) {
     return g;
   }
   function box(center,size,color,kind,radius = 0,rotation) {
-    const g = radius > (leger?.036:0) ? new RoundedBoxGeometry(...size,leger?1:2,radius) : new T.BoxGeometry(...size);
+    const g = radius > (leger?.036:0) ? arrondiPeint(size,leger?1:2,radius) : new T.BoxGeometry(...size);
     return add(g,color,kind,center,rotation);
   }
   function cylinder(a,b,r,color,kind,n=12) {
