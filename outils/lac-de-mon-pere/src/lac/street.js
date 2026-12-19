@@ -740,16 +740,19 @@ export function createStreet(data, {low, orthoColor} = {}) {
 
   // --- la chaussée
   band(0, last, -HALF, HALF, (i, d) => roadY[i] + .06, asphalt, 1);
-  // axe en tirets (3 m / 5 m), ligne continue dans le virage du nord
-  const iCurve = sAtZ(-300), passage=sAtZ(-242.45);
-  const debutBus=sAtZ(-238.94), finBus=sAtZ(-223.4);
+  // axe en tirets serrés (3 m / 1,5 m, relevés sur la BD ORTHO HR), ligne
+  // continue dans le virage du nord et de l'arrêt de car jusqu'au passage sud
+  const iCurve = sAtZ(-337), passage=sAtZ(-242.45);
+  const debutBus=sAtZ(-238.94), finBus=sAtZ(-223.4), finLigne=sAtZ(-217.5);
   for (let i = 0; i < last; i++) {
-    if(S[i].z>-217)continue;
+    if(i>=finLigne)continue;
     const s = S[i].s;
     if (i>=passage-3 && i<passage+4) continue;
-    if (i < iCurve || (i>=passage+4 && i<finBus) || (s % 8) < 3)
+    if (i < iCurve || (i>=passage+4 && i<finLigne) || (s % 4.5) < 3)
       band(i, i + 1, -.065, .065, (k) => roadY[k] + .075, paint, 10);
   }
+  // Bande axiale claire du passage sud jusqu'à l'aire, prolongée par avenue-sud.js.
+  band(sAtZ(-211), last, -.45, .45, (k) => roadY[k] + .066, srgb(.6, .575, .54), 1);
   // Peinture à l'entrée de la base, à la jonction de la voie prioritaire.
   band(sAtZ(-295.6),sAtZ(-285),HALF-.412,HALF-.063,i=>roadY[i]+.124,paint,10);
   // Cinq bandes sur l'orthophoto. Même milieu longitudinal, à un
