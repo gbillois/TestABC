@@ -510,6 +510,9 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 #simpleBarre #sNav[aria-pressed="true"] { background: #1d3a66; box-shadow: 0 0 0 4px #ffd84a inset; }
 #simpleBarre:not(.nage) #sPlonger, #simpleBarre.abord.nage #sNav, #simpleBarre.nage #sVue { display: none; }
 #simpleBarre.nage #sFrein { display: flex; }
+#simpleBarre.escalier #sPlonger, #simpleBarre.escalier #sFrein,
+#simpleBarre.escalier:not(.montee) #sAvant,
+#simpleBarre.escalier:not(.belvedere) :is(#sGauche, #sDroite) { display:none; }
 #sPlonger.surface svg { transform: rotate(180deg); }
 #sPlonger:disabled { filter: saturate(.24); opacity: .73; }
 /* Le bouton Voix ne doit pas recouvrir les commandes de nage ou de barre. */

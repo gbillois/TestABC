@@ -115,7 +115,7 @@ function jonction(g,est) {
   return resultat;
 }
 
-export function createLudolacModele(sol,contacts) {
+export function createLudolacModele(sol,contacts,toboggan) {
   const group = new T.Group();
   group.name = 'ludolac-maquette';
   group.position.set(576, sol, 603);
@@ -126,6 +126,10 @@ export function createLudolacModele(sol,contacts) {
     g.scene.traverse(o => {
       if (!o.isMesh || ecarte.test(o.name) || /^N_(plots|lignes)_/.test(o.name) ||
           /^(Jeux_(eau2|soleil|rouge|bleu)|R_jets_clair|S_seuil_rouge)$/.test(o.name)) return;
+      if(toboggan&&o.name.startsWith('T_')){
+        if(o.name==='T_glissiere_vert')toboggan.installer(o.geometry.clone().applyMatrix4(o.matrixWorld));
+        return;
+      }
       const nom = o.material?.name || 'clair';
       // Les quatre volumes sont reconstruits à partir des contours, avec leur fond.
       if(/^eau/.test(nom))return;

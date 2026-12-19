@@ -10,6 +10,7 @@ import {milieuSubaquatique} from './immersion.js';
 import {accesParc,entreeParc,devantParc} from './parc-ludolac.js';
 import {profondeurBassin,retraitEau} from './cuves.js';
 import {libreBassin,bordBassin,passageBassin} from './baignade-ludolac.js';
+import {accesTour,commencerTour,redescendre,departGlisse,avancerTour,poseTour} from './descente.js';
 
 const {clamp,smoothstep:lisse,lerp}=T.MathUtils;
 const {sin,cos,hypot,PI}=Math;
@@ -36,6 +37,7 @@ function normale(x,z){
 
 export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loisirs,voisins}){
   const c=controls.state,animer=brasse();
+  const poseEscalier=poseTour(),glisse=loisirs.glisse;
   const effets=milieuSubaquatique(scene,camera,water,terrain,low,data.solPieton);
   let bain=null,dernier=null;
   const sol=(x,z)=>data.solPieton(x,z);
@@ -109,6 +111,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   function proposer(){
     if(c.mode==='nage'){
       if(!bain||bain.trajet)return;
+      if(bain.tour)return bain.tour.phase==='sommet'?{type:'glisser',texte:'Prendre le toboggan'}:null;
       if(retour())return {type:'retour',texte:'Remonter à bord'};
       if(bain.bassin)return bain.immersion<.08&&!bain.plonger&&
         passageBassin(c.x,c.z,bain.bassin,data,loisirs);
@@ -116,7 +119,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     }else if(c.mode==='bateau')return saut();
     else if(c.mode==='pied'&&!controls.niveau){
       if(c.maillot){
-        const p=passageBassin(c.x,c.z,null,data,loisirs);
+        const p=accesTour(c,glisse)||passageBassin(c.x,c.z,null,data,loisirs);
         if(p)return p;
       }
       return accesParc(c.x,c.z)||sable();
@@ -150,14 +153,18 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     if(bateau)boat.disembarkHere({...p,nage:true});
     controls.go({mode:'nage',...depart,heading:h,pitch:-8,fov:59});
     bain={origine,bateau,bassin:p.bassin,phase:0,temps:0,immersion:0,plonger:false,effort:0,pente:0,
-      y:p.bassin?data.ludoSol-retraitEau:0,profondeur:0,projection:0,modele:'',visible:true,entree:0,verticale:0};
-    rejoindre(p,p.type,bateau?1.12:null);
+      y:p.bassin?data.ludoSol-retraitEau:0,profondeur:0,projection:0,modele:'',visible:true,impact:null,verticale:0};
+    if(p.type==='monter'){
+      camera.fov=67;camera.updateProjectionMatrix();
+      commencerTour(bain,c,glisse,camera,data.ludoSol);
+    }else rejoindre(p,p.type,bateau?1.12:null);
   }
   function agir(type){
     const p=proposer();
     if(!p||p.type!==type)return false;
     dernierEtat=null;
-    if(type==='entrer'){
+    if(type==='glisser')departGlisse(bain);
+    else if(type==='entrer'){
       const entreeLudolac={x:c.x,z:c.z,heading:(c.heading+180)%360,pitch:-6,fov:61};
       controls.go({mode:'pied',...entreeParc,maillot:true,entreeLudolac});
     }else if(type==='sortir'){
@@ -171,6 +178,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   }
   function quitter(id){
     if(!bain)return;
+    if(bain.tour)glisse.utilise=false;
     // Un changement de lieu libère le pédalo. En remontant, conserver
     // exactement le point où on a sauté et le cap de l'embarcation.
     if(bain.bateau&&bain.bateau.id!==id)boat.rappeler(bain.bateau.id);
@@ -179,6 +187,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   }
   function rentrer(){
     if(!bain)return;
+    if(redescendre(bain))return;
     if(bain.bateau){
       const id=bain.bateau.id;
       controls.go({mode:'bateau',id,pitch:-6});
@@ -191,7 +200,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     bain.plonger=!bain.plonger;
     return true;
   }
-  const peutPlonger=()=>!!bain&&!bain.trajet&&(bain.plonger||bain.profondeur>=1.13);
+  const peutPlonger=()=>!!bain&&!bain.tour&&!bain.trajet&&(bain.plonger||bain.profondeur>=1.13);
   function trajet(n,dt){
     const r=n.trajet;
     r.t=Math.min(r.duree,r.t+dt);
@@ -206,7 +215,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       n.projection=f;
       n.verticale=montee?1.01*(1-lisse(t,.16,.87)):
         lisse(t,.31,.818)*1.12-.386*sin(lisse(t,.043,.583)*PI);
-      if(saut&&f>=.505&&n.entree===0)n.entree=n.temps;
+      if(saut&&f>=.505)n.impact??={x:c.x,z:c.z,t:n.temps};
       if(saut&&t>.68)n.immersion=.32*sin((t-.68)*PI/.32);
     }
     if(t<1)return;
@@ -219,7 +228,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       controls.go({...n.origine,x:c.x,z:c.z,heading:c.heading});
       return;
     }
-    n.entree=n.entree||n.temps;
+    n.impact??={x:c.x,z:c.z,t:n.temps};
   }
 
   function deplacer(n,dt,fwd,lateral,rapide){
@@ -245,6 +254,11 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     const n=bain;
     if(!n)return;
     n.temps+=dt;
+    if(n.tour){
+      const fin=avancerTour(n,c,glisse,camera,data.ludoSol,dt,fwd,lateral,rapide);
+      if(fin==='sol')controls.go(n.origine);
+      if(fin!=='bassin')return;
+    }
     if(n.trajet)trajet(n,dt);else deplacer(n,dt,fwd,lateral,rapide);
     if(bain!==n)return;
     n.profondeur=n.bassin?profondeurBassin(n.bassin,c.x,c.z):-sol(c.x,c.z);
@@ -306,8 +320,10 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     }
     H.groupe.position.set(c.x,n.hanche,c.z);
     H.groupe.rotation.set(0,PI-c.heading*deg,0);
-    if(n.modele==='pas'){
-      H.allure(dt,c.speed,1,false,true);
+    if(n.modele==='escalier'||n.modele==='assis'){
+      poseEscalier(H,dt,n);
+    }else if(n.modele==='pas'){
+      H.allure(dt,Math.min(1.81,Math.abs(c.speed)),Math.sign(c.speed)||1,true,true);
     }else if(n.modele==='saut'){
       const t=n.projection,o=sautPose;
       const repli=sin(PI*lisse(t,0,.62));

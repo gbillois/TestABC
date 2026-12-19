@@ -14,7 +14,8 @@ export function bordBassin(nom,x,z){return distanceContour(x,z,BASSINS[nom]);}
 
 export function libreBassin(nom,x,z,r=.85){
   if(bordBassin(nom,x,z)>-r)return false;
-  if(nom==='N'||nom==='S')return true;
+  if(nom==='N')return true;
+  if(nom==='S')return (x-610.8)*.363+(z-528.1)*.932>3.1;
   if(nom==='P'){
     if(hypot(x-626.35,z-557.9)<2.97)return false;
     for(const [a,b,r] of jeux)if(hypot(x-a,z-b)<r)return false;

@@ -86,7 +86,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     fermer();
     if(c.mode==='nage'){
       nage.rentrer();instruments.refresh();majAction();
-      dire('De retour au sec.');
+      if(!nage.etat)dire('De retour au sec.');
       return;
     }
     if (autour?.actif) { autour.arreter(); dire('Vous êtes à pied.'); return; }
@@ -589,6 +589,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
         instruments.refresh();
         if(action.type==='saut')dire('Pour remonter, nagez jusqu’à l’arrière du pédalo.');
         else if(action.type==='sable')dire('Nagez avec ↑. Espace pour plonger ou remonter.');
+        else if(action.type==='monter')dire('En haut, profitez de la vue ou prenez le toboggan.');
       }
       majAction();
       return;
@@ -681,6 +682,11 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     majAction();
     garage?.cacher(autour?.actif ? autour.etat.type : null);
     const nageur=c.mode==='nage',tourne = !!autour?.actif, bord = !!boat.current || tourne||nageur;
+    const phase=nage.etat?.tour?.phase;
+    const monter=phase==='montee'||phase==='retour';
+    barre.classList.toggle('escalier',!!phase);
+    barre.classList.toggle('montee',monter);
+    barre.classList.toggle('belvedere',phase==='sommet');
     barre.classList.toggle('nage',nageur);
     if(nageur){
       bPlongee.disabled=!nage.peutPlonger();
@@ -709,10 +715,12 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     const voile = boat.current?.type === 'voile';
     $('simpleBarre').classList.toggle('voile', voile);
     const txt = (id, t, aria) => { const b = $(id); if (b.lastElementChild.textContent !== t) { b.lastElementChild.textContent = t; b.setAttribute('aria-label', aria); } };
-    txt('sAvant', voile ? 'Border' : nageur?'Nager':'Avancer', voile ? 'Border la voile, la tendre (maintenir)' : nageur?'Nager (maintenir)':'Avancer (maintenir)');
+    const avant=monter?'Accélérer':nage.etat?.bassin==='P'?'Marcher':nageur?'Nager':'Avancer';
+    txt('sAvant',voile?'Border':avant,voile?'Border la voile, la tendre (maintenir)':avant+' (maintenir)');
     txt('sFrein', voile ? 'Choquer' : aPied ? 'Reculer' : 'Freiner', voile ? 'Choquer la voile, la relâcher (maintenir)' : aPied ? 'Reculer (maintenir)' : 'Freiner (maintenir)');
     if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
-    const retour=tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
+    const retour=phase==='sommet'||phase==='montee'?'Redescendre':
+      tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     txt('sPonton',retour,retour);
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }

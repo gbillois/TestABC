@@ -118,8 +118,43 @@ const {chromium}=require('playwright');
       assert.ok(sortie.maillot&&sortie.mode==='pied',JSON.stringify(sortie));
     }
     console.log('Six accès aux bassins et deux plongées');
+    // Atteindre la tour tout droit depuis l'entrée, se raviser en
+    // chemin, regarder le lac puis descendre les deux spirales.
+    await aller('ludolac');
+    await bouton('sAction');
+    await simuler(3.92,1);
+    const depart=await pos();
+    assert.equal(depart.action,'Monter au toboggan');
+    await bouton('sAction',5);
+    assert.equal((await pos()).pose,'escalier');
+    const retour=await bouton('sPonton',8);
+    assert.ok(retour.mode==='pied'&&retour.maillot&&Math.hypot(retour.x-depart.x,retour.z-depart.z)<.43);
+    const haut=await bouton('sAction',26);
+    assert.ok(haut.y>12&&haut.action==='Prendre le toboggan',JSON.stringify(haut));
+    const panorama=await p.evaluate(()=>{
+      const a=lac.controls,angle=a.state.heading;
+      a.touch.turn=1;for(let i=0;i<32;i++)a.update(1/30);
+      a.touch.turn=0;
+      return a.state.heading-angle;
+    });
+    assert.ok(panorama>60);
+    const redevenu=await bouton('sPonton',25);
+    assert.equal(redevenu.action,'Monter au toboggan');
+    await bouton('sAction',25);
+    const courbe=await bouton('sAction',7);
+    assert.equal(courbe.pose,'assis');
+    assert.ok(courbe.maillot);
+    await simuler(12);
+    const chute=await pos();
+    assert.ok(chute.pose==='brasse'&&chute.bassin==='S'&&chute.action==='Sortir du bassin',JSON.stringify(chute));
+    const sec=await bouton('sAction',5.81);
+    assert.ok(sec.mode==='pied'&&sec.maillot&&sec.z>542.1);
+    await placer(depart.x,depart.z,19);
+    await bouton('sAction',4);
     await aller('basevoile');
-    assert.equal((await pos()).maillot,false);
+    const annule=await pos();
+    assert.ok(!annule.maillot&&annule.mode==='pied'&&annule.bassin==null);
+    console.log('Retour en cours de montée, belvédère, descente, réception et interruption vérifiés');
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

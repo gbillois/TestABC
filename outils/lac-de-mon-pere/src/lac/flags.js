@@ -12,6 +12,12 @@ function cloth(pattern) {
   if(pattern==='france'){
     g.fillStyle=blue;g.fillRect(0,0,171,384);
     g.fillStyle=red;g.fillRect(341,0,171,384);
+  }else if(pattern==='ludolac'){
+    g.fillStyle='#755b92';g.fillRect(0,0,512,256);
+    g.fillStyle=white;g.font='italic 800 88px sans-serif';g.textAlign='center';
+    g.fillText('Ludolac',256,193);
+    g.strokeStyle='#59bdbf';g.lineWidth=16;g.beginPath();g.moveTo(0,333);
+    g.bezierCurveTo(172,187,372,422,522,295);g.stroke();
   }else{
     g.fillStyle=pattern==='rouge'?red:pattern==='bleu'?blue:white;
     g.fillRect(0,0,512,384);

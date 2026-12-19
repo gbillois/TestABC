@@ -18,6 +18,7 @@ import {amenagerBassins,retraitEau} from './cuves.js';
 import {jeuxEau} from './jeux-eau.js';
 import {entourerParc,entreeParc} from './parc-ludolac.js';
 import {libreBassin} from './baignade-ludolac.js';
+import {toboggan} from './glissiere.js';
 import {DALLE, BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
@@ -46,10 +47,11 @@ export function createLoisirs(data, {low, water} = {}) {
   // ---------------------------------------------------------------- Ludolac : plage minérale et bassins encastrés
   const ludoSol = data.ludoSol;
   const remous=amenagerBassins(group,ludoSol,BASSINS);
+  const glisse=toboggan(group,ludoSol,low);
   {
     plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low,data.ombrePied);
     anim.push(jeuxEau(group,ludoSol,low));
-    const modele = createLudolacModele(ludoSol,data.contacts);
+    const modele = createLudolacModele(ludoSol,data.contacts,glisse);
     group.add(modele,entourerParc(data,low));
   }
 
@@ -240,6 +242,7 @@ export function createLoisirs(data, {low, water} = {}) {
       }
       if(d2<104*104)p.animer(t,dt);
     }
+    glisse.update(t,dt,ete||glisse.utilise,camera,weather);
     for (const f of anim) f(t,ete);
     for (const p of pecheurs) {
       const {H, c} = p;
@@ -280,5 +283,5 @@ export function createLoisirs(data, {low, water} = {}) {
     }
     return false;
   }
-  return {group,update,occupe,remous,installerReflets:remous.installerReflets};
+  return {group,update,occupe,remous,glisse,installerReflets:remous.installerReflets};
 }

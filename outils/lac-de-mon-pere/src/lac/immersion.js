@@ -131,7 +131,7 @@ export function milieuSubaquatique(scene,camera,water,terrain,low,sol){
     const niveau=n.bassin?n.y:0;
     const sous=niveau-camera.position.y;
     const plongee=sous>.005;
-    const impact=n.entree?n.temps-n.entree:2;
+    const impact=n.impact?n.temps-n.impact.t:2;
     if(!plongee&&impact>=1.15)return dessiner();
     if(!particules){
       [plan,volume]=plafond(u);
@@ -145,8 +145,10 @@ export function milieuSubaquatique(scene,camera,water,terrain,low,sol){
     u.couleurEau.value.setRGB(...(n.bassin?[.061,.312,.384]:[.017,.099,.085])).multiplyScalar(jour);
     const a=c.heading*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a);
     u.nageur.value.set(c.x,c.z,fx,fz);
-    u.bouche.value.set(c.x+fx*.609,n.mouillage-.093,c.z+fz*.609);
-    if(impact<=dt+.0001)u.gerbe.value.set(c.x,niveau,c.z);
+    u.bouche.value.set(c.x+fx*.609,(n.mouillage??niveau)-.093,c.z+fz*.609);
+    // L'entrée peut survenir entre deux rendus, même sur un petit GPU.
+    // Le point d'impact vient de la simulation et reste fixe.
+    if(n.impact)u.gerbe.value.set(n.impact.x,niveau,n.impact.z);
     const brume=scene.fog,voir=water.mesh.visible;
     particules.visible=true;
     plan.visible=volume.visible=plongee;
