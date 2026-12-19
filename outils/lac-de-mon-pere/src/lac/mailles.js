@@ -4,14 +4,14 @@
 export const COTE_TUILE=96;
 const BLOC=8, PROFONDEUR=6; // deux triangles rectangles sur 8 × 8 cellules
 
-export function maillesLointaines(g,rives,pre,raccords,indices,tolerance){
+export function maillesLointaines(g,rives,pre,raccords,indices,tolerance,cote=COTE_TUILE){
   const {w,h,y}=g, defaut=new Float32Array(w*h),fixes=new Uint8Array(w*h);
   const finX=w-1-(w-1)%BLOC,finZ=h-1-(h-1)%BLOC;
   // Conserver tous les sommets communs aux tuiles, même quand les
   // voisines affichent des niveaux différents, et les cellules spéciales.
   for(let z=0;z<h;z++)for(let x=0;x<w;x++){
     const i=x+z*w;
-    if(x%COTE_TUILE===0||z%COTE_TUILE===0||x>=finX||z>=finZ)defaut[i]=Infinity;
+    if(x%cote===0||z%cote===0||x>=finX||z>=finZ)defaut[i]=Infinity;
     if(rives[i]&&(rives[i]===5||raccords.has(i))){
       fixes[i]=1;
       defaut[i]=defaut[i+1]=defaut[i+w]=defaut[i+1+w]=Infinity;

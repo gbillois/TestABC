@@ -157,9 +157,9 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
     let ymin=Infinity,ymax=-Infinity;
     for(let j=z0;j<z1;j++)for(let i=x0;i<x1;i++){
       const a=i+j*w,b=a+1,c=a+w,d=c+1;
-      if(g.motte&&surMotte(pos[a*3],pos[a*3+2])&&surMotte(pos[d*3],pos[d*3+2]))continue;
+      if(g.motte&&surMotte(pos[a*3],pos[a*3+2])&&surMotte(pos[d*3],pos[d*3+2])){shore[a]=5;continue;}
       if(inner&&pos[a*3]>inner.x0+inner.cell&&pos[d*3]<inner.x1-inner.cell&&
-        pos[a*3+2]>inner.z0+inner.cell&&pos[d*3+2]<inner.z1-inner.cell)continue;
+        pos[a*3+2]>inner.z0+inner.cell&&pos[d*3+2]<inner.z1-inner.cell){shore[a]=5;continue;}
       const A=pos[a*3+1],B=pos[b*3+1],C=pos[c*3+1],D=pos[d*3+1];
       ymin=Math.min(ymin,A,B,C,D);ymax=Math.max(ymax,A,B,C,D);
       if(!shore[a]){tri(a,c,b,b,c,d);continue;}
@@ -255,15 +255,26 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
     if(bounds)mesh.boundingBox=bounds;
     return mesh;
   }
+  // Le niveau intermédiaire recouvre les collines et les quartiers.
+  // Les indices font référence à la grille réellement affichée (un point
+  // sur deux ou trois) et non à la grille IGN d'origine. Les évidements
+  // du lac et de la Motte gardent leur découpe, même à grande distance.
+  const collines=inner&&skirt;
+  let grille=g;
+  if(collines){
+    const y=new Float32Array(w*h);
+    for(let i=0;i<y.length;i++)y[i]=pos[3*i+1];
+    grille={w,h,y};
+  }
   function simplifier(tolerance){
-    if(inner)return null;
-    const adapter=maillesLointaines(g,shore,pre,raccords,index,tolerance);
+    if(inner&&!collines)return null;
+    const adapter=maillesLointaines(grille,shore,pre,raccords,index,tolerance,size);
     return tiles.map(t=>t.bounds?geometrie(t,adapter(t)):null);
   }
   return {
     tiles:tiles.map(t=>geometrie(t,index.subarray(t.from,t.to))),
-    simples:simplifier(low?.112:.083),
-    distantes:simplifier(low?.25:.17)
+    simples:simplifier(collines?(low?.38:.23):(low?.112:.083)),
+    distantes:collines?null:simplifier(low?.25:.17)
   };
 }
 
@@ -777,7 +788,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       loin.name = 'terrain-'+name+'-simple';
       loin.visible = false;
       group.add(loin);
-      paires.push({proches,loin,simple:simples[i],eloignee:distantes[i],boite:geo.boundingBox});
+      paires.push({proches,loin,simple:simples[i],eloignee:distantes?.[i],boite:geo.boundingBox});
     });
   });
   const sommet=reliefMotte(data,group,shared,orthoVoisine,low);
@@ -796,10 +807,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     const zoom=Math.max(1,.42*Math.abs(camera.projectionMatrix.elements[5]));
     for (const t of paires) {
       const d=t.boite.distanceToPoint(p)/zoom;
-      const proche=d<(t.proches[0].visible?120:110);
+      const seuil=t.eloignee?110:590;
+      const proche=d<seuil*(t.proches[0].visible?1.09:1);
       for(const o of t.proches)o.visible=proche;
       t.loin.visible=!proche;
-      if(!proche)t.loin.geometry=d<(t.loin.geometry===t.simple?350:320)?t.simple:t.eloignee;
+      if(!proche&&t.eloignee)t.loin.geometry=d<(t.loin.geometry===t.simple?350:320)?t.simple:t.eloignee;
     }
   }
   return {group, shared, shoreAt: shore.at, lod};

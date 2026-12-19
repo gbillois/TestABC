@@ -106,3 +106,28 @@ for(const low of [true,false]){
   assert.ok(mesures[1]<=(low?.2501:.1701));
   assert.ok(total(distantes)<=(low?240000:320000));
 }
+
+// Les collines sont échantillonnées tous les 8 ou 12 mètres. Vérifier
+// les bords, les normales, la hauteur et l'absence de recouvrement de la
+// chapelle et du lac, y compris au dernier bloc incomplet.
+for(const low of [true,false]){
+  const {near,lake}=(await loadData()).levels;
+  const pas=low?3:2;
+  near.motte.raccorder(pas);
+  const {tiles,simples}=buildGrid(near,pas,12,lake,low);
+  const w=Math.floor((near.w-1)/pas)+1,h=Math.floor((near.h-1)/pas)+1;
+  const y=new Float32Array(w*h),g={w,h,y,cell:near.cell*pas};
+  for(let i=0;i<y.length;i++)y[i]=tiles[0].attributes.position.getY(i);
+  let deviation=0,av=0,ap=0;
+  for(const [i,t] of tiles.entries()){
+    if(!t.boundingBox)continue;
+    const origine=inspecter(t,g,false), loin=inspecter(simples[i],g,true);
+    assert.deepEqual(origine.limite,loin.limite);
+    assert.equal(origine.aire,loin.aire);
+    av+=t.index.count/3;ap+=simples[i].index.count/3;
+    deviation=Math.max(deviation,loin.deviation);
+  }
+  console.log({collines:true,low,deviation,av,ap});
+  assert.ok(deviation<=(low?.3801:.2301));
+  assert.ok(ap<av);
+}
