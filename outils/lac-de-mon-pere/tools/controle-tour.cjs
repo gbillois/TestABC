@@ -419,7 +419,27 @@ async function cygne(){
     }
   }
   if(!proches)throw new Error('Aucun sillage attaché au cygne visible');
-  return {cygnesAvecSillage:proches};
+  // Vue d'ensemble puis longue focale sur le même cygne. La bascule
+  // touche uniquement le masque et les yeux, jamais le corps ni le bec.
+  const {camera}=window.lac,loin=scene.getObjectByName('cygnes');
+  const g=loin.geometry,sans=g.userData.sansMasque;
+  const ancien=controls.update;
+  const vues=[];
+  try{
+    for(const angle of [55,1.3,55]){
+      controls.update=()=>{
+        camera.position.set(-720,340,-175);
+        camera.lookAt(-720,0,-175);
+        camera.fov=angle;camera.updateProjectionMatrix();
+      };
+      for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+      if(!loin.count||!loin.visible||!(sans>0&&sans<g.index.count*.5)||
+         g.drawRange.count!==(angle>5?sans:g.index.count))
+        throw new Error('Détail du cygne au zoom '+[angle,loin.count,g.drawRange.count]);
+      vues.push(g.drawRange.count/3);
+    }
+  }finally{controls.update=ancien;}
+  return {cygnesAvecSillage:proches,trianglesParCygne:vues};
 }
 
 // Les lentilles réelles, les halos et les sources d'appoint doivent se

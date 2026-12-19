@@ -210,3 +210,13 @@ Les nouveaux maillages partagent leurs sommets et normales. Seuls changent les t
 Pour chaque essence, le tri tient compte des extrémités des branches, du grossissement du feuillage à distance et de la flexion sous les rafales. Les arbres, les grandes herbes et la prairie partagent le même calcul du secteur visible. Il inclut la vue réfléchie, la rotation entre deux tris et le décalage d’un échantillon à l’autre du lissage temporel.
 
 `node tools/controle-champ.mjs` déprojette **242 400 rayons** sur des écrans verticaux, carrés et panoramiques. Le test combine zoom, roulis et rotation à la limite du secteur déjà préparé. Il reproduit aussi un changement d’écran à diagonale constante. En jeu, `node tools/controle-tour.cjs` vérifie les limites des ramures sur huit orientations, dans le champ et dans le reflet.
+
+## Lissage sur les cartes sans rendu flottant
+
+Quand la cible 16 bits flottante avec anticrénelage 4× manque, le jeu conserve le rendu natif du navigateur et lit deux images successives en 8 bits par composante. Une seule passe plein écran les recale selon la rotation de la caméra. Le mélange diminue pendant les translations et rejette les couleurs disparues. Les images en mémoire restent celles du rendu brut. Un redimensionnement, un saut ou un fort changement de focale annule la reprise de l’image précédente.
+
+Dans Chromium, simuler l’absence des extensions de couleur flottante et de profondeur inversée avec `node tools/controle-rendu.cjs --faible --ancien-gpu`. Ajouter `--direct` pour la référence. Les tests utilisent une fenêtre de 1 920 × 1 080 et un écran de rendu interne de 1 264 × 711 en profil minimal fixe. Ils mesurent séparément le débit et les écarts de luminance lors de rotations de ±0,12 pixel. Après deux déplacements de 26 m, le test vérifie la restitution de l’image brute sur une fenêtre de 128 × 64 pixels. La simulation ne mesure pas la vitesse d’un PC équipé d’une puce intégrée.
+
+## Cygnes vus de loin
+
+Les yeux et le lorum, entre le bec et l’œil, utilisent une partie distincte de la liste de triangles. La focale et la hauteur réelle du tampon déterminent si l’un des cygnes peut en montrer le détail. Sinon, le groupe conserve les formes du bec, du cou et des ailes avec **2 528 triangles** par oiseau. Le zoom rétablit les **6 099 triangles** du modèle intermédiaire. Les cygnes de près gardent **44 045 triangles** en qualité élevée. `node tools/controle-tour.cjs` vérifie le sillage, la séquence de zoom et le retour à la vue large.

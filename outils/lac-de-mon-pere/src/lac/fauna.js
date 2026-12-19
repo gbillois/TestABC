@@ -192,6 +192,8 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
   // les plus proches (moins de `lod` m, `cap` au plus) sont dessinés avec le modèle de près, les autres avec celui de loin.
   const champ = new Champ();
   const camPos = new T.Vector3(1e9, 0, 0);
+  const regard=new T.Vector3(),attitude=new T.Euler(0,0,0,'ZXY');
+  let focale=Infinity;
   // Celui qui dérange les oiseaux : le personnage (ou son bateau), pas la caméra, 3,6 m derrière lui (ou 11 m derrière le
   // bateau) ; rien en vue aérienne. Les oiseaux ne réagissent qu'une fois qu'il a bougé (les vues de référence restent
   // telles quelles).
@@ -212,33 +214,56 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     const F = instanced(geo, n, name), N = near ? instanced(near, Math.min(cap, n), name + '-pres') : null;
     const M = new Float32Array(n * 16), vis = new Uint8Array(n), A = new Float32Array(n * 4), P = new Float32Array(n * 4);
     const tmp = new T.Matrix4();
+    const simple=geo.userData.sansMasque;
+    let portrait=true;
+    function ajouter(lot,i,j) {
+      lot.mesh.setMatrixAt(j,tmp.fromArray(M,i*16));
+      const a=i*4;
+      lot.anim.setXYZW(j,A[a],A[a+1],A[a+2],A[a+3]);
+      lot.pose.setXYZW(j,P[a],P[a+1],P[a+2],P[a+3]);
+    }
+    function afficher(lot,nombre){
+      lot.mesh.count=nombre;
+      lot.mesh.visible=nombre>0;
+      if(!nombre)return;
+      lot.mesh.instanceMatrix.needsUpdate=true;
+      lot.anim.needsUpdate=lot.pose.needsUpdate=true;
+    }
     return {n, set(i, x, y, z, yaw, pitch = 0, roll = 0, s = 1) {
       q.setFromAxisAngle(up, yaw);
-      if (pitch || roll) q.multiply(qb.setFromEuler(new T.Euler(roll, 0, pitch, 'ZXY')));
+      if (pitch || roll) q.multiply(qb.setFromEuler(attitude.set(roll,0,pitch)));
       m4.compose(p.set(x, y, z), q, sc.set(s, s, s)).toArray(M, i * 16); vis[i] = 1;
     }, hide(i) { vis[i] = 0; }, flap(i, w, amp, ph, rest) { A[i * 4] = w; A[i * 4 + 1] = amp; A[i * 4 + 2] = ph; A[i * 4 + 3] = rest; },
     pose(i, yaw = 0, pitch = 0, tail = 0, bend = 0) { P[i*4+3]=bend; P[i * 4] = yaw; P[i * 4 + 1] = pitch; P[i * 4 + 2] = tail; },
     done() {
       // Les oiseaux visibles sont rangés en tête du tableau et seuls ceux-là sont dessinés (count) : les cachés ne
       // coûtent plus rien (avant, chacun gardait ses triangles, réduit à zéro).
-      let k = 0, j = 0;
+      let k = 0, j = 0, distance=Infinity;
       const L2 = lod * lod, F2 = far * far;
       for (let i = 0; i < n; i++) {
         if (!vis[i]) continue;
-        tmp.fromArray(M, i * 16);
         const dx = M[i * 16 + 12] - camPos.x, dy = M[i * 16 + 13] - camPos.y, dz = M[i * 16 + 14] - camPos.z;
-        if (dx * dx + dy * dy + dz * dz > F2 || !champ.contient(dx,dz,2.4)) continue;
-        if (N && k < N.mesh.instanceMatrix.count && dx * dx + dy * dy + dz * dz < L2) {
-          N.mesh.setMatrixAt(k, tmp); N.anim.array.set(A.subarray(i * 4, i * 4 + 4), k * 4); N.pose.array.set(P.subarray(i * 4, i * 4 + 4), k * 4);
-          k++;
+        const d2=dx*dx+dy*dy+dz*dz;
+        if (d2 > F2 || !champ.contient(dx,dz,2.4)) continue;
+        if (N && k < N.mesh.instanceMatrix.count && d2 < L2) {
+          ajouter(N,i,k++);
         } else {
-          F.mesh.setMatrixAt(j, tmp); F.anim.array.set(A.subarray(i * 4, i * 4 + 4), j * 4); F.pose.array.set(P.subarray(i * 4, i * 4 + 4), j * 4);
-          j++;
+          ajouter(F,i,j++);
+          // Dans le lac, l'oiseau réfléchi se projette à l'ordonnée
+          // opposée. Conserver la plus petite profondeur des deux vues.
+          if(simple)distance=Math.min(distance,dx*regard.x+dz*regard.z-
+            camPos.y*regard.y-Math.abs(M[i*16+13]*regard.y));
         }
       }
-      F.mesh.count = j;
-      F.mesh.instanceMatrix.needsUpdate = true; F.anim.needsUpdate = true; F.pose.needsUpdate = true;
-      if (N) { N.mesh.count = k; N.mesh.instanceMatrix.needsUpdate = true; N.anim.needsUpdate = true; N.pose.needsUpdate = true; }
+      if(simple&&j){
+        // Le masque de 6 cm et les yeux restent dessinés dès qu'un seul
+        // cygne du groupe les montre sur un pixel, y compris au zoom.
+        // Le bec, le cou et les ailes ne changent jamais de géométrie.
+        portrait=distance-2<focale*(portrait?.085:.067);
+        F.mesh.geometry.setDrawRange(0,portrait?geo.index.count:simple);
+      }
+      afficher(F,j);
+      if(N)afficher(N,k);
     }};
   }
   // Cap d'un oiseau : son x local suit la direction (dx, dz) ; yaw = rotation autour de y.
@@ -690,9 +715,15 @@ export async function createFauna(data, water, {low, shoreAt} = {}) {
     });
   }
 
-  function update(dt, t, env, state, camera) {
+  function update(dt, t, env, state, camera, hauteur=1080) {
     time.value = t;
-    if (camera) { camPos.copy(camera.position); champ.cadrer(camera); }
+    if (camera) {
+      camPos.copy(camera.position);
+      champ.cadrer(camera,.002);
+      regard.copy(champ.axe);
+      const p=camera.projectionMatrix.elements;
+      focale=.5*hauteur*p[5]*Math.hypot(1,1/p[0],1/p[5]);
+    }
     const g = api.derangeur?.();
     if (g) {
       if (gene.x0 === null) { gene.x0 = g.x; gene.z0 = g.z; }

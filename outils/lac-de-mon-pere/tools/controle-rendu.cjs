@@ -1,5 +1,5 @@
 // Mesures séparées. La lecture des pixels synchronise le GPU, jamais pendant la mesure de débit.
-// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu]
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu] [--direct]
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
@@ -76,16 +76,30 @@ async function mesurer(n) {
   // Observer le poids de la dernière image au cours d'une translation
   // ordinaire, puis d'une coupe. Une image prise à un autre endroit
   // ne doit laisser aucune trace, y compris au retour à pied.
-  const poids=[],positions=[];
-  if(perf.rendu==='stabilisé'){
+  const poids=[],positions=[],coupes8=[];
+  if(perf.rendu.startsWith('stabilisé')){
     const render=renderer.render;
     renderer.render=function(scene,c){
       const u=scene.material?.uniforms;
+      let brut;
       if(u?.memoire&&scene.material.fragmentShader.includes('uniform float memoire;')){
         poids.push(u.memoire.value);
         positions.push(camera.position.x);
+        if(!u.memoire.value&&u.courante){
+          const gl=renderer.getContext();
+          brut=new Uint8Array(128*64*4);
+          gl.readPixels(ecran.width>>2,ecran.height>>2,128,64,gl.RGBA,gl.UNSIGNED_BYTE,brut);
+        }
       }
-      return render.call(this,scene,c);
+      const retour=render.call(this,scene,c);
+      if(brut){
+        const gl=renderer.getContext(),apres=new Uint8Array(brut.length);
+        gl.readPixels(ecran.width>>2,ecran.height>>2,128,64,gl.RGBA,gl.UNSIGNED_BYTE,apres);
+        let ecart=0;
+        for(let i=0;i<brut.length;i++)ecart=Math.max(ecart,Math.abs(brut[i]-apres[i]));
+        coupes8.push(ecart);
+      }
+      return retour;
     };
     const suivi=controls.update;
     let x=0;
@@ -97,7 +111,7 @@ async function mesurer(n) {
     renderer.render=render;
     controls.update=suivi;
   }
-  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais,poids,positions};
+  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais,poids,positions,coupes8};
 }
 
 (async () => {
@@ -105,7 +119,7 @@ async function mesurer(n) {
   const option = nom => process.argv.includes('--'+nom);
   const preset = option('auto') ? '' : option('faible') ? 'faible&qualite=0&fixe' :
     option('leger') ? 'low&qualite=0&fixe' : 'high&qualite=4&fixe';
-  url.search = (process.env.LAC_REGLAGE ?? preset)+'&view=depart&date=2025-06-21&h=12.5&sky=beau&wind=0&campings=2';
+  url.search = (process.env.LAC_REGLAGE ?? preset)+'&view=depart&date=2025-06-21&h=12.5&sky=beau&wind=0&campings=2'+(option('direct')?'&direct':'');
   const args = ['--enable-gpu','--ignore-gpu-blocklist'];
   if (process.platform==='darwin') args.push('--use-angle=metal');
   const navigateur = await chromium.launch({args});
@@ -132,8 +146,12 @@ async function mesurer(n) {
     const bilan = await page.evaluate(mesurer,option('court') ? 45 : 135);
     console.log(JSON.stringify({attente,ralenti,...bilan},null,2));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
-    if(option('ancien-gpu'))assert.equal(bilan.rendu,'direct');
-    if(bilan.rendu==='stabilisé'){
+    if(option('direct'))assert.equal(bilan.rendu,'direct');
+    else if(option('ancien-gpu')){
+      assert.equal(bilan.rendu,'stabilisé 8 bits');
+      if(option('auto'))assert.ok(bilan.faible&&bilan.leger,'Préparer les modèles légers dès le chargement');
+    }
+    if(bilan.rendu.startsWith('stabilisé')){
       assert.ok(bilan.poids.length>=8);
       let coupes=0;
       for(let i=1;i<bilan.poids.length;i++){
@@ -142,6 +160,10 @@ async function mesurer(n) {
         if(coupe)coupes++;
       }
       assert.equal(coupes,2);
+      if(bilan.rendu==='stabilisé 8 bits'){
+        assert.ok(bilan.coupes8.length>=2&&bilan.coupes8.every(e=>e<=1),'Trace de la vue précédente après déplacement');
+        assert.ok(bilan.essais.every(v=>v.sautsPourMille<16),'Scintillement au bord des lignes sur le rendu 8 bits');
+      }
     }
     for (const r of bilan.essais) {
       assert.ok(r.luminance>30 && r.luminance<245,'Image vide ou brûlée');

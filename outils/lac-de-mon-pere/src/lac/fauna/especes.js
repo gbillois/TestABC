@@ -92,9 +92,21 @@ function decal(B, sdf, box, h, motif, mainSdf, {off = .0006, aoStep = .012} = {}
   for (let i = 0; i < nv; i++) W[i] = motif(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2], [m.nrm[i * 3], m.nrm[i * 3 + 1], m.nrm[i * 3 + 2]]).w;
   const idx = [];
   for (let t = 0; t < m.idx.length; t += 3) if (W[m.idx[t]] > .02 && W[m.idx[t + 1]] > .02 && W[m.idx[t + 2]] > .02) idx.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
-  const pos = Array.from(m.pos);
-  for (let i = 0; i < nv; i++) for (let a = 0; a < 3; a++) pos[i * 3 + a] += m.nrm[i * 3 + a] * off;
-  B.push(pos, Array.from(m.nrm), idx, (x, y, z, n) => ({...motif(x, y, z, n), ao: ambientOcclusion(mainSdf, x, y, z, n, aoStep)}));
+  // Seul le motif est conservé. Ne pas calculer l'occlusion ni envoyer
+  // les sommets du reste de la tête, qui sont tous hors du décalque.
+  const pos=[],nrm=[],rang=new Int32Array(nv).fill(-1);
+  for(let i=0;i<idx.length;i++){
+    const k=idx[i];
+    if(rang[k]<0){
+      rang[k]=pos.length/3;
+      for(let a=3*k;a<3*k+3;a++){
+        pos.push(m.pos[a]+m.nrm[a]*off);
+        nrm.push(m.nrm[a]);
+      }
+    }
+    idx[i]=rang[k];
+  }
+  B.push(pos, nrm, idx, (x, y, z, n) => ({...motif(x, y, z, n), ao: ambientOcclusion(mainSdf, x, y, z, n, aoStep)}));
 }
 
 // Longueur d'une ligne brisée (la « ligne du dos » du bout de la queue au bout du bec : la longueur des guides).
@@ -298,15 +310,6 @@ export function swan(q = 1) {
     if (part === 'queue') { f = [.5, 0, 0, 0]; dens = 50; }
     return {c, f, rig, piv, dens, wet: 1};
   }, {clipY: -.06, aoStep: .022, jit: .0015, jitScale: 50, couture: null, calme: ['tete', 'tubercule']});
-  // lorum noir : une bande qui s'élargit de l'œil (pris dedans) jusqu'au tubercule, aux bords nets, en décalque fin
-  {
-    const head = S.only(['tete', 'tubercule']), sdf = (x, y, z) => S.d(x, y, z);
-    decal(B, head, [eye[0] - .03, eye[1] - .035, -.05, .56, eye[1] + .03, .05], .0016, (x, y, z) => {
-      const u = (x - eye[0]) / (.52 - eye[0]);
-      const hw = .007 + .009 * clamp(u), w = sstep(-.4, -.12, u) * sstep(1.4, 1.2, u) * sstep(hw + .0025, hw, Math.abs(y - (eye[1] - .002 - u * .011))) * sstep(.003, .007, Math.abs(z));
-      return {w, c: mixc(mixc(white, col('#e2d2b6'), .4), col('#0b0b0c'), sstep(.15, .6, w)), f: [0, 0, .4 * w, 0], rig: [1, 0], piv, dens: 300};
-    }, sdf);
-  }
   ailesCygne(B,S.only(['corps','poitrine','poupe','aile','voute','queue']),q);
   const bg = billGeo(bill, q);
   B.pushGeo(bg.g, (x, y, z, n, p) => {
@@ -319,6 +322,16 @@ export function swan(q = 1) {
     if (nostril) c = col('#1a0e08');
     return {c, f: [0, 0, .5, 0], rig: [1, 0], piv};
   }, i => bg.par.slice(i * 2, i * 2 + 2));
+  const sansMasque=B.I.length;
+  // lorum noir : une bande qui s'élargit de l'œil (pris dedans) jusqu'au tubercule, aux bords nets, en décalque fin
+  {
+    const head = S.only(['tete', 'tubercule']), sdf = (x, y, z) => S.d(x, y, z);
+    decal(B, head, [eye[0] - .03, eye[1] - .035, -.05, .56, eye[1] + .03, .05], .0016, (x, y, z) => {
+      const u = (x - eye[0]) / (.52 - eye[0]);
+      const hw = .007 + .009 * clamp(u), w = sstep(-.4, -.12, u) * sstep(1.4, 1.2, u) * sstep(hw + .0025, hw, Math.abs(y - (eye[1] - .002 - u * .011))) * sstep(.003, .007, Math.abs(z));
+      return {w, c: mixc(mixc(white, col('#e2d2b6'), .4), col('#0b0b0c'), sstep(.15, .6, w)), f: [0, 0, .4 * w, 0], rig: [1, 0], piv, dens: 300};
+    }, sdf);
+  }
   for (const sz of [1,-1]) {
     const ec=[eye[0], eye[1], eye[2]*sz];
     const iris=eyePaint(ec,'#503422',.67);
@@ -333,6 +346,7 @@ export function swan(q = 1) {
   geo.userData = {tris: B.tris, name: 'cygne', spine: [[-.479,.117], ...neck.map(p => [p[0], p[1]]), [.47, .655], tip],
     bill: {tip, dir: bill.dir, o: bill}, expect: {len: [1.4, 1.6], bill: [.07, .11], ratio: [.33, .5], neckBase: [2.2, 3]}, foot: [.6, .26], sdf: (x, y, z) => S.d(x, y, z),
     body: {sdf: S.only(['corps', 'poitrine', 'poupe', 'aile', 'voute']), c: [0, .058], ang: 0}, neckR: [neck[0][3], neck[neck.length - 1][3]]};
+  if(!q)geo.userData.sansMasque=sansMasque;
   return geo;
 }
 

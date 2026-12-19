@@ -164,13 +164,92 @@ const finish = depth + /* glsl */`
     #include <colorspace_fragment>
   }`;
 
+// Sans cible flottante multisample, conserver l'exposition et l'anticrénelage
+// natifs du canevas. Une copie GPU de l'image déjà développée à chaque tour.
+// Les deux images sont brutes, donc aucune traînée sur plusieurs images.
+function lisserEcran(renderer,camera) {
+  const u={
+    courante:{value:null},precedente:{value:null},memoire:{value:0},
+    pixel:{value:new T.Vector2()},versPrecedente:{value:new T.Matrix4()},pas:{value:0}
+  };
+  const passe=new FullScreenQuad(new T.ShaderMaterial({
+    uniforms:u,vertexShader,depthTest:false,depthWrite:false,toneMapped:false,
+    fragmentShader:`
+      varying vec2 coord;
+      uniform sampler2D courante,precedente;
+      uniform vec2 pixel;
+      uniform mat4 versPrecedente;
+      uniform float memoire;
+      uniform float pas;
+      void main(){
+        vec3 c=texture2D(courante,coord).rgb;
+        gl_FragColor=vec4(c,1.);
+        if(memoire<.5)return;
+        vec4 q=versPrecedente*vec4(coord*2.-1.,.5,1.);
+        if(q.w<=0.)return;
+        vec2 uv=q.xy*(.5/q.w)+.5;
+        if(any(lessThan(uv,pixel*.5))||any(greaterThan(uv,1.-pixel*.5)))return;
+        float deplacement=length((uv-coord)/pixel);
+        float poids=(1.-smoothstep(.012,.205,pas))*(1.-smoothstep(8.,50.,deplacement));
+        if(poids<.001)return;
+        // Rotation de l'appareil à centre fixe. Sans profondeur, limiter
+        // l'apport ancien si la caméra avance ou si le sujet se déplace.
+        vec2 p=mix(coord,uv,smoothstep(.22,.62,deplacement));
+        vec3 a=texture2D(precedente,p).rgb;
+        vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
+        vec3 g=texture2D(courante,coord-dx).rgb,d=texture2D(courante,coord+dx).rgb;
+        vec3 h=texture2D(courante,coord-dy).rgb,b=texture2D(courante,coord+dy).rgb;
+        vec3 lo=min(c,min(min(g,d),min(h,b))),hi=max(c,max(max(g,d),max(h,b)));
+        a=clamp(a,lo,hi);
+        float changement=length(a-c);
+        float fixe=1.-smoothstep(.27,1.3,deplacement);
+        float accord=1.-smoothstep(.25,.68,changement);
+        gl_FragColor.rgb=mix(c,a,mix(.32,.483,fixe)*accord*poids);
+      }`
+  }));
+  const position=new T.Vector3(),regard=new T.Quaternion(),projection=new T.Matrix4();
+  const rotation=new T.Matrix4(),images=[];
+  let prete=false,dernierChamp=0;
+  function resize(w,h){
+    if(images[0]?.image.width===w&&images[0]?.image.height===h)return;
+    for(let i=0;i<2;i++){
+      images[i]?.dispose();
+      const t=images[i]=new T.FramebufferTexture(w,h);
+      t.minFilter=t.magFilter=T.LinearFilter;
+    }
+    u.pixel.value.set(1/w,1/h);prete=false;
+  }
+  const size=renderer.getDrawingBufferSize(new T.Vector2());
+  resize(size.x,size.y);
+  function render(scene){
+    renderer.render(scene,camera);
+    const [image,derniere]=images;
+    renderer.copyFramebufferToTexture(image);
+    u.pas.value=camera.position.distanceTo(position);
+    const continuer=prete&&u.pas.value<.205&&Math.abs(camera.fov-dernierChamp)<2&&
+      Math.abs(camera.quaternion.dot(regard))>.998;
+    u.memoire.value=continuer?1:0;
+    u.courante.value=image;
+    u.precedente.value=continuer?derniere:image;
+    rotation.makeRotationFromQuaternion(camera.quaternion);
+    u.versPrecedente.value.multiplyMatrices(projection,rotation).multiply(camera.projectionMatrixInverse);
+    passe.render(renderer);
+    projection.multiplyMatrices(camera.projectionMatrix,rotation.transpose());
+    position.copy(camera.position);regard.copy(camera.quaternion);
+    dernierChamp=camera.fov;prete=true;
+    images[0]=derniere;images[1]=image;
+  }
+  return {mode:'stabilisé 8 bits',render,resize,setQualite(){}};
+}
+
 export function createOptics(renderer,camera,{low,direct=false,stable=true}={}) {
   const gl=renderer.getContext();
   const flottant=renderer.extensions.has('EXT_color_buffer_float');
   const possible=flottant&&gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)?.includes(4);
-  if(direct||!possible||(!stable&&low)){
+  if(direct||(!stable&&(!possible||low))){
     return {mode:'direct',render: scene => renderer.render(scene, camera), resize() {}, setQualite() {}};
   }
+  if(!possible)return lisserEcran(renderer,camera);
   const screen = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType, samples: 4, // profondeur flottante : avec le tampon inversé (main.js), précision constante jusqu'à l'horizon sans profondeur
     // logarithmique (qui écrivait la profondeur à chaque pixel et coupait le test précoce : 4 à 8 fois plus lent)

@@ -81,7 +81,8 @@ async function start() {
   const gl = renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const carte = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
   const faible = params.has('faible') || (!params.has('high') && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4
-    || renderer.capabilities.maxTextureSize < 8192 || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
+    || renderer.capabilities.maxTextureSize < 8192 || !renderer.extensions.has('EXT_color_buffer_float')
+    || /swiftshader|llvmpipe|software|Intel.*(HD|UHD)|Mali|Adreno|PowerVR/i.test(carte)));
   // À faire AVANT de décoder les orthophotos et de préparer les maillages.
   // Une petite carte ne doit pas déjà avoir chargé toute la scène haute
   // définition lorsque la mesure de la première image devient disponible.
@@ -504,7 +505,7 @@ async function start() {
     perf.t('features', () => features.update(dt, time, weather.state.night || 0, weather.env.mist, weather.env, camera, renderer));
     perf.t('trees', () => trees.update(weather.env, weather.state, camera));
     perf.t('props', () => props.update(dt, time, weather.env, weather.state, camera, canvas.height));
-    perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera));
+    perf.t('fauna', () => fauna.update(dt, time, weather.env, weather.state, camera,canvas.height));
     perf.t('flora', () => flora.update(weather.env, weather.state, camera));
     perf.t('night', () => night.update(weather.state.night || 0, weather.state.hours, camera, renderer));
     perf.t('street', () => street.update(weather.env, weather.state, time, dt, camera));
