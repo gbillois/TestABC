@@ -1,3 +1,4 @@
+import {normalesDuRelief} from './compact.js';
 import {indexCommun} from './tranches.js';
 import {sudGLSL} from './sols-sud.js';
 import {prairie,prairieGLSL} from './prairie.js';
@@ -86,7 +87,7 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
     }
   }
   const cap=w*h+extra+subdivide*(refine+1)**2+talus*(pas+1)**2+margelles*(pieces+1)**2;
-  const pos = new Float32Array(cap * 3), uv = new Float32Array(cap * 2);
+  const pos = new Float32Array(cap * 3);
   // Conserver l'index des seules mailles détaillées de la rive. Le joueur
   // prend appui sur les triangles affichés, y compris les petites bosses
   // de la grève et les coupes différentes du profil léger.
@@ -101,15 +102,12 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
     return rx+rz<=1?pos[a]+rx*(pos[a+3]-pos[a])+rz*(pos[c]-pos[a]):
       pos[c+3]+(1-rx)*(pos[c]-pos[c+3])+(1-rz)*(pos[a+3]-pos[c+3]);
   };
-  const origine=g.ortho ?? g;
-  const W = origine.x1 - origine.x0, H = origine.z1 - origine.z0;
   let k = 0;
   const put = (i, j, drop) => {
     const x = g.x0 + (i + .5) * g.cell, z = g.z0 + (j + .5) * g.cell;
     // sous un niveau plus fin : enfoncé (voir le shader, plus de discard)
     const under = inner && x > inner.x0 + inner.cell && x < inner.x1 - inner.cell && z > inner.z0 + inner.cell && z < inner.z1 - inner.cell ? .6 : 0;
     pos[k * 3] = x; pos[k * 3 + 1] = g.y[i + j * g.w] - drop - under; pos[k * 3 + 2] = z;
-    uv[k * 2] = (x - origine.x0) / W; uv[k * 2 + 1] = 1 - (z - g.z0) / H;
     return k++;
   };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(i * stride, j * stride, 0);
@@ -186,7 +184,7 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
         if(appuis)pos[k*3+1]=raccordPlage(x,z,pos[k*3+1]);
         ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
         pos[k*3+2]=z;
-        uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
+        k++;
       }
       if(trottoir&&parts>=2&&(parts&(parts-1))===0){
         triangulerTalus(start,parts,parts+1);
@@ -228,7 +226,6 @@ export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
   }
   geo.setAttribute('pre',new T.BufferAttribute(pre,1,true));
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, k * 3), 3));
-  geo.setAttribute('uv', new T.BufferAttribute(uv.subarray(0, k * 2), 2));
   geo.setIndex(new T.BufferAttribute(index.subarray(0, q), 1));
   geo.computeVertexNormals();
   // Au premier plan les subdivisions de rive emploient leurs propres
@@ -405,6 +402,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     g.motte?.raccorder(stride);
     const {tiles,simples,distantes}=buildGrid(g,stride,name==='far'?0:name==='lake'?4:12,inner,low,
       name==='lake'?data.accotements:null);
+    if(low)normalesDuRelief({tiles,simples,distantes});
     // Chaque niveau utilise les mêmes sommets et la même matière.
     // Les lots de premier plan du lac restent indépendants.
     if(inner)indexCommun(tiles);
@@ -419,6 +417,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     const hole = inner ? new T.Vector4(inner.x0 + inner.cell, inner.z0 + inner.cell, inner.x1 - inner.cell, inner.z1 - inner.cell)
       : new T.Vector4(1, 1, -1, -1);
     mat.onBeforeCompile = shader => {
+      // L'ortho est une projection affine XZ. L'extension ouest du
+      // relief commence avant la photo du lac. Garder son origine propre.
+      const ortho=g.ortho??g;
+      shader.uniforms.cadreSol={value:new T.Vector4(ortho.x0,g.z0,ortho.x1-ortho.x0,ortho.z1-ortho.z0)};
       shader.uniforms.hole = {value: hole};
       shader.uniforms.orthoVoisine = {value:orthoVoisine};
       shader.uniforms.orthoRect = {value:new T.Vector4(voisin.x0,voisin.z0,voisin.x1-voisin.x0,voisin.z1-voisin.z0)};
@@ -431,7 +433,10 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.fragmentShader=pierresNordGLSL+'uniform float plongee;varying float vPrairie;\n'+shader.fragmentShader;
       shader.uniforms.saison = weatherUniforms.saison;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;attribute float pre;varying float vPrairie;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;attribute float pre;varying float vPrairie;uniform vec4 cadreSol;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          vec2 solUV=(position.xz-cadreSol.xy)/cadreSol.zw;
+          vMapUv=(mapTransform*vec3(solUV.x,1.-solUV.y,1.)).xy;`)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPrairie=pre;vLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = (low?ombrageGLSL:"")+horloge+cheminNuitGLSL+pavementGLSL +ombrePiedGLSL+litGLSL+sudGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
@@ -541,14 +546,16 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
             float n1=vn(q*2.3);
             float n2=vn(q*6.1+7.);
             float blot=.5+.5*sin(q.x*.21+sin(q.y*.17)*2.)*sin(q.y*.23);
-            // Brins : bruit lisse étiré, filtré selon la taille du pixel au sol (fwidth) : plus de carrés
-            // pixelisés de près ni de moiré de loin (vérificateur, vue de la Louisette).
+            // Le grain fin et la terre sont déjà filtrés et tournés
+            // l'un par rapport à l'autre. Leur croisement remplace les
+            // quatre bruits étirés qui dessinaient des stries parallèles.
             float fw=taillePixelSol;
             float fine=1.-smoothstep(.006,.03,fw);
             float mid=1.-smoothstep(.03,.12,fw);
-            float n3=mix(.5,.55*vn(q*vec2(11.,47.))+.45*vn(q*vec2(29.,113.)+3.),fine);
-            float n4=mix(.5,vn(q*vec2(3.1,9.)+5.),mid);
-            float dry=smoothstep(.74,.86,vn(q*vec2(7.,29.)+19.))*fine+(1.-fine)*.08;
+            float n3=mix(.5,.53*grain.r+.47*earth.b-.018,fine);
+            float n4=mix(.5,.71*earth.r+.29*grain.g,mid);
+            float paille=.61*earth.g+.39*grain.b;
+            float dry=mix(.072,smoothstep(.625,.773,paille),fine);
             vec3 lawn=mix(vec3(.07,.11,.022),vec3(.16,.2,.048),n1*.5+blot*.5)*mix(.62,1.32,n3)*mix(.85,1.12,n4)*mix(.85,1.12,n2);
             lawn=mix(lawn,vec3(.3,.28,.1)*mix(.7,1.2,n3),dry*.75);
             // Saisons : pelouse plus tendre au printemps, jaunie et terne en hiver (gel, herbe sèche), un peu à l'automne.

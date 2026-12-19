@@ -1,3 +1,4 @@
+import {normalesCompactes} from './compact.js';
 import {ombrePiedGLSL} from './assises.js';
 // L'avenue du bord du lac et les maisons en face de l'aire de camping-cars (rive ouest).
 // Tout est fait en code : aucune image, aucun modèle téléchargé.
@@ -18,6 +19,7 @@ import {ombrePiedGLSL} from './assises.js';
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
+import {indexerPans} from './pans.js';
 import {veille,eclairement,interieurGLSL,cheminNuitGLSL,vitrage} from './eclairage.js';
 import {passengerCar, van, vehiculeGare} from './vehicles.js';
 import {localAire,bardageGLSL} from './kiosque.js';
@@ -151,7 +153,7 @@ class Builder {
       tri([0,2,3]);
     }
   }
-  geometry() {
+  geometry(low) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new T.Float32BufferAttribute(this.nrm, 3));
@@ -159,7 +161,8 @@ class Builder {
     g.setAttribute('pat', new T.Float32BufferAttribute(this.pat, 1));
     g.setAttribute('puv', new T.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
-    return g;
+    indexerPans(g);
+    return low?normalesCompactes(g):g;
   }
 }
 
@@ -1207,7 +1210,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   // Les faces des boîtes du constructeur regardent vers l'intérieur.
   // Le dos des volumes ne projette pas sa propre ombre sur la façade.
   enduit.shadowSide=T.FrontSide;
-  const habitation=new T.Mesh(maison.geometry(),enduit);
+  const habitation=new T.Mesh(maison.geometry(low),enduit);
   habitation.name='maison-bleue';
   group.add(habitation);
   {
@@ -1302,7 +1305,7 @@ export function createStreet(data, {low, orthoColor} = {}) {
   plantShrubs(group, B.shrubs, low);
   const material = patterned(new T.MeshStandardMaterial({vertexColors: true, roughness: .9, metalness: 0, side: T.DoubleSide}),data);
   material.shadowSide=T.FrontSide;
-  const mesh = new T.Mesh(B.geometry(), material);
+  const mesh = new T.Mesh(B.geometry(low), material);
   // Seul le mobilier porte ombre. Le marquage sur la route est une couche de peinture.
   mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   mesh.customDepthMaterial.onBeforeCompile=s=>{

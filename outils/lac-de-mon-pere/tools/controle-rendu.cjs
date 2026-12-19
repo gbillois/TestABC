@@ -1,5 +1,5 @@
 // Mesures séparées. La lecture des pixels synchronise le GPU, jamais pendant la mesure de débit.
-// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu] [--direct] [--sans-chrono] [--fluidite] [--immobile]
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-rendu.cjs [--leger|--faible|--auto] [--ralenti] [--ancien-gpu] [--direct] [--sans-chrono] [--fluidite] [--immobile] [--sans-compact]
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
@@ -116,7 +116,7 @@ async function mesurer({n,immobile}) {
     renderer.render=render;
     controls.update=suivi;
   }
-  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, essais,poids,positions,coupes8};
+  return {carte:perf.carte, faible:perf.faible, leger:perf.leger, rendu:perf.rendu, couleur:perf.couleur, essais,poids,positions,coupes8};
 }
 
 (async () => {
@@ -139,6 +139,13 @@ async function mesurer({n,immobile}) {
         return extension.call(this,nom);
       };
     },{ancien:option('ancien-gpu'),sans:option('sans-chrono')});
+    if(option('sans-compact'))await page.addInitScript(()=>{
+      const p=WebGL2RenderingContext.prototype,formats=p.getInternalformatParameter;
+      p.getInternalformatParameter=function(cible,type,nom){
+        if(type===this.R11F_G11F_B10F)return new Int32Array();
+        return formats.call(this,cible,type,nom);
+      };
+    });
     const erreurs = [];
     page.on('pageerror',e=>erreurs.push(e.message));
     page.on('console',m=>{ if(m.type()==='error') erreurs.push(m.text().slice(-800)); });
@@ -164,6 +171,7 @@ async function mesurer({n,immobile}) {
       assert.equal(bilan.rendu,'stabilisé 8 bits');
       if(option('auto'))assert.ok(bilan.faible&&bilan.leger,'Préparer les modèles légers dès le chargement');
     }
+    if(option('sans-compact'))assert.notEqual(bilan.couleur,'R11G11B10F');
     if(bilan.rendu.startsWith('stabilisé')){
       assert.ok(bilan.poids.length>=8);
       let coupes=0;

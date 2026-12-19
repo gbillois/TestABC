@@ -1,7 +1,7 @@
 // Réduire les sommets envoyés à la carte, sans modifier la simulation,
 // le masque de marche ou les coordonnées des objets dans les données IGN.
 import * as T from 'three';
-import {plagesDeDessin} from './tranches.js';
+import {indexCommun,plagesDeDessin} from './tranches.js';
 
 // Dans le plan XZ la projection de la caméra et celle de son reflet
 // sont identiques. Projeter les quatre coins du champ de vision. Le
@@ -67,33 +67,37 @@ export const PORTEE_BIEF=118;
 // dizaines de mètres de ciel, parfois un kilomètre pour les collines.
 // Les boîtes sont en coordonnées monde, mesurées après chaque retouche
 // du relief. Les jupes des raccords n'ont pas de boîte et restent actives.
-export function cadrerTuiles(scene,terrain,camera,reflet){
+export function cadrerTuiles(scene,terrain,camera,reflet,soleil){
   const tuiles=terrain.children.filter(o=>o.geometry?.boundingBox&&o.name.startsWith('terrain-'));
+  const ensemble=tuiles.slice();
+  scene.traverse(o=>{if(secteurs.has(o))ensemble.push(o);});
   const vp=new T.Matrix4(),champ=new T.Frustum();
   const vue=[],eau=[];
   const principal=plagesDeDessin(),miroir=plagesDeDessin();
-  function filtrer(cam,masque){
+  function filtrer(cam,masque,plages){
+    // Quand le soleil projette des ombres, un immeuble hors champ
+    // peut encore en porter une sur la chaussée devant la caméra.
+    const lots=soleil?.castShadow?tuiles:ensemble;
     vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
     champ.setFromProjectionMatrix(vp,cam.coordinateSystem,cam.reversedDepth);
-    for(const o of tuiles)if(o.visible&&!champ.intersectsBox(o.geometry.boundingBox)){
+    for(const o of lots)if(o.visible&&!champ.intersectsBox(o.geometry.boundingBox)){
       masque.push(o);
       o.visible=false;
     }
+    plages.preparer(lots);
   }
   const avant=scene.onBeforeRender,apres=scene.onAfterRender;
   scene.onBeforeRender=function(r,s,cam,...args){
     // D'abord le recadrage horizontal et le plan de coupe de l'eau.
     avant.call(this,r,s,cam,...args);
     if(cam===camera){
-      filtrer(cam,vue);
-      principal.preparer(tuiles);
+      filtrer(cam,vue,principal);
     }
     if(cam===reflet){
       principal.retablir();
       // Une colline hors champ peut être visible dans le miroir.
       for(const o of vue)o.visible=true;
-      filtrer(cam,eau);
-      miroir.preparer(tuiles);
+      filtrer(cam,eau,miroir);
     }
   };
   scene.onAfterRender=function(r,s,cam,...args){
@@ -265,6 +269,14 @@ export function fenetreMiroir(cible,champ){
   return {cadrer,reutilisable};
 }
 
+// Réservé aux lots statiques de même finition en coordonnées monde.
+// La vue et son reflet peuvent réunir des quartiers différents.
+const secteurs=new WeakSet();
+export function secteursFixes(maillages){
+  for(const o of maillages)secteurs.add(o);
+  indexCommun(maillages.map(o=>o.geometry));
+}
+
 // Une emprise par lot. Les faces qui débordent sont incluses en entier
 // dans le volume du lot. Les attributs restent partagés entre les lots.
 export function parSecteurs(mesh,pas) {
@@ -283,7 +295,8 @@ export function parSecteurs(mesh,pas) {
     for(let j=i;j<i+3;j++) boite.expandByPoint(p.fromBufferAttribute(pos,id(j)));
   }
   const groupe = new T.Group();
-  for (const {indices,boite} of lots.values()) {
+  for (const cle of Array.from(lots.keys()).sort((a,b)=>a-b)) {
+    const {indices,boite}=lots.get(cle);
     const g = new T.BufferGeometry();
     for (const [k,v] of Object.entries(geo.attributes)) g.setAttribute(k,v);
     g.setIndex(indices);
@@ -294,6 +307,7 @@ export function parSecteurs(mesh,pas) {
     m.customDepthMaterial = mesh.customDepthMaterial;
     groupe.add(m);
   }
+  secteursFixes(groupe.children);
   return groupe;
 }
 

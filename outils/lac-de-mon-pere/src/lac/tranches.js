@@ -5,6 +5,33 @@ import * as T from 'three';
 
 const emplacements=new WeakMap();
 
+// Les îlots sont produits indépendamment. Mettre les mêmes attributs
+// bout à bout une fois, sans fusionner les normales de deux bâtiments.
+// Les boîtes et les plages individuelles restent celles de chaque îlot.
+export function relierIlots(geometries){
+  if(geometries.length<2)return;
+  const attributs=geometries[0].attributes;
+  let taille=0;
+  for(const g of geometries)taille+=g.attributes.position.count;
+  const communs={};
+  for(const [nom,v] of Object.entries(attributs)){
+    const tampon=new v.array.constructor(taille*v.itemSize);
+    communs[nom]=new T.BufferAttribute(tampon,v.itemSize,v.normalized);
+  }
+  let decalage=0;
+  for(const g of geometries){
+    const n=g.attributes.position.count;
+    for(const [nom,v] of Object.entries(communs)){
+      v.array.set(g.attributes[nom].array,decalage*v.itemSize);
+      g.setAttribute(nom,v);
+    }
+    const indices=new Uint32Array(g.index.count);
+    for(let i=0;i<indices.length;i++)indices[i]=g.index.array[i]+decalage;
+    g.setIndex(new T.BufferAttribute(indices,1));
+    decalage+=n;
+  }
+}
+
 export function indexCommun(geometries){
   if(!geometries)return;
   let taille=0;
@@ -56,7 +83,7 @@ export function plagesDeDessin(){
   }
   function preparer(tuiles){
     n=0;
-    let suite=null,fin=0;
+    let suite=null,fin=0,calques=0;
     for(const o of tuiles){
       if(!o.visible)continue;
       const g=o.geometry,t=emplacements.get(g);
@@ -64,11 +91,12 @@ export function plagesDeDessin(){
       const e=etats[n]??(etats[n]={});
       n++;
       e.o=o;e.g=g;e.masque=o.layers.mask;
-      if(suite&&suite.index===t.index&&t.debut===fin){
+      if(suite&&suite.index===t.index&&t.debut===fin&&e.masque===calques){
         e.dessin=null;
         suite.drawRange.count+=g.index.count;
         suite.boundingSphere.union(g.boundingSphere);
       }else{
+        calques=e.masque;
         suite=e.dessin=plage(g,t.index);
         suite.setDrawRange(t.debut,g.index.count);
       }

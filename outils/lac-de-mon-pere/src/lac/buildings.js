@@ -1,6 +1,8 @@
+import {normalesCompactes} from './compact.js';
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
+import {indexerPans} from './pans.js';
 import {veille,interieurGLSL} from './eclairage.js';
 import {estRelais} from './relief-motte.js';
 import {estChapelle} from './chapelle.js';
@@ -27,12 +29,12 @@ export async function orthoSampler(src, level) {
   };
 }
 
-export async function createBuildings(data, roofColor, {skip} = {}) {
+export async function createBuildings(data, roofColor, {skip,low=false} = {}) {
   const pos = [], col = [], fac = [];
   const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color(), tile = new T.Color();
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const proches=quartiers(data,roofColor);
+  const proches=quartiers(data,roofColor,low);
   for (const [id,b] of data.buildings.entries()) {
     if (skip && skip(b)) continue;
     // la chapelle de la Motte a son modèle détaillé (chapelle.js)
@@ -95,12 +97,19 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
         const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1, o = .45;
         return [x + dx / d * o, top - rise * o / d, z + dz / d * o];
       });
-      for (let n = 0; n < ring.length; n++) {
-        const m = (n + 1) % ring.length;
-        for (const p of [out[n], out[m], [cx, top + rise, cz]]) { pos.push(...p); col.push(roof.r, roof.g, roof.b); fac.push(0, 0, -1, 0); }
-        const [x1, z1] = ring[n], [x2, z2] = ring[m];
-        const soffit = [[x1, top, z1], out[m], out[n], [x1, top, z1], [x2, top, z2], out[m]];
-        for (const p of soffit) { pos.push(...p); col.push(wall.r * .45, wall.g * .45, wall.b * .45); fac.push(0, 0, -3, 0); }
+      // Pour chaque coin du mur, le sommet du toit, le coin et le
+      // débord sont alignés. Une sous-face géométrique supplémentaire
+      // serait exactement dans le plan des tuiles. Orienter le dessus
+      // vers le ciel, porter la couleur du dessous dans l'attribut libre.
+      const sommet=[cx,top+rise,cz];
+      for(let n=0;n<out.length;n++){
+        const a=out[n],b=out[(n+1)%out.length];
+        const dessus=(a[2]-cz)*(b[0]-cx)-(a[0]-cx)*(b[2]-cz);
+        for(const p of dessus>=0?[a,b,sommet]:[b,a,sommet]){
+          pos.push(...p);
+          col.push(roof.r,roof.g,roof.b);
+          fac.push(wall.r*.45,wall.g*.45,-1,wall.b*.45);
+        }
       }
       continue;
     }
@@ -117,6 +126,8 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   geo.setAttribute('facade', new T.Float32BufferAttribute(fac, 4));
   geo.computeVertexNormals();
+  indexerPans(geo);
+  if(low)normalesCompactes(geo);
   const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: .9, side: T.DoubleSide});
   // Façades dessinées dans le nuanceur : soubassement, fenêtres à encadrement blanc et volets roulants,
   // une porte au rez-de-chaussée des maisons.
@@ -128,7 +139,9 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
       varying vec4 vFacade;
       float hb(float n) { return fract(sin(n * 91.7) * 43758.5); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-      if (vFacade.z > .5) {
+      if (vFacade.z < -.5 && vFacade.z > -1.5 && !gl_FrontFacing) {
+        diffuseColor.rgb=vFacade.xyw;
+      } else if (vFacade.z > .5) {
         float u = vFacade.x, v = vFacade.y, sd = vFacade.w;
         bool house = vFacade.z < 1.5;
         float H = fract(vFacade.z) * 100.;

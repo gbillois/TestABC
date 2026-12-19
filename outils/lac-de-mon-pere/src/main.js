@@ -6,7 +6,7 @@ import {ouvragesLointains} from './lac/ouvrages-loin.js';
 import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
-import {polish} from './lac/models.js';
+import {polish,profilDesPieces} from './lac/models.js';
 import {createOptics} from './lac/optics.js';
 import {loadData} from './lac/data.js';
 import {createTerrain} from './lac/terrain.js';
@@ -43,6 +43,7 @@ import {createJoueur, VUES_TIERS} from './lac/joueur.js';
 import {ARBRES_AIRE} from './lac/aire.js';
 import {rendreVues} from './lac/matrices.js';
 import {chronometreGPU} from './lac/chrono-gpu.js';
+import {essaiLocal} from './lac/essai.js';
 import {compteurLocal} from './lac/diagnostic.js';
 import {profilModeste} from './lac/profil.js';
 import {createPerf} from './lac/perf.js';
@@ -69,6 +70,12 @@ import {daylight} from './lac/sun.js';
 import {createAudio} from './lac/audio.js';
 
 const params = new URLSearchParams(location.search);
+const essai=params.get('essai')==='fluidite';
+if(essai){
+  params.set('view','bord');
+  for(const [k,v] of Object.entries({qualite:'auto',date:'2025-07-14',h:13,sky:'beau',wind:2,campings:5}))
+    if(!params.has(k))params.set(k,v);
+}
 
 const $ = id => document.getElementById(id);
 // Écran d'accueil : la vue de la fenêtre de la maison bleue (accueil.jpg, rendue par le jeu) en fond, dès qu'elle est là.
@@ -96,6 +103,7 @@ async function start() {
   // définition lorsque la mesure de la première image devient disponible.
   const low = params.has('low') || (!params.has('high') &&
     (faible || matchMedia('(max-width: 700px), (pointer: coarse)').matches));
+  profilDesPieces(low);
   // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
   let maxPixels = low ? 1300000 : 2400000, perfRef = null;
   function resizeScreen() {
@@ -142,7 +150,7 @@ async function start() {
   const animerSquare=amenagerSquare(scene,data,low,places);
   const haltes=installerHaltes(scene,data,low);
   data.sud = carteSud(low,data.sousCaisses);
-  const batiments=await createBuildings(data, nearColor, {skip: street.skip});
+  const batiments=await createBuildings(data, nearColor, {skip: street.skip,low});
   // Les bordures sont nécessaires au maillage fin des pelouses.
   data.ombrage=creerOmbrage(low);
   const terrain = createTerrain(data, {low, loader, anisotropy, chemin});
@@ -365,6 +373,7 @@ async function start() {
   const compteur=params.has('fluidite')?compteurLocal(perf,canvas):null;
   perfRef = perf;
   perf.carte = carte; perf.faible = faible; perf.leger = low; perf.rendu = optics.mode;
+  perf.couleur = optics.couleur ?? 'écran';
   $('qualite').value = choixQualite;
   $('qualite').onchange = () => {
     choixQualite = $('qualite').value;
@@ -378,7 +387,7 @@ async function start() {
   camera.layers.enable(1);
   projectionMiroir(scene,camera,water.mesh);
   const refletLudolac=loisirs.installerReflets(scene,camera,weather,trees,joueur);
-  cadrerTuiles(scene,terrain.group,camera,water.mesh.camera);
+  cadrerTuiles(scene,terrain.group,camera,water.mesh.camera,weather.sun);
   // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
   let refletTous = 1;
@@ -400,8 +409,10 @@ async function start() {
       terrain.shared.inMirror.value = 1;
       trees.reflet(true);
       voitures.reflet(true);
+      ouvrages.reflet(true);
       try { avant.call(this, r, s, cam, ...args); }
       finally {
+        ouvrages.reflet(false);
         voitures.reflet(false);
         trees.reflet(false);
         terrain.shared.inMirror.value = 0;
@@ -435,7 +446,7 @@ async function start() {
     if (r < 1.2) o.layers.set(1);
   });
   const ouvrages=ouvragesLointains(loisirs.group,low,plage,garage);
-  seriesDuClub(props.group,base.group,street.group,ouvrages.inclus);
+  seriesDuClub(props.group,base.group,street.group,ouvrages);
   const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group,boat.group],low,ouvrages.inclus);
   const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
@@ -546,7 +557,7 @@ async function start() {
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
     water.mesh.visible = lacDansLeChamp(camera,water.mesh.material.uniforms.textureMatrix.value);
     accessoires(camera,canvas.height);
-    ouvrages.choisir(camera,canvas.height);
+    ouvrages.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
     voitures.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
     const dureeGPU=chrono.debut();
     try { perf.t('optics', () => rendreVues(scene,()=>controls.nage.rendre(dt,weather.env,vue))); }
@@ -638,6 +649,21 @@ async function start() {
   $('panel').hidden = false;
   // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
   window.lac = {autour,base,trees,terrain,perf,joueur,precip,voisins,simple,chart,amis,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  if(essai){
+    window.lac.essai=essaiLocal({autour,controls,renderer,perf,promeneurs},{
+      suspendre(){renderer.setAnimationLoop(null);},
+      reprendre(){
+        const url=new URL(location.href);
+        url.searchParams.delete('essai');
+        weather.tempsReel=!url.searchParams.has('h');
+        try{history.replaceState(history.state,'',url);}catch{/* Navigation locale restreinte */}
+        controls.go(first);
+        joueur.tiers=true;
+        clock.getDelta();
+        renderer.setAnimationLoop(frame);
+      }
+    });
+  }
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

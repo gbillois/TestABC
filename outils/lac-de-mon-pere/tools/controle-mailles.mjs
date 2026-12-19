@@ -1,4 +1,5 @@
 // node tools/controle-mailles.mjs — sans serveur ni WebGL
+import {normalesDuRelief} from '../src/lac/compact.js';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {buildGrid} from '../src/lac/terrain.js';
@@ -99,6 +100,25 @@ for(const low of [true,false]){
       assert.deepEqual(autre.limite,base.limite,'Bord déplacé sur '+i);
       mesures[k]=Math.max(mesures[k],autre.deviation);
     }
+  }
+  if(low){
+    const avant=tiles[0].attributes.normal;
+    normalesDuRelief({tiles,simples,distantes});
+    const n=tiles[0].attributes.normal;
+    assert.ok([...tiles,...simples,...distantes].every(g=>!g||g.attributes.normal===n));
+    let ecart=0;
+    for(let i=0;i<avant.count;i++){
+      const x=n.getX(i),y=n.getY(i),z=n.getZ(i),taille=Math.sqrt(x*x+y*y+z*z);
+      if(!taille){
+        assert.equal(avant.getX(i)**2+avant.getY(i)**2+avant.getZ(i)**2,0);
+        continue;
+      }
+      const dx=x/taille-avant.getX(i),dy=y/taille-avant.getY(i),dz=z/taille-avant.getZ(i);
+      ecart=Math.max(ecart,dx*dx+dy*dy+dz*dz);
+    }
+    const angle=2*Math.asin(Math.sqrt(ecart)*.5)*180/Math.PI;
+    assert.ok(angle<.4);
+    console.log({angle});
   }
   const total=a=>a.reduce((n,t)=>n+(t?.index.count||0),0)/3;
   console.log({low,bords,mesures,proche:total(tiles),moyen:total(simples),lointain:total(distantes)});
