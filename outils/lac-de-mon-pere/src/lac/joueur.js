@@ -5,6 +5,7 @@ import * as T from 'three';
 import {creerHeros} from './voyageurs/heros.js';
 import {vestiaire,tenueJoueur} from './vestiaire.js';
 import {appui} from './berge.js';
+import {creuxPataugeoire} from './baignade-ludolac.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set([
@@ -37,7 +38,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   function hauteurPied(u,v) {
     const dx=Math.cos(lacet), dz=Math.sin(lacet);
     const x=c.x+dx*u+dz*v, z=c.z-dz*u+dx*v;
-    const sol=appui(data,x,z);
+    const sol=appui(data,x,z)-creuxPataugeoire(x,z);
     const niveau=sol-H.groupe.position.y;
     // Sur une passerelle, ignorer le fond du bassin sous les lattes.
     return Math.abs(niveau)>.24?0:niveau;

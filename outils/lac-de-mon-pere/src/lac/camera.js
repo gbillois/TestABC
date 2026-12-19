@@ -5,6 +5,7 @@ import {vessels} from './fleet.js';
 import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
 import {devantParc} from './parc-ludolac.js';
 import {appui,auSec,bordProche} from './berge.js';
+import {dansPataugeoire,creuxPataugeoire,jeuPataugeoire} from './baignade-ludolac.js';
 
 // Point de vue de la photo de référence n° 1 (docs/REFERENCES.md). Champ vertical 34°, soit 25,8° en largeur.
 export const PHOTO1 = {x: -701.64, z: -270.91, heading: 103.67, pitch: -3.4, fov: 34};
@@ -221,10 +222,12 @@ export function createControls(camera, dom, data, water, boat) {
     // Sur la passerelle ou la terrasse, le mur du rez-de-chaussée
     // sous les pieds ne doit pas barrer l'accès au snack.
     if(niveau!==0) return niveau>0;
+    // La pataugeoire se traverse à pied, autour des jeux.
+    if(dansPataugeoire(x,z,.21)) return !jeuPataugeoire(x,z) && !data.inBuilding?.(x,z);
     return auSec(data,x,z) && !data.inBuilding?.(x,z);
   };
 
-  const solPied=()=>passerelle>0 ? data.ludoSol+passerelle : appui(data,s.x,s.z);
+  const solPied=()=>passerelle>0 ? data.ludoSol+passerelle : appui(data,s.x,s.z)-creuxPataugeoire(s.x,s.z);
   // Sous-pas plus courts que le rayon du joueur, y compris au sprint,
   // en diagonale et à faible cadence. La marche guidée emprunte le même
   // passage entre un montant, le vantail en mouvement et la berge.
@@ -295,7 +298,7 @@ export function createControls(camera, dom, data, water, boat) {
     const vz=(dz*s.speed + dx*lateral)*dt;
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
     if (s.mode!=='pied') passerelle=0;
-    else if (!passerelle && data.dansBassin(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
+    else if (!passerelle && data.dansBassin(s.x,s.z,.2) && !dansPataugeoire(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
     if(s.mode==='pied')avancer(vx,vz);
     else if(s.mode==='eau'&&!isWater(s.x+vx,s.z+vz))s.speed=0;
     else {s.x+=vx;s.z+=vz;}

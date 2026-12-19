@@ -9,7 +9,7 @@ import {fwdOf,deg} from './props/outils.js';
 import {milieuSubaquatique} from './immersion.js';
 import {accesParc,entreeParc,devantParc} from './parc-ludolac.js';
 import {profondeurBassin,retraitEau} from './cuves.js';
-import {libreBassin,bordBassin,passageBassin} from './baignade-ludolac.js';
+import {libreBassin,bordBassin,passageBassin,creuxPataugeoire} from './baignade-ludolac.js';
 import {accesTour,commencerTour,redescendre,departGlisse,avancerTour,poseTour} from './descente.js';
 
 const {clamp,smoothstep:lisse,lerp}=T.MathUtils;
@@ -56,6 +56,38 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       if(p&&(p.x-x)**2+(p.z-z)**2<(.5*(e.spec.length||3)+.29)**2)return true;
     }
     return false;
+  }
+
+  // Ligne de bouées de la plage (baignade.js) : en surface, on longe le
+  // boudin à 75 cm (bras tendus devant le bassin du nageur) ; on ne passe
+  // dessous qu'en plongée, la tête sous les flotteurs (Ø 36 cm, houle).
+  const SOUS_BOUEES=.45,ECART_BOUEES=.75;
+  function procheBouees(x,z){
+    const L=data.ligneBouees;
+    if(!L||x<L.x0||x>L.x1||z<L.z0||z>L.z1)return null;
+    let min=Infinity,r=null;
+    for(let i=1;i<L.trace.length;i++){
+      const [a,b]=L.trace[i-1],[e,f]=L.trace[i],u=e-a,v=f-b,l2=u*u+v*v;
+      const t=clamp(((x-a)*u+(z-b)*v)/l2,0,1),d2=(x-a-u*t)**2+(z-b-v*t)**2;
+      if(d2>=min)continue;
+      const l=Math.sqrt(l2);
+      min=d2;r={a,b,d:Math.sqrt(d2),nx:-v/l,nz:u/l};
+    }
+    return r;
+  }
+  // Repousser seulement selon la normale, du côté où l'on se trouve : le
+  // glissement le long du boudin est conservé. Remonté tout près après
+  // une plongée, on ne peut que s'éloigner ou longer, sans être projeté.
+  function bouees(n,x,z){
+    if(n.immersion>SOUS_BOUEES)return null;
+    const q=procheBouees(x,z);
+    if(!q||q.d>=ECART_BOUEES)return null;
+    const p=procheBouees(c.x,c.z);
+    const lim=p&&p.d<ECART_BOUEES-.05?p.d:ECART_BOUEES;
+    const s=(c.x-q.a)*q.nx+(c.z-q.b)*q.nz<0?-1:1;
+    const ecart=((x-q.a)*q.nx+(z-q.b)*q.nz)*s;
+    if(ecart>=lim)return null;
+    return {x:x+q.nx*s*(lim-ecart),z:z+q.nz*s*(lim-ecart)};
   }
 
   function sable(){
@@ -113,6 +145,8 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       if(!bain||bain.trajet)return;
       if(bain.tour)return bain.tour.phase==='sommet'?{type:'glisser',texte:'Prendre le toboggan'}:null;
       if(retour())return {type:'retour',texte:'Remonter à bord'};
+      if(!bain.bassin&&!bain.plonger&&bain.temps-(bain.bouees??-9)<2&&bain.profondeur-.759>SOUS_BOUEES)
+        return {type:'plonger',texte:'Plonger sous les bouées'};
       if(bain.bassin)return bain.immersion<.08&&!bain.plonger&&
         passageBassin(c.x,c.z,bain.bassin,data,loisirs);
       if(bain.immersion<.08&&!bain.plonger&&!bain.bateau)return pied();
@@ -164,6 +198,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     if(!p||p.type!==type)return false;
     dernierEtat=null;
     if(type==='glisser')departGlisse(bain);
+    else if(type==='plonger')plonger();
     else if(type==='entrer'){
       const entreeLudolac={x:c.x,z:c.z,heading:(c.heading+180)%360,pitch:-6,fov:61};
       controls.go({mode:'pied',...entreeParc,maillot:true,entreeLudolac});
@@ -236,7 +271,14 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     const [fx,fz]=fwdOf(c.heading);
     const poussee=.91+.18*cos((n.phase-.706)*2*PI)+.086*cos((n.phase-.161)*4*PI);
     c.speed=amortir(c.speed,fwd*(fwd<0?.69:rapide?2.16:1.42)*poussee,dt,4.96);
-    const d=c.speed*dt, x=c.x+fx*d,z=c.z+fz*d;
+    const d=c.speed*dt;
+    let x=c.x+fx*d,z=c.z+fz*d;
+    const ligne=n.bassin?null:bouees(n,x,z);
+    if(ligne){
+      x=ligne.x;z=ligne.z;
+      c.speed*=Math.min(1,hypot(x-c.x,z-c.z)/Math.max(Math.abs(d),1e-6));
+      if(fwd>0)n.bouees=n.temps;
+    }
     if(obstacle(x,z)){
       // Le bras d'un voisin ou une coque mobile peut recouvrir la
       // position précédente. Toujours permettre de se dégager.
@@ -342,6 +384,9 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   }
   function remous(){
     const n=bain;
+    // À pied dans la pataugeoire, les jambes rident l'eau comme au bain.
+    if(!n&&c.mode==='pied'&&creuxPataugeoire(c.x,c.z)>.17)loisirs.remous.signaler(c.x,c.z,PI-c.heading*deg,
+      lisse(Math.abs(c.speed),.05,1.21),performance.now()*.0045,.31);
     if(!n||n.profondeur<.12||n.immersion>.39)return;
     if(n.bassin){
       loisirs.remous.signaler(c.x,c.z,PI-c.heading*deg,n.effort,n.phase*2*PI,.31);
