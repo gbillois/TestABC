@@ -1,4 +1,5 @@
 // Embarcations pilotables. Axe X vers l'étrave, Z vers tribord, y=0 à la flottaison.
+import {normalesToile} from '../toile.js';
 import * as T from 'three';
 import {model,V} from '../models.js';
 import {createOptimist,createCatamaran} from './bateaux.js';
@@ -236,23 +237,38 @@ function sailCloth(kind,base,span,top,dy,foot,gaff=0,teinte=null) {
   geo.boundingSphere=new T.Sphere(V(0,dy*.5,0),Math.max(span,dy));
   const pos=geo.attributes.position;
   pos.setUsage(T.DynamicDrawUsage);
+  geo.attributes.normal.setUsage(T.DynamicDrawUsage);
+  // Le patron est immuable. Seuls changent le vrillage de chaque
+  // laize, la pression et la phase du faseyement.
+  const tissu=new Float64Array(pos.count*4);
+  for(let j=0,k=0;j<=nv;j++){
+    const v=j/nv,chord=mixSpan(v);
+    for(let i=0;i<=nu;i++,k++){
+      const u=i/nu,angle=17*v+3*u;
+      tissu[4*k]=u*chord;
+      tissu[4*k+1]=chord*sin(pi*u**.86)*(.67+.33*sin(v*pi));
+      tissu[4*k+2]=.065*u*u*sin(angle);
+      tissu[4*k+3]=.065*u*u*cos(angle);
+      pos.setY(k,dy*v+u*(foot*(1-v)+gaff*v));
+    }
+  }
   function pose(s,time){
     const open=s.boomAngle*deg*(jib?.715:1);
     const twist=.036+.12*open;
     const pressure=Math.min(1,s.aws*.38)*(1-s.luff);
-    for(let j=0;j<=nv;j++){
-      const v=j/nv, chord=mixSpan(v);
-      const beta=(open+twist*v*v)*s.side;
-      for(let i=0;i<=nu;i++){
-        const u=i/nu, q=u*chord;
-        const camber=(.015+.108*pressure)*sin(pi*u**.86)*(.67+.33*sin(v*pi));
-        const flap=s.luff*.065*u*u*sin(17*v-12*time+3*u);
-        pos.setXYZ(i+j*(nu+1),top*v-q*cos(beta),
-          dy*v+u*(foot*(1-v)+gaff*v),
-          q*sin(beta)+s.side*chord*camber+flap);
+    const bombement=s.side*(.015+.108*pressure);
+    const fc=s.luff*cos(12*time),fs=s.luff*sin(12*time);
+    const p=pos.array;
+    for(let j=0,k=0;j<=nv;j++){
+      const v=j/nv, beta=(open+twist*v*v)*s.side;
+      const ct=cos(beta),st=sin(beta);
+      for(let i=0;i<=nu;i++,k++){
+        const q=tissu[4*k];
+        p[3*k]=top*v-q*ct;
+        p[3*k+2]=q*st+bombement*tissu[4*k+1]+fc*tissu[4*k+2]-fs*tissu[4*k+3];
       }
     }
-    pos.needsUpdate=true;geo.computeVertexNormals();
+    pos.needsUpdate=true;normalesToile(geo);
   }
   function mixSpan(v){return span*(1-v)+(.027+(cat?.16:jib?0:1.291))*v+.126*sin(pi*v);}
   return {mesh,pose};

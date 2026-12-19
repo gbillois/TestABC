@@ -124,6 +124,9 @@ export function craft(data,water,spec,teinte=null) {
   const eyePos=new T.Vector3();
   function update(dt,input){
     drive.update(dt,input);
+    presenter(dt);
+  }
+  function presenter(dt){
     group.position.set(s.x,s.y,s.z);group.rotation.y=yawOf(s.heading);
     mesh.group.position.y=spec.y;
     mesh.group.rotation.set(s.heel,0,s.pitch,'XZY');
@@ -140,7 +143,7 @@ export function craft(data,water,spec,teinte=null) {
     camera.position.copy(eyePos);
     camera.rotation.set((look.pitch*deg+s.pitch*.49),-(s.heading+look.heading)*deg,-s.heel*.56,'YXZ');
   }
-  return {group,deck:mesh.group,state:s,launch:drive.reset,update,eye};
+  return {group,deck:mesh.group,state:s,launch:drive.reset,update,eye,avancer:drive.update,presenter};
 }
 
 export function createFleet(data,water) {

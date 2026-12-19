@@ -477,7 +477,7 @@ async function start() {
     belvedere(camera.position);
     perf.t('ambiances', () => ambiances.update(dt, camera, weather));
     perf.t('precip', () => precip.update(dt, camera, weather.env, {...precipNow(), windDir: water.state.dir, windSpeed: water.state.U}));
-    perf.t('voisins', () => voisins.update(dt, camera));
+    perf.t('navigation', () => voisins.naviguer(dt));
     perf.t('controls', () => controls.update(dt));
     autour.update(dt, controls.keys);
     marcher(controls.state.x, controls.state.z, controls.state.heading, controls.state.mode === 'pied');
@@ -486,6 +486,7 @@ async function start() {
     { const ab = !!boat.current || autour.actif; if (etaitABord && !ab && controls.state.mode === 'pied') joueur.tiers = true; etaitABord = ab; }
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
+    perf.t('voisins', () => voisins.presenter(dt,camera));
     perf.t('terrain', () => terrain.lod(camera));
     haltes(camera,terrain.shared.soilMap.value);
     durgeon.update(camera);

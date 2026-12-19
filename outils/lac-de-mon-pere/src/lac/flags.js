@@ -1,6 +1,7 @@
 // Toile souple. Chaque rangée est intégrée depuis la drisse par petits
 // segments de longueur constante. La gravité fait tomber le bord libre
 // quand la pression du vent diminue. Le même maillage sert pour l'ombre.
+import {normalesToile} from './toile.js';
 import * as T from 'three';
 const white='#f5f3e8',blue='#163b85',red='#cb283c';
 
@@ -96,7 +97,7 @@ export function flagRig(group) {
         }
       }
       p.needsUpdate=true;
-      geometry.computeVertexNormals();
+      normalesToile(geometry);
     }
   }
   return {add,update};

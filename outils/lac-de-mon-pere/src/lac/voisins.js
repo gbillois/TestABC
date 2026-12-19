@@ -4,6 +4,7 @@
 // (sailing.js) ; l'équipage est celui de crew.js. Flotte réelle de la base (site du club) : Optimist, Laser, Dart 16,
 // planches à voile école (flotteurs blancs, voiles transparentes à liseré orange).
 import * as T from 'three';
+import {Champ} from './champ.js';
 import {craft, vessels} from './fleet.js';
 import {createCrew, habiller, CHEVEUX, HAUTS, BAS} from './equipage.js';
 import {creerHeros} from './voyageurs/heros.js';
@@ -103,26 +104,28 @@ function windsurf(seed) {
     rig.rotateX(-side * (.17 + .03 * Math.sin(t * .9)));
     rig.rotateZ(.14);
     const lean = clamp(.25 + Math.abs(s.heel) * 1.6, .2, .62);
-    sailor.position.z = -side * .22;
-    sailor.rotation.set(-side * lean, side * (.95 - sheet * .4), 0);
-    // Bras : des épaules au wishbone (bras avant et bras arrière).
-    rig.updateMatrixWorld(true); sailor.updateMatrixWorld(true);
-    arms.forEach((a, i) => {
-      A.set(0, 1.4, (i ? 1 : -1) * .16); sailor.localToWorld(A);
-      B.set(i ? -.35 : -.85, 1.5, -side * .2); rig.localToWorld(B);
-      g.worldToLocal(A); g.worldToLocal(B);
-      a.position.copy(A).add(B).multiplyScalar(.5);
-      const d = B.clone().sub(A);
-      a.scale.y = clamp(d.length() / .65, .4, 1.6);
-      a.quaternion.setFromUnitVectors(up, d.normalize());
-    });
-    legs.forEach((l, i) => { l.rotation.z = (i ? .08 : -.08) + .05 * Math.sin(t * 1.3 + i); });
-    if (!H) return;
+    rig.updateMatrix();
+    if(!H){
+      // L'équipage provisoire disparaît dès l'arrivée du modèle animé.
+      sailor.position.z=-side*.22;
+      sailor.rotation.set(-side*lean,side*(.95-sheet*.4),0);
+      sailor.updateMatrix();
+      arms.forEach((a,i)=>{
+        A.set(0,1.4,(i?1:-1)*.16).applyMatrix4(sailor.matrix);
+        B.set(i?-.35:-.85,1.5,-side*.2).applyMatrix4(rig.matrix);
+        a.position.copy(A).add(B).multiplyScalar(.5);
+        B.sub(A);
+        a.scale.y=clamp(B.length()/.65,.4,1.6);
+        a.quaternion.setFromUnitVectors(up,B.normalize());
+      });
+      legs.forEach((l,i)=>{l.rotation.z=(i?.08:-.08)+.05*Math.sin(t*1.3+i);});
+      return;
+    }
     // Repère du pilote : sur la planche, côté au vent, tourné vers la voile (et un peu vers l'avant).
     const dir = new T.Vector3(.45, 0, side).normalize();
     pilot.position.set(-.42, .13, -side * .3);
     pilot.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
-    pilot.updateMatrix(); pilot.updateMatrixWorld(true);
+    pilot.updateMatrix();
     inv.copy(pilot.matrix).invert();
     const hip = H.hanche.y;
     // Corps penché en arrière (loin de la voile), bassin reculé et un peu fléchi.
@@ -136,7 +139,7 @@ function windsurf(seed) {
     // (le côté du wishbone le plus proche de lui : celui qu'il tient, au vent de la voile)
     const chest = new T.Vector3(0, 1.35, .2);
     const hand = (x) => {
-      const pts = [-1, 1].map(k => { const v = new T.Vector3(x, 1.5 - .2 * (-x / 2.05), k * .22 * Math.sin(Math.PI * Math.min(1, -x / 2.05 * 1.15))); rig.localToWorld(v); g.worldToLocal(v); return loc(v); });
+      const pts = [-1, 1].map(k => { const v = new T.Vector3(x, 1.5 - .2 * (-x / 2.05), k * .22 * Math.sin(Math.PI * Math.min(1, -x / 2.05 * 1.15))); return loc(v.applyMatrix4(rig.matrix)); });
       return pts[0].distanceTo(chest) < pts[1].distanceTo(chest) ? pts[0] : pts[1];
     };
     // (assez loin du mât pour ne pas saisir le guindant ni le liseré de la voile : vérificateur)
@@ -162,8 +165,8 @@ function windsurfCraft(data, water, seed) {
   const s = drive.state;
   return {
     group, state: s, launch: drive.reset,
-    update(dt, input) {
-      drive.update(dt, input);
+    avancer:drive.update,
+    presenter(dt) {
       group.position.set(s.x, s.y, s.z);
       group.rotation.y = yawOf(s.heading);
       mesh.group.rotation.set(s.heel * .25, 0, s.pitch, 'XZY');
@@ -270,22 +273,21 @@ export function createVoisins(data, water, {low} = {}) {
     group.add(boat.group);
     let target = mark(x, z);
     for (let k = 0; k < 20 && !loinDuParcours(target); k++) target = mark(x, z);
-    return {frame: i, role, spec, boat, crew, target, idx: i % 3, tack: rnd() < .5 ? 1 : -1, tackTime: 20 + 30 * rnd()};
+    return {frame:i,poseT:0,toileT:0,anime:false,role,spec,boat,crew,target, idx: i % 3, tack: rnd() < .5 ? 1 : -1, tackTime: 20 + 30 * rnd()};
   });
 
-  function update(dt, camera) {
+  const ecole=list.filter(e=>e.role==='ecole');
+  const clair=(x,z)=>data.heightAt(x,z)<-.35;
+  function naviguer(dt) {
     const W = water.state;
     const from = cap(-W.dir.x, -W.dir.y);       // d'où vient le vent
     if (Math.abs(wrap(from - course.from)) > 40) placeCourse(from);
     depart -= dt;
-    const ecole = list.filter(e => e.role === 'ecole');
     const cg = ecole.reduce((a, e) => [a[0] + e.boat.state.x / ecole.length, a[1] + e.boat.state.z / ecole.length], [0, 0]);
     t += dt;
     for (const b of bouees) b.position.y = .05 + .04 * Math.sin(t * 1.3 + b.userData.phase);
     for (const e of list) {
       const s = e.boat.state;
-      const far = camera ? Math.hypot(s.x - camera.position.x, s.z - camera.position.z) : 0;
-      e.boat.group.visible = far < 1800;
       // Le moniteur : il suit la classe, 25 m sous le vent de son centre, au ralenti quand il y est.
       if (e.role === 'moniteur') {
         const [ux, uz] = fwdOf(from);
@@ -293,8 +295,7 @@ export function createVoisins(data, water, {low} = {}) {
         let want = d > 6 ? cap(tx - s.x, tz - s.z) : cap(cg[0] - s.x, cg[1] - s.z) + 90;
         want += evite(e);
         const forward = d > 30 ? .7 : d > 10 ? .35 : .08;
-        e.boat.update(dt, {rudder: clamp(wrap(want - s.heading) / 30, -1, 1), forward, clear: (x, z) => data.heightAt(x, z) < -.35});
-        poser(e, far, dt);
+        e.boat.avancer(dt, {rudder: clamp(wrap(want - s.heading) / 30, -1, 1), forward, clear:clair});
         continue;
       }
       let tx, tz;
@@ -302,8 +303,7 @@ export function createVoisins(data, water, {low} = {}) {
         // avant le départ : chacun reste sur la ligne, bout au vent (voile qui faseye)
         const [lx, lz] = ligne(list.indexOf(e));
         const want = Math.hypot(lx - s.x, lz - s.z) > 4 ? cap(lx - s.x, lz - s.z) : from;
-        e.boat.update(dt, {rudder: clamp(wrap(want - s.heading) / 28, -1, 1), sheet: 1, forward: 0, clear: (x, z) => data.heightAt(x, z) < -.35});
-        poser(e, far, dt);
+        e.boat.avancer(dt, {rudder: clamp(wrap(want - s.heading) / 28, -1, 1), sheet: 1, forward: 0, clear:clair});
         continue;
       }
       if (e.role === 'ecole') {
@@ -329,32 +329,53 @@ export function createVoisins(data, water, {low} = {}) {
       if (e.role === 'libre' && Math.hypot(s.x - C[0], s.z - C[1]) < 95) want = cap(s.x - C[0], s.z - C[1]);
       want += evite(e);
       const rudder = clamp(wrap(want - s.heading) / 28, -1, 1);
-      e.boat.update(dt, {rudder, sheet: 0, forward: 0, clear: (x, z) => data.heightAt(x, z) < -.35});
-      poser(e, far, dt);
+      e.boat.avancer(dt, {rudder, sheet: 0, forward: 0, clear:clair});
     }
   }
   // Écartement : un autre bateau à moins de 14 m devant (ou 8 m autour) fait abattre ou lofer du côté libre.
   function evite(e) {
     const s = e.boat.state, [fx, fz] = fwdOf(s.heading);
     let turn = 0;
-    const autres = list.map(o => o === e ? null : o.boat.state).filter(Boolean);
-    const j = api.joueur?.();
-    if (j) autres.push(j);
-    for (const o of autres) {
+    for(let i=0;i<=list.length;i++){
+      if(list[i]===e)continue;
+      const o=i===list.length?api.joueur?.():list[i].boat.state;
+      if(!o)continue;
       const dx = o.x - s.x, dz = o.z - s.z, d = Math.hypot(dx, dz);
       const ahead = (dx * fx + dz * fz) / (d || 1);
       if (d < 8 || (d < 14 && ahead > .3)) turn += (dx * fz - dz * fx > 0 ? 1 : -1) * 45 * (1 - d / 14);
     }
     return clamp(turn, -70, 70);
   }
-  // Pose des équipages : à chaque image de près, moins souvent au loin ou en qualité réduite (perf.js).
-  function poser(e, far, dt) {
-    e.poseT = (e.poseT || 0) + dt;
-    const every = (far > 120 ? 3 : 1) * api.poseEvery;
-    if (e.crew && e.boat.group.visible && far < 400 && ++e.frame % every === 0) { e.crew.pose(e.spec, e.boat.state, e.poseT, true, true); e.poseT = 0; }
+  // Toutes les coques continuent à naviguer, à s'éviter et à produire
+  // leur sillage. Décider du dessin après le déplacement de la caméra,
+  // y compris lors d'une téléportation ou d'un demi-tour instantané.
+  const cadre=new Champ();
+  function presenter(dt,camera){
+    cadre.cadrer(camera,.048);
+    for(const e of list){
+      const {boat,crew}=e,s=boat.state;
+      const dx=s.x-camera.position.x,dz=s.z-camera.position.z;
+      const d2=dx*dx+dz*dz;
+      // Conserver toutes les ombres proches et la largeur du gréement
+      // au bord de l'image. Le reflet partage l'azimut de la caméra.
+      boat.group.visible=d2<1800**2&&(d2<90**2||cadre.contient(dx,dz,12));
+      e.toileT+=dt;
+      e.poseT+=dt;
+      if(!boat.group.visible){e.anime=false;continue;}
+      boat.presenter(e.toileT);
+      e.toileT=0;
+      // À portée du regard, suivre la barre à chaque image. Donner
+      // immédiatement une pose correcte à la réapparition d'un bateau.
+      const every=d2<38**2?1:(d2>400**2?9:d2>120**2?3:1)*api.poseEvery;
+      if(crew&&(++e.frame%every===0||!e.anime)){
+        crew.pose(e.spec,s,e.poseT,true,true);
+        e.poseT=0;
+      }
+      e.anime=true;
+    }
   }
   let t = 0;
   bouees.forEach((b, k) => { b.userData.phase = k * 2.1; });
-  const api = {group, update, list, poseEvery: 1};
+  const api={group,naviguer,presenter,list,poseEvery:1};
   return api;
 }

@@ -16,6 +16,7 @@
 // pontage avant et brise-lames ; gouvernail suspendu au tableau, barre et stick ; mât conique à barres de flèche,
 // haubans, étai, hale-bas, écoutes ; voiles en Dacron (laizes, lattes, renforts, numéro fictif, penons),
 // translucides à contre-jour ; girouette en tête de mât ; écume d'étrave, sillage et ombre au contact de l'eau.
+import {normalesToile} from './toile.js';
 import * as T from 'three';
 
 export const CARAVELLE = {
@@ -221,7 +222,8 @@ function sailMesh(mats, opts) {
     const a = v * (nu + 1) + u, b = a + 1, c = a + nu + 1, d = c + 1;
     idx.push(a, b, d, a, d, c);
   }
-  g.setAttribute('position', new T.BufferAttribute(P, 3));
+  g.setAttribute('position',new T.BufferAttribute(P,3).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('normal',new T.BufferAttribute(new Float32Array(P.length),3).setUsage(T.DynamicDrawUsage));
   g.setAttribute('uv', new T.BufferAttribute(UV, 2));
   g.setIndex(idx);
   const group = new T.Group();
@@ -256,7 +258,7 @@ function shapeSail(sail, side, depth, twist, flutter, leechFlick, time) {
     }
   }
   geo.attributes.position.needsUpdate = true;
-  geo.computeVertexNormals();
+  normalesToile(geo);
 }
 
 export function createBoat(data, water) {
@@ -513,7 +515,7 @@ export function createBoat(data, water) {
   const extGrip = new T.Mesh(new T.SphereGeometry(.018, 8, 6), black); hull.add(extGrip);
 
   const drive = sailDrive(data,water,'caravelle'), s = drive.state;
-  const tmpV=new T.Vector3(), tmpM=new T.Matrix4();
+  const tmpV=new T.Vector3();
   let time=0;
   function launch(x,z,heading,u=0){
     group.visible=true;
@@ -521,8 +523,11 @@ export function createBoat(data, water) {
   }
   group.visible=false;
   function update(dt,input) {
-    time+=dt;
     drive.update(dt,input);
+    presenter(dt);
+  }
+  function presenter(dt){
+    time+=dt;
     const nh=s.heading*deg, steer=s.rudder*32*deg;
     // ---------- Pose de l'objet 3D ----------
     group.position.set(s.x, s.y, s.z);
@@ -543,9 +548,15 @@ export function createBoat(data, water) {
     vane.rotation.y = Math.PI - s.awa * deg;
 
     // Manœuvres courantes recalculées dans le repère de la coque.
-    hull.updateMatrixWorld(true);
-    tmpM.copy(hull.matrixWorld).invert();
-    const toHull = (obj, x, y, z) => tmpV.set(x, y, z).applyMatrix4(obj.matrixWorld).applyMatrix4(tmpM).toArray();
+    // Le gréement, le foc et la barre sont déjà dans le repère
+    // de la coque. Inutile de recalculer la coque et son équipage.
+    rig.updateMatrix();jibRig.updateMatrix();jib.updateMatrix();
+    rudder.updateMatrix();tiller.updateMatrix();
+    const toHull=(obj,x,y,z)=>{
+      tmpV.set(x,y,z);
+      for(let o=obj;o!==hull;o=o.parent)tmpV.applyMatrix4(o.matrix);
+      return tmpV.toArray();
+    };
     const boomEnd = toHull(rig, -boomLen + .12, -.08, 0);
     stretch(mainsheet[0], boomEnd, [traveller[0], traveller[1] + .02, -.015], .006);
     stretch(mainsheet[1], boomEnd, [traveller[0], traveller[1] + .02, .015], .006);
@@ -569,7 +580,6 @@ export function createBoat(data, water) {
   // Point de vue : à la barre (assis au vent, à l'arrière) ou en poursuite.
   const tmp = new T.Vector3();
   function eye(camera, look, chase) {
-    group.updateMatrixWorld(true);
     if (chase) {
       const h = (s.heading + look.heading) * deg;
       camera.position.set(s.x - Math.sin(h) * 11, s.y + 3.4, s.z + Math.cos(h) * 11);
@@ -588,5 +598,5 @@ export function createBoat(data, water) {
     camera.rotation.z = -s.heel * .8;
   }
 
-  return {group,deck:hull,update,eye,launch,state:s};
+  return {group,deck:hull,update,eye,launch,state:s,avancer:drive.update,presenter};
 }
