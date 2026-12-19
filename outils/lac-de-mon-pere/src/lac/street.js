@@ -18,6 +18,7 @@ import {ombrePiedGLSL} from './assises.js';
 // la vidéo, surexposée, la montre presque blanche).
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
+import {indexerPans} from './pans.js';
 import {veille,eclairement,interieurGLSL,cheminNuitGLSL,vitrage} from './eclairage.js';
 import {passengerCar, van, vehiculeGare} from './vehicles.js';
 import {localAire,bardageGLSL} from './kiosque.js';
@@ -159,7 +160,7 @@ class Builder {
     g.setAttribute('pat', new T.Float32BufferAttribute(this.pat, 1));
     g.setAttribute('puv', new T.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
-    return g;
+    return indexerPans(g);
   }
 }
 

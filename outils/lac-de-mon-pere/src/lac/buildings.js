@@ -1,6 +1,7 @@
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
+import {indexerPans} from './pans.js';
 import {veille,interieurGLSL} from './eclairage.js';
 import {estRelais} from './relief-motte.js';
 import {estChapelle} from './chapelle.js';
@@ -117,6 +118,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   geo.setAttribute('facade', new T.Float32BufferAttribute(fac, 4));
   geo.computeVertexNormals();
+  indexerPans(geo);
   const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: .9, side: T.DoubleSide});
   // Façades dessinées dans le nuanceur : soubassement, fenêtres à encadrement blanc et volets roulants,
   // une porte au rez-de-chaussée des maisons.
