@@ -34,6 +34,47 @@ export class Champ {
 // distance, le shader de courant.js a fini sa transition vers le sous-bois.
 export const PORTEE_BIEF=118;
 
+// Les tuiles du relief sont très plates. Leur sphère englobe plusieurs
+// dizaines de mètres de ciel, parfois un kilomètre pour les collines.
+// Les boîtes sont en coordonnées monde, mesurées après chaque retouche
+// du relief. Les jupes des raccords n'ont pas de boîte et restent actives.
+export function cadrerTuiles(scene,terrain,camera,reflet){
+  const tuiles=terrain.children.filter(o=>o.geometry?.boundingBox&&o.name.startsWith('terrain-'));
+  const vp=new T.Matrix4(),champ=new T.Frustum();
+  const vue=[],eau=[];
+  function filtrer(cam,masque){
+    vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    champ.setFromProjectionMatrix(vp,cam.coordinateSystem,cam.reversedDepth);
+    for(const o of tuiles)if(o.visible&&!champ.intersectsBox(o.geometry.boundingBox)){
+      masque.push(o);
+      o.visible=false;
+    }
+  }
+  const avant=scene.onBeforeRender,apres=scene.onAfterRender;
+  scene.onBeforeRender=function(r,s,cam,...args){
+    // D'abord le recadrage horizontal et le plan de coupe de l'eau.
+    avant.call(this,r,s,cam,...args);
+    if(cam===camera)filtrer(cam,vue);
+    if(cam===reflet){
+      // Une colline hors champ peut être visible dans le miroir.
+      for(const o of vue)o.visible=true;
+      filtrer(cam,eau);
+    }
+  };
+  scene.onAfterRender=function(r,s,cam,...args){
+    if(cam===reflet){
+      for(const o of eau)o.visible=true;
+      eau.length=0;
+      for(const o of vue)o.visible=false;
+    }
+    if(cam===camera){
+      for(const o of vue)o.visible=true;
+      vue.length=0;
+    }
+    apres.call(this,r,s,cam,...args);
+  };
+}
+
 // Le lac est dans le plan XY de sa géométrie, les bras sont directement
 // en coordonnées monde et peuvent se trouver plusieurs mètres plus bas.
 export function champDuLac(geometrie,biefs=[]) {

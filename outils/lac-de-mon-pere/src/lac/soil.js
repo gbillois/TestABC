@@ -103,11 +103,31 @@ export function shoreDetail(data,low,shoreAt) {
   const pebbles = [chip(1),chip(93),chip(117)];
   const stone = new T.MeshStandardMaterial({roughness:.86,vertexColors:true});
   const straw = new T.MeshStandardMaterial({roughness:.91,vertexColors:true,side:T.DoubleSide});
+  // Réduire chaque élément autour de son propre centre avant de retirer
+  // la touffe. Les brins les plus longs mesurent 38 cm, les pierres 1–9 cm.
+  const limite={value:0},lots=[];
+  for(const mat of [stone,straw]){
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.porteeGreve=limite;
+      shader.vertexShader='uniform float porteeGreve;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 centre=instanceMatrix[3].xyz;
+            vec3 pivot=vec3(0.);
+          #else
+            vec3 centre=position;
+            vec3 pivot=position-decalage;
+          #endif
+          float lointain=smoothstep(.57*porteeGreve,porteeGreve,distance(cameraPosition,centre));
+          transformed=mix(transformed,pivot,lointain);`);
+      if(mat===straw)shader.vertexShader='attribute vec3 decalage;\n'+shader.vertexShader;
+    };
+  }
   const matrix = new T.Matrix4(), euler=new T.Euler(), q=new T.Quaternion(), pos=new T.Vector3(), scale=new T.Vector3();
   const palette=[0x8f7764,0x94846f,0xb49b80,0x686460,0x786855,0xb3a99c,0x877b72,0x837874,0x5d5549,0xc0ad9c].map(c=>new T.Color(c));
   const color=new T.Color();
   function patch(cx,cz,rx,rz,n,amount,distribution,size=1) {
-    const items=[[],[],[]], debris=[], tints=[];
+    const items=[[],[],[]], debris=[], tints=[],ecarts=[];
     for (let i=0;i<Math.round(n*(low ? .37 : 1));i++) {
       const t=2*Math.PI*r(), d=Math.sqrt(r()), x=cx+Math.cos(t)*d*rx, z=cz+Math.sin(t)*d*rz;
       const y=sample(x,z);
@@ -129,6 +149,7 @@ export function shoreDetail(data,low,shoreAt) {
       list.forEach(([a,c],i)=>{mesh.setMatrixAt(i,a);mesh.setColorAt(i,c);});
       mesh.receiveShadow=true;
       mesh.userData.noCast=true;
+      lots.push({mesh,cx,cz,r:Math.max(rx,rz)+.2});
       group.add(mesh);
     });
     for(let i=0;i<amount*(low ? .42 : 1);i++){
@@ -139,11 +160,14 @@ export function shoreDetail(data,low,shoreAt) {
       const a=r()*Math.PI+1.6*Math.sin(x*3+z);
       const dx=Math.cos(a),dz=Math.sin(a);
       const bend=(r()-.5)*len*.159;
+      const mx=x+.5*len*dx+bend*dz,mz=z+.5*len*dz-bend*dx,my=sample(mx,mz)+.011;
       color.set(twig ? 0x59412b : r()<.56 ? 0xb39966 : 0x907547).multiplyScalar(.38+r());
       const point=(k,s)=>{
         const u=x+len*k*dx+(bend*Math.sin(k*Math.PI)+w*s)*dz;
         const v=z+len*k*dz-(bend*Math.sin(k*Math.PI)+w*s)*dx;
-        debris.push(u,sample(u,v)+.004+.007*Math.sin(k*Math.PI),v);
+        const h=sample(u,v)+.004+.007*Math.sin(k*Math.PI);
+        debris.push(u,h,v);
+        ecarts.push(u-mx,h-my,v-mz);
         tints.push(color.r,color.g,color.b);
       };
       for(let j=0;j<3;j++){
@@ -155,10 +179,12 @@ export function shoreDetail(data,low,shoreAt) {
     if(!debris.length)return;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(debris,3));
+    g.setAttribute('decalage',new T.Float32BufferAttribute(ecarts,3));
     g.setAttribute('color',new T.Float32BufferAttribute(tints,3));
     g.computeVertexNormals();
     const mesh=new T.Mesh(g,straw);
     mesh.userData.noCast=true;
+    lots.push({mesh,cx,cz,r:Math.max(rx,rz)+.5});
     group.add(mesh);
   }
   patch(-699.58,-259.92,2.38,1.94,12500,1790,(x,z,y,d)=>r()>d**3*.83);
@@ -167,5 +193,10 @@ export function shoreDetail(data,low,shoreAt) {
   patch(-556.5,254.4,4.28,3.54,1046,1174,()=>true,.757);
   patch(-653.6,-348.52,5.417,4.79,3634,1815,(x,z)=>shoreAt(x,z)<2.79);
   patch(-689.84,-267.44,6.51,9.52,11733,0,(x,z)=>shoreAt(x,z)<1.17+.28*r(),1.183);
-  return group;
+  function lod(camera){
+    const p=camera.position;
+    const d=limite.value=(low?52:82)*Math.max(1,Math.abs(camera.projectionMatrix.elements[5]));
+    for(const {mesh,cx,cz,r} of lots)mesh.visible=(p.x-cx)**2+(p.z-cz)**2<(d+r)**2;
+  }
+  return {group,lod};
 }

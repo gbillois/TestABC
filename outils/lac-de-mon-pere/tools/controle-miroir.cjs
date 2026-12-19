@@ -31,16 +31,40 @@ const {chromium}=require('playwright');
       const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
       c.width=largeur;c.height=hauteur;
       const fixer=r.setRenderTarget,poses=[];
-      let plein=false;
+      const tuiles=lac.terrain.group.children.filter(o=>o.name.startsWith('terrain-')&&o.geometry?.boundingBox);
+      let sommets=0,masques=0;
+      for(const {geometry:g} of tuiles){
+        const {min,max}=g.boundingBox,p=g.attributes.position;
+        for(const i of g.index.array){
+          const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+          if(x<min.x||y<min.y||z<min.z||x>max.x||y>max.y||z>max.z)
+            throw Error('Relief hors de la boîte de coupe '+[x,y,z]);
+          sommets++;
+        }
+      }
+      let plein=false,actives=null;
+      const avant=scene.onBeforeRender;
+      scene.onBeforeRender=function(r,s,cam,...args){
+        avant.call(this,r,s,cam,...args);
+        if(!actives||cam!==camera&&cam!==m.camera)return;
+        for(const o of actives)if(!o.visible){
+          masques++;
+          // Référence sans tri par boîte, avec les mêmes niveaux de détail.
+          if(plein)o.visible=true;
+        }
+      };
       r.setRenderTarget=function(t,...args){
         if(t===cible&&plein)t.viewport.set(0,0,t.width,t.height);
         return fixer.call(this,t,...args);
       };
       function dessiner(entier){
         plein=entier;
+        actives=new Set(tuiles.filter(t=>t.visible));
         m.forceUpdate=true;
         r.setRenderTarget(null);
         r.render(scene,camera);
+        if(tuiles.some(t=>t.visible!==actives.has(t)))throw Error('Tuile non rétablie après le reflet');
+        actives=null;
         ctx.drawImage(r.domElement,0,0,largeur,hauteur);
         return ctx.getImageData(0,0,largeur,hauteur).data;
       }
@@ -85,10 +109,13 @@ const {chromium}=require('playwright');
         }
       }
       r.setRenderTarget=fixer;
-      return {poses,inverse:camera.reversedDepth};
+      scene.onBeforeRender=avant;
+      return {poses,inverse:camera.reversedDepth,masques,sommets};
     });
     console.log(rapport.inverse?'profondeur inversée':'profondeur classique');
     console.table(rapport.poses);
+    console.log({sommets:rapport.sommets,masques:rapport.masques});
+    assert.ok(rapport.sommets>1e6&&rapport.masques>0);
     assert.ok(rapport.poses.some(v=>v.debut>0));
     assert.ok(rapport.poses.some(v=>v.debut===0));
     // Le ruisseau à gauche du chemin et le bras à droite partagent le miroir.

@@ -3,6 +3,7 @@
 // reprend les mêmes pieds, hauteurs et dates de floraison.
 import * as T from 'three';
 import {seeded} from './props/outils.js';
+import {Champ} from './champ.js';
 
 function tiges(type,low) {
   const pos=[],couleurs=[],indices=[],fleurs=[];
@@ -189,18 +190,26 @@ export function herbesHautes(group,inst,uniforms,low) {
     mesh.frustumCulled=false;mesh.layers.set(1);group.add(mesh);
     return {position,donnees,g,mesh};
   });
-  let precedentX=Infinity,precedentZ=Infinity;
+  const champ=new Champ(),regard=new T.Quaternion(),precedent=new T.Vector3(Infinity,0,0);
+  let ouverture=0;
   return camera=>{
     const {x,z}=camera.position;
-    if((x-precedentX)**2+(z-precedentZ)**2<6**2)return;
-    precedentX=x;precedentZ=z;
-    const marge=portee+7;
+    const m=camera.projectionMatrix.elements;
+    const angle=Math.atan(Math.hypot(1/m[0],1/m[5]));
+    if(precedent.distanceToSquared(camera.position)<2.5**2 &&
+      Math.abs(regard.dot(camera.quaternion))>.99955 && Math.abs(angle-ouverture)<.025)return;
+    precedent.copy(camera.position);regard.copy(camera.quaternion);ouverture=angle;
+    // Couvrir un pas de déplacement, la rotation de 3,44°, le zoom
+    // et toute la largeur d'un bouquet ployé avant le prochain tri.
+    champ.cadrer(camera,.095);
+    const marge=portee+2.7;
     for(const liste of listes)liste.length=0;
     for(let i=Math.floor((x-marge)/taille);i<=Math.floor((x+marge)/taille);i++)
       for(let j=Math.floor((z-marge)/taille);j<=Math.floor((z+marge)/taille);j++){
         const groupe=cases.get(i*8192+j);
         if(groupe)for(const p of groupe)
-          if((p[0]-x)**2+(p[2]-z)**2<marge*marge)listes[p[4]-1].push(p);
+          if((p[0]-x)**2+(p[1]-camera.position.y)**2+(p[2]-z)**2<marge*marge&&
+            champ.contient(p[0]-x,p[2]-z,4.5))listes[p[4]-1].push(p);
       }
     lots.forEach(({position,donnees,g,mesh},t)=>{
       const liste=listes[t];

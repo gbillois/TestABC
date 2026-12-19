@@ -190,3 +190,9 @@ Le premier coude de l’avenue du Lac retrouve [les deux](https://www.openstreet
 Sur la digue nord, deux élargissements visibles sur la [vue aérienne IGN](https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:2154&BBOX=934084,6731097,934401,6731256&WIDTH=1585&HEIGHT=795&FORMAT=image%2Fjpeg) ont été interprétés comme des emplacements de bancs. La présence et le modèle exacts du mobilier restent à confirmer. Dix petits houppiers écartés par le filtre des grands arbres ont été replacés d’après les sommets du modèle numérique de hauteur à 50 cm. Le port étroit est une hypothèse. Deux autres jeunes arbres reprennent les positions relevées sur l’avenue.
 
 Le contrôle du tour vérifie les quatre côtés de chaque meuble, soit 28 contacts, ainsi que l’alignement au nord et les deux arbres de l’avenue. Les pieds et les dalles laissent une empreinte sur le sol. Les collisions restent actives à toute distance.
+
+## Éléments hors champ sur une petite carte graphique
+
+Le relief utilise les limites en hauteur de chaque tuile, y compris les déformations des trottoirs et des rives. Le tri est recalculé dans la projection oblique du miroir. Une colline hors de la vue principale reste visible dans l’eau. Les brindilles et les gravillons se résorbent individuellement avant le retrait de leur groupe. La sélection des hautes herbes réserve une marge pour le vent, les mouvements de tête et le zoom.
+
+`node tools/controle-miroir.cjs` examine les sommets indexés des boîtes, compare l’image filtrée à une référence sans ce tri et avec un miroir entier, puis vérifie la restitution de chaque état de visibilité. Tester aussi `--leger` et `--leger --classique` pour les cartes sans profondeur inversée.

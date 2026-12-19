@@ -173,9 +173,9 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
         else if(shore[a]===3){
           const lit=g.berges.fin;
           pos[k*3+1]=lit.y[Math.round((z-lit.z0)*2-.5)*lit.w+Math.round((x-lit.x0)*2-.5)];
-          ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
         } else pos[k*3+1]=trottoir?accotements.talus(x,z):y+noise*(1-T.MathUtils.smoothstep(Math.abs(y),.025,.095));
         if(appuis)pos[k*3+1]=raccordPlage(x,z,pos[k*3+1]);
+        ymin=Math.min(ymin,pos[k*3+1]);ymax=Math.max(ymax,pos[k*3+1]);
         pos[k*3+2]=z;
         uv[k*2]=(x-origine.x0)/W;uv[k*2+1]=1-(z-g.z0)/H;k++;
       }
@@ -708,7 +708,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     });
   });
   const sommet=reliefMotte(data,group,shared,orthoVoisine,low);
-  group.add(shoreDetail(data,low,shore.at));
+  const greves=shoreDetail(data,low,shore.at);
+  group.add(greves.group);
   const appuis=[];
   const galets=blocsNord(group,data,low,appuis,shared.soilMap);
   shared.assises.value=data.ombrePied=carteAssises(data,low,appuis);
@@ -716,6 +717,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   function lod(camera) {
     sommet(camera.position);
     galets(camera);
+    greves.lod(camera);
     const p = camera.position;
     for (const t of paires) {
       const near = Math.hypot(p.x - t.c.x, p.z - t.c.z) - t.r < 110;
