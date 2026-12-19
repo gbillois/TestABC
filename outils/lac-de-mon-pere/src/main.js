@@ -1,6 +1,7 @@
 import {avancerHeure,lireHeure} from './lac/horloge.js';
 import {creerOmbrage} from './lac/ombrage.js';
 import {champDuLac,fenetreMiroir,petitsObjets} from './lac/champ.js';
+import {ouvragesLointains} from './lac/ouvrages-loin.js';
 import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
@@ -412,7 +413,8 @@ async function start() {
     const r = o.geometry.boundingSphere.radius * Math.max(o.scale.x, o.scale.y, o.scale.z);
     if (r < 1.2) o.layers.set(1);
   });
-  const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group],low);
+  const ouvrages=ouvragesLointains(loisirs.group,low);
+  const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group,boat.group],low,ouvrages.inclus);
   const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
   const portes = street.portes.map(g => createGate(data, g));
@@ -517,6 +519,7 @@ async function start() {
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
     water.mesh.visible = lacDansLeChamp(camera,water.mesh.material.uniforms.textureMatrix.value);
     accessoires(camera,canvas.height);
+    ouvrages.choisir(camera,canvas.height);
     voitures(camera,canvas.height);
     perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
     perf.fin(dt);

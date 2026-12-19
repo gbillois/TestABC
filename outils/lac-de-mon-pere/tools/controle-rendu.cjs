@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 
 async function mesurer(n) {
-  const {controls, joueur, data, camera, renderer, perf} = window.lac;
+  const {controls, joueur, data, camera, renderer, perf, boat} = window.lac;
   const ecran = renderer.domElement;
   const image = () => new Promise(requestAnimationFrame);
   joueur.tiers = false;
@@ -17,11 +17,13 @@ async function mesurer(n) {
   ]) {
     panorama = decalage = 0;
     controls.state.x = x; controls.state.z = z;
-    controls.update = () => {
+    controls.update = dt => {
       camera.fov = champ;
       camera.updateProjectionMatrix();
       camera.position.set(x,hauteur,z);
       camera.rotation.set(tangage*Math.PI/180, -(cap+panorama)*Math.PI/180+decalage, 0,'YXZ');
+      // Reproduire la sélection des embarcations du port comme lors d'une promenade.
+      boat.update(dt,null,camera.position);
     };
     for (let i=0; i<24; i++) await image();
     const temps = [];
@@ -87,7 +89,7 @@ async function mesurer(n) {
     };
     const suivi=controls.update;
     let x=0;
-    controls.update=()=>{suivi();camera.position.x+=x;};
+    controls.update=dt=>{suivi(dt);camera.position.x+=x;};
     for(const delta of [0,.07,.15,26,26.12,26.28,0,.06,.12]){
       x=delta;
       await image();

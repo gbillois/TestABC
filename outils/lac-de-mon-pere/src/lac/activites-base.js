@@ -3,6 +3,7 @@
 // ouvertes, ils restent à l'intérieur de la clôture du club.
 import * as T from 'three';
 import {ecartJoueur} from './contacts.js';
+import {Champ} from './champ.js';
 import {versJeu} from './basevoile.js';
 import {parcours} from './table-club.js';
 import {model,V} from './models.js';
@@ -172,7 +173,7 @@ export function activitesBase(data,parc,terrasse,piqueNique) {
     g.name=role; g.visible=false;
     group.add(g);
     data.contacts?.personne(g,.31*k,marche?.115:.16,.07,1.76*k,null,marche);
-    const p={g,niveau};
+    const p={g,niveau,marche,ordre:personnes.length,attente:0};
     personnes.push(p);
     creerHeros(nom,{base:'./personnages/',mouvements:marche,ombre:true}).then(H=>{
       const tenue=vestiaire(H);
@@ -251,7 +252,8 @@ export function activitesBase(data,parc,terrasse,piqueNique) {
         return pause(H,k,s);
       });
   }
-  let t=0;
+  const cadre=new Champ();
+  let t=0,image=0;
   function update(dt,camera,weather) {
     const st=weather.state, h=st.hours;
     const nuit=st.night>.44||h<8||h>20.3;
@@ -263,12 +265,27 @@ export function activitesBase(data,parc,terrasse,piqueNique) {
     group.visible=monde>0&&Math.abs(x+680)<410&&Math.abs(z+320)<430;
     if(!group.visible)return;
     t+=dt;
+    image++;
+    cadre.cadrer(camera,.18);
+    const loin=Math.max(108,58*camera.projectionMatrix.elements[5]);
     const frais=!saison||st.sky==='pluie';
     for(const p of personnes){
       const g=p.g;
       g.visible=!!p.animer&&p.niveau<=monde;
       if(p.saison && p.hiver!==frais){p.saison(frais);p.hiver=frais;}
-      if(g.visible)p.animer(t,dt);
+      if(!g.visible)continue;
+      // Les déplacements et les contacts continuent derrière nous. Pour les
+      // gestes sur place, couvrir aussi le reflet et les ombres proches.
+      if(!p.marche){
+        const dx=g.position.x-x, dz=g.position.z-z, d2=dx*dx+dz*dz;
+        p.attente=Math.min(.09,p.attente+dt);
+        if(d2>34*34&&!cadre.contient(dx,dz,4))continue;
+        // À une centaine de mètres les mains font moins d'un pixel.
+        // Échelonner les calculs des articulations sans toucher à l'horloge.
+        if(d2>loin*loin&&((image+p.ordre)&1))continue;
+        p.animer(t,p.attente);
+        p.attente=0;
+      }else p.animer(t,dt);
     }
   }
   return {group,update};

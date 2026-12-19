@@ -222,11 +222,12 @@ export function parSecteurs(mesh,pas) {
 // Écarter les accessoires devenus ponctuels (taquets, haubans, petits
 // jeux, quincaillerie). Ne pas toucher aux obstacles ni à la simulation.
 // Deux seuils évitent un va-et-vient sur la limite d'un pixel.
-export function petitsObjets(racines,low) {
+export function petitsObjets(racines,low,regroupes) {
   const lots = [];
   for (const racine of racines) racine.traverse(o=>{
     if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.frustumCulled ||
-        o.geometry.isInstancedBufferGeometry || o.material?.transparent || o.children.length) return;
+        o.geometry.isInstancedBufferGeometry || o.material?.transparent || o.children.length ||
+        o.material?.colorWrite===false || o.name==='masque-eau' || regroupes?.has(o)) return;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     const b = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
     if (b.radius>6 || b.radius<.001) return;

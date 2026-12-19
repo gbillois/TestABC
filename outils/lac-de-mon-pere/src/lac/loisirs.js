@@ -222,6 +222,7 @@ export function createLoisirs(data, {low, water} = {}) {
   group.add(createCalcaire(data,low));
 
   const e = new T.Euler(0, 0, 0, 'YXZ'), et = new T.Euler(0, 0, 0, 'YXZ');
+  const positionPecheur=V();
   let t = 0;
   function update(dt, camera, weather) {
     pontons.animer(camera,water);
@@ -244,10 +245,14 @@ export function createLoisirs(data, {low, water} = {}) {
     }
     glisse.update(t,dt,ete||glisse.utilise,camera,weather);
     for (const f of anim) f(t,ete);
+    const portee=Math.max(395,217*(camera?.projectionMatrix.elements[5]||1));
     for (const p of pecheurs) {
       const {H, c} = p;
-      const pres = !camera || camera.position.distanceTo(p.g.getWorldPosition(V())) < 160;
-      if (!pres) continue;
+      const d2=camera?camera.position.distanceToSquared(p.g.getWorldPosition(positionPecheur)):0;
+      H.groupe.visible=c.visible=c.userData.fil.visible=d2<portee*portee;
+      // Calculer une première pose, même si on arrive d'abord par le lac.
+      if(d2>160*160&&p.pose)continue;
+      p.pose=true;
       const touche = Math.sin(t * .3 + (p.debout ? 0 : 2)) > .97;      // de temps en temps, il ferre
       if (p.debout) {
         H.allure(dt, 0);
