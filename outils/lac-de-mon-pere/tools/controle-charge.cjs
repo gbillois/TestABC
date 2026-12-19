@@ -34,6 +34,33 @@ const points=[
   ["parkingStade",-706,239.7,184,2.4,-11,52,1.72,true]
 ];
 
+// --matrices recompose une pose témoin à partir des coordonnées locales,
+// une fois par point de vue et par miroir, sans modifier la scène.
+function verifierMatrices(){
+  const {scene,camera,water}=lac;
+  const avant=scene.onBeforeRender,locale=scene.matrix.clone(),monde=locale.clone();
+  const controle=window.controleMatrices={vue:0,miroir:0,noeuds:0,os:0,erreurs:[]};
+  const visites=new Set();
+  scene.onBeforeRender=function(r,s,cam,...args){
+    avant.call(this,r,s,cam,...args);
+    if(!controle.point||visites.has(cam)||cam!==camera&&cam!==water.mesh.camera)return;
+    visites.add(cam);
+    controle[cam===camera?'vue':'miroir']++;
+    if(scene.matrixWorldAutoUpdate)controle.erreurs.push('Recalcul à chaque vue');
+    scene.traverseVisible(o=>{
+      controle.noeuds++;
+      if(o.isBone)controle.os++;
+      if(o.matrixAutoUpdate)locale.compose(o.position,o.quaternion,o.scale);
+      else locale.copy(o.matrix);
+      if(o.parent)monde.multiplyMatrices(o.parent.matrixWorld,locale);
+      else monde.copy(locale);
+      if(!monde.equals(o.matrixWorld)&&controle.erreurs.length<6)
+        controle.erreurs.push([controle.point,cam===camera?'vue':'miroir',o.name||o.type,o.parent?.name]);
+    });
+  };
+  controle.activer=site=>{controle.point=site;visites.clear();};
+}
+
 async function mesurer([site,x,z,cap,h,tangage,fov,format,relatif]){
   const {camera,controls,data,renderer,boat,joueur}=window.lac;
   const image=()=>new Promise(requestAnimationFrame);
@@ -46,6 +73,7 @@ async function mesurer([site,x,z,cap,h,tangage,fov,format,relatif]){
     camera.rotation.set(tangage*Math.PI/180,-cap*Math.PI/180,0,'YXZ');
     boat.update(dt,null,camera.position);
   };
+  window.controleMatrices?.activer(site);
   // Après stabilisation, inclure plusieurs renouvellements du miroir.
   for(let i=0;i<10;i++)await image();
   let total=0,pointe=0,appels=0;
@@ -76,6 +104,8 @@ async function mesurer([site,x,z,cap,h,tangage,fov,format,relatif]){
     });
     await p.goto(url.href);
     await p.waitForFunction(()=>window.lac?.ready&&lac.promeneurs,null,{timeout:180000});
+    const matrices=process.argv.includes('--matrices');
+    if(matrices)await p.evaluate(verifierMatrices);
     const resultats=[];
     for(const v of points){
       await p.setViewportSize({width:1200,height:Math.round(1200/v[7])});
@@ -83,6 +113,15 @@ async function mesurer([site,x,z,cap,h,tangage,fov,format,relatif]){
       console.log(JSON.stringify(r));
       assert.ok(r.appels>0&&r.pointe>=r.moyenne&&r.moyenne>10000,'Image vide à '+r.site);
       resultats.push(r);
+    }
+    if(matrices){
+      const c=await p.evaluate(()=>{
+        const {activer,...stats}=window.controleMatrices;
+        return {...stats,restauree:lac.scene.matrixWorldAutoUpdate};
+      });
+      console.log(c);
+      assert.deepEqual(c.erreurs,[]);
+      assert.ok(c.restauree&&c.vue===points.length&&c.miroir>0&&c.os>100);
     }
     const moyenne=k=>Math.round(resultats.reduce((n,r)=>n+r[k],0)/resultats.length);
     console.log(JSON.stringify({vues:resultats.length,leger,appels:moyenne('appels'),

@@ -85,9 +85,11 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
   // place un os (et tout ce qui le suit, sans rotation propre) d'après son parent
   function suivre(m) { const p = X.parents[m]; if (p < 0) return; if (!fixe[m]) Rg[m].copy(Rg[p]); Pg[m].copy(os[m].position).applyQuaternion(Rg[p]).add(Pg[p]); }
   function tout() { for (let m = 1; m < n; m++) suivre(m); }
+  // En scène, les poses se lisent directement dans Pg et Rg. Différer les
+  // matrices monde jusqu'au dessin, après les doigts, la tête et la monture.
+  // Les modèles isolés (étude des appuis) conservent une pose immédiate.
   function appliquer() {
     for (let m = 0; m < n; m++) { const p = X.parents[m]; if (p < 0) { os[m].quaternion.copy(Rg[m]); os[m].position.copy(Pg[m]); } else os[m].quaternion.copy(qa.copy(Rg[p]).invert().multiply(Rg[m])); }
-    os[0].updateMatrixWorld(true);
   }
   // un membre à deux os vers une cible (dans le repère du modèle) : épaule → coude → poignet, ou hanche → genou → cheville
   function deuxOs(i1, i2, i3, cible, pole, avant0, paume0, paume1) {
@@ -186,7 +188,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     tout();
     appliquer();
     for (const f of fins) f();
-    os[0].updateMatrixWorld(true);
+    if(!groupe.parent)os[0].updateMatrixWorld(true);
   }
 
   // ----- à pied : les mouvements du fichier (repos, marche, course) -----
@@ -231,6 +233,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
       prise(DOIGTS[1],.87,.49,souple);
       prise(DOIGTS[-1],.87,.49,souple);
     }
+    if(!groupe.parent)os[0].updateMatrixWorld(true);
   }
 
   // ----- une pose écrite par le calcul (la nage) -----
@@ -268,7 +271,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
     }
     tout(); fondre(dt); appliquer();
     for (const f of fins) f();
-    os[0].updateMatrixWorld(true);
+    if(!groupe.parent)os[0].updateMatrixWorld(true);
   }
 
   // ----- le fondu : d'une façon de bouger à l'autre (marcher, nager, plonger), la pose glisse en un tiers de seconde -----

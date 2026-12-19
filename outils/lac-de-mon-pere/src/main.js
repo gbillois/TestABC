@@ -39,6 +39,7 @@ import {createGate} from './lac/portes.js';
 import {creerContacts} from './lac/contacts.js';
 import {surfaceMap, buildingMap} from './lac/sol.js';
 import {createJoueur, VUES_TIERS} from './lac/joueur.js';
+import {rendreVues} from './lac/matrices.js';
 import {createPerf} from './lac/perf.js';
 import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js';
 import {createChart} from './lac/chart.js';
@@ -457,6 +458,7 @@ async function start() {
   let enJeu=false;
   document.addEventListener('visibilitychange',()=>clock.getDelta());
   let time = 0, hudClock = 0, etaitABord = false;
+  const vue=()=>optics.render(scene);
   function frame() {
     renderer.info.reset();
     perf.debut();
@@ -528,7 +530,7 @@ async function start() {
     accessoires(camera,canvas.height);
     ouvrages.choisir(camera,canvas.height);
     voitures.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
-    perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
+    perf.t('optics', () => rendreVues(scene,()=>controls.nage.rendre(dt,weather.env,vue)));
     perf.fin(dt);
   }
   // Mise en route derrière l'écran de chargement (demande du propriétaire : « je préfère attendre sur l'écran de chargement
