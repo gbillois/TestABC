@@ -374,7 +374,7 @@ async function start() {
   camera.layers.enable(1);
   projectionMiroir(scene,camera,water.mesh);
   const refletLudolac=loisirs.installerReflets(scene,camera,weather,trees,joueur);
-  cadrerTuiles(scene,terrain.group,camera,water.mesh.camera);
+  cadrerTuiles(scene,terrain.group,camera,water.mesh.camera,weather.sun);
   // Pendant que le miroir du lac rend la scène, le terrain saute son détail de près (terrain.js : inMirror).
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
   let refletTous = 1;

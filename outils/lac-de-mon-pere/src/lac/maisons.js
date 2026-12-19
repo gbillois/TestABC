@@ -2,6 +2,8 @@
 // toitures-ign.js et toits.js. Les ouvertures hors vues de référence sont
 // une reconstitution par travées, avec les niveaux de la BD TOPO.
 import * as T from 'three';
+import {relierIlots} from './tranches.js';
+import {secteursFixes} from './champ.js';
 import {veille,interieurGLSL} from './eclairage.js';
 import {TOITURES} from './toitures-ign.js';
 import {aire,longueur,interp,repere,toiture,debord} from './toits.js';
@@ -162,6 +164,7 @@ class Ilot {
     g.setAttribute('pan',new T.Float32BufferAttribute(this.pan,4));
     g.setIndex(this.index);
     g.computeVertexNormals();
+    g.computeBoundingBox();
     g.computeBoundingSphere();
     const mesh=new T.Mesh(g,mat);
     mesh.name='maisons-des-rives';
@@ -479,7 +482,7 @@ export function quartiers(data,echantillon) {
     let seed=7363+index*11;
     const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
     const rep=repere(ring,angle),[x,z]=rep.monde(0,0);
-    const cle=Math.floor(x/141)+','+Math.floor(z/141);
+    const cle=Math.floor(x/141)*65536+Math.floor(z/141);
     if(!lots.has(cle))lots.set(cle,new Ilot());
     const B=lots.get(cle);
     const sol=Math.min(...ring.map(p=>data.heightAt(...p)));
@@ -514,9 +517,15 @@ export function quartiers(data,echantillon) {
     return true;
   }
   function ajouterAuGroupe(groupe){
-    const mat=materiau();
-    for(const B of lots.values())if(B.pos.length)groupe.add(B.objet(mat));
-    lots.clear();
+    const mat=materiau(),ilots=[];
+    for(const cle of Array.from(lots.keys()).sort((a,b)=>a-b)){
+      const B=lots.get(cle);
+      if(B.pos.length)ilots.push(B.objet(mat));
+      lots.delete(cle);
+    }
+    relierIlots(ilots.map(o=>o.geometry));
+    secteursFixes(ilots);
+    for(const o of ilots)groupe.add(o);
   }
   return {ajouter,ajouterAuGroupe};
 }
