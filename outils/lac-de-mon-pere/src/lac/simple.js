@@ -344,6 +344,13 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   const regle = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); };
   const SAISONS = [['Printemps', '2026-04-25', [3, 4, 5]], ['Été', '2026-07-15', [6, 7, 8]], ['Automne', '2026-10-18', [9, 10, 11]], ['Hiver', '2026-01-20', [12, 1, 2]]];
   const TEMPS = [['Grand beau', 'beau'], ['Nuageux', 'nuageux'], ['Pluie', 'pluie'], ['Neige', 'neige'], ['Brume', 'brume']];
+  // NUAGES (demande du propriétaire) : les ciels secs du plus clair au plus sombre. Pluie, neige et brume passent pour couvert.
+  const NUAGES = [['Aucun', 'beau'], ['Quelques-uns', 'epars'], ['Cumulus', 'cumulus'], ['Gros cumulus', 'bourgeonnant'],
+    ['Voile', 'voile'], ['Nuageux', 'nuageux'], ['Couvert', 'couvert'], ['Gris sombre', 'sombre']];
+  const nuagesAct = () => { const v = valeurDe('sky'); return NUAGES.findIndex(x => x[1] === (['pluie', 'neige', 'brume', 'orage'].includes(v) ? 'couvert' : v)); };
+  // TEMPS d'un ciel de NUAGES : beau tant que le soleil passe, nuageux au-delà.
+  const tempsAct = () => { const v = valeurDe('sky'), i = TEMPS.findIndex(x => x[1] === v), n = NUAGES.findIndex(x => x[1] === v);
+    return i >= 0 ? i : n >= 0 ? (n < 5 ? 0 : 1) : -1; };
   const HEURES = [['Matin', '8.5'], ['Midi', '12.5'], ['Après-midi', '16'], ['Soir', '20.5'], ['Nuit', '23']];
   const DIRS = ['Nord', 'Nord-est', 'Est', 'Sud-est', 'Sud', 'Sud-ouest', 'Ouest', 'Nord-ouest'];
   const TYPES = [['Établi', 'etabli'], ['À risées', 'risees'], ['Rafaleux', 'rafaleux'], ['Oscillant', 'oscillant']];
@@ -353,6 +360,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     return {titre: 'Météo', moitie: true, phrase: 'Météo. La saison, le temps, l\'heure. Le paysage change à gauche.', lignes: [
       {titre: 'Saison', choix: SAISONS.map(([label, v, m]) => ({label, actif: m.includes(mois), action: () => regle('date', v)}))},
       {titre: 'Temps', choix: TEMPS.map(([label, v]) => ({label, actif: valeurDe('sky') === v, action: () => regle('sky', v)}))},
+      {titre: 'Nuages', choix: NUAGES.map(([label, v], i) => ({label, actif: nuagesAct() === i, action: () => regle('sky', v)}))},
       {titre: 'Heure', choix: HEURES.map(x => ({label: x[0], actif: x === h, action: () => regle('hour', x[1])}))}]};
   };
   // MÉTÉO en barre (demande du propriétaire) : trois gros boutons en bas de l'écran, SAISON, TEMPS, HEURE ; chaque appui
@@ -361,7 +369,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   mb.id = 'meteoBarre'; mb.hidden = true; mb.setAttribute('role', 'group'); mb.setAttribute('aria-label', 'Météo');
   const METEO = [
     {nom: 'Saison', liste: SAISONS, actuel: () => { const m = +valeurDe('date').slice(5, 7); return SAISONS.findIndex(x => x[2].includes(m)); }, mettre: x => regle('date', x[1])},
-    {nom: 'Temps', liste: TEMPS, actuel: () => TEMPS.findIndex(x => x[1] === valeurDe('sky')), mettre: x => regle('sky', x[1])},
+    {nom: 'Temps', liste: TEMPS, actuel: tempsAct, mettre: x => regle('sky', x[1])},
+    {nom: 'Nuages', liste: NUAGES, actuel: nuagesAct, mettre: x => regle('sky', x[1])},
     {nom: 'Heure', liste: HEURES, actuel: () => HEURES.indexOf(proche(HEURES, +valeurDe('hour')<5?23:+valeurDe('hour'), x => +x[1])), mettre: x => regle('hour', x[1])}];
   for (const m of METEO) {
     const b = document.createElement('button');
@@ -405,7 +414,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     if (!mb.hidden) { mb.hidden = true; $('sMeteo').setAttribute('aria-pressed', 'false'); dire('Météo fermée.'); return; }
     fermer();
     majMeteo(); mb.hidden = false; $('sMeteo').setAttribute('aria-pressed', 'true');
-    dire('Météo. Appuyer sur la saison, le temps ou l\'heure pour changer.');
+    dire('Météo. Appuyer sur la saison, le temps, les nuages ou l\'heure pour changer.');
   }
   const ecranVent = () => ({
     titre: 'Vent', phrase: 'Vent. Force Beaufort, provenance et régime du vent.', lignes: [

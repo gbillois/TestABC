@@ -10,7 +10,9 @@ import {creuxPataugeoire} from './baignade-ludolac.js';
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set([
   'bord', 'basevoile', 'barrage', 'plage', 'baignade', 'ludolac', 'coucher', 'ponton-plage',
-  'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire'
+  'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire',
+  // VISITER LE SOMMET À PIED (la Motte) : le personnage vu de loin, comme dans les autres promenades
+  'chapelle'
 ]);
 
 export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}) {

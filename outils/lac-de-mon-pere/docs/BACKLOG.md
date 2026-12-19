@@ -76,6 +76,13 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | 6.4 | Sillage et vagues de proue (modules de Sierra Water) | À faire |
 | 6.5 | Commandes simples pour ton père : tablette, gros boutons | À faire |
 
+## Étape 7 : publier et partager
+
+| # | Action | Statut |
+| --- | --- | --- |
+| 7.1 | Créer une version du jeu dans une repo à part, publiée chez Cloudflare à l'adresse lac.billois.net (demande du 19 décembre 2026) | À faire |
+| 7.2 | Visiter avec ses amis : multijoueur à 6 sur le modèle du Domaine des Pins (ABCDemo), messages fixes entre joueurs, joueurs visibles sur la carte, choix d'un nom et d'un personnage parmi 8, Créer / Rejoindre une partie (demande du 19 décembre 2026) | En cours |
+
 ## Questions ouvertes
 
 - Date et heure de la photo n° 1. La vidéo n° IMG_1649 date du 30 mai 2019.
