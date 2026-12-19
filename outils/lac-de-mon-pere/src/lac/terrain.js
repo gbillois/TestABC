@@ -16,6 +16,7 @@ import {reliefMotte} from './sol-motte.js';
 import {surMotte} from './relief-motte.js';
 import {raccordPlage} from './dock.js';
 import {blocsNord,pierresNord,pierresNordGLSL} from './calcaire.js';
+import {COTE_TUILE,maillesLointaines} from './mailles.js';
 
 const order = ['lake', 'near', 'far'];
 
@@ -51,14 +52,14 @@ export function gravelAt(x, z) {
   return Math.min(1,1-ss(x,-620,-590)+1-ss(Math.hypot(x-790,z-470),140,180)+pierresNord(x,z));
 }
 
-function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accotements=null) {
+export function buildGrid(g, stride, skirt, inner, low, accotements=null) {
   const w = Math.floor((g.w - 1) / stride) + 1, h = Math.floor((g.h - 1) / stride) + 1;
   const extra = skirt ? 2 * (w + h) : 0;
   // Raffinement local de la grève. Les côtés partagés gardent leurs hauteurs.
   const refine=low?2:4;
   const shore=new Uint8Array(w*h);
   let subdivide=0,talus=0;
-  if(stride===1&&fin)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
+  if(stride===1)for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
     const k=j*w+i,a=g.y[k],b=g.y[k+1],c=g.y[k+w],d=g.y[k+w+1];
     if(accotements?.affiner(g.x0+(i+.5)*g.cell,g.z0+(j+.5)*g.cell)){shore[k]=2;talus++;}
     else if(g.berges?.masque[k]){shore[k]=3;subdivide++;}
@@ -88,7 +89,7 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
   // Conserver l'index des seules mailles détaillées de la rive. Le joueur
   // prend appui sur les triangles affichés, y compris les petites bosses
   // de la grève et les coupes différentes du profil léger.
-  const appuis=g.berges&&stride===1&&fin?new Map():null;
+  const appuis=g.berges&&stride===1?new Map():null;
   if(appuis)g.grève=(x,z)=>{
     const u=(x-g.x0)/maille-.5,v=(z-g.z0)/maille-.5;
     if(u<0||v<0||u>=w-1||v>=h-1)return null;
@@ -149,7 +150,8 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
   // Découpage spatial pour que le GPU ne traite pas la moitié du lac
   // derrière la caméra. Les indices et les volumes sont propres à la tuile,
   // les sommets et normales restent partagés jusqu'au raccord.
-  const tiles=[],size=tuile||(!inner?86:104);
+  const tiles=[],size=!inner?COTE_TUILE:104;
+  const raccords=new Map();
   for(let z0=0;z0<h-1;z0+=size)for(let x0=0;x0<w-1;x0+=size){
     const from=q,x1=Math.min(x0+size,w-1),z1=Math.min(z0+size,h-1);
     let ymin=Infinity,ymax=-Infinity;
@@ -162,7 +164,13 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
       ymin=Math.min(ymin,A,B,C,D);ymax=Math.max(ymax,A,B,C,D);
       if(!shore[a]){tri(a,c,b,b,c,d);continue;}
       if(shore[a]===5)continue;
+      // Reprendre à l'identique les petites mailles des margelles et
+      // celles qui touchent un autre lot, même à la limite du détail.
+      const bord=i===x0||j===z0||i===x1-1||j===z1-1;
       const start=k, trottoir=shore[a]===2, piscine=shore[a]===4, parts=piscine?pieces:trottoir?pas:refine;
+      const copie=piscine?{debut:q,fin:0}:null;
+      if(piscine)raccords.set(a,copie);
+      else if(bord)raccords.set(a,{debut:start,parts});
       if(appuis&&!piscine&&!trottoir)appuis.set(a,start);
       for(let nz=0;nz<=parts;nz++)for(let nx=0;nx<=parts;nx++){
         const u=nx/parts,v=nz/parts, x=pos[a*3]+u*maille,z=pos[a*3+2]+v*maille;
@@ -188,12 +196,13 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
         if(piscine&&dansBassin(pos[r*3]+.25,pos[r*3+2]+.25,.36))continue;
         tri(r,t,r+1,r+1,t,t+1);
       }
+      if(copie)copie.fin=q;
     }
     if(q>from){
       const lo=new T.Vector3(pos[x0*3],ymin-.13,pos[z0*w*3+2]);
       const hi=new T.Vector3(pos[x1*3],ymax+.13,pos[z1*w*3+2]);
       const bounds=new T.Box3(lo,hi);
-      tiles.push({from,to:q,bounds,sphere:bounds.getBoundingSphere(new T.Sphere())});
+      tiles.push({from,to:q,bounds,sphere:bounds.getBoundingSphere(new T.Sphere()),x0,x1,z0,z1});
     }
   }
   const last=q;
@@ -221,16 +230,80 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
   geo.setAttribute('uv', new T.BufferAttribute(uv.subarray(0, k * 2), 2));
   geo.setIndex(new T.BufferAttribute(index.subarray(0, q), 1));
   geo.computeVertexNormals();
+  // Au premier plan les subdivisions de rive emploient leurs propres
+  // sommets. La grille de base n'a donc parfois aucune face incidente.
+  // En déduire la normale par différences centrées avant de la partager
+  // avec le lointain, sinon le calcul de lumière produit des taches noires.
+  if(!inner){
+    const n=geo.attributes.normal,v=new T.Vector3();
+    for(let i=0;i<w*h;i++){
+      if(n.getY(i)!==0)continue;
+      const a=i%w?i-1:i,b=i%w<w-1?i+1:i;
+      const c=i>=w?i-w:i,d=i<w*(h-1)?i+w:i;
+      v.set((g.y[a]-g.y[b])/((b-a)*maille),1,(g.y[c]-g.y[d])*w/((d-c)*maille)).normalize();
+      n.setXYZ(i,v.x,v.y,v.z);
+    }
+  }
   if(q>last){
     geo.computeBoundingSphere();tiles.push({from:last,to:q,sphere:geo.boundingSphere});
   }
-  return tiles.map(({from,to,bounds,sphere})=>{
+  function geometrie({bounds,sphere},faces){
     const mesh=new T.BufferGeometry();
     for(const [key,value] of Object.entries(geo.attributes))mesh.setAttribute(key,value);
-    mesh.setIndex(new T.BufferAttribute(index.subarray(from,to),1));
+    mesh.setIndex(new T.BufferAttribute(faces,1));
     mesh.boundingSphere=sphere;
     if(bounds)mesh.boundingBox=bounds;
     return mesh;
+  }
+  function simplifier(tolerance){
+    if(inner)return null;
+    const adapter=maillesLointaines(g,shore,pre,raccords,index,tolerance);
+    return tiles.map(t=>t.bounds?geometrie(t,adapter(t)):null);
+  }
+  return {
+    tiles:tiles.map(t=>geometrie(t,index.subarray(t.from,t.to))),
+    simples:simplifier(low?.112:.083),
+    distantes:simplifier(low?.25:.17)
+  };
+}
+
+// Une tuile peut contenir tout le trottoir de l'avenue ou plusieurs
+// bras d'eau à la maille de 50 cm. Pour ces seuls premiers plans,
+// répartir les triangles en petits lots indépendants du tri à distance.
+function lotsProches(geo){
+  const index=geo.index.array;
+  if(index.length<3*66000||!geo.boundingBox)return [geo];
+  const n=index.length>3*190000?4:2;
+  const {min,max}=geo.boundingBox,p=geo.attributes.position;
+  const sx=n/(max.x-min.x),sz=n/(max.z-min.z);
+  const lots=Array.from({length:n*n},()=>({boite:new T.Box3(),taille:0}));
+  const ordre=new Uint8Array(index.length/3);
+  for(let i=0;i<index.length;i+=3){
+    const a=index[i];
+    const u=Math.min(n-1,Math.floor((p.getX(a)-min.x)*sx));
+    const v=Math.min(n-1,Math.floor((p.getZ(a)-min.z)*sz));
+    const k=ordre[i/3]=u+n*v;
+    lots[k].taille+=3;
+  }
+  const point=new T.Vector3();
+  for(const l of lots){
+    l.faces=new Uint32Array(l.taille);
+    l.taille=0;
+  }
+  for(let i=0;i<index.length;i+=3){
+    const lot=lots[ordre[i/3]];
+    for(let j=i;j<i+3;j++){
+      const a=lot.faces[lot.taille++]=index[j];
+      lot.boite.expandByPoint(point.fromBufferAttribute(p,a));
+    }
+  }
+  return lots.filter(l=>l.taille).map(({faces,boite})=>{
+    const g=new T.BufferGeometry();
+    for(const [nom,a] of Object.entries(geo.attributes))g.setAttribute(nom,a);
+    g.setIndex(new T.BufferAttribute(faces,1));
+    g.boundingBox=boite.expandByScalar(.04);
+    g.boundingSphere=boite.getBoundingSphere(new T.Sphere());
+    return g;
   });
 }
 
@@ -318,11 +391,8 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     const inner = n > 0 ? data.levels[order[n - 1]] : null;
     const stride = name === 'far' ? (low ? 5 : 3) : name === 'near' ? (low ? 3 : 2) : 1;
     g.motte?.raccorder(stride);
-    const tiles = buildGrid(g, stride, name !== 'far' ? (name === 'lake' ? 4 : 12) : 0, inner, low,true,0,name==='lake'?data.accotements:null);
-    // Niveaux de détail du lac : la grève affinée (×16 triangles par case) près de la caméra, la grille simple au-delà de
-    // 110 m (mêmes sommets sur les bords des cases : pas de fente). Le reflet du lac en profite aussi.
-    // (grille deux fois plus lâche, 4 m, au-delà de 110 m ; tuiles de même emprise que les fines : 43 cases de 4 m)
-    const simples = name === 'lake' ? buildGrid(g, 2, 4, inner, low, false, 43) : null;
+    const {tiles,simples,distantes}=buildGrid(g,stride,name==='far'?0:name==='lake'?4:12,inner,low,
+      name==='lake'?data.accotements:null);
     const map = name === 'near' ? orthoVoisine : loader.load(data.url(`${name}_ortho${low ? '_small' : ''}.jpg`));
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = anisotropy;
@@ -696,15 +766,18 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);
     };
     tiles.forEach((geo, i) => {
-      const mesh=new T.Mesh(geo,mat);
-      mesh.name='terrain-'+name;
-      group.add(mesh);
+      const proches=lotsProches(geo).map(g=>{
+        const mesh=new T.Mesh(g,mat);
+        mesh.name='terrain-'+name;
+        group.add(mesh);
+        return mesh;
+      });
       if (!simples?.[i]) return;
       const loin = new T.Mesh(simples[i], mat);
       loin.name = 'terrain-'+name+'-simple';
       loin.visible = false;
       group.add(loin);
-      paires.push({fin: mesh, loin, c: geo.boundingSphere.center, r: geo.boundingSphere.radius});
+      paires.push({proches,loin,simple:simples[i],eloignee:distantes[i],boite:geo.boundingBox});
     });
   });
   const sommet=reliefMotte(data,group,shared,orthoVoisine,low);
@@ -713,15 +786,20 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
   const appuis=[];
   const galets=blocsNord(group,data,low,appuis,shared.soilMap);
   shared.assises.value=data.ombrePied=carteAssises(data,low,appuis);
-  // Choix du détail de chaque tuile du lac : la distance de la caméra au bord de la tuile (sa sphère englobante).
+  // Mesurer jusqu'au point le plus proche de la tuile. En vue plongeante
+  // tenir compte aussi de l'altitude. Garder plus de détail au téléobjectif.
   function lod(camera) {
     sommet(camera.position);
     galets(camera);
     greves.lod(camera);
     const p = camera.position;
+    const zoom=Math.max(1,.42*Math.abs(camera.projectionMatrix.elements[5]));
     for (const t of paires) {
-      const near = Math.hypot(p.x - t.c.x, p.z - t.c.z) - t.r < 110;
-      t.fin.visible = near; t.loin.visible = !near;
+      const d=t.boite.distanceToPoint(p)/zoom;
+      const proche=d<(t.proches[0].visible?120:110);
+      for(const o of t.proches)o.visible=proche;
+      t.loin.visible=!proche;
+      if(!proche)t.loin.geometry=d<(t.loin.geometry===t.simple?350:320)?t.simple:t.eloignee;
     }
   }
   return {group, shared, shoreAt: shore.at, lod};

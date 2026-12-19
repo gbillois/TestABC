@@ -196,3 +196,11 @@ Le contrôle du tour vérifie les quatre côtés de chaque meuble, soit 28 conta
 Le relief utilise les limites en hauteur de chaque tuile, y compris les déformations des trottoirs et des rives. Le tri est recalculé dans la projection oblique du miroir. Une colline hors de la vue principale reste visible dans l’eau. Les brindilles et les gravillons se résorbent individuellement avant le retrait de leur groupe. La sélection des hautes herbes réserve une marge pour le vent, les mouvements de tête et le zoom.
 
 `node tools/controle-miroir.cjs` examine les sommets indexés des boîtes, compare l’image filtrée à une référence sans ce tri et avec un miroir entier, puis vérifie la restitution de chaque état de visibilité. Tester aussi `--leger` et `--leger --classique` pour les cartes sans profondeur inversée.
+
+## Raccords quand on change de niveau de détail
+
+Ancien maillage du lac à quatre mètres, comparé aux points intermédiaires de la grille du jeu à deux mètres sur les limites intérieures des tuiles de 86 cases. Sur 7 011 échantillons, 234 écarts verticaux dépassaient 10 cm, dont 119 côté terre. Le plus grand écart atteignait 1,49 m. C’est une mesure des grilles avant les subdivisions locales des rives. Elle ne donne ni la hauteur apparente à l’écran, ni une erreur de levé IGN.
+
+Les nouveaux maillages partagent leurs sommets et normales. Seuls changent les triangles intérieurs, selon la distance et la focale. Les cellules qui touchent un autre lot gardent chaque point de bord, jusqu’au pas de 12,5 cm des accotements. Le profil de marche et le fond des bassins restent indépendants de la distance à la caméra.
+
+`node tools/controle-mailles.mjs` examine les deux profils, avec les accotements et cinq camping-cars. Le test exige les mêmes arêtes orientées en périphérie des trois niveaux, la même aire projetée pour les bassins ouverts, des normales unitaires et une erreur bornée sur les altitudes aux points de grille intérieurs. Il contrôle **32 112 segments** en mode léger et **38 064** en mode détaillé, comptés par côté de tuile. Entre les grilles, chaque côté doit coïncider exactement.
