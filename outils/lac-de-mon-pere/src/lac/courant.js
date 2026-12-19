@@ -2,6 +2,7 @@
 // le calque 1, absent du miroir, pour ne jamais lire sa cible en écriture.
 import * as T from 'three';
 import {barrage} from './hydrologie.js';
+import {PORTEE_BIEF} from './champ.js';
 import {litGLSL,ombresEau} from './lit.js';
 
 const common=/* glsl */`
@@ -135,7 +136,12 @@ const fragmentShader=common+litGLSL+/* glsl */`
     vec3 fond=mix(vec3(.056,.05,.024),vec3(.019,.028,.011),banc);
     vec3 corps=fond*(.54+.74*trouble)*(lum+skyLight*.49);
     vec3 rive=lum*mix(vec3(.024,.041,.018),vec3(.048,.059,.022),trouble);
-    vec3 reflet=mix(rive,image*vec3(.676,.709,.534),champ*(1.-.831*abri)*(1.-.46*mist));
+    // Au loin et dans le lit aval sous la cote zéro, le miroir du lac
+    // n'est plus disponible. Conserver la lumière diffuse du sous-bois.
+    float proche=(1.-smoothstep(74.,${PORTEE_BIEF.toFixed(1)},dist))*smoothstep(.0,.37,cameraPosition.y);
+    vec3 couvert=mix(rive,skyLight*vec3(.43,.58,.395),.51-.25*abri);
+    vec3 miroirRive=mix(couvert,image*vec3(.676,.709,.534),champ*proche);
+    vec3 reflet=mix(rive,miroirRive,(1.-.831*abri)*(1.-.46*mist));
     float fr=.038+.695*pow(1.-incidence,4.3);
     vec3 couleur=mix(corps,reflet,fr*(.73+.27*banc));
     vec3 H=normalize(V+sunDir);

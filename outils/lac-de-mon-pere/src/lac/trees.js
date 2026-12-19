@@ -1061,7 +1061,7 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
 
   const last = new T.Vector3(1e9, 0, 0);
   const champ = new Champ(), regard = new T.Quaternion();
-  const horsChamp=[];
+  const horsChamp=[],ecranSeul=[];
   function ranger(t,d){
     let li=0;
     while(li<LODS.length-1&&d>LODS[li].d)li++;
@@ -1071,31 +1071,42 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     b.iFall.setXYZ(i,t.automne.r,t.automne.g,t.automne.b);
     b.iTint.setXYZ(i,t.col.r,t.col.g,t.col.b);
   }
-  let previousLimit = 0, ouverture = 0;
+  let previousLimit = 0, ouverture = 0,porteeEcran=0,porteeReflet=0;
   function sort(camera) {
     const cx = camera.position.x, cz = camera.position.z;
     shared.observer.value.copy(camera.position);
     const limit = low ? 104 : T.MathUtils.clamp(7350 / camera.fov, 132, 190);
-    shared.limit.value = limit;
+    porteeEcran=shared.limit.value=limit;
+    // Le reflet est rendu au quart ou à la moitié de la résolution.
+    // À cette échelle, passer plus tôt aux silhouettes de la même
+    // essence. La transition conserve ses 32 m de recouvrement.
+    const miroir=Math.min(limit,low?Math.max(51,2710/camera.fov):Math.max(83,4640/camera.fov));
     // La sélection vaut encore après trois mètres ou un mouvement de
     // tête de cinq degrés. Une couronne et son ombre restent visibles
     // même lorsque le tronc sort du cadre.
     const champDiagonal = camera.aspect*camera.fov;
-    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1 &&
+    if (camera.position.distanceToSquared(last) < 9 && Math.abs(limit - previousLimit) < 1 && Math.abs(miroir-porteeReflet)<1 &&
         Math.abs(regard.dot(camera.quaternion)) > .999 && Math.abs(ouverture - champDiagonal) < 1) return;
     regard.copy(camera.quaternion);
     ouverture = champDiagonal;
     champ.cadrer(camera,.11);
     previousLimit = limit;
+    porteeReflet=miroir;
     last.copy(camera.position);
     for(const b of buckets)b.total=0;
-    horsChamp.length=0;
+    horsChamp.length=ecranSeul.length=0;
     for(const t of trees){
       const d=Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y);
       if(d>limit+4)continue;
-      if(champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad)))ranger(t,d);
-      else if(!low&&d<=77)horsChamp.push(t);
+      if(champ.contient(t.x-cx,t.z-cz,5+Math.max(t.h*.81,t.rad))){
+        if(d<=miroir+4)ranger(t,d);
+        else ecranSeul.push(t);
+      }else if(!low&&d<=77)horsChamp.push(t);
     }
+    // Un seul tampon par essence et niveau de détail. Les premiers
+    // arbres sont communs au miroir et à la vue principale.
+    for(const b of buckets)b.reflet=b.total;
+    for(const t of ecranSeul)ranger(t,Math.hypot(t.x-cx,t.z-cz,t.y-camera.position.y));
     // Les arbres derrière l'observateur peuvent projeter une ombre
     // sur le chemin. Seul le rendu depuis le soleil lit la fin du lot.
     for(const b of buckets)b.ecran=b.total;
@@ -1108,6 +1119,17 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
       for(const m of b.meshes){
         m.geometry.instanceCount=b.ecran;
         m.visible=b.total>0;
+      }
+    }
+  }
+
+  function reflet(actif){
+    shared.limit.value=actif?porteeReflet:porteeEcran;
+    for(const b of buckets){
+      if(!b.total)continue;
+      for(const m of b.meshes){
+        m.geometry.instanceCount=actif?b.reflet:b.ecran;
+        m.visible=!actif||b.reflet>0;
       }
     }
   }
@@ -1138,5 +1160,5 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     leafShared.leafAmount.value+=(s.leaves-leafShared.leafAmount.value)*k;
     leafShared.autumn.value+=(s.autumn-leafShared.autumn.value)*k;
   }
-  return {group, update, sort, trees, species};
+  return {group, update, sort, trees, species,reflet};
 }

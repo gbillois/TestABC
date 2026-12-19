@@ -14,6 +14,9 @@ cd outils/lac-de-mon-pere
 node tools/controle-tour.cjs --geometrie
 node tools/contacts.mjs
 node tools/controle-mouvements.mjs
+node tools/controle-vol.mjs
+node tools/controle-glissiere.mjs
+node tools/controle-champ.mjs
 # Les étapes suivantes nécessitent Playwright avec Chromium disponible dans le chemin de modules de Node.
 # LAC_URL peut désigner une autre instance locale du jeu compilé.
 node tools/controle-tour.cjs
@@ -29,6 +32,10 @@ node tools/controle-boucle.cjs --leger
 node tools/controle-demarrage.cjs
 node tools/controle-embarquement.cjs
 node tools/controle-embarquement.cjs --leger
+node tools/controle-nage.cjs
+node tools/controle-ludolac.cjs
+node tools/controle-miroir.cjs
+node tools/controle-miroir.cjs --leger --classique
 export LAC_OUT=/tmp/lactour
 node tools/tour-aerien.cjs --pied
 python3 tools/comparer-tour.py
@@ -64,7 +71,7 @@ Ces chiffres mesurent le calage sur les images qui ont servi aux corrections. Un
 
 - Les arêtes des blocs calcaires, les normales des maisons, les marges et la surface nette du dallage découpé autour des quatre bassins.
 - Le passage sur la boucle entière avec les commandes de marche, par petits pas. En parallèle, la hauteur, le masque du chemin et les obstacles à l'axe et à 80 cm de chaque côté, soit 58 860 points.
-- L'impasse, le trajet du jardin au ponton, le barrage, les passerelles, la terrasse du snack et les approches du bord des quatre bassins. Les bassins arrêtent la marche. Il n'y a pas de commande de nage pour le joueur.
+- L'impasse, le trajet du jardin au ponton, le barrage, les passerelles, la terrasse du snack et les approches du bord des quatre bassins. Le passage à la nage fait l'objet de contrôles séparés.
 - Les troncs, la représentation des arbres au loin et de près, la position des fleurs et de l'herbe par rapport aux revêtements et la stabilité d'un échantillon de brins quand la caméra change de case. Les chiffres de végétation additionnent plusieurs observations des mêmes zones.
 
 Ces contrôles complètent les vues en jeu. Ils ne détectent pas tous les contacts entre accessoires, les reflets ou une ombre instable.
@@ -84,7 +91,7 @@ Essais réalisés dans Chromium sur le jeu compilé. Les déplacements et l'emba
 | Fond de coque | Aucune fuite parmi les 12 842 pixels témoins de 18 vues par niveau de qualité |
 | Démarrage en résolution variable | Aucun reflet vide sur 42 images avec 14 changements de résolution |
 
-Le sens de refoulement du portail sur le côté sud est déduit de la place disponible le long du grillage. Les panneaux sont reconstitués. La validation des collisions porte sur les parcours et les configurations ci-dessus. Il reste à reprendre l'arrière de la maison bleue (haie et petits appentis en bois contre la maison), le pied des bâtiments et le sol du parvis, ainsi que l'aspect de l'eau et de la végétation entre le petit pont et le barrage.
+Le sens de refoulement du portail sur le côté sud est déduit de la place disponible le long du grillage. Les panneaux sont reconstitués. La validation des collisions porte sur les parcours et les configurations ci-dessus. La haie, les petits appentis en bois contre la maison, le pied des bâtiments, le parvis et les abords du barrage ont été repris depuis cette première campagne. L'emplacement précis des appentis sous la végétation reste une approximation.
 
 ## Autres données de référence
 
@@ -147,6 +154,16 @@ Les limites des cinq bosquets ont été relevées sur la photo. `python3 tools/t
 
 ## Détails à distance et reflets
 
-`node tools/controle-champ.mjs` balaie le tour du lac selon huit directions, avec trois vues dont une en plongée. Le moteur découpe les triangles du plan d'eau contre le champ de vision. Sur 23 520 vues, 6 133 n'ont pas besoin de rendu miroir. L'ancien contrôle par boîtes n'en éliminait que 567. Le test vérifie les cas écartés avec les intersections de segments du plan d'eau et du volume visible.
+`node tools/controle-champ.mjs` balaie le tour du lac selon huit directions, avec trois vues dont une en plongée. Le moteur découpe les triangles du plan d'eau contre le champ de vision. Sur 23 520 vues, le lac seul est hors champ 6 133 fois. L'ancien contrôle par boîtes n'en éliminait que 567. Le test vérifie les cas écartés et les colonnes couvertes par les intersections de segments du plan d'eau et du volume visible.
+
+Le Durgeon et les fossés proches peuvent demander le même miroir même si le lac est hors champ. Le second contrôle projette aussi les rives du cours d'eau à leur propre altitude, avant et après une rotation. À distance, le reflet des arbres utilise plus tôt les silhouettes de la même essence. La vue directe conserve ses portées.
+
+`node tools/controle-miroir.cjs` compare le rendu recadré à celui d'un miroir entier au même instant, notamment avec un cours d'eau de chaque côté du chemin. L'option `--leger` sélectionne la qualité basse et `--classique` simule une carte sans `EXT_clip_control`. Les comparaisons portent sur le rendu de la scène avant le lissage temporel. Le test `controle-demarrage.cjs` vérifie séparément le renouvellement des reflets lors d'un changement de résolution.
 
 Pour le stationnement, `node tools/controle-avenue.cjs` et sa variante `--leger` placent cinq camping-cars sur l'aire. Sur les huit vues de contrôle, le total des véhicules détaillés et simplifiés doit toujours être de 71. Le zoom depuis le lac doit rétablir les détails. Les contrôles de collision portent aussi sur les véhicules éloignés. L'emprise reste active quand les poignées, les feux et les jantes passent sous la taille d'un pixel.
+
+## Le vol des mouettes
+
+Pour les chercher, choisir la plage et regarder vers les pontons. Chaque [mouette rieuse](https://www.lpo.fr/decouvrir-la-nature/fiches-especes/fiches-especes/oiseaux/mouette-rieuse) a une envergure de 92 cm dans le modèle au repos. Deux articulations par aile permettent le vol battu et le plané. Les deux ailes et le corps partagent le même maillage. Le groupe entier se dessine en un seul appel par vue.
+
+`node tools/controle-vol.mjs` examine 1 200 instants pour chacun des deux profils de rendu. Le contrôle porte sur l’envergure latérale, la course verticale des pointes, l’orientation du bec et le volume utilisé pour la visibilité du groupe. Les hérons, milans et sternes ont également un contrôle de symétrie des ailes et de séparation de la queue. Les trajectoires, les horaires de vol et les effectifs sont simulés.

@@ -6,22 +6,29 @@ import * as T from 'three';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TOUR} from '../src/lac/chemin.js';
-import {avecBras} from '../src/lac/hydrologie.js';
+import {avecBras,biefs} from '../src/lac/hydrologie.js';
+import {surfaceBief} from '../src/lac/courant.js';
 import {baiePlage} from '../src/lac/sols-plage.js';
 import {geometrieDuLac} from '../src/lac/water.js';
-import {champDuLac} from '../src/lac/champ.js';
+import {champDuLac,fenetreMiroir,PORTEE_BIEF} from '../src/lac/champ.js';
 
 const meta=JSON.parse(readFileSync(new URL('../../../lac-de-mon-pere/data/lake.json',import.meta.url)));
 // Grille de hauteur vide. Seul le tracé du plan d'eau est nécessaire.
 const geo=geometrieDuLac(baiePlage({h:0},avecBras(meta.lake)));
 const voir=champDuLac(geo);
-const camera=new T.PerspectiveCamera(55,16/9,.3,60000);
+const camera=new T.PerspectiveCamera(55,16/9,.21,60000);
 const volume=new T.Frustum(),vp=new T.Matrix4(),tranches=[];
 const sommets=Array.from({length:geo.attributes.position.count},(_,i)=>
   new T.Vector3(geo.attributes.position.getX(i),0,-geo.attributes.position.getY(i)));
 for(let i=0;i<geo.index.count;i+=3){
   const tri=new T.Triangle(...[0,1,2].map(j=>sommets[geo.index.getX(i+j)]));
   tranches.push({tri,boite:new T.Box3().setFromPoints([tri.a,tri.b,tri.c]).expandByScalar(.24)});
+}
+const coupe=new T.Vector3(),image=new T.Vector3();
+function inclus(point){
+  const u=.5-.5*image.copy(point).applyMatrix4(vp).x;
+  assert.ok(u>=voir.gauche-1e-6&&u<=voir.droite+1e-6);
+  bilan.projections++;
 }
 function segment(p,q){
   let a=0,b=1;
@@ -32,7 +39,8 @@ function segment(p,q){
     if(v<0)b=Math.min(b,u/(u-v));
     if(a>b)return false;
   }
-  return true;
+  inclus(coupe.lerpVectors(p,q,a));
+  inclus(coupe.lerpVectors(p,q,b));
 }
 function coupeSol(){
   const points=[],p=[];
@@ -45,35 +53,83 @@ function coupeSol(){
   }
   return points;
 }
-const bilan={cadrages:0,horsChamp:0,boitesSeules:0};
+const bilan={cadrages:0,horsChamp:0,boitesSeules:0,projections:0,bras:0,reprises:0};
 function verifier(x,y,z,cap,pente){
   camera.position.set(x,y,z);
   camera.rotation.set(pente,-cap,0,'YXZ');
   camera.updateMatrixWorld();
   bilan.cadrages++;
-  if(voir(camera))return;
-  bilan.horsChamp++;
+  const visible=voir(camera);
+  if(visible&&voir.gauche===0&&voir.droite===1)return;
+  if(!visible)bilan.horsChamp++;
   volume.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),
     camera.coordinateSystem,camera.reversedDepth);
   const sol=coupeSol();
   let ancien=false;
   for(const {tri,boite} of tranches){
-    if(volume.intersectsBox(boite))ancien=true;
+    if(!volume.intersectsBox(boite))continue;
+    ancien=true;
     const {a,b,c}=tri;
-    if(segment(a,b)||segment(b,c)||segment(c,a)||sol.some(v=>tri.containsPoint(v)))
-      assert.fail('Lac masqué à tort '+[x,y,z,cap,pente]);
+    segment(a,b);segment(b,c);segment(c,a);
+    for(const v of sol)if(tri.containsPoint(v))inclus(v);
   }
-  if(ancien)bilan.boitesSeules++;
+  if(ancien&&!visible)bilan.boitesSeules++;
 }
 for(const [inverse,fov,aspect,y,pente] of [
   [false,55,16/9,3.2,-.14],[true,41,4/3,1.52,-.082],[true,67,9/16,46,-.72]
 ]){
   camera._reversedDepth=inverse;
+  camera.near=fov===41?.075:.21;
   camera.fov=fov;camera.aspect=aspect;camera.updateProjectionMatrix();
   for(let j=0;j<TOUR.length-2;j+=2){
     const cap=Math.atan2(TOUR[j+2]-TOUR[j],TOUR[j+1]-TOUR[j+3]);
     for(let i=0;i<8;i++)verifier(TOUR[j],y,TOUR[j+1],cap+i*Math.PI/4,pente);
   }
 }
+// Même miroir pour les fossés et la rivière, y compris derrière le lac.
+// Projeter les points du relevé avant et après un petit mouvement de tête.
+const surfaces=biefs.map(surfaceBief);
+const eaux=champDuLac(geo,surfaces);
+const cible={width:317,height:173,viewport:new T.Vector4()};
+const fenetre=fenetreMiroir(cible,eaux);
+const bias=new T.Matrix4().set(-.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
+const monde=new T.Matrix4().set(1,0,0,0,0,0,-1,0,0,-1,0,0,0,0,0,1);
+const reflet=new T.Matrix4();
+const points=surfaces.flatMap(g=>Array.from({length:g.attributes.position.count},
+  (_,i)=>new T.Vector3().fromBufferAttribute(g.attributes.position,i)));
+camera.aspect=16/9;camera.fov=55;camera.updateProjectionMatrix();
+for(let j=0;j<TOUR.length-2;j+=10){
+  camera.position.set(TOUR[j],2.2,TOUR[j+1]);
+  const voisins=points.filter(p=>p.distanceTo(camera.position)<PORTEE_BIEF);
+  if(!voisins.length)continue;
+  for(let i=0;i<8;i++){
+    camera.rotation.set(-.19,i*Math.PI/4,0,'YXZ');
+    let ancienne=false;
+    for(let k=0;k<2;k++){
+      if(k)camera.rotation.y+=.031;
+      camera.updateMatrixWorld();
+      const visible=eaux(camera,reflet);
+      vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      volume.setFromProjectionMatrix(vp,camera.coordinateSystem,camera.reversedDepth);
+      const reprise=ancienne&&visible&&fenetre.reutilisable(camera);
+      if(visible&&!reprise){
+        fenetre.cadrer(camera);
+        reflet.multiplyMatrices(bias,vp).multiply(monde);
+      }
+      ancienne=visible;
+      for(const p of voisins){
+        if(!volume.containsPoint(p))continue;
+        assert.ok(visible);
+        const u=image.set(p.x,-p.z,-p.y).applyMatrix4(reflet).x;
+        const {x,z}=cible.viewport;
+        assert.ok((x===0||(u-.045)*cible.width>x+1)&&
+          (x+z===cible.width||(u+.045)*cible.width<x+z-1));
+        bilan.bras++;
+        if(reprise)bilan.reprises++;
+      }
+    }
+  }
+}
 console.log(bilan);
+assert.ok(bilan.projections>100000&&bilan.bras>10000&&bilan.reprises>5000);
 assert.ok(bilan.boitesSeules>2500&&bilan.horsChamp<bilan.cadrages*.5);

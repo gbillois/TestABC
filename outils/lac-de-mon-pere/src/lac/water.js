@@ -23,24 +23,35 @@ const HEADING = waveBands[0].heading; // direction de propagation du spectre dan
 // l'eau avec la convention WebGL [-1,1]. En profondeur inversée le proche
 // vaut 1 et le lointain 0. La troisième ligne devient W - plan / (plan·Q),
 // Q étant le coin lointain opposé au plan. Sans cette adaptation le ciel
-// masque les arbres et les maisons dans les reflets. Le cadre et la
-// matrice de texture calculés par Reflector ne changent pas.
+// masque les arbres et les maisons dans les reflets. La matrice de
+// texture calculée par Reflector reste celle du miroir non recadré.
 export function projectionMiroir(scene,camera,miroir){
   const avant=scene.onBeforeRender;
   const surface=new T.Plane(),plan=new T.Vector4(),q=new T.Vector4();
   scene.onBeforeRender=function(renderer,scene,cible,...args){
     avant.call(this,renderer,scene,cible,...args);
-    if(cible!==miroir.camera||!camera.reversedDepth)return;
-    // Au premier rendu, WebGLRenderer réinitialiserait la projection
-    // de cette caméra secondaire au changement du mode de profondeur.
-    cible._reversedDepth=true;
-    surface.setComponents(0,1,0,.009-miroir.matrixWorld.elements[13]).applyMatrix4(cible.matrixWorldInverse);
-    const n=surface.normal;
-    plan.set(n.x,n.y,n.z,surface.constant);
-    q.set(Math.sign(n.x),Math.sign(n.y),0,1).applyMatrix4(camera.projectionMatrixInverse);
-    const k=1/Math.max(.0001,plan.dot(q));
+    if(cible!==miroir.camera)return;
     const p=cible.projectionMatrix.elements;
-    p[2]=-plan.x*k;p[6]=-plan.y*k;p[10]=-1-plan.z*k;p[14]=-plan.w*k;
+    if(camera.reversedDepth){
+      // Au premier rendu, WebGLRenderer réinitialiserait la projection
+      // de cette caméra secondaire au changement du mode de profondeur.
+      cible._reversedDepth=true;
+      surface.setComponents(0,1,0,.009-miroir.matrixWorld.elements[13]).applyMatrix4(cible.matrixWorldInverse);
+      const n=surface.normal;
+      plan.set(n.x,n.y,n.z,surface.constant);
+      q.set(Math.sign(n.x),Math.sign(n.y),0,1).applyMatrix4(camera.projectionMatrixInverse);
+      const k=1/Math.max(.0001,plan.dot(q));
+      p[2]=-plan.x*k;p[6]=-plan.y*k;p[10]=-1-plan.z*k;p[14]=-plan.w*k;
+    }
+    // Projeter la portion visible sur les mêmes colonnes physiques.
+    // Le facteur de W compense le changement d'origine de la fenêtre.
+    // Les coordonnées de lecture du shader et le plan oblique restent
+    // ceux du miroir entier. Le reflet des piscines reste plein cadre.
+    const {width,viewport}=miroir.getRenderTarget();
+    if(viewport.z<width){
+      const offset=width-2*viewport.x-viewport.z;
+      for(let i=0;i<16;i+=4)p[i]=(width*p[i]+offset*p[i+3])/viewport.z;
+    }
     cible.projectionMatrixInverse.copy(cible.projectionMatrix).invert();
   };
 }

@@ -30,59 +30,160 @@ export class Champ {
   }
 }
 
-// Intersecter le lac avec l'écran dans le plan de l'eau. Sur la rive
-// sud, la boîte d’un grand triangle pouvait déborder de plusieurs centaines
-// de mètres sur la prairie et déclenchait le miroir dos à l'eau.
-export function champDuLac(geometrie) {
-  const pos=geometrie.attributes.position, indices=geometrie.index;
-  const triangles=[], p=new T.Vector3(), marge=.24;
-  for(let i=0;i<indices.count;i+=3){
-    const boite=new T.Box3(),points=new Float32Array(6);
-    for(let j=0;j<3;j++){
-      const k=indices.getX(i+j);
-      points[2*j]=pos.getX(k);
-      points[2*j+1]=-pos.getY(k);
-      boite.expandByPoint(p.set(points[2*j],0,points[2*j+1]));
+// Le Durgeon emprunte le même miroir que le lac. Au-delà de cette
+// distance, le shader de courant.js a fini sa transition vers le sous-bois.
+export const PORTEE_BIEF=118;
+
+// Le lac est dans le plan XY de sa géométrie, les bras sont directement
+// en coordonnées monde et peuvent se trouver plusieurs mètres plus bas.
+export function champDuLac(geometrie,biefs=[]) {
+  const p=new T.Vector3(),marge=.24;
+  function decouper(geo,lac) {
+    const pos=geo.attributes.position, indices=geo.index,triangles=[];
+    for(let i=0;i<indices.count;i+=3){
+      const boite=new T.Box3(),points=new Float32Array(9);
+      for(let j=0;j<3;j++){
+        p.fromBufferAttribute(pos,indices.getX(i+j));
+        if(lac)p.set(p.x,0,-p.y);
+        p.toArray(points,j*3);
+        boite.expandByPoint(p);
+      }
+      triangles.push({boite:boite.expandByScalar(marge),points});
     }
-    triangles.push({boite:boite.expandByScalar(marge),points});
+    return triangles;
+  }
+  const triangles=decouper(geometrie,true),sections=[];
+  // Un test de proximité par tronçon de rivière avant de parcourir les
+  // triangles des méandres et des fossés proches.
+  for(const geo of biefs){
+    const faces=decouper(geo,false);
+    for(let i=0;i<faces.length;i+=24){
+      const boite=new T.Box3(),lot=faces.slice(i,i+24);
+      for(const face of lot)boite.union(face.boite);
+      sections.push({boite,lot});
+    }
   }
   const cadre=new T.Frustum(), vp=new T.Matrix4();
   // Découpage de Sutherland-Hodgman. Chaque plan ajoute au plus un
   // sommet aux trois initiaux. Aucun tampon alloué pendant la balade.
-  const a=new Float64Array(18),b=new Float64Array(18);
+  const a=new Float64Array(27),b=new Float64Array(27);
   function coupe(points){
-    let n=6,src=points,dest=a;
+    let n=9,src=points,dest=a;
     for(const plan of cadre.planes){
-      const {x:nx,z:nz}=plan.normal,c=plan.constant+marge;
-      let u=src[n-2],v=src[n-1],du=nx*u+nz*v+c,k=0;
-      for(let j=0;j<n;j+=2){
-        const x=src[j],z=src[j+1],dx=nx*x+nz*z+c;
+      const {x:nx,y:ny,z:nz}=plan.normal,c=plan.constant+marge;
+      let u=src[n-3],v=src[n-2],w=src[n-1],du=nx*u+ny*v+nz*w+c,k=0;
+      for(let j=0;j<n;j+=3){
+        const x=src[j],y=src[j+1],z=src[j+2],dx=nx*x+ny*y+nz*z+c;
         if((du<0)!==(dx<0)){
           const t=du/(du-dx);
           dest[k++]=u+t*(x-u);
-          dest[k++]=v+t*(z-v);
+          dest[k++]=v+t*(y-v);
+          dest[k++]=w+t*(z-w);
         }
-        if(dx>=0){dest[k++]=x;dest[k++]=z;}
-        u=x;v=z;du=dx;
+        if(dx>=0){dest[k++]=x;dest[k++]=y;dest[k++]=z;}
+        u=x;v=y;w=z;du=dx;
       }
       if(!k)return false;
       n=k;src=dest;dest=src===a?b:a;
     }
+    relever(src,n);
     return true;
   }
-  let dernier=0;
-  return camera=>{
-    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    cadre.setFromProjectionMatrix(vp,camera.coordinateSystem,camera.reversedDepth);
-    for(let i=0;i<triangles.length;i++){
-      const k=(dernier+i)%triangles.length,{boite,points}=triangles[k];
-      if(cadre.intersectsBox(boite)&&coupe(points)){
-        dernier=k;
-        return true;
+  // X de la caméra en miroir, avant la perturbation des vaguelettes.
+  // Une réflexion horizontale conserve le cadre en inversant sa droite.
+  // Ne diviser par W qu'après découpage par le plan proche.
+  let gauche,droite,ancienne,avantG,avantD;
+  function relever(src,n){
+    const m=vp.elements;
+    for(let i=0;i<n;i+=3){
+      const x=src[i],y=src[i+1],z=src[i+2];
+      const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      if(w<=0){gauche=avantG=0;droite=avantD=1;return;}
+      const u=.5-.5*(m[0]*x+m[4]*y+m[8]*z+m[12])/w;
+      gauche=Math.min(gauche,u);
+      droite=Math.max(droite,u);
+      if(ancienne){
+        // Coordonnées du miroir du lac (x,-z,-y), comme dans courant.js.
+        const q=ancienne;
+        const wa=q[3]*x-q[7]*z-q[11]*y+q[15];
+        if(wa<=0){avantG=0;avantD=1;continue;}
+        const ua=(q[0]*x-q[4]*z-q[8]*y+q[12])/wa;
+        avantG=Math.min(avantG,ua);
+        avantD=Math.max(avantD,ua);
       }
     }
-    return false;
-  };
+  }
+  const controle=new T.Matrix4();
+  voir.cadreValide=camera=>camera.projectionMatrix.elements[8]===0&&
+    controle.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).equals(vp);
+  let dernier=0;
+  function plein(){
+    if(gauche>=.04||droite<=.96)return false;
+    gauche=avantG=0;droite=avantD=1;
+    return true;
+  }
+  function voir(camera,texture){
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    cadre.setFromProjectionMatrix(vp,camera.coordinateSystem,camera.reversedDepth);
+    gauche=avantG=1;droite=avantD=0;
+    ancienne=texture?.elements;
+    const depart=dernier;
+    let visible=false;
+    voir.ondes=.026;
+    for(let i=0;i<triangles.length;i++){
+      const k=(depart+i)%triangles.length,{boite,points}=triangles[k];
+      if(cadre.intersectsBox(boite)&&coupe(points)){
+        if(!visible)dernier=k;
+        visible=true;
+        if(plein())break;
+      }
+    }
+    if(camera.position.y>0&&!plein()){
+      dehors:for(const {boite,lot} of sections){
+        if(boite.distanceToPoint(camera.position)>PORTEE_BIEF||!cadre.intersectsBox(boite))continue;
+        for(const face of lot){
+          if(face.boite.distanceToPoint(camera.position)>PORTEE_BIEF||!cadre.intersectsBox(face.boite))continue;
+          if(coupe(face.points)){
+            visible=true;
+            voir.ondes=.045;
+            if(plein())break dehors;
+          }
+        }
+      }
+    }
+    voir.gauche=T.MathUtils.clamp(gauche,0,1);
+    voir.droite=T.MathUtils.clamp(droite,0,1);
+    voir.avantG=T.MathUtils.clamp(avantG,0,1);
+    voir.avantD=T.MathUtils.clamp(avantD,0,1);
+    return visible;
+  }
+  return voir;
+}
+
+// Le miroir garde ses dimensions et sa grille de pixels. Ne remplir
+// que les colonnes susceptibles d'être lues par l'eau. Le décalage
+// horizontal est borné à 2,6 % sur le lac et 4,5 % dans les bras.
+export function fenetreMiroir(cible,champ){
+  let gauche=0,droite=1;
+  function reutilisable(camera){
+    if(gauche===0&&droite===1)return true;
+    const marge=champ.ondes+2/cible.width;
+    return champ.cadreValide(camera)&&
+      (gauche===0||champ.avantG>=gauche+marge)&&
+      (droite===1||champ.avantD<=droite-marge);
+  }
+  function cadrer(camera){
+    const w=cible.width;
+    let a=0,b=w;
+    if(champ.cadreValide(camera)){
+      a=Math.max(0,8*Math.floor((w*(champ.gauche-champ.ondes-.022)-3)/8));
+      b=Math.min(w,8*Math.ceil((w*(champ.droite+champ.ondes+.022)+3)/8));
+      if(b-a>.91*w||a>=b){a=0;b=w;}
+    }
+    cible.viewport.set(a,0,b-a,cible.height);
+    gauche=a/w;droite=b/w;
+  }
+  return {cadrer,reutilisable};
 }
 
 // Une emprise par lot. Les faces qui débordent sont incluses en entier

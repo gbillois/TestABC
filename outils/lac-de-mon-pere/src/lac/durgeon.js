@@ -79,5 +79,6 @@ export function createDurgeon(data, {low,water}) {
       if(o.visible&&paliers)o.geometry.setDrawRange(0,paliers[d>.6?0:d>.33?1:2]);
     }
   }
-  return {group,update};
+  const surfaces=group.children.filter(o=>o.material===eau).map(o=>o.geometry);
+  return {group,update,surfaces};
 }

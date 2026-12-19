@@ -17,6 +17,7 @@ async function tour() {
     const p = await browser.newPage({viewport:inspection?{width:960,height:600}:{width:800,height:800}});
     const erreurs = [];
     p.on('pageerror',e=>erreurs.push(e.message));
+    p.on('console',m=>{if(m.type()==='error')erreurs.push(m.text().slice(-800));});
     await p.goto(url.href);
     await p.waitForFunction(()=>window.lac?.ready && window.lac.promeneurs,null,{timeout:300000});
     await p.addStyleTag({content:'body > :not(canvas){display:none!important}'});
@@ -55,7 +56,7 @@ async function tour() {
         const {controls:a,camera:c,data:d} = window.lac;
         a.state.x=x; a.state.z=z;
         const sol=d.pontAt(x,z)??Math.max(d.surfaceAt(x,z),d.groundAt(x,z));
-        a.update=()=>{
+        a.update=dt=>{
           c.fov=dessus ? 2*Math.atan(.5)*180/Math.PI : 66;
           c.aspect=inspection ? 1.6 : 1;
           c.updateProjectionMatrix();
@@ -65,6 +66,8 @@ async function tour() {
             const cap=Math.atan2(v-z,u-x)+angle;
             c.lookAt(x+Math.cos(cap),c.position.y-(Math.abs(Math.sin(angle))>.5?.37:.18),z+Math.sin(cap));
           }
+          // Conserver la visibilité du bateau à quai selon la distance réelle.
+          lac.boat.update(dt,null,c.position);
         };
         for(let j=0;j<(inspection?4:8);j++)await new Promise(r=>requestAnimationFrame(r));
       },{x,z,u,v,dessus:vue==='dessus',largeur,angle,inspection});

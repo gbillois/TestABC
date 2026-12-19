@@ -1,6 +1,6 @@
 import {avancerHeure,lireHeure} from './lac/horloge.js';
 import {creerOmbrage} from './lac/ombrage.js';
-import {champDuLac,petitsObjets} from './lac/champ.js';
+import {champDuLac,fenetreMiroir,petitsObjets} from './lac/champ.js';
 import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
@@ -202,7 +202,6 @@ async function start() {
   const weather = createWeather(scene, renderer, low);
   progress(.7, "L'eau du lac");
   const water = createWater(data, renderer, {low, sun:weather.sun});
-  const lacDansLeChamp=champDuLac(water.mesh.geometry);
   const spray=createSpray(low);
   scene.add(water.mesh,spray.drops);
   const features = createFeatures(data, water, {low});
@@ -232,6 +231,10 @@ async function start() {
   // Le Durgeon (eau et nénuphars) et le barrage du déversoir.
   const durgeon = createDurgeon(data, {low,water});
   scene.add(durgeon.group);
+  const lacDansLeChamp=champDuLac(water.mesh.geometry,durgeon.surfaces);
+  // Le test du cadre inclut le Durgeon, même dos au lac. Sa surface
+  // est rendue après le lac et relit le miroir de celui-ci.
+  water.mesh.frustumCulled=false;
   // Promeneurs, joggeurs et cyclistes sur le chemin du tour du lac (OpenStreetMap ; selon la saison, l'heure et le temps).
   const promeneurs = createPromeneurs(data, scene, {low});
   // Brume du lac au lever du soleil, mouettes au coucher.
@@ -360,6 +363,7 @@ async function start() {
   // En qualité basse ou moyenne, le reflet n'est recalculé qu'une image sur deux (l'eau garde le précédent).
   let refletTous = 1;
   { const m = water.mesh, avant = m.onBeforeRender;
+    const cadre=fenetreMiroir(m.getRenderTarget(),lacDansLeChamp);
     const dernierPoint = new T.Vector3(), dernierRegard = new T.Quaternion();
     let attente=0, dernierChamp=0;
     m.onBeforeRender = function (r, s, cam, ...args) {
@@ -367,13 +371,19 @@ async function start() {
       // changement brusque de focale. En marche lente on conserve la cadence
       // allégée et la matrice de projection associée au dernier reflet.
       if (!m.forceUpdate && attente>0 && dernierPoint.distanceToSquared(cam.position)<.85**2 &&
-          Math.abs(dernierRegard.dot(cam.quaternion))>.9998 && Math.abs(dernierChamp-cam.fov)<1.5) {
+          Math.abs(dernierRegard.dot(cam.quaternion))>.9998 && Math.abs(dernierChamp-cam.fov)<1.5 &&
+          cadre.reutilisable(cam)) {
         attente--;
         return;
       }
+      cadre.cadrer(cam);
       terrain.shared.inMirror.value = 1;
+      trees.reflet(true);
       try { avant.call(this, r, s, cam, ...args); }
-      finally { terrain.shared.inMirror.value = 0; }
+      finally {
+        trees.reflet(false);
+        terrain.shared.inMirror.value = 0;
+      }
       dernierPoint.copy(cam.position);
       dernierRegard.copy(cam.quaternion);
       dernierChamp=cam.fov;
@@ -505,7 +515,7 @@ async function start() {
     for (const {o,volume} of repousses) o.visible=volume.distanceToPoint(camera.position)<porteeFeuille;
     perf.t('chart', () => chart.update(dt,time));
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
-    water.mesh.visible = lacDansLeChamp(camera);
+    water.mesh.visible = lacDansLeChamp(camera,water.mesh.material.uniforms.textureMatrix.value);
     accessoires(camera,canvas.height);
     voitures(camera,canvas.height);
     perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
