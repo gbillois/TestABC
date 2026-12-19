@@ -1,6 +1,7 @@
 import {avancerHeure,lireHeure} from './lac/horloge.js';
 import {creerOmbrage} from './lac/ombrage.js';
 import {champDuLac,fenetreMiroir,petitsObjets,cadrerTuiles} from './lac/champ.js';
+import {seriesDuClub} from './lac/serie.js';
 import {ouvragesLointains} from './lac/ouvrages-loin.js';
 import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
@@ -422,6 +423,7 @@ async function start() {
     if (r < 1.2) o.layers.set(1);
   });
   const ouvrages=ouvragesLointains(loisirs.group,low,plage,garage);
+  seriesDuClub(props.group,base.group,street.group,ouvrages.inclus);
   const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group,boat.group],low,ouvrages.inclus);
   const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
