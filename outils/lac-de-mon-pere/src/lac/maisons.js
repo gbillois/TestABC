@@ -1,3 +1,4 @@
+import {normalesCompactes} from './compact.js';
 // Silhouettes des rives. Relevés par bâtiment et géométrie des pans dans
 // toitures-ign.js et toits.js. Les ouvertures hors vues de référence sont
 // une reconstitution par travées, avec les niveaux de la BD TOPO.
@@ -463,7 +464,7 @@ function residenceAnse(B,spec){
   }
 }
 
-export function quartiers(data,echantillon) {
+export function quartiers(data,echantillon,low=false) {
   const lots=new Map();
   function ajouter(index,b,ring){
     // Deux retours triangulaires font moins de 2 m² et n'ont donc pas
@@ -523,6 +524,7 @@ export function quartiers(data,echantillon) {
       if(B.pos.length)ilots.push(B.objet(mat));
       lots.delete(cle);
     }
+    if(low)for(const o of ilots)normalesCompactes(o.geometry);
     relierIlots(ilots.map(o=>o.geometry));
     secteursFixes(ilots);
     for(const o of ilots)groupe.add(o);

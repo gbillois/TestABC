@@ -141,7 +141,7 @@ async function start() {
   const animerSquare=amenagerSquare(scene,data,low,places);
   const haltes=installerHaltes(scene,data,low);
   data.sud = carteSud(low,data.sousCaisses);
-  const batiments=await createBuildings(data, nearColor, {skip: street.skip});
+  const batiments=await createBuildings(data, nearColor, {skip: street.skip,low});
   // Les bordures sont nécessaires au maillage fin des pelouses.
   data.ombrage=creerOmbrage(low);
   const terrain = createTerrain(data, {low, loader, anisotropy, chemin});

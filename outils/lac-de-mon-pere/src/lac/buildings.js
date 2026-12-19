@@ -1,3 +1,4 @@
+import {normalesCompactes} from './compact.js';
 // Bâtiments de la BD TOPO (IGN) : emprise et hauteur réelles, toit teinté par l'orthophoto.
 import * as T from 'three';
 import {parSecteurs} from './champ.js';
@@ -28,12 +29,12 @@ export async function orthoSampler(src, level) {
   };
 }
 
-export async function createBuildings(data, roofColor, {skip} = {}) {
+export async function createBuildings(data, roofColor, {skip,low=false} = {}) {
   const pos = [], col = [], fac = [];
   const wall = new T.Color(), roof = new T.Color(), tmp = new T.Color(), tile = new T.Color();
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const proches=quartiers(data,roofColor);
+  const proches=quartiers(data,roofColor,low);
   for (const [id,b] of data.buildings.entries()) {
     if (skip && skip(b)) continue;
     // la chapelle de la Motte a son modèle détaillé (chapelle.js)
@@ -126,6 +127,7 @@ export async function createBuildings(data, roofColor, {skip} = {}) {
   geo.setAttribute('facade', new T.Float32BufferAttribute(fac, 4));
   geo.computeVertexNormals();
   indexerPans(geo);
+  if(low)normalesCompactes(geo);
   const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: .9, side: T.DoubleSide});
   // Façades dessinées dans le nuanceur : soubassement, fenêtres à encadrement blanc et volets roulants,
   // une porte au rez-de-chaussée des maisons.

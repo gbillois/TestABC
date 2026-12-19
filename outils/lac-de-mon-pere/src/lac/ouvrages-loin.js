@@ -1,3 +1,4 @@
+import {normalesCompactes} from './compact.js';
 // Ouvrages fixes et parc à bateaux. Quand plusieurs planches tiennent dans
 // un pixel, ne conserver qu'une peau colorée à l'échelle de la vue.
 // Le maillage de promenade et ses contacts restent en place.
@@ -73,6 +74,7 @@ export function ouvragesLointains(loisirs,low,plage,garage) {
     const originaux=maillages.map(o=>({o,masque:o.layers.mask&3}));
     const modele=silhouette(originaux,materiau);
     if(!modele)return;
+    if(low)normalesCompactes(modele.geometry);
     modele.name=nom;
     maquettes.add(modele);
     // Le premier affichage peut n'avoir lieu que dans le miroir.
