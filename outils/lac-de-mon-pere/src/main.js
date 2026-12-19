@@ -396,8 +396,10 @@ async function start() {
       terrain.shared.inMirror.value = 1;
       trees.reflet(true);
       voitures.reflet(true);
+      ouvrages.reflet(true);
       try { avant.call(this, r, s, cam, ...args); }
       finally {
+        ouvrages.reflet(false);
         voitures.reflet(false);
         trees.reflet(false);
         terrain.shared.inMirror.value = 0;
@@ -431,7 +433,7 @@ async function start() {
     if (r < 1.2) o.layers.set(1);
   });
   const ouvrages=ouvragesLointains(loisirs.group,low,plage,garage);
-  seriesDuClub(props.group,base.group,street.group,ouvrages.inclus);
+  seriesDuClub(props.group,base.group,street.group,ouvrages);
   const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group,boat.group],low,ouvrages.inclus);
   const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
@@ -540,7 +542,7 @@ async function start() {
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
     water.mesh.visible = lacDansLeChamp(camera,water.mesh.material.uniforms.textureMatrix.value);
     accessoires(camera,canvas.height);
-    ouvrages.choisir(camera,canvas.height);
+    ouvrages.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
     voitures.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
     const dureeGPU=chrono.debut();
     try { perf.t('optics', () => rendreVues(scene,()=>controls.nage.rendre(dt,weather.env,vue))); }

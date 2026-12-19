@@ -60,11 +60,12 @@ export function assembler(racine,nom,originaux,inclus){
   return ajouts;
 }
 
-export function seriesDuClub(objets,base,rue,inclus){
+export function seriesDuClub(objets,base,rue,ouvrages){
   function serie(racine,nom,expression){
     const fixes=[];
     for(const g of racine.children)if(expression.test(g.name))g.traverseVisible(o=>fixes.push(o));
-    assembler(racine,nom,fixes,inclus);
+    const lot=assembler(racine,nom,fixes,ouvrages.inclus);
+    if(lot.length)ouvrages.ajouter(nom+' • loin',lot,racine,true);
   }
   // Ni la Louisette, ni les embarcations mobiles, ni les voiles au vent.
   serie(objets,'pédalos sur la grève',/^pedalo\d+$/);
