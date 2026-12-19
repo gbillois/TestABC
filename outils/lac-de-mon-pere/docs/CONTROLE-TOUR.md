@@ -114,3 +114,11 @@ La BD ORTHO de l'IGN donne les contours du skatepark, du city-stade et des stati
 - Au [Breuil](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=47.6322077,6.1146133&heading=313&pitch=-8), l'aire en grave sans cases visibles est délimitée par une lisse en bois. Elle se distingue de la chaussée, à laquelle les passages piétons sont réservés.
 
 `node tools/controle-tour.cjs` et sa variante `--leger` éprouvent les deux portillons du square, l'accès au kiosque, la traversée du parking, l'enceinte des sports, les deux portes du city-stade et la table du skatepark à l'aller et au retour. `node tools/controle-avenue.cjs` vérifie également les appuis des véhicules.
+
+## Depuis le sable et les pédalos
+
+Dans « Aller à », choisir la plage. En s'approchant de l'eau sur le sable, « Nager » conduit en maillot jusqu'à une profondeur suffisante. Utiliser les flèches pour nager et tourner, Maj pour accélérer, E pour l'action proposée et Espace pour plonger ou remonter. Les commandes à l'écran offrent les mêmes actions. « Rejoindre la plage » apparaît près du sable. « Rentrer » reste disponible au large.
+
+Avec chacun des deux pédalos, s'éloigner du quai jusqu'à avoir de l'eau libre et assez profonde à l'arrière. « Sauter du pédalo » laisse le bateau sur place. Pour remonter, revenir à la surface au milieu de la poupe. La direction du regard est libre.
+
+L'essai `node tools/controle-nage.cjs` et sa variante `--leger` vérifient les trajets, la profondeur, les changements de tenue, les commandes tactiles et clavier ainsi que le retour par l'arrière sur huit caps par embarcation.

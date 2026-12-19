@@ -281,6 +281,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
     gritMap:{value:aggregate()},
     ...litRiviere(L),
     lakeTint: {value: new T.Color(0x1c2117)},
+    plongee:{value:-1},
     soilMap: {value: soilMap(low)},
     shoreMap: {value: shore.tex},
     cheminMap: {value: chemin.tex},
@@ -327,6 +328,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.uniforms.nopave = {value: NOPAVE.map(([a, b, c, d]) => new T.Vector4(a, b, c, d))};
       shader.uniforms.nopaveR = {value: NOPAVE.map(n => n[4])};
       Object.assign(shader.uniforms, shared);
+      shader.fragmentShader='uniform float plongee;\n'+shader.fragmentShader;
       shader.uniforms.saison = weatherUniforms.saison;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
@@ -660,6 +662,20 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.755,.729,.653),(.79+.16*grainLimite.y)*peinture);
           ${low?'if(inMirror<.5)diffuseColor.rgb*=ombrage(vLand.xz,grainLimite.x+grainLimite.y);':''}
           diffuseColor.rgb*=1.-occlusion*vec3(.853,.842,.817);
+          if(plongee>=0.&&gravelBand>.5&&vLand.y<.0){
+            vec2 q=vLand.xz;
+            vec4 fin=texture2D(soilMap,q*.602);
+            vec4 lit=texture2D(soilMap,q*.097);
+            float a=plongee*.71;
+            vec2 rides=vec2(sin(4.3*q.x+2.7*q.y+a),sin(6.7*q.y-2.7*q.x-1.6*a));
+            vec2 p=q*4.6+.417*rides;
+            float croix=sin(p.x+sin(2.7*p.y+a))+cos(p.y+sin(1.94*p.x-a))+.31*sin(.82*p.x-p.y+a);
+            float caustique=pow(max(0.,1.-abs(croix)*2.34),2.)*.54;
+            vec3 sable=mix(vec3(.068,.086,.051),vec3(.242,.201,.105),smoothstep(.136,.876,lit.g));
+            diffuseColor.rgb=sable*(.34+.67*fin.b+.41*lit.r+.43*fin.a+caustique)
+              *exp(vec3(.51,.084,.013)*max(-6.,vLand.y));
+            groundRelief=.008*fin.b+.016*lit.g;
+          }
           totalEmissiveRadiance+=diffuseColor.rgb*reverberes(vLand);`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           normal=surfaceBump(normal, -vViewPosition, groundRelief);`);

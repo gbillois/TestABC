@@ -18,6 +18,7 @@ export function createAutour({controls, camera, promeneurs, data}) {
     return velo.basculer(st);
   }
   function demarrer(type) {
+    if(c.mode==='nage')controls.nage.rentrer();
     const p = promeneurs.plusProche(c.x, c.z), h = (c.heading || 0) * Math.PI / 180;
     // sens : celui du regard le long du chemin
     const dir = Math.sin(h) * p.tx - Math.cos(h) * p.tz >= 0 ? 1 : -1;

@@ -41,6 +41,7 @@ import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
+import {creerNage} from './lac/nage.js';
 import {createGarage} from './lac/garage.js';
 import {createProps} from './lac/props.js';
 import {createNight} from './lac/night.js';
@@ -293,6 +294,7 @@ async function start() {
   for(const t of trees.trees)contacts.arbre(t,trees.species[t.k].futs,data.heightAt);
   const views = createViews(data);
   const controls = createControls(camera, canvas, data, water, boat);
+  controls.nage=creerNage({controls,boat,data,water,scene,camera,low,terrain,loisirs,voisins});
   contacts.joueur=controls.state;
   // Sons du lac (tout en code) : créés au premier geste (règle des navigateurs) ; M pour couper ou remettre.
   const audio = createAudio(data, {low});
@@ -471,6 +473,7 @@ async function start() {
     data.ombrage.update(trees.trees,camera,weather.env,weather.sun.castShadow);
     perf.t('reflets', () => reflections(weather.env));
     perf.t('water', () => water.update(dt, time, weather.env, camera, boat));
+    controls.nage.remous();
     // Sillages des autres bateaux (école de voile, moniteur, voiliers, planches) : la vague en V derrière chaque coque qui
     // avance, des ondes qui s'ouvrent et s'éloignent (water.js, wash) ; le bateau du joueur a en plus son sillage simulé.
     for (const v of voisins.list) {
@@ -502,7 +505,7 @@ async function start() {
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
     water.mesh.visible = lacDansLeChamp(camera);
     accessoires(camera,canvas.height);
-    perf.t('optics', () => optics.render(scene));
+    perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
     perf.fin(dt);
   }
   // Mise en route derrière l'écran de chargement (demande du propriétaire : « je préfère attendre sur l'écran de chargement

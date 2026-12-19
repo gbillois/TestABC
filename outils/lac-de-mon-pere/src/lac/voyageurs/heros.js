@@ -273,7 +273,12 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
 
   // ----- le fondu : d'une façon de bouger à l'autre (marcher, nager, plonger), la pose glisse en un tiers de seconde -----
   const avantR = Array.from({ length: n }, () => new T.Quaternion()), avantH = V(); let fondu = 1, dejaPose = false;
-  function changer() { if (!dejaPose) return; for (let m = 0; m < n; m++) avantR[m].copy(Rg[m]); avantH.copy(Pg[J.Hips]); fondu = 0; }
+  function changer(decalage=0) {
+    if(!dejaPose)return;
+    for(let m=0;m<n;m++)avantR[m].copy(Rg[m]);
+    // Changer de repère du sol à la surface conserve la hauteur réelle du bassin.
+    avantH.copy(Pg[J.Hips]);avantH.y+=decalage;fondu=0;
+  }
   function fondre(dt) {
     dejaPose = true;
     if (fondu >= 1) return;
@@ -286,7 +291,7 @@ export async function creerHeros(nom = 'arlen', { base: dossier = 'chateau/', ec
 
   // la hauteur du bassin au-dessus des fesses : on le pose 9 cm au-dessus du siège
   const HANCHE = P[J.Hips].clone();
-  return { groupe, mesh, os, nom, h, asseoir, poser, allure, changer, ou, mouvements: MV, demarrerPas, pas, hanche: HANCHE, P, I, J,
+  return { groupe, mesh, os, nom, h, asseoir, poser, allure, changer, finirFondu(){fondu=1;}, ou, mouvements: MV, demarrerPas, pas, hanche: HANCHE, P, I, J,
     epaule: s => Pg[J[cote(s) + 'Arm']].clone(), tete: () => Pg[J.Head].clone(),
     dispose() { groupe.removeFromParent(); mat.dispose(); } };
 }

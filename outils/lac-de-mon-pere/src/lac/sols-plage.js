@@ -27,6 +27,7 @@ const rive = [[688.3,475.5],[704,482.8],[711.5,485.3],[715.1,487.2],[720,492.8],
   [759,499.3],[765.7,492.9],[771.8,486.6],[777.9,478.8],[782.3,468.4],[785.7,458.1],
   [786.2,448.4],[785.1,439.3],[783.2,432.8],[784.1,426.6],[782.8,420.9],[778.8,417.2],
   [773.1,415],[770.1,411],[768.9,405.6],[770.8,402.3],[773.3,400.5],[776.4,396.6],[777.4,386.9]];
+export {rive as rivePlage};
 // Reprendre le profil seulement au voisinage de l'anse, en suivant la
 // pente du sable au sud puis à l'est. Une seule surface continue avec
 // le MNT et la bathymétrie. Le plan d'eau suit cette même polyligne.

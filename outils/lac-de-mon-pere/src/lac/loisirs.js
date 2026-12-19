@@ -263,5 +263,19 @@ export function createLoisirs(data, {low, water} = {}) {
       fil.position.copy(tip).lerp(eau, .5); fil.scale.set(1, d.length(), 1); fil.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     }
   }
-  return {group, update,installerReflets:remous.installerReflets};
+  // Un vacancier allongé occupe toute la longueur de sa serviette.
+  // Les nageurs sont libres de passer dessous lorsque le fond le permet.
+  function occupe(x,z,piscine,immersion=0){
+    for(const p of gens){
+      if(!p.g.visible||p.piscine!==piscine||p.eau&&immersion>1.66)continue;
+      const dx=x-p.x,dz=z-p.z;
+      if(Math.abs(dx)>1.49||Math.abs(dz)>1.49)continue;
+      const r=p.couche?.851:p.eau?.246:0;
+      const a=Math.sin(p.angle),b=Math.cos(p.angle);
+      const h=T.MathUtils.clamp(dx*a+dz*b,-r,r);
+      if((dx-h*a)**2+(dz-h*b)**2<(p.eau?.89:.66)**2)return true;
+    }
+    return false;
+  }
+  return {group,update,occupe,remous,installerReflets:remous.installerReflets};
 }

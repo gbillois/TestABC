@@ -47,6 +47,7 @@ const wrap = a => ((a + 540) % 360) - 180;
 
 export function simpleUI({controls, boat, instruments, autour, weather, garage, data}) {
   const c = controls.state;
+  const nage=controls.nage;
   let walk = null;
 
   // La voix (synthèse du navigateur, sans réseau) : phrases courtes, la dernière remplace la précédente.
@@ -83,6 +84,11 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   // PONTON : depuis le trajet (jardin, avenue, base), on y va à pied ; ailleurs, on y est aussitôt ; en bateau, on rentre.
   function ponton() {
     fermer();
+    if(c.mode==='nage'){
+      nage.rentrer();instruments.refresh();majAction();
+      dire('De retour au sec.');
+      return;
+    }
     if (autour?.actif) { autour.arreter(); dire('Vous êtes à pied.'); return; }
     if (boat.current) {
       instruments.home();
@@ -467,6 +473,11 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     });
   }
   appuiUnique($('sPonton'),ponton);
+  const bPlongee=document.createElement('button');
+  bPlongee.id='sPlonger';bPlongee.className='gros barre';
+  bPlongee.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12M6 8l6 6 6-6M2 19q2-2 5 0t5 0 5 0 5 0"/></svg><span>Plonger</span>';
+  barre.insertBefore(bPlongee,$('sPonton'));
+  appuiUnique(bPlongee,()=>nage.plonger());
   const bAuto=document.createElement('button');
   bAuto.id='sAutomatique'; bAuto.className='gros barre';
   bAuto.setAttribute('aria-pressed','false');
@@ -572,6 +583,16 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   bAction.onclick = e => {
     e.currentTarget.blur();
     if (!action) return;
+    if(action.bain){
+      stop();
+      if(nage.agir(action.type)){
+        instruments.refresh();
+        if(action.type==='saut')dire('Pour remonter, nagez jusqu’à l’arrière du pédalo.');
+        else if(action.type==='sable')dire('Nagez avec ↑. Espace pour plonger ou remonter.');
+      }
+      majAction();
+      return;
+    }
     if (action.sommet) {
       stop();aller('chapelle');majAction();return;
     }
@@ -625,10 +646,22 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     }
     if(c.mode==='vol' && $('view').value==='motte' && $('ecranSimple').hidden &&
       Math.hypot(c.x-2658,c.z-524)<102) a={sommet:true,texte:'Visiter le sommet à pied'};
+    if(!a&&!autour?.actif&&$('ecranSimple')?.hidden!==false){
+      const p=nage.invite();
+      if(p)a={...p,bain:true};
+    }
     action = a;
     bAction.hidden = !a || $('meteoBarre')?.hidden === false;   // (pas par-dessus la barre MÉTÉO)
     if (a && bAction.lastElementChild.textContent !== a.texte) bAction.lastElementChild.textContent = a.texte;
   }
+  nage.clavier=code=>{
+    if($('ecranSimple')?.hidden===false||$('meteoBarre')?.hidden===false)return false;
+    if(code==='Space'&&c.mode==='nage'){nage.plonger();return true;}
+    if(code!=='KeyE')return false;
+    majAction();
+    if(!action?.bain)return false;
+    bAction.click();return true;
+  };
   // La voix lit le bouton survolé (ou atteint au clavier) : tuiles des écrans, colonne de gauche, barre du bas
   let luDernier = '', luQuand = 0, luMinuteur = 0;
   const lireBouton = e => {
@@ -647,7 +680,16 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     ventIndicateur();
     majAction();
     garage?.cacher(autour?.actif ? autour.etat.type : null);
-    const tourne = !!autour?.actif, bord = !!boat.current || tourne;
+    const nageur=c.mode==='nage',tourne = !!autour?.actif, bord = !!boat.current || tourne||nageur;
+    barre.classList.toggle('nage',nageur);
+    if(nageur){
+      bPlongee.disabled=!nage.peutPlonger();
+      const sous=nage.etat.plonger;
+      const texte=sous?'Remonter':'Plonger';
+      if(bPlongee.lastElementChild.textContent!==texte)bPlongee.lastElementChild.textContent=texte;
+      bPlongee.classList.toggle('surface',sous);
+      bPlongee.title=bPlongee.disabled?'Nagez vers l’eau plus profonde':texte+' (Espace)';
+    }
     $('simple').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('abord', bord);
     $('simpleBarre').classList.toggle('tour', tourne);
@@ -660,14 +702,14 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
       dire('Le passage est bloqué. Rapprochez-vous du chemin et relancez AUTOMATIQUE.');
     }
     // Sur tablette et téléphone (pas de clavier) : à pied aussi, la barre du bas sert à marcher (gauche, avancer, reculer, droite).
-    const aPied = TACTILE && !bord && c.mode === 'pied';
-    $('simpleBarre').classList.toggle('pied', aPied);
+    const aPied = nageur||TACTILE && !bord && c.mode === 'pied';
+    $('simpleBarre').classList.toggle('pied', aPied&&!nageur);
     // Sur un voilier, haut et bas règlent la voile (boat.js) : BORDER (tendre l'écoute) et CHOQUER (la relâcher), pas
     // avancer ni freiner (remarque du propriétaire).
     const voile = boat.current?.type === 'voile';
     $('simpleBarre').classList.toggle('voile', voile);
     const txt = (id, t, aria) => { const b = $(id); if (b.lastElementChild.textContent !== t) { b.lastElementChild.textContent = t; b.setAttribute('aria-label', aria); } };
-    txt('sAvant', voile ? 'Border' : 'Avancer', voile ? 'Border la voile, la tendre (maintenir)' : 'Avancer (maintenir)');
+    txt('sAvant', voile ? 'Border' : nageur?'Nager':'Avancer', voile ? 'Border la voile, la tendre (maintenir)' : nageur?'Nager (maintenir)':'Avancer (maintenir)');
     txt('sFrein', voile ? 'Choquer' : aPied ? 'Reculer' : 'Freiner', voile ? 'Choquer la voile, la relâcher (maintenir)' : aPied ? 'Reculer (maintenir)' : 'Freiner (maintenir)');
     if (tourne) $('back').hidden = true;   // (pas d'invite « rejoindre le ponton » pendant la balade)
     const retour=tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';

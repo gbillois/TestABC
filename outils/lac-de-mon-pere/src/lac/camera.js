@@ -132,6 +132,7 @@ export function createViews(data) {
     {id: 'eau', label: 'Au milieu du lac', mode: 'eau', x: -180, z: 40, heading: 80, pitch: -3},
     {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
+    {id:'baignade',label:'Au bord de l’eau, sur le sable',mode:'pied',x:788.5,z:449,heading:268,pitch:-9,fov:57,ambiance:summer},
     // menu ALLER VERS : le Ludolac (depuis la dalle des bassins) et le petit pont de bois du chemin de la rive est, avant la plage
     {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 645, z: 534, heading: 295, pitch: -6, fov: 65},
     {id: 'jeux', label: "L'aire de jeux, au sud du lac", mode: 'pied', x: -334, z: 356, heading: 50, pitch: -8, fov: 62},
@@ -187,6 +188,7 @@ export function createControls(camera, dom, data, water, boat) {
 
   let passerelle=0;
   function go(view) {
+    if(s.mode==='nage'&&view.mode!=='nage')api.nage?.quitter(view.vessel||view.id);
     stop();
     passerelle=0;
     Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65, eyeEau: view.eye ?? 1.05});
@@ -202,7 +204,7 @@ export function createControls(camera, dom, data, water, boat) {
       if(sec)Object.assign(s,sec);
     }
     s.y = view.above != null ? data.heightAt(view.x, view.z) + view.above : view.y ?? 0;
-    camera.near=view.mode==='bateau'?.075:.21;
+    camera.near=view.mode==='bateau'||view.mode==='nage'?.075:.21;
     camera.fov = view.fov ?? 55;
     camera.updateProjectionMatrix();
   }
@@ -269,6 +271,11 @@ export function createControls(camera, dom, data, water, boat) {
       return;
     }
     boat.update(dt,null,camera.position);
+    if(s.mode==='nage'){
+      api.nage.actualiser(dt,fwd,turn+side,k('ShiftLeft')||k('ShiftRight')||touch.fast);
+      if(s.mode==='nage')return;
+      if(s.mode==='bateau'){boat.eye(camera,s,s.chase,0);return;}
+    }
     s.heading += turn * dt * 79;
     const fast = k('ShiftLeft') || k('ShiftRight') || touch.fast;
     // L'allure est une commande. Ni la diagonale, ni une correction
@@ -315,5 +322,6 @@ export function createControls(camera, dom, data, water, boat) {
     camera.rotation.x = s.pitch * Math.PI / 180;
     camera.rotation.z = s.mode === 'eau' ? s.roll : 0;
   }
-  return {go, update, avancer, state: s, touch, stop, keys};
+  const api={go, update, avancer, state: s, touch, stop, keys,get niveau(){return passerelle;}};
+  return api;
 }

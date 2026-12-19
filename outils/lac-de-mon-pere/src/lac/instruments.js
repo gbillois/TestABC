@@ -105,7 +105,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
     const sail=spec?.type==='voile';
     const near=proche();
     $('dock').hidden=!near;
-    $('back').hidden=!!spec||!!near||c.mode==='autour';   // (pas d'invite en balade : elle clignotait)
+    $('back').hidden=!!spec||!!near||c.mode==='autour'||c.mode==='nage';
     $('hud').hidden=!spec;
     $('scull').hidden=!sail;
     $('fast').hidden=!['pied','vol'].includes(c.mode);
@@ -148,6 +148,7 @@ export function navigationUI({views,controls,boat,weather,canvas,camera}){
   addEventListener('keydown',e=>{
     if($('chart').open||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.closest?.('input,select,textarea'))return;
     if(e.code==='KeyP'){home();return;}
+    if(!(e.code==='Space'&&e.target.closest?.('button'))&&controls.nage?.clavier?.(e.code))return;
     if(e.code==='KeyE'&&c.mode!=='vol'){
       if(boat.current){if(boat.home().distance<10)disembark();}
       else embark();

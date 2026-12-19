@@ -206,6 +206,14 @@ export function createFleet(data,water) {
     active.parked={x:s.x,z:s.z,heading:s.heading,reprise};
     moor();
   }
+  function rappeler(id){
+    const e=entries.find(e=>e.spec.id===id);
+    if(!e?.parked?.reprise?.nage)return;
+    e.parked=null;
+    e.boat.launch(e.loc.x,e.loc.z,e.heading);
+    e.boat.update(0);
+    e.lines.visible=true;
+  }
   function enter(id,x,z,heading) {
     moor();
     voyage++;
@@ -397,7 +405,7 @@ export function createFleet(data,water) {
     const bearing=(Math.atan2(v.x-s.x,s.z-v.z)/deg+360)%360;
     return {bearing,distance:distance(v,s),bearingOffset:wrap(bearing-s.heading)};
   }
-  const api={group,entries,update,eye,enter,moor,disembark,disembarkHere,boarding,home,
+  const api={group,entries,update,eye,enter,moor,disembark,disembarkHere,rappeler,boarding,home,
     get state(){return (active||base).boat.state;},
     set showCrew(value){showCrew=!!value;},get showCrew(){return showCrew;},
     get voyage(){return voyage;},

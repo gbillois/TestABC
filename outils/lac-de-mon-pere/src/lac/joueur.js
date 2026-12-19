@@ -8,7 +8,7 @@ import {appui} from './berge.js';
 
 // Vues où l'on voit le personnage (les autres sont des points de vue de photos, à hauteur d'œil).
 export const VUES_TIERS = new Set([
-  'bord', 'basevoile', 'barrage', 'plage', 'ludolac', 'coucher', 'ponton-plage',
+  'bord', 'basevoile', 'barrage', 'plage', 'baignade', 'ludolac', 'coucher', 'ponton-plage',
   'papa', 'depart', 'passerelle', 'rue', 'avenue', 'virage', 'entree', 'approche', 'parking', 'aire'
 ]);
 
@@ -16,11 +16,12 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   const c = controls.state;
   let H = null, tiers = false, vitesse = 0, px = null, pz = null, lacet = 0;
   const orbite = {d: 3.6, h: 1.05};
-  let bras=1;
+  let bras=1,tenue,maillot=false;
   creerHeros(nom, {base: './personnages/', mouvements: true}).then(h => {
     H = h;
     // Tenue d'aujourd'hui (demande du propriétaire : « plus moderne ») : veste polaire bleu marine, jean ; ses cheveux roux.
-    vestiaire(h).changer(tenueJoueur());
+    tenue=vestiaire(h);
+    tenue.changer(tenueJoueur());
     h.groupe.visible = false;
     h.groupe.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(h.groupe);
@@ -43,6 +44,20 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
   }
   // À appeler après controls.update : la caméra y est à hauteur d'œil, au point où se tient le personnage.
   function update(dt) {
+    const eau=c.mode==='nage',bain=eau||!!c.maillot;
+    if(H&&maillot!==bain){
+      maillot=bain;
+      const t=tenueJoueur();
+      if(bain){t.modele='bain';t.couleurs=['#184176','#13426e','#f3be45','#44a3a4','#edf1e9'];}
+      tenue.changer(t);
+      H.finirFondu();
+    }
+    if(eau&&H){
+      px=null;vitesse=0;tiers=true;
+      H.groupe.visible=true;
+      controls.nage.poser(H,dt);
+      return;
+    }
     const actif = !!H && tiers && c.mode === 'pied';
     if (H) H.groupe.visible = actif;
     if (!actif) { px = null; vitesse=0; return; }
@@ -92,6 +107,7 @@ export function createJoueur({scene, camera, controls, data, nom = 'aventurier'}
     get tiers() { return tiers; },
     set tiers(v) { tiers = !!v; },
     get pret() { return !!H; },
+    get maillot() { return maillot; },
     get heros() { return H; },
   };
 }

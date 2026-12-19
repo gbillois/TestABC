@@ -508,6 +508,20 @@ body:has(#ecranSimple:not([hidden])) #simpleSay { display: none !important; }
 }
 #simpleBarre.abord:not(.tour) #sNav { display: flex; }
 #simpleBarre #sNav[aria-pressed="true"] { background: #1d3a66; box-shadow: 0 0 0 4px #ffd84a inset; }
+#simpleBarre:not(.nage) #sPlonger, #simpleBarre.abord.nage #sNav, #simpleBarre.nage #sVue { display: none; }
+#simpleBarre.nage #sFrein { display: flex; }
+#sPlonger.surface svg { transform: rotate(180deg); }
+#sPlonger:disabled { filter: saturate(.24); opacity: .73; }
+/* Le bouton Voix ne doit pas recouvrir les commandes de nage ou de barre. */
+@media (min-height: 501px) and (max-width: 1280px) {
+  #simpleBarre.abord { left: calc(50% + 118px); max-width: calc(100vw - 254px); gap: 6px; }
+  #simpleBarre.abord .gros { padding: 8px; min-width: 0; min-height: 76px; font-size: clamp(12px,1.56vw,19px); }
+  #simpleBarre.abord .gros svg { width: 32px; height: 32px; }
+}
+@media (min-height: 501px) and (max-width: 824px) {
+  #simpleBarre.abord .gros { padding: 4px; min-height: 64px; }
+  body:has(#simpleBarre.abord) #sAction { left: calc(50% + 109px); font-size: 19px; min-height: 64px; }
+}
 #navInfos { margin-top: 10px; gap: 10px; text-align: left; }
 #navInfos[hidden] { display: none; }
 #navInfos > div { display: flex; flex-direction: column; }
@@ -565,7 +579,7 @@ button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     border-width: 3px; border-radius: 14px; }
   #simpleBarre .gros svg { width: 24px; height: 24px; }
   #simpleBarre.pied .gros { min-width: 78px !important; }
-  #simpleBarre.velo .gros { padding: 4px 5px !important; font-size: clamp(9px,1.47vw,13px) !important; }
+  #simpleBarre.velo .gros, #simpleBarre.nage .gros { padding: 4px 5px !important; font-size: clamp(9px,1.47vw,13px) !important; }
   #ventIndicateur { width: 112px; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); }
   #ventIndicateur .txt { margin-top: 4px; padding: 4px 6px; border-width: 2px; border-radius: 10px; font-size: 11px; }
   #ventIndicateur .txt b { font-size: 13px; }
