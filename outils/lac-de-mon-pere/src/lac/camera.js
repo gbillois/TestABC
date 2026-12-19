@@ -3,6 +3,7 @@ import * as T from 'three';
 import {deckAt,pier,berth,entrance,passagersPlage,bordTablier} from './dock.js';
 import {vessels} from './fleet.js';
 import {niveauPasserelle, retrouverBord} from './circulation-ludolac.js';
+import {devantParc} from './parc-ludolac.js';
 import {appui,auSec,bordProche} from './berge.js';
 
 // Point de vue de la photo de référence n° 1 (docs/REFERENCES.md). Champ vertical 34°, soit 25,8° en largeur.
@@ -133,8 +134,7 @@ export function createViews(data) {
     {id: 'ile', label: "Près de l'île aux hérons", mode: 'eau', x: ic[0] - 70, z: ic[1] + 60, heading: 50, pitch: -2},
     {id: 'plage', label: 'La plage', mode: 'pied', x: 790, z: 470, heading: 300, pitch: -3},
     {id:'baignade',label:'Au bord de l’eau, sur le sable',mode:'pied',x:788.5,z:449,heading:268,pitch:-9,fov:57,ambiance:summer},
-    // menu ALLER VERS : le Ludolac (depuis la dalle des bassins) et le petit pont de bois du chemin de la rive est, avant la plage
-    {id: 'ludolac', label: 'Le Ludolac', mode: 'pied', x: 645, z: 534, heading: 295, pitch: -6, fov: 65},
+    {id:'ludolac',label:'Le Ludolac',mode:'pied',...devantParc},
     {id: 'jeux', label: "L'aire de jeux, au sud du lac", mode: 'pied', x: -334, z: 356, heading: 50, pitch: -8, fov: 62},
     {id: 'pont', label: 'Le petit pont de bois, avant la plage', mode: 'pied', x: 773.6, z: 322.5, heading: 173, pitch: -6, fov: 62},
     {id:'nenuphars',label:'Les nénuphars du bras est',mode:'pied',x:775.8,z:341,heading:89,pitch:-8,fov:51},
@@ -191,6 +191,8 @@ export function createControls(camera, dom, data, water, boat) {
     if(s.mode==='nage'&&view.mode!=='nage')api.nage?.quitter(view.vessel||view.id);
     stop();
     passerelle=0;
+    s.maillot=!!view.maillot;
+    s.entreeLudolac=view.entreeLudolac;
     Object.assign(s, {mode: view.mode, x: view.x, z: view.z, heading: view.heading, pitch: view.pitch, speed: 0, eye: view.eye ?? 1.65, eyeEau: view.eye ?? 1.05});
     // En bateau, le cap de la vue est un décalage du regard par rapport à l'axe du bateau.
     if (view.mode === 'bateau') {

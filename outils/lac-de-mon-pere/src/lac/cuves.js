@@ -16,6 +16,8 @@ const niveaux={
   S:()=>.98,
 };
 
+export const profondeurBassin=(nom,x,z)=>niveaux[nom]([x,z]);
+
 // Chaque triangle de l'eau a son homologue au fond. Le fond est raccordé
 // à la margelle par une bande de carreaux sur le même contour.
 export function cuves(bassins){

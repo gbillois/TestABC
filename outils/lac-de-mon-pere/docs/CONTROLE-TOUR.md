@@ -122,3 +122,13 @@ Dans « Aller à », choisir la plage. En s'approchant de l'eau sur le sable, «
 Avec chacun des deux pédalos, s'éloigner du quai jusqu'à avoir de l'eau libre et assez profonde à l'arrière. « Sauter du pédalo » laisse le bateau sur place. Pour remonter, revenir à la surface au milieu de la poupe. La direction du regard est libre.
 
 L'essai `node tools/controle-nage.cjs` et sa variante `--leger` vérifient les trajets, la profondeur, les changements de tenue, les commandes tactiles et clavier ainsi que le retour par l'arrière sur huit caps par embarcation.
+
+## Le Ludolac
+
+« Aller à » dépose le promeneur face au panneau, sur le tour du lac. « Entrer dans le Ludolac » mène directement sur la dalle en maillot. Le bouton est disponible à moins de 5,40 m de la clôture ou du bâtiment principal, quelle que soit la direction du regard. À l'intérieur, longer la grille ou revenir près du pavillon ou de son annexe pour ressortir habillé au point de départ.
+
+La limite sud-est suit la [clôture cartographiée par les contributeurs d’OpenStreetMap](https://www.openstreetmap.org/way/791456249) (ODbL). Le raccord côté chemin, la hauteur du grillage et les deux portails de service sont estimés d'après la BD ORTHO de l'IGN et les photos du parc. Il ne s'agit pas d'une limite cadastrale. Les quatre bassins, les jeux, leurs points d'implantation et les passerelles proviennent de la maquette fournie. Le modelé des petites sculptures reprend la description du guide.
+
+On accède au grand bain par les quatre échelles. Les commandes de la nage et de la plongée sont celles de la plage. L'accès au bassin ludique et à la pataugeoire se fait par les margelles libres. Le personnage reste debout dans les 39 cm de la pataugeoire. En cours de baignade, « Rentrer » ramène sur la dalle en maillot.
+
+`node tools/controle-ludolac.cjs` et sa variante `--leger` testent la séparation des allées, les collisions sur les deux faces de l'enceinte, les entrées, les tenues, les échelles, la profondeur et le retour. Les passerelles et la terrasse font également partie du parcours de `controle-tour.cjs`.

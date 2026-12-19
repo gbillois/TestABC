@@ -1,0 +1,125 @@
+// LAC_URL=http://127.0.0.1:8765/lac-de-mon-pere/ node tools/controle-ludolac.cjs [--leger]
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+
+(async()=>{
+  const args=['--enable-gpu','--ignore-gpu-blocklist'];
+  if(process.platform==='darwin')args.push('--use-angle=metal');
+  const navigateur=await chromium.launch({args});
+  try {
+    const p=await navigateur.newPage({viewport:{width:1366,height:768}});
+    const url=new URL(process.env.LAC_URL || 'http://127.0.0.1:8765/lac-de-mon-pere/');
+    url.search=(process.argv.includes('--leger')?'low&qualite=0':'high&qualite=4')+'&view=depart&date=2025-06-21&h=12.5&sky=beau&wind=1';
+    const erreurs=[];
+    p.on('pageerror',e=>erreurs.push(e.message));
+    p.on('console',m=>{if(m.type()==='error')erreurs.push(m.text().slice(-800));});
+    await p.goto(url.href);
+    await p.waitForFunction(()=>window.lac?.ready&&lac.joueur.pret&&lac.promeneurs,null,{timeout:180000});
+    const {limite,accesParc}=await import('../src/lac/parc-ludolac.js');
+    const {distanceContour}=await import('../src/lac/contour.js');
+    const {TOUR,largeur}=await import('../src/lac/chemin.js');
+    const {nage,echelles}=await import('../src/lac/circulation-ludolac.js');
+    let marge=1e5;
+    for(let i=0;i<largeur.length;i++){
+      const j=(i+1)%largeur.length;
+      const lire=(q,r,t)=>q+(r-q)*t;
+      if(TOUR[2*i]<445||TOUR[2*i]>745)continue;
+      for(let t=0;t<1;t+=.05){
+        const x=lire(TOUR[2*i],TOUR[2*j],t),z=lire(TOUR[2*i+1],TOUR[2*j+1],t);
+        marge=Math.min(marge,distanceContour(x,z,limite)-lire(largeur[i],largeur[j],t)*.5);
+      }
+    }
+    assert.ok(marge>1.92,'Grille trop proche du circuit '+marge);
+    const laterales=[
+      [1.05,[[486,485],[480.5,488.8],[476.4,490.6],[472,498],[463.9,506]]],
+      [1.55,[[705.6,490.6],[703.5,495.1],[701.5,499.3],[701.3,502.2],[702,508.8],[704.3,518.8],[706.8,528.8]]]
+    ];
+    for(const [r,l] of laterales)for(let i=1;i<l.length;i++)for(let t=0;t<1;t+=.02){
+      const [x,z]=l[i].map((v,j)=>t*v+(1-t)*l[i-1][j]);
+      assert.ok(distanceContour(x,z,limite)>r+.51,'Clôture dans une allée '+[x,z]);
+    }
+    const essais=[];
+    for(let i=1;i<limite.length-2;i++){
+      const [x,z]=limite[i-1],u=limite[i][0]-x,v=limite[i][1]-z,d=Math.hypot(u,v);
+      for(let k=.5;k<d;k+=1.2)for(const s of [-1,1]){
+        const a=x+k*u/d,b=z+k*v/d,nx=-s*v/d,nz=s*u/d;
+        const X=a-nx*.66,Z=b-nz*.66;
+        if(Math.abs(distanceContour(X,Z,limite))<.55)continue;
+        essais.push({x:X,z:Z,nx,nz,action:accesParc(X,Z)?.type});
+      }
+    }
+    const bilan=await p.evaluate(essais=>{
+      const {controls:a,data:d}=lac;
+      const c=a.state;
+      let min=10,n=0;
+      for(const {x,z,nx,nz,action} of essais){
+        if(d.inBuilding(x,z))continue;
+        a.go({mode:'pied',x,z,heading:0,pitch:-5});
+        if(a.nage.proposer()?.type!==action)throw Error('Invite du mauvais côté '+[x,z]);
+        a.avancer(1.61*nx,1.61*nz);
+        const ecart=.66-(c.x-x)*nx-(c.z-z)*nz;
+        if(ecart<.15)throw Error('Franchissement '+[x,z,nx,nz,ecart,c.obstacle]);
+        min=Math.min(min,ecart);n++;
+      }
+      return {min,n};
+    },essais);
+    console.log({marge,bilan});
+    assert.ok(bilan.n>800);
+
+    const simuler=async(t,v=0)=>p.evaluate(async([t,v])=>{
+      const {controls:a,joueur:j}=lac;
+      a.touch.forward=v;
+      for(let f=0;f<t*30;f++){a.update(1/30);j.update(1/30);}
+      a.touch.forward=0;
+      for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
+    },[t,v]);
+    const pos=async()=>p.evaluate(()=>{
+      const {controls:a,joueur:j,camera:q}=lac,c=a.state,n=a.nage.etat;
+      return {x:c.x,z:c.z,mode:c.mode,y:q.position.y,maillot:j.maillot,
+        bassin:n?.bassin,immersion:n?.immersion,action:sAction.hidden?'':sAction.textContent,
+        trajet:n?.trajet?.type,pose:n?.modele};
+    });
+    const placer=async(x,z,heading=0)=>{
+      await p.evaluate(([x,z,heading])=>lac.controls.go({x,z,mode:'pied',heading,pitch:-5,
+        maillot:true,entreeLudolac:lac.controls.state.entreeLudolac}),[x,z,heading]);
+      await simuler(.1);
+    };
+    const aller=async id=>{await p.evaluate(id=>{view.value=id;view.dispatchEvent(new Event('change'));},id);await simuler(.1);};
+    const bouton=async(id,t=.12)=>{await p.locator('#'+id).click({timeout:5000});await simuler(t);return await pos();};
+    await aller('ludolac');
+    const d=await pos();
+    assert.equal(d.action,'Entrer dans le Ludolac');
+    assert.equal(d.maillot,false);
+    const pied=await bouton('sAction');
+    assert.ok(pied.maillot&&pied.mode==='pied'&&pied.action==='');
+    for(const [x,z] of [[627,474],[598,554],[651,535]]){
+      await placer(x,z,231);
+      assert.equal((await pos()).action,'Sortir du Ludolac');
+      const q=await bouton('sAction');
+      assert.ok(!q.maillot&&Math.hypot(q.x-d.x,q.z-d.z)<.02);
+      await p.keyboard.press('e');await simuler(.14);
+      assert.equal((await pos()).maillot,true);
+    }
+    const positions=echelles.map(([u,v])=>[...nage(u,v===0?-1.7:16.5),'N',u>=40]);
+    positions.push([626,547,'P'],[589.81,529,'R']);
+    for(const [x,z,nom,profond] of positions){
+      await placer(x,z,260);
+      const invite=await pos();
+      assert.equal(invite.action,nom==='P'?'Entrer dans l’eau':'Nager',JSON.stringify(invite));
+      const q=await bouton('sAction',2.4);
+      assert.ok(q.maillot&&q.bassin===nom&&q.pose===(nom==='P'?'pas':'brasse'),JSON.stringify(q));
+      if(profond){
+        const profond=await bouton('sPlonger',2.5);
+        assert.ok(profond.immersion>.98&&profond.y<1.46,JSON.stringify(profond));
+        await p.keyboard.press('Space');await simuler(2.4);
+      }
+      assert.equal((await pos()).action,'Sortir du bassin');
+      const sortie=await bouton('sAction',2.56);
+      assert.ok(sortie.maillot&&sortie.mode==='pied',JSON.stringify(sortie));
+    }
+    console.log('Six accès aux bassins et deux plongées');
+    await aller('basevoile');
+    assert.equal((await pos()).maillot,false);
+    assert.deepEqual(erreurs,[],erreurs.join('\n'));
+  }finally{await navigateur.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -1,10 +1,11 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {sculptures} from './sculptures-ludolac.js';
 
 // Remplace les cylindres opaques des deux champignons d'eau et les
 // disques des jets. Les hauteurs des retombées suivent les chapeaux du
 // GLB. Les bulles et les gerbes suivent le même horaire que les bassins.
-export function jeuxEau(parent,sol) {
+export function jeuxEau(parent,sol,low) {
   const g=new T.Group();
   g.position.y=sol;
   g.name='jeux-eau';
@@ -25,10 +26,25 @@ export function jeuxEau(parent,sol) {
     const o=new T.Mesh(geo,mat);
     o.name=nom;g.add(o);
   };
-  const rideaux=[], bouillons=[];
+  const rideaux=[], bouillons=[], jets=[];
   function remous(x,z,r){
     bouillons.push(new T.PlaneGeometry(2*r,2*r).rotateX(-Math.PI/2).translate(x,-.063,z));
   }
+  const base=new T.Group();
+  base.position.y=sol;
+  parent.add(base);
+  sculptures(base,low,([x,y,z],[a,b,c],h,r)=>{
+    const arc=new T.QuadraticBezierCurve3(new T.Vector3(x,y,z),
+      new T.Vector3((x+a)/2,2*h+(y+b)/2,(z+c)/2),new T.Vector3(a,b,c));
+    jets.push(new T.TubeGeometry(arc,low?12:22,r,low?4:6,false));
+    remous(a,c,.313);
+  });
+  ajouter('jets-ludolac',mergeGeometries(jets),`
+    float u=uvEau.x;
+    float v=23.*u-6.7*seconde;
+    float fibres=sin(5.*v+3.1*uvEau.y)+sin(1.42*v-4.8*uvEau.y);
+    diffuseColor.a*=.62-.21*u+fibres*.236;
+  `);
   for(const [x,z,h] of [[626.35,557.9,2.1],[597.8,523.2,2.47]]){
     const rideau=new T.CylinderGeometry(1.263,1.56,h+.092,96,10,true);
     const {position:p,uv}=rideau.attributes;

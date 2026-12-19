@@ -125,7 +125,7 @@ export function createLudolacModele(sol,contacts) {
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
       if (!o.isMesh || ecarte.test(o.name) || /^N_(plots|lignes)_/.test(o.name) ||
-          o.name==='Jeux_eau2' || o.name==='R_jets_clair') return;
+          /^(Jeux_(eau2|soleil|rouge|bleu)|R_jets_clair|S_seuil_rouge)$/.test(o.name)) return;
       const nom = o.material?.name || 'clair';
       // Les quatre volumes sont reconstruits à partir des contours, avec leur fond.
       if(/^eau/.test(nom))return;
@@ -135,6 +135,13 @@ export function createLudolacModele(sol,contacts) {
           side: T.DoubleSide}));
       }
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      // Continuer les deux colonnes des champignons jusqu'au radier.
+      if(o.name==='Jeux_clair'||o.name==='Jeux_rose'){
+        const p=geo.attributes.position;
+        for(let i=0;i<p.count;i++){
+          if(p.getY(i)<-.083)p.setY(i,p.getX(i)<31?-.874:-.47);
+        }
+      }
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if(nom==='vitre'||nom==='verre')baiePublique(geo);

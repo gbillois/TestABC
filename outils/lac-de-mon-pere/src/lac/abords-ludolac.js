@@ -104,10 +104,11 @@ export function plagesBassins(parent,sol,dalle,contour,low,assises) {
     for(const a of [u-.264,u+.264]){
       tube([point(a,.002,v+s*.574),point(a,.52,v+s*.556),point(a,.713,v+s*.46),
         point(a,.785,v+s*.286),point(a,.731,v+s*.079),point(a,.55,v-s*.095),
-        point(a,.273,v-s*.135),point(a,-.087,v-s*.137)],.022);
+        point(a,.273,v-s*.135),point(a,-.73,v-s*.137),point(a,-.784,v)],.022);
       bloc(inox,a,.019,v+s*.572,.104,.038,.102,.016);
     }
     bloc(blanc,u,.07,v-s*.14,.55,.037,.122,.009);
+    for(let i=1;i<=3;i++)bloc(inox,u,.07-i*.269,v-s*.14,.55,.034,.112,.006);
   }
   // Caniveau affleurant sur les deux longueurs. Des sections d'un
   // mètre scandent la grille. Les fentes sont filtrées à distance.

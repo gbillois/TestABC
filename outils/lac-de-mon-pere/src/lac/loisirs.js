@@ -16,6 +16,8 @@ import {createCalcaire} from './calcaire.js';
 import {plagesBassins} from './abords-ludolac.js';
 import {amenagerBassins,retraitEau} from './cuves.js';
 import {jeuxEau} from './jeux-eau.js';
+import {entourerParc,entreeParc} from './parc-ludolac.js';
+import {libreBassin} from './baignade-ludolac.js';
 import {DALLE, BASSINS, geometrieDalle, createLudolacModele} from './ludolac-modele.js';
 import {creerHeros} from './voyageurs/heros.js';
 import {habiller} from './equipage.js';
@@ -46,9 +48,9 @@ export function createLoisirs(data, {low, water} = {}) {
   const remous=amenagerBassins(group,ludoSol,BASSINS);
   {
     plagesBassins(group,ludoSol,geometrieDalle(),DALLE,low,data.ombrePied);
-    anim.push(jeuxEau(group,ludoSol));
+    anim.push(jeuxEau(group,ludoSol,low));
     const modele = createLudolacModele(ludoSol,data.contacts);
-    group.add(modele);
+    group.add(modele,entourerParc(data,low));
   }
 
   // ---------------------------------------------------------------- plage : zone de baignade, parasols, serviettes
@@ -157,7 +159,8 @@ export function createLoisirs(data, {low, water} = {}) {
         const x=cx+(rnd()-.5)*2*rr, z=cz+(rnd()-.5)*2*rr;
         if(!ok(x,z)||Math.hypot(x-rosalie.x,z-rosalie.z)<3.05||
            places.some(p=>Math.hypot(p.x-x,p.z-z)<(p.couche?3.04:2.33)))continue;
-        if(piscine&&(obstaclePiscine(x,z,1.26)||sousPasserelle(x,z,1.29)))continue;
+        if(piscine&&(obstaclePiscine(x,z,1.26)||sousPasserelle(x,z,1.29)||
+          Math.hypot(x-entreeParc.x,z-entreeParc.z)<2.13))continue;
         const kind=kinds[m%kinds.length];
         const eau=kind==='nage'||kind==='bassin';
         const couche=kind==='allonge'||kind==='assis';
@@ -182,7 +185,7 @@ export function createLoisirs(data, {low, water} = {}) {
           const v=(z-487.991)*Math.cos(capBassin)-(x-599.546)*Math.sin(capBassin);
           return Math.abs(v%3-1.5)<.59;
         }
-        return Math.hypot(x-597.8,z-523.2)>2.35;
+        return Math.hypot(x-597.8,z-523.2)>2.35&&libreBassin('R',x,z);
       },low?3:8,['bassin'],true);
     }
     const [lx,lz]=centre(OSM.bassin2);

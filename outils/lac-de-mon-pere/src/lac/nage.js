@@ -7,6 +7,9 @@ import {rivePlage} from './sols-plage.js';
 import {brasse} from './voyageurs/brasse.js';
 import {fwdOf,deg} from './props/outils.js';
 import {milieuSubaquatique} from './immersion.js';
+import {accesParc,entreeParc,devantParc} from './parc-ludolac.js';
+import {profondeurBassin,retraitEau} from './cuves.js';
+import {libreBassin,bordBassin,passageBassin} from './baignade-ludolac.js';
 
 const {clamp,smoothstep:lisse,lerp}=T.MathUtils;
 const {sin,cos,hypot,PI}=Math;
@@ -37,6 +40,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   let bain=null,dernier=null;
   const sol=(x,z)=>data.solPieton(x,z);
   function obstacle(x,z){
+    if(bain?.bassin)return loisirs.occupe(x,z,true,bain.immersion);
     if(loisirs.occupe(x,z,false,bain?.immersion)||deckAt(x,z,.37)!=null||data.pontAt?.(x,z)!=null)return true;
     for(const e of boat.entries){
       if(e.spec===boat.current||e.shore&&!e.parked)continue;
@@ -106,22 +110,30 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     if(c.mode==='nage'){
       if(!bain||bain.trajet)return;
       if(retour())return {type:'retour',texte:'Remonter à bord'};
+      if(bain.bassin)return bain.immersion<.08&&!bain.plonger&&
+        passageBassin(c.x,c.z,bain.bassin,data,loisirs);
       if(bain.immersion<.08&&!bain.plonger&&!bain.bateau)return pied();
     }else if(c.mode==='bateau')return saut();
-    else if(c.mode==='pied'&&!controls.niveau)return sable();
+    else if(c.mode==='pied'&&!controls.niveau){
+      if(c.maillot){
+        const p=passageBassin(c.x,c.z,null,data,loisirs);
+        if(p)return p;
+      }
+      return accesParc(c.x,c.z)||sable();
+    }
   }
 
   // Le sondage jusqu’au fond et aux obstacles n'est utile qu'à
   // proximité. Refaire systématiquement la mesure au clic (agir).
   let dernierEtat=null;
   function invite(){
-    if(c.mode!=='pied'||c.x<694||c.x>798||c.z<411||c.z>515){
+    if(c.mode!=='pied'||!c.maillot&&(c.x<694||c.x>798||c.z<411||c.z>515)){
       dernierEtat=null;
       return proposer();
     }
     const t=performance.now(),p=dernierEtat;
-    if(p&&t-p.t<199&&hypot(c.x-p.x,c.z-p.z)<.193)return p.invite;
-    dernierEtat={t,x:c.x,z:c.z,invite:proposer()};
+    if(p&&p.niveau===controls.niveau&&t-p.t<199&&hypot(c.x-p.x,c.z-p.z)<.193)return p.invite;
+    dernierEtat={t,x:c.x,z:c.z,niveau:controls.niveau,invite:proposer()};
     return dernierEtat.invite;
   }
   function rejoindre(p,type,duree){
@@ -133,20 +145,27 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     const bateau=p.type==='saut'?p:null;
     const depart=bateau?avancer(p.centre,p.fx,p.fz,-.95):{x:c.x,z:c.z};
     const h=bateau?p.heading+180:vers(p.x-c.x,p.z-c.z);
-    const origine={mode:'pied',x:c.x,z:c.z,heading:c.heading,pitch:-7,fov:60};
+    const origine={mode:'pied',x:c.x,z:c.z,heading:c.heading,pitch:-7,fov:60,
+      maillot:c.maillot,entreeLudolac:c.entreeLudolac};
     if(bateau)boat.disembarkHere({...p,nage:true});
     controls.go({mode:'nage',...depart,heading:h,pitch:-8,fov:59});
-    bain={origine,bateau,phase:0,temps:0,immersion:0,plonger:false,effort:0,pente:0,
-      y:0,profondeur:0,projection:0,modele:'',visible:true,entree:0,verticale:0};
+    bain={origine,bateau,bassin:p.bassin,phase:0,temps:0,immersion:0,plonger:false,effort:0,pente:0,
+      y:p.bassin?data.ludoSol-retraitEau:0,profondeur:0,projection:0,modele:'',visible:true,entree:0,verticale:0};
     rejoindre(p,p.type,bateau?1.12:null);
   }
   function agir(type){
     const p=proposer();
     if(!p||p.type!==type)return false;
-    if(type==='retour'){
+    dernierEtat=null;
+    if(type==='entrer'){
+      const entreeLudolac={x:c.x,z:c.z,heading:(c.heading+180)%360,pitch:-6,fov:61};
+      controls.go({mode:'pied',...entreeParc,maillot:true,entreeLudolac});
+    }else if(type==='sortir'){
+      controls.go({mode:'pied',...(c.entreeLudolac||devantParc)});
+    }else if(type==='retour'){
       const {centre,fx,fz}=bain.bateau;
       rejoindre(avancer(centre,fx,fz,-1.03),type,1.31);
-    }else if(type==='sortie')rejoindre(p,type);
+    }else if(type==='sortie'||type==='margelle')rejoindre(p,type);
     else commencer(p);
     return true;
   }
@@ -196,7 +215,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       controls.go({mode:'bateau',id:n.bateau.id,pitch:-6,fov:59});
       return;
     }
-    if(r.type==='sortie'){
+    if(r.type==='sortie'||r.type==='margelle'){
       controls.go({...n.origine,x:c.x,z:c.z,heading:c.heading});
       return;
     }
@@ -214,8 +233,8 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
       // position précédente. Toujours permettre de se dégager.
       if(!obstacle(c.x,c.z)){c.speed=0;return;}
     }
-    if(sol(x,z)>-.69){
-      const a=pied();
+    if(n.bassin?!libreBassin(n.bassin,x,z):sol(x,z)>-.69){
+      const a=n.bassin?null:pied();
       if(a&&!n.bateau&&!n.plonger&&n.immersion<.08)rejoindre(a,'sortie');
       c.speed=0;return;
     }
@@ -228,7 +247,7 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     n.temps+=dt;
     if(n.trajet)trajet(n,dt);else deplacer(n,dt,fwd,lateral,rapide);
     if(bain!==n)return;
-    n.profondeur=-sol(c.x,c.z);
+    n.profondeur=n.bassin?profondeurBassin(n.bassin,c.x,c.z):-sol(c.x,c.z);
     if(n.profondeur<1.01)n.plonger=false;
     const avant=n.immersion;
     const maximum=Math.max(0,n.profondeur-.759);
@@ -237,17 +256,20 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     const effort=lisse(Math.abs(c.speed),.05,1.21);
     n.effort=amortir(n.effort,effort,dt,4.5);
     n.phase+=dt*(.436+.232*n.effort+.237*Math.max(0,c.speed-1.28));
-    const eau=clamp(water.heightAt(c.x,c.z),-.124,.124);
-    n.y=amortir(n.y,eau,dt,7.44);
+    if(!n.bassin)n.y=amortir(n.y,clamp(water.heightAt(c.x,c.z),-.124,.124),dt,7.44);
     n.mouillage=n.y-n.immersion;
     c.y=n.mouillage;
     const depart=n.trajet;
-    const pied=depart&&['sable','sortie'].includes(depart.type)&&n.profondeur<.83;
+    // Pour descendre une échelle, garder les pieds sur le carrelage
+    // jusqu'à la margelle. Dans 39 cm d'eau, rester debout sur le fond.
+    const transition=n.bassin&&depart?lisse(-bordBassin(n.bassin,c.x,c.z),-.087,.85):1;
+    const pied=n.bassin?n.bassin==='P'||transition<.71:
+      depart&&['sable','sortie'].includes(depart.type)&&n.profondeur<.83;
     const bond=depart&&(depart.type==='saut'||depart.type==='retour');
     n.modele=pied?'pas':bond?'saut':'brasse';
-    n.hanche=pied?-n.profondeur:n.mouillage;
+    n.hanche=pied?(n.bassin?lerp(data.ludoSol,n.y-Math.min(.871,n.profondeur),transition):-n.profondeur):n.mouillage;
     const sub=lisse(n.immersion,.045,.36);
-    const corps=pied?Math.max(.0,1.41-n.profondeur)*(1-lisse(n.profondeur,.41,.83)):
+    const corps=pied&&n.bassin?1.341+n.hanche-n.y:pied?Math.max(.0,1.41-n.profondeur)*(1-lisse(n.profondeur,.41,.83)):
       bond?1.31*(1-lisse(n.projection,.24,.8)):0;
     const h=c.heading*deg,dx=sin(h),dz=-cos(h);
     const pitch=clamp(c.pitch*deg,-.66,.47);
@@ -264,12 +286,12 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
     let x=c.x-dx*d-dz*cote,z=c.z-dz*d+dx*cote;
     let y=n.mouillage+lerp(1.318+corps,.084,sub)-sin(pitch)*lerp(3.36,.63,sub);
     if(sub>.97){
-      for(let i=0;i<8&&sol(x,z)>-.47;i++){
+      for(let i=0;i<9&&(n.bassin?bordBassin(n.bassin,x,z)>-.26:sol(x,z)>-.47);i++){
         x=lerp(x,c.x,.202);z=lerp(z,c.z,.202);
       }
-      y=Math.min(y,-.145);
+      y=Math.min(y,n.y-.145);
     }
-    y=Math.max(y,sol(x,z)+.245);
+    y=Math.max(y,n.bassin?n.y-profondeurBassin(n.bassin,x,z)+.245:sol(x,z)+.245);
     camera.position.set(x,y,z);
     camera.lookAt(c.x+dx*.59,c.y+corps+lerp(.08,-.11,sub)+sin(pitch)*1.79,c.z+dz*.59);
   }
@@ -305,6 +327,10 @@ export function creerNage({controls,boat,data,water,scene,camera,low,terrain,loi
   function remous(){
     const n=bain;
     if(!n||n.profondeur<.12||n.immersion>.39)return;
+    if(n.bassin){
+      loisirs.remous.signaler(c.x,c.z,PI-c.heading*deg,n.effort,n.phase*2*PI,.31);
+      return;
+    }
     water.wake(c.x,c.z,c.heading*deg-PI/2,.67,.028+.127*n.effort,n.phase*2*PI);
   }
   return {proposer,invite,agir,peutPlonger,plonger,actualiser,poser,rentrer,quitter,remous,
