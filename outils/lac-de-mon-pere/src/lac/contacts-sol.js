@@ -2,6 +2,7 @@
 // Un seul tampon dynamique pour la promenade. Les empreintes suivent
 // chaussure, coussinet ou pneu, avec une pénombre qui s'élargit au lever.
 import * as T from 'three';
+import {creuxPataugeoire} from './baignade-ludolac.js';
 import {appui} from './berge.js';
 
 export function creerContactsSol(data, groupe, capacite, solTour) {
@@ -44,7 +45,7 @@ export function creerContactsSol(data, groupe, capacite, solTour) {
   mesh.frustumCulled=false;
   mesh.visible=false;
   groupe.add(mesh);
-  const marcheLibre=(x,z)=>appui(data,x,z);
+  const marcheLibre=(x,z)=>appui(data,x,z)-creuxPataugeoire(x,z);
   let n,x,y,z,k,a,c,gx,gz,force,sol;
   // Ajuster le plan à la pente locale sans prolonger une marche ou
   // le bord d'un ponton. Les petits appuis ont ensuite leur propre cote.

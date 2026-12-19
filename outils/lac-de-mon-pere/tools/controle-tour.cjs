@@ -156,7 +156,7 @@ async function modele() {
       }
     }
     assert.ok(fond<-.5);
-    return {centre,poly};
+    return {centre,poly,pataugeoire:poly===BASSINS.P};
   });
   const modele = quartiers({heightAt:()=>1,meta:{waterLevel:215.7}},(x,z,c)=>c.set(0x93746b));
   const donnees = JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../../lac-de-mon-pere/data/buildings.json')));
@@ -346,7 +346,8 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin,ba
     [607.54,569.8],[606.88,569.1],[606.76,567.89],[607,567.5],[612.95,564.7]],passerelles[2].axe.slice(5));
   pas('terrasse',snack);
   pas('terrasseRetour',snack.slice().reverse());
-  for (const {centre,poly} of testsEau) {
+  for (const {centre,poly,pataugeoire} of testsEau) {
+    // Au centre de P se trouve le socle du champignon, pas le fond libre.
     placer(...centre);
     verifier(!d.dansBassin(s.x,s.z,.19) && d.surDalle(s.x,s.z),'Reprise dans le bassin',s.x,s.z);
     verifier(Math.abs(camera.position.y-1.65-d.ludoSol)<.025,'Altitude erronée sur la margelle',s.x,s.z);
@@ -364,7 +365,11 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin,ba
         a.keys.add('ShiftLeft');
         for(let k=0;k<4;k++) {
           a.update(.1);
-          verifier(!d.dansBassin(s.x,s.z,.19)||camera.position.y>d.ludoSol+1.86,'Chute dans un bassin',s.x,s.z);
+          if(pataugeoire){
+            const pied=camera.position.y-1.65;
+            verifier(s.mode==='pied'&&pied>=d.ludoSol-.47&&pied<=d.ludoSol+.025,
+              'Appui dans la pataugeoire',s.x,s.z);
+          }else verifier(!d.dansBassin(s.x,s.z,.19)||camera.position.y>d.ludoSol+1.86,'Chute dans un bassin',s.x,s.z);
         }
         a.stop(); essais++;
       }

@@ -101,13 +101,36 @@ const {chromium}=require('playwright');
       assert.equal((await pos()).maillot,true);
     }
     const positions=echelles.map(([u,v])=>[...nage(u,v===0?-1.7:16.5),'N',u>=40]);
-    positions.push([626,547,'P'],[589.81,529,'R']);
+    // Grand bain aussi hors des échelles. Au bassin peu profond
+    // marcher sans bouton et remonter en passant la margelle.
+    positions.push([...nage(22,-1.7),'N'],[589.81,529,'R']);
+    await placer(626,547,180);
+    const rive=await pos();
+    assert.equal(rive.action,'');
+    const immersion=await p.evaluate(()=>{
+      const {controls:a,data:d,camera:c}=lac,s=a.state;
+      const chemin=[];
+      for(const dir of [1,-1])for(let i=0;i<32;i++){
+        a.avancer(0,dir*.1);a.update(0);
+        chemin.push({x:s.x,z:s.z,y:c.position.y-s.eye-d.ludoSol,mode:s.mode});
+      }
+      return chemin;
+    });
+    const fond=immersion[31],retourP=immersion.at(-1);
+    assert.ok(immersion.every(p=>p.mode==='pied'&&p.y>-.47&&p.y<.03));
+    assert.ok(Math.abs(fond.y+.46)<.012&&fond.z>550,JSON.stringify(fond));
+    assert.ok(Math.abs(retourP.y)<.024&&retourP.z<547.12,JSON.stringify(retourP));
+    await placer(626,550.1,180);
+    assert.ok(Math.abs((await pos()).z-550.1)<.05,'Reprise à pied dans la pataugeoire');
+    await placer(626.35,557.9);
+    const recale=await pos();
+    assert.ok(Math.hypot(recale.x-626.35,recale.z-557.9)>7,'Reprise dans le champignon');
     for(const [x,z,nom,profond] of positions){
       await placer(x,z,260);
       const invite=await pos();
-      assert.equal(invite.action,nom==='P'?'Entrer dans l’eau':'Nager',JSON.stringify(invite));
+      assert.equal(invite.action,'Nager',JSON.stringify(invite));
       const q=await bouton('sAction',2.4);
-      assert.ok(q.maillot&&q.bassin===nom&&q.pose===(nom==='P'?'pas':'brasse'),JSON.stringify(q));
+      assert.ok(q.maillot&&q.bassin===nom&&q.pose==='brasse',JSON.stringify(q));
       if(profond){
         const profond=await bouton('sPlonger',2.5);
         assert.ok(profond.immersion>.98&&profond.y<1.46,JSON.stringify(profond));

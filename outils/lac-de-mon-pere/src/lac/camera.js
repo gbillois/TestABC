@@ -298,7 +298,12 @@ export function createControls(camera, dom, data, water, boat) {
     const vz=(dz*s.speed + dx*lateral)*dt;
     // ni dans l'eau, ni dans un bâtiment (sol.js : emprises BD TOPO, 30 cm de marge)
     if (s.mode!=='pied') passerelle=0;
-    else if (!passerelle && data.dansBassin(s.x,s.z,.2) && !dansPataugeoire(s.x,s.z,.2)) Object.assign(s,retrouverBord(data,s.x,s.z));
+    else if(!passerelle&&data.dansBassin(s.x,s.z,.2)){
+      // Une reprise dans l'eau peu profonde est licite sauf si elle
+      // coince les pieds dans le socle du champignon ou d'un jeu.
+      if(!dansPataugeoire(s.x,s.z,.2)||jeuPataugeoire(s.x,s.z))
+        Object.assign(s,retrouverBord(data,s.x,s.z));
+    }
     if(s.mode==='pied')avancer(vx,vz);
     else if(s.mode==='eau'&&!isWater(s.x+vx,s.z+vz))s.speed=0;
     else {s.x+=vx;s.z+=vz;}
