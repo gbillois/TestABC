@@ -1,0 +1,23 @@
+# Relais multijoueur du lac de mon père : « Visiter avec ses amis » (Cloudflare Worker + Durable Object).
+name = "lac-relais"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+# Seuls ces sites peuvent se connecter au relais (séparés par des virgules).
+# En local : npx wrangler dev --port 8787 --var ORIGINES:http://127.0.0.1:8765
+[vars]
+ORIGINES = "https://gbillois.github.io,https://lac.billois.net"
+
+[[durable_objects.bindings]]
+name = "SALLES"
+class_name = "Salle"
+
+# Classe SQLite : disponible avec l'offre gratuite. Le relais n'y écrit rien.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Salle"]
+
+# Pas de journaux : on ne garde aucune trace des connexions.
+[observability]
+enabled = false
