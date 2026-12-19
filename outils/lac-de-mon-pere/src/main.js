@@ -487,7 +487,7 @@ async function start() {
     perf.t('terrain', () => terrain.lod(camera));
     haltes(camera,terrain.shared.soilMap.value);
     durgeon.update(camera);
-    perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
+    perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state, joueur.heros));
     perf.t('weather', () => weather.update(dt, time, camera));
     setSaison(weather.state.month,weather.state.day,weather.state.partSaison);
     weather.env.heures=weather.state.hours;

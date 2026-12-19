@@ -22,6 +22,7 @@
 //    d'alloué à chaque image dans ce module.
 import {ajuster,pedaler,poseCycliste} from './voyageurs/pedalage.js';
 import {chenil, marcherChien, nombreRobes} from './fauna/chien.js';
+import {creerContactsSol} from './contacts-sol.js';
 import {appui} from './berge.js';
 import * as T from 'three';
 import {creerRosalie} from './rosalie.js';
@@ -508,7 +509,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
   let t = 0, tCond = 1e9, cible = 0, premier = true, frame = 0;
   const cam = V(), stats = {sorties: 0, personnes: 0, animes: 0, visibles: 0, cible: 0, affluence: 0};
   const sol = (x, z) => solTour(data, x, z);
-  function update(dt, camera, weather, joueur) {
+  const ombres=creerContactsSol(data,group,MAX*2*8+8,sol);
+  function update(dt, camera, weather, joueur, heros) {
     if (premier) { vitrine.visible = false; premier = false; }
     if (window.lac && !window.lac.promeneurs) window.lac.promeneurs = api;
     t += dt; frame++;
@@ -545,6 +547,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       deplacer(e, dt, joueur);
       for (const A of e.membres) { personnes++; const r = placer(e, A, dt); if (r > 0) visibles++; if (r > 1) animes++; }
     }
+    ombres(camera,weather?.sun?.castShadow,sorties,monte,joueur?.mode==='pied'?heros:null);
     stats.sorties = actives; stats.personnes = personnes; stats.visibles = visibles; stats.animes = animes; stats.cible = cible; stats.affluence = +cond.affluence.toFixed(2);
   }
 
