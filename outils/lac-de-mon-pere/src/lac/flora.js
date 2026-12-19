@@ -12,6 +12,7 @@
 // Calendrier de floraison : périodes habituelles de ces espèces (À vérifier sur place).
 import * as T from 'three';
 import {herbesHautes} from './herbes-hautes.js';
+import {graminees} from './graminees.js';
 import {butomes} from './props/butomes.js';
 
 function rng(seed) {
@@ -337,6 +338,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
   const fixed = mesh(inst.length);
   fixed.fill(inst);
   const lisiere=herbesHautes(group,inst,uniforms,low);
+  const pre=graminees(data,group,low,uniforms);
   const stations=butomes(data,roseaux,sansPlantes,rng(19377),low,uniforms);
   group.add(stations);
 
@@ -381,6 +383,7 @@ export async function createFlora(data, {low, shoreAt, orthoColor, roseaux=[]} =
   function update(env, state, camera) {
     if (camera) {meadowAround(camera);lisiere(camera);}
     const doy = doyOf(state.month ?? 5, state.day ?? 20);
+    if(camera)pre(camera,doy,state);
     PLANTS.forEach((P, i) => {
       // pousse au printemps, sèche et couchée à la fin de la saison
       let g = P.grow[0] === 0 ? 1 : Math.min(ramp(P.grow[0], P.grow[0] + 25, doy), 1 - ramp(P.grow[1] - 10, P.grow[1] + 10, doy));

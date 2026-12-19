@@ -1,4 +1,5 @@
 import {sudGLSL} from './sols-sud.js';
+import {prairie,prairieGLSL} from './prairie.js';
 import {ombrageGLSL} from './ombrage.js';
 // Relief IGN (RGE ALTI) drapé de l'orthophoto IGN (BD ORTHO), en trois niveaux emboîtés :
 // lac (2 m), environs (4 m sur 4 km), lointain (30 m sur 24 km).
@@ -209,6 +210,12 @@ function buildGrid(g, stride, skirt, inner, low, fin = true, tuile = 0, accoteme
     edge(range(h).map(j => [w - 1, j]));
   }
   const geo = new T.BufferGeometry();
+  const pre=new Uint8Array(k);
+  if(!inner)for(let i=0;i<k;i++){
+    const x=pos[i*3],z=pos[i*3+2];
+    if(x>14&&x<441&&z>139&&z<416)pre[i]=Math.round(255*prairie(x,z));
+  }
+  geo.setAttribute('pre',new T.BufferAttribute(pre,1,true));
   geo.setAttribute('position', new T.BufferAttribute(pos.subarray(0, k * 3), 3));
   geo.setAttribute('uv', new T.BufferAttribute(uv.subarray(0, k * 2), 2));
   geo.setIndex(new T.BufferAttribute(index.subarray(0, q), 1));
@@ -328,11 +335,11 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
       shader.uniforms.nopave = {value: NOPAVE.map(([a, b, c, d]) => new T.Vector4(a, b, c, d))};
       shader.uniforms.nopaveR = {value: NOPAVE.map(n => n[4])};
       Object.assign(shader.uniforms, shared);
-      shader.fragmentShader='uniform float plongee;\n'+shader.fragmentShader;
+      shader.fragmentShader='uniform float plongee;varying float vPrairie;\n'+shader.fragmentShader;
       shader.uniforms.saison = weatherUniforms.saison;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;')
-        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLand=(modelMatrix*vec4(transformed,1.)).xyz;');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLand;attribute float pre;varying float vPrairie;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPrairie=pre;vLand=(modelMatrix*vec4(transformed,1.)).xyz;');
       shader.fragmentShader = (low?ombrageGLSL:"")+horloge+cheminNuitGLSL+pavementGLSL +ombrePiedGLSL+litGLSL+sudGLSL+'uniform sampler2D ouestMap,marquesMap;\nuniform vec4 ouestRect,marquesRect;\n' + shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vLand;\nuniform vec4 hole;\nuniform float inMirror;\nfloat wetFilm=0.;\nuniform vec4 saison;\nuniform vec3 lakeTint;\nuniform float gravelBand;\nuniform sampler2D shoreMap;\nuniform sampler2D orthoVoisine;\nuniform vec4 orthoRect;\nuniform vec2 bornes;\nuniform sampler2D plageMap;\nuniform vec4 plageRect;\nuniform sampler2D cheminMap;\nuniform vec4 cheminRect;\nuniform vec4 shoreRect;\nuniform vec4 greves[' + GREVES.length + '];\nuniform vec4 nopave[' + NOPAVE.length + '];\nuniform float nopaveR[' + NOPAVE.length + '];\nfloat th(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}\nfloat vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(th(i),th(i+vec2(1.,0.)),f.x),mix(th(i+vec2(0.,1.)),th(i+vec2(1.,1.)),f.x),f.y);}' + soilGLSL)
         // (plus de discard pour le trou d'un niveau grossier : sa seule présence dans le shader coupait le test de
@@ -611,6 +618,7 @@ export function createTerrain(data, {low, loader, anisotropy, chemin}) {
               groundRelief=mix(groundRelief,.0018*grain.b+.0014*grain.a+.002*earth.b,trail);
             }
           }
+          ${prairieGLSL}
           // Revêtements du stade et du square. Le gravier est plus
           // grossier et plus poreux que les plages souples des agrès.
           if(sud.a>.002){

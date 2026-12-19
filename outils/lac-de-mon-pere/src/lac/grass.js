@@ -9,11 +9,12 @@ import * as T from 'three';
 import {weatherUniforms, empreinteGLSL} from './precip.js';
 import {inGreve, noPave, gravelAt} from './terrain.js';
 import {barrage,distanceMur} from './hydrologie.js';
+import {prairie,pousse} from './prairie.js';
 
 const vertexShader = /* glsl */`
-  attribute vec4 blade;   // x, z, y du sol, hauteur
+  attribute vec4 blade;   // x, z, y du sol, hauteur (négative pour un pré de fauche)
   attribute vec4 shape;   // cap, rang dans la tuile, largeur, graine
-  uniform float time, windForce, radius, density, snowCover, screenH;
+  uniform float time, windForce, radius, density, snowCover, screenH, poussePre;
   uniform vec2 windDir;
   varying vec3 vNormal, vWorld;
   varying float vT, vSeed;
@@ -32,7 +33,7 @@ const vertexShader = /* glsl */`
     float size = (1. - smoothstep(.5 * reach, reach, d)) * smoothstep(0., .085, density * 1.085 - shape.y);
     size *= 1. - smoothstep(6., 12., cameraPosition.y - base.y);
     if (size <= .001) { gl_Position = vec4(2.,2.,2.,1.); return; }
-    float h = blade.w * size * (1. - .8 * snowCover);
+    float h = (blade.w<0.?mix(.069,-blade.w,poussePre):blade.w) * size * (1. - .8 * snowCover);
     // les brins couchés dans les pas (dans la neige)
     if (snowCover > .2) h *= 1. - empreinte(base.xz);
     // Courbure naturelle + vent : la pointe se couche dans le sens du vent, par rafales.
@@ -168,7 +169,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
       ...data.ombrage?.uniforms,
       ...T.UniformsUtils.clone(T.UniformsLib.lights),
       time: {value: 0}, windForce: {value: .3}, windDir: {value: new T.Vector2(1, 0)},
-      density, screenH: {value: 900},
+      density, screenH: {value: 900},poussePre:{value:1},
       sunDir: {value: new T.Vector3(0, 1, 0)}, sunColor: {value: new T.Color()}, skyLight: {value: new T.Color()}, dull: {value: 0}, snowCover: weatherUniforms.snowCover, pas: weatherUniforms.pas,
   };
   const tmp = new T.Color();
@@ -249,6 +250,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
     // le disque entier. Le rang de chaque brin et sa position ne dépendent
     // ni du budget ni de la trajectoire suivie pour arriver à cet endroit.
     const largeur = taille * 4, masque = new Uint8Array(largeur * largeur);
+    const pre = new Uint8Array(masque.length);
     function remplir(i, j, tuile) {
       const {B, S} = tuile;
       const u0 = hash(i, j, 131 + index * 2), v0 = hash(i, j, 132 + index * 2);
@@ -258,8 +260,10 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         const u = (u0 + k * .7548776662) % 1, v = (v0 + k * .5698402910) % 1;
         const gx = Math.floor(u * largeur), gz = Math.floor(v * largeur), cell = gz * largeur + gx;
         if (!masque[cell]) {
-          const force = grassy(i * taille + (gx+.5)*.25, j * taille + (gz+.5)*.25);
+          const x=i*taille+(gx+.5)*.25,z=j*taille+(gz+.5)*.25;
+          const force = grassy(x,z);
           masque[cell] = force == null ? 1 : Math.round(force*255);
+          pre[cell]=Math.round(255*prairie(x,z));
         }
         if (masque[cell] === 1) continue;
         // Tester la coordonnée Float32 qui sera effectivement envoyée à
@@ -273,6 +277,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
         const a = count++ * 4;
         B[a] = x; B[a+1] = z; B[a+2] = data.groundAt(x, z);
         B[a+3] = (.06 + .09 * hash(i,j,k+9971) ** 1.5 + (seed > .993 ? .03 : 0)) * (masque[cell]/255);
+        if(pre[cell])B[a+3]=-B[a+3]*(1+4.81*pre[cell]/255);
         S[a] = hash(i,j,k+11557) * Math.PI * 2;
         S[a+1] = (k + .5) / n;
         S[a+2] = .005 + .006 * hash(i,j,k+14071) + (seed > .993 ? .012 : 0);
@@ -328,6 +333,7 @@ export function createGrass(data, {low, shoreAt, orthoColor, covers = []}) {
       // Herbe terne de septembre à mars (jour de l'année).
       const doy = (Date.UTC(2001, state.month, state.day) - Date.UTC(2001, 0, 1)) / 864e5;
       const cible = doy > 200 ? T.MathUtils.smoothstep(doy, 248, 308) : 1 - T.MathUtils.smoothstep(doy, 70, 110);
+      u.poussePre.value+=(pousse(doy)-u.poussePre.value)*(state.partSaison??1);
       u.dull.value+=(cible-u.dull.value)*(state.partSaison??1);
     }
     u.time.value = time;

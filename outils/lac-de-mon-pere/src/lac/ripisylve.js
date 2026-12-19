@@ -5,6 +5,8 @@ import {seeded} from './props/outils.js';
 import {biefs,barrage,distanceMur} from './hydrologie.js';
 import {BRAS_EST} from './hydro-ign.js';
 import {saisonGLSL,weatherUniforms} from './precip.js';
+import {taillis} from './taillis-ign.js';
+import {prairie} from './prairie.js';
 
 const tour=2*Math.PI;
 function bouquet(bois,low){
@@ -122,15 +124,15 @@ export function ripisylve(data,group,water,low){
   materiaux[1].userData.portee=low?174:274;
   const cellules=new Map(),types=[bouquet(false,low),bouquet(true,low)];
   const rivieres=[{nom:'bras',points:BRAS_EST,niveau:()=>0},...biefs];
-  function semer(x,z,y,bois,grand){
+  function semer(x,z,y,bois,grand,couvert=0){
     const sol=data.groundAt(x,z),h=sol-y;
     if(h<-.117||h>(bois?1.86:.741)||(bois&&h<.06))return;
     if(x>769&&x<779.55&&z>328&&z<353)return;
     const u=barrage.u(x,z),v=barrage.v(x,z);
     if(Math.abs(u+1.8)<18.5&&(Math.abs(v)<2.13||
       (v<7.6&&v>0&&Math.abs(u+1.8)<13.7+.185*v)))return;
-    const haut=bois?(grand?.82+3.26*r():.69+1.67*r()):.31+.83*r();
-    const rad=bois?Math.min(2.42,haut*(.52+.613*r())):.216+.46*r();
+    const haut=couvert?Math.min(3.43,couvert*.93):bois?(grand?.82+3.26*r():.69+1.67*r()):.31+.83*r();
+    const rad=couvert?Math.min(3.54,haut*(.89+.234*r())):bois?Math.min(2.42,haut*(.52+.613*r())):.216+.46*r();
     if(distanceMur(u,v)<.36+rad*.87 || Math.hypot(u-16.34,v-14.5)<1.2+rad)return;
     if(data.surChemin(x,z,rad*1.21+.21)||data.surRoute(x,z)||data.inBuilding(x,z))return;
     const t=r(),angle=r()*tour;
@@ -192,6 +194,13 @@ export function ripisylve(data,group,water,low){
       const y=data.groundAt(x,z);
       if(y>-.77)semer(x,z,y-.19,i%3!==0,i%5===1);
     }
+  }
+  // Dans les cinq bosquets du Breuil, garnir la strate inférieure.
+  // Les cépées les plus hautes ont déjà leur tronc et leur ombre.
+  for(const [x,z,h] of taillis){
+    if(h>4.33||prairie(x,z)<.14)continue;
+    const y=data.groundAt(x,z);
+    if(y>.14&&data.niveauRiviere(x,z)==null)semer(x,z,y-.15,true,false,h);
   }
   for(const {bois,liste} of cellules.values()){
     // Seule la longueur de la liste d'indices varie par cellule.

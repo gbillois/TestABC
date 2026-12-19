@@ -24,6 +24,8 @@
 import * as T from 'three';
 import {Champ} from './champ.js';
 import {CIMES} from './cimes-ign.js';
+import {taillis} from './taillis-ign.js';
+import {prairie} from './prairie.js';
 import {MAIL} from './sols-plage-data.js';
 import {BRAS} from './hydrologie.js';
 import {cimes} from './ripisylve-ign.js';
@@ -928,6 +930,15 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
   }
   const anciennes=list.length;
   if(!given&&data.motte)list.push(...data.motte.arbres);
+  // Les maxima donnent bien les grands arbres isolés, mais laissent des
+  // vides dans les cépées jointives. Entre les cimes les plus éloignées,
+  // compléter le couvert bas par des ports étalés ou à plusieurs tiges.
+  if(!given)for(const [x,z,h] of taillis){
+    if(h<3.51||prairie(x,z)<.14||data.groundAt(x,z)<.14||
+       data.surChemin(x,z,2.4)||data.surRoute(x,z)||data.inBuilding(x,z))continue;
+    if(list.some(([u,v])=>Math.abs(u-x)<5.4&&Math.hypot(u-x,v-z)<4.03))continue;
+    list.push([x,z,h,Math.min(h*.70,3.54),0,(x+z)%3<1.6?7:3]);
+  }
   const trees = list.map(([x, z, h, rad, kind, forced, willow, ornement]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
     let k;
