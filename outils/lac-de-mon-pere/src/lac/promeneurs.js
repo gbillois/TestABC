@@ -385,7 +385,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     }
   },true);
   for (let k = 0; k < MAX; k++) sorties.push({k, actif: false, genre: '', s: 0, dir: 1, v: 0, vBase: 1.3, lat: 0, latV: 0, voie: .7, demi: .3,
-    velo: false, membres: [], A: null, B: null, lg: 0});
+    velo: false, membres: [], A: null, B: null, lg: 0, double: null});
   // préchargement des héros, sans tout faire à la fois (un par image après la mise en route)
   let aCharger = 0;
 
@@ -499,7 +499,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     if (best < 0) return false;
     if (!composer(e, genreAuHasard(), cond)) return false;
     e.s = chemin.S[best] + hasard() * 4; e.dir = hasard() < .5 ? 1 : -1;
-    e.lat = e.dir * e.voie; e.latV = 0; e.v = e.vBase; e.actif = true;
+    e.lat = e.dir * e.voie; e.latV = 0; e.v = e.vBase; e.actif = true; e.double = null;
     for (const A of e.membres) { A.yaw = NaN; A.manivelle = hasard() * 6; }
     return true;
   }
@@ -542,6 +542,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     for (const e of sorties) if (!e.actif && e.k < cible && actives < cible) { if (lancer(e, saut || t < 25)) actives++; }
     // ---- déplacement et politesse
     let personnes = 0, animes = 0, visibles = 0;
+    for (const e of sorties) if (e.actif) flancs(e);
     for (const e of sorties) {
       if (!e.actif) continue;
       deplacer(e, dt, joueur);
@@ -551,30 +552,123 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     stats.sorties = actives; stats.personnes = personnes; stats.visibles = visibles; stats.animes = animes; stats.cible = cible; stats.affluence = +cond.affluence.toFixed(2);
   }
 
-  const Pe = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0};
+  const Pe = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0}, Pc = {x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0};
+  // Encombrement d'une sortie autour de son axe e.lat, dans son sens de marche (le propriétaire : « les personnages sur le
+  // chemin se passent à travers lorsqu'ils vont dans le sens inverse ») : g à sa gauche, d à sa droite, h devant la tête
+  // (roue avant, chien), q derrière (e.lg, plus le recul du second marcheur d'un couple en file) ; « paire », le demi-écart
+  // d'un couple côte à côte, réduit le bord atteignable comme dans pose().
+  function flancs(e) {
+    const paire = e.membres.length > 1 && !e.velo;
+    e.paire0 = paire ? Math.abs(e.membres[0].b) : 0; e.paire = e.paire0 * (1 - e.file);
+    if (e.velo) { e.g = e.d = .42; e.h = .95; }
+    else if (e.genre === 'chien') { e.g = .43; e.d = e.laisselibre + .04; e.h = 1.6; }
+    else { e.g = e.d = e.paire + .3; e.h = .35; }
+    e.q = e.lg + (paire ? 1.04 * e.file : 0);
+  }
+  const bordDe = (o, w) => Math.max(0, w / 2 - .4 - o.paire);
+  // Doubler o (à « haut » de ma droite) : personne ne me double déjà, et chaque sortie d'en face est soit assez loin pour
+  // le temps du dépassement et du retour, soit croisable à trois de front.
+  function peutDoubler(e, o, G, haut) {
+    const T = (G + o.q + o.h + e.q + e.h + 2) / Math.max(.3, e.vBase - o.v) + 1.5 + Math.max(0, e.vBase - e.v) / 1.1;
+    if (T > 12) return false;                       // trop long à doubler : rester derrière
+    for (const x of sorties) {
+      if (x === e || x === o || !x.actif) continue;
+      const d = diff(x.s, e.s) * e.dir;
+      if (d > 120 || d < -15) continue;
+      if (x.dir === e.dir) {
+        if (d < 0 && d + x.h > -e.q - 2 && e.dir * x.lat < e.dir * e.lat) return false;
+        // un plus lent juste devant lui : pas la place de se rabattre entre les deux
+        const dx = diff(x.s, o.s) * e.dir;
+        if (dx > 0 && dx - x.q - o.h < e.q + e.h + 4 && x.v < e.vBase - .3) return false;
+        continue;
+      }
+      if (d + x.q < -e.q - .8) continue;
+      if (haut >= e.g + x.g + (e.velo || x.velo ? .45 : .35) - bordDe(x, Pe.largeur) + .05) continue;
+      if (d - e.h - x.h < (e.vBase + Math.max(x.v, x.vBase)) * T + 3) return false;   // à son allure, pas à son pas du moment
+    }
+    return true;
+  }
   function deplacer(e, dt, joueur) {
     chemin.en(e.s, Pe);
-    let vT = e.vBase, latT = e.dir * e.voie;
-    const bord = Math.max(.28,Pe.largeur/2-e.demi-.05);
+    let vT = e.vBase, latT;
     let file=0,proche=false,priorite=false;
+    // ---- les autres passants, dans mon repère : r = écart à ma droite (e.dir*lat), d = avance le long du chemin.
+    // Bornes lo ≤ r ≤ haut : croiser (chacun serre à sa droite, tôt et en douceur, sans sortir du chemin), longer (garder son
+    // côté tant que l'autre est à hauteur), doubler par la gauche (seulement si la voie d'en face le permet), sinon suivre.
+    // Au plus 14 sorties : une boucle sur les voisins à moins de 45 m (abscisse 1D), sans allocation.
+    const W = Pe.largeur, bordE = bordDe(e, W), rE = e.dir * e.lat;
+    let lo = -bordE, hi = bordE, loA = -bordE, hiA = bordE, hiDouble = Infinity, suivre = Infinity, plafond = Infinity;
+    let voisin = null, finir = 0, reculer = 0, face = Infinity;
+    const cible = e.double && e.double.actif && e.double.dir === e.dir ? e.double : null;
+    e.double = null;
     for (const o of sorties) {
       if (o === e || !o.actif) continue;
-      const ds = diff(o.s, e.s) * e.dir;               // devant moi (en mètres le long du chemin)
-      const sep = e.demi + o.demi + .3;
-      if (o.dir === e.dir) {
-        // rattraper quelqu'un de plus lent : doubler par la gauche si la voie d'en face est libre, sinon suivre à son pas
-        const devant = ds - o.lg;
-        if (devant > -1 && devant < (e.velo ? 14 : 5) && o.v < e.v - .1 && Math.abs(o.lat - e.lat) < sep + .2) {
-          if (voieLibre(e)) latT = clamp(o.lat - e.dir * sep, -bord, bord);
-          if (Math.abs(o.lat - latT) < sep - .05 || !voieLibre(e)) vT = Math.min(vT, devant < 2.5 ? o.v * .9 : o.v);
+      const d = diff(o.s, e.s) * e.dir;
+      if (d > 45 || d < -15) continue;
+      const rO = e.dir * o.lat;
+      if (o.dir !== e.dir) {
+        // se croiser : ma tête à sa tête G ; jusqu'à ce que nos queues se soient dépassées ; 3 s à l'avance
+        const G = d - e.h - o.h;
+        if (d + o.q < -e.q - .8 || G > (e.v + o.v) * 3 + 1.5) continue;
+        // la largeur au point de rencontre (la passerelle de 2,4 m qui approche)
+        const w = G > 0 ? Math.min(W, chemin.en(e.s + e.dir * G * e.v / Math.max(.1, e.v + o.v), Pc).largeur) : W;
+        const bE = bordDe(e, w), bO = bordDe(o, w), jeu = e.velo || o.velo ? .45 : .35, ecart = e.g + o.g + jeu;
+        // sa part (déjà prise ou à venir) et la mienne ; je prends plus si l'autre ne peut pas, ou double encore
+        const part = Math.min(bO, Math.max(o.voie, ecart / 2)), besoin = ecart - Math.min(part, -rO);
+        const place = Math.min(bE, Math.max(e.voie + .2, ecart / 2, besoin));
+        lo = Math.max(lo, place);
+        if (place > rE + .05) face = Math.min(face, G);        // il me faut encore m'écarter pour lui
+        // un couple trop large pour croiser de front passe en file
+        if (e.paire0 && w / 2 - .68 - 2 * e.paire0 + bO - o.g < jeu + .15) file = 1;
+        if (besoin > bE + .02) {
+          // pas la place (l'autre double encore, ou passage trop étroit) : ralentir, et attendre s'il déborde chez moi
+          vT = Math.min(vT, e.velo ? 1.5 : .5);
+          if (G < 3.5 && (-rO < part - .1 || e.k > o.k)) vT = 0;
         }
-      } else if (ds > 0 && ds < (e.velo || o.velo ? 24 : 8)) {
-        // croiser : chacun serre à droite ; un vélo ralentit en croisant des piétons
-        if (Math.abs(o.lat - e.lat) < sep + .3) latT = e.dir * Math.max(e.voie, bord);
-        if(Pe.largeur<sep*2+.1)file=1;
-        if (e.velo && !o.velo && ds < 10) vT = Math.min(vT, 3.4);
+        if (e.velo && !o.velo && G < 10) vT = Math.min(vT, 3.4);
+        continue;
+      }
+      // même sens : o devant (sa queue devant ma tête), à hauteur, ou juste derrière (sa tête près de ma queue)
+      const jeu = e.velo || o.velo ? .4 : .3, G = d - o.q - e.h, arriere = d + o.h + e.q;
+      const marge = e.velo || o.velo ? 1.5 : 1;
+      if (arriere < -marge) continue;
+      const libre = rE - e.g >= rO + o.d + jeu - .05 || rE + e.d <= rO - o.g - jeu + .05;
+      if (G > 0) {
+        if (G > Math.max(0, e.v - o.v) * 2.5 + 2) continue;
+        if (libre && (e.voie + e.d <= rO - o.g - jeu || e.voie - e.g >= rO + o.d + jeu)) continue;
+        // rattraper quelqu'un de plus lent : doubler par la gauche, sinon suivre à son pas (sans le toucher)
+        const haut = rO - e.d - o.g - jeu, pas = Math.max(0, o.v + (G - .8) * .9);
+        if (haut >= -bordE && (cible === o || (!cible && o.v < e.vBase - .5 && peutDoubler(e, o, G, haut)))) {
+          if (haut < hiDouble) { hiDouble = haut; suivre = pas; }
+          e.double = o;
+        }
+        // sans permission, ne pas venir à sa hauteur, même déjà à gauche (au sortir d'un autre dépassement)
+        if (!libre || e.double !== o) { vT = Math.min(vT, pas); plafond = Math.min(plafond, o.v); }
+      } else if (arriere < 0 && !libre) {
+        continue;                                   // il me suit dans ma voie : à lui de ralentir
+      } else {
+        // à hauteur : chacun garde son côté jusqu'à ce que la queue de l'un ait passé la tête de l'autre
+        if (rE > rO) loA = Math.max(loA, rO + o.d + e.g + jeu);
+        else if (rO - e.d - o.g - jeu < hiA) { hiA = rO - e.d - o.g - jeu; voisin = o; finir = arriere + marge; reculer = -G; }
+        if (cible === o) e.double = o;
+        if (!libre && d > 0) vT = Math.min(vT, o.v * .8);
       }
     }
+    // renoncer à doubler si quelqu'un arrive en face et qu'on ne le croiserait pas à trois de front
+    if (Math.max(lo, loA) > Math.min(hiA, hiDouble) && hiDouble < hiA) { e.double = null; vT = Math.min(vT, suivre); }
+    else hiA = Math.min(hiA, hiDouble);
+    // sans place pour tous : d'abord ne pas toucher celui qui est à hauteur (celui d'en face attend, voir plus haut)
+    const bas = Math.max(lo, loA), haut = Math.min(hi, hiA);
+    // à gauche d'un voisin qu'on ne peut plus dépasser (quelqu'un devant lui, ou quelqu'un en face) : finir si c'est
+    // presque fait, sinon freiner et se rabattre derrière lui
+    if (voisin && (bas > haut || plafond < voisin.v + .3)) {
+      if (plafond < voisin.v + .3 || finir > reculer) vT = Math.min(vT, voisin.v * .6);
+    }
+    // et tant que je bouche le passage de quelqu'un en face, l'attendre (il attend aussi, voir plus haut) : le voisin
+    // avance, je me rabats derrière lui, puis chacun repart
+    if (lo > haut + .02) vT = Math.min(vT, face < 4 ? 0 : .6 * vT);
+    const r = bas <= haut ? clamp(e.voie, bas, haut) : loA <= hiA ? clamp(lo, loA, hiA) : (loA + hiA) / 2;
+    latT = e.dir * clamp(r, -bordE, bordE);
     // le joueur à pied : on le contourne du côté où il y a de la place, on ralentit, on attend s'il bouche tout le chemin
     // (aussi le joueur en balade, à vélo ou en Rosalie : on s'écarte plus largement)
     if (joueur && (joueur.mode === 'pied' || joueur.mode === 'autour')) {
@@ -626,7 +720,8 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     // En croisant une voiturette, le chien passe devant son maître.
     // Le même déport sert à son dessin et au contrôle de la laisse.
     e.retrait+=((priorite&&joueur.rosalie?1:0)-e.retrait)*-Math.expm1(-dt*4);
-    const laisse=priorite?.035:.5;
+    // Serré à droite pour croiser : le chien revient sur le chemin.
+    const laisse=priorite?.035:lo>e.voie+.1?.2:.5;
     e.laisselibre+=(laisse-e.laisselibre)*-Math.expm1(-dt*(priorite?5.8:2));
     const vl=priorite?(e.velo?2.45:1.55):e.velo?1.22:.78;
     e.latV += (clamp((latT-e.lat)*(priorite?5:2.4),-vl,vl)-e.latV)*-Math.expm1(-dt*(priorite?10:6));
@@ -652,14 +747,6 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
     e.s=chemin.wrap(e.s+pas*avance);
     if(avance<1)e.v=0;
     e.rotation=ecart;
-  }
-  function voieLibre(e) {
-    for (const o of sorties) {
-      if (o === e || !o.actif || o.dir === e.dir) continue;
-      const ds = diff(o.s, e.s) * e.dir;
-      if (ds > -2 && ds < (e.velo ? 35 : 12)) return false;
-    }
-    return true;
   }
 
   // ---- placer et animer un acteur ; renvoie 0 (caché), 1 (visible), 2 (visible et animé cette image)
@@ -1005,7 +1092,7 @@ export function createPromeneurs(data, scene, {low = false} = {}) {
       const e = sorties.find(o => !o.actif && o.k >= cible) || sorties.find(o => !o.actif) || sorties[sorties.length - 1];
       if (e.actif) eteindre(e);
       if (!composer(e, genre, cond)) return false;
-      e.s = chemin.S[bi]; e.dir = dir; e.lat = dir * e.voie; e.latV = 0; e.v = e.vBase; e.actif = true;
+      e.s = chemin.S[bi]; e.dir = dir; e.lat = dir * e.voie; e.latV = 0; e.v = e.vBase; e.actif = true; e.double = null;
       for (const A of e.membres) { A.yaw = NaN; }
       return e.k;
     },

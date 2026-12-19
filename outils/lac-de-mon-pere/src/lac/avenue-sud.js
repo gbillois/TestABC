@@ -6,7 +6,7 @@ import {seeded} from './props/outils.js';
 import {passengerCar,vehiculeGare} from './vehicles.js';
 
 const c=h=>new T.Color(h), mix=T.MathUtils.lerp, doux=T.MathUtils.smoothstep;
-const bitume=c(0x7d7772),reprise=c(0x918b82),pierre=c(0xa6a198),trottoir=c(0x706b66);
+const bitume=c(0x7d7772),reprise=c(0x9d978e),pierre=c(0xa6a198),trottoir=c(0x706b66);
 const peinture=c(0xd9d6c9),jaune=c(0xe4c359), places=c(0x787272);
 const rangees=[
   // Début, fin, nombre de travées estimé sur le marquage, places occupées.
@@ -93,8 +93,8 @@ export function avenueSud(B,group,data,low,lamp,arret,o,y0){
     const rue=branches.some(([z0,r])=>Math.abs(z-z0)<r);
     const ilot=ilots.some(([l,h])=>z>l&&z<h);
     const usure=.18*Math.sin(s.z*.42)+.1*Math.sin(s.z*1.77)+.12*rnd();
-    const rep=reprise.clone().lerp(bitume,T.MathUtils.clamp(.12+usure+
-      .91*(1-doux(z,o.z,o.z+2.9))+.73*(1-doux(Math.abs(z+141),2.6,3.9))+
+    const rep=reprise.clone().lerp(bitume,T.MathUtils.clamp(usure+
+      .73*(1-doux(Math.abs(z+141),2.6,3.9))+
       .88*(1-doux(Math.abs(z-17),11.5,12.1)),0,1));
     const joint=rep.clone().lerp(bitume,.52);
     const materiaux=[pierre,rue?bitume:trottoir,pierre,pierre,c(0x89857e),bitume,joint,rep,joint,bitume,

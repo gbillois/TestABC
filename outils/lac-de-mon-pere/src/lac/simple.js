@@ -25,6 +25,12 @@ const ETAPES = {2:'Le portillon du jardin',4:'Le passage piéton',14:'Le carrefo
   17:'Le club de voile',[ROUTE.length-4]:'La passerelle du ponton'};
 const NOMS = {caravelle: 'Caravelle', dart: 'Catamaran', optimist: 'Optimist', kayak: 'Kayak', zodiac: 'Zodiac',
   pedales: 'Pédalo de la base', barque: 'Canot rouge', lou: 'Louisette', 'pedalo-greve': 'Pédalo de la plage'};
+// Dessins du bouton du bas à droite : le ponton (index.html), ou deux empreintes de pas pour descendre en balade.
+const ICONES_RETOUR = {
+  ponton: '<path d="M2 15h20"/><path d="M5 15v5M12 15v5M19 15v5"/><path d="M2 20c2 1.3 4 1.3 6 0s4-1.3 6 0 4 1.3 6 0"/>',
+  pieds: '<path d="M7.6 3.5c-2 0-3 2.4-2.8 5 .2 2 1 3.4 1.2 4.6h3.6c.3-1.4 1-2.8 1-4.8 0-2.6-1-4.8-3-4.8z"/><path d="M6.2 15.6h3.4v1.6a1.7 1.7 0 0 1-3.4 0z"/>'
+    + '<path d="M16.4 7.5c2 0 3 2.4 2.8 5-.2 2-1 3.4-1.2 4.6h-3.6c-.3-1.4-1-2.8-1-4.8 0-2.6 1-4.8 3-4.8z"/><path d="M17.8 19.6h-3.4v1.6a1.7 1.7 0 0 0 3.4 0z"/>'
+};
 // Les lieux du menu ALLER VERS : [nom du bouton, vue (camera.js), phrase dite]
 const LIEUX = [
   ['Maison bleue', 'papa', 'Devant la maison bleue.'],
@@ -722,6 +728,9 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     const retour=phase==='sommet'||phase==='montee'?'Redescendre':
       tourne ? 'Arrêter' : bord ? 'Rentrer' : walk ? 'Arrêter' : 'Ponton';
     txt('sPonton',retour,retour);
+    // En balade, ARRÊTER fait descendre du vélo ou de la Rosalie : des pas, pas le ponton.
+    const sp=$('sPonton'),icone=tourne?'pieds':'ponton';
+    if(sp.dataset.icone!==icone){sp.dataset.icone=icone;sp.firstElementChild.innerHTML=ICONES_RETOUR[icone];}
     if (!walk) return;
     if (c.mode !== 'pied' || controls.touch.turn || c.speed > .3) { stop(); return; }
     const [tx, tz] = ROUTE[walk.i + 1];

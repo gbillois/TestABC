@@ -30,6 +30,11 @@ export function ligneBaignade(data, water) {
   const courbe = new T.CatmullRomCurve3(points, false, 'catmullrom', .34);
   const n = Math.round(courbe.getLength() / 3.2);
   const geo = new T.TubeGeometry(courbe, n * 5, .108, 12);
+  // Même tracé que le tube, d'une rive à l'autre, pour arrêter le nageur
+  // en surface (nage.js). Il ne passe dessous qu'en plongée.
+  const trace = Array.from({length: n * 5 + 1}, (_, i) => { const p = courbe.getPointAt(i / (n * 5)); return [p.x, p.z]; });
+  const xs = trace.map(p => p[0]), zs = trace.map(p => p[1]);
+  data.ligneBouees = {trace, x0: Math.min(...xs) - 1.5, x1: Math.max(...xs) + 1.5, z0: Math.min(...zs) - 1.5, z1: Math.max(...zs) + 1.5};
   const ligne = new T.Mesh(geo, rouge);
   const flotteurs = new T.InstancedMesh(new T.SphereGeometry(.182, 20, 12), orange, n + 1);
   // Les flotteurs terminaux ferment aussi les sections du tube. Une même

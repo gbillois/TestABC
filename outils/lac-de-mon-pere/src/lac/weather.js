@@ -63,6 +63,11 @@ export function createWeather(scene, renderer, low) {
   sun.shadow.bias = -.00023;
   sun.shadow.normalBias = 0;
   const axeU=new T.Vector3(), axeV=new T.Vector3(), visee=new T.Vector3();
+  // Direction des ombres, mise à jour par pas de 0,3°. L'heure avance en
+  // temps réel : à chaque image, la grille de la carte d'ombre tournait un
+  // peu autour de l'origine du jeu, à 800 m de l'avenue. Elle glissait
+  // sous les lattes des palissades et leur ombre défilait en moiré.
+  const dirOmbre=new T.Vector3(0,1,0);
   scene.fog = new T.FogExp2(0xb8c8d8, 0);
 
   const state = {year: 2026, month: 5, day: 20, hours: 17, sky: 'beau', solar: null};
@@ -157,13 +162,14 @@ export function createWeather(scene, renderer, low) {
       // La grille est perpendiculaire au soleil, pas au terrain. Aligner
       // les deux axes de sa caméra à la résolution de qualité courante.
       const texel = 116 / sun.shadow.mapSize.x;
+      if(dirOmbre.dot(env.sunDir)<.999986)dirOmbre.copy(env.sunDir);
       const cible=sun.target.position.set(c.x+f.x*23,Math.min(Math.max(0,c.y-30),8),c.z+f.z*23);
-      axeU.crossVectors(sun.shadow.camera.up,env.sunDir).normalize();
-      axeV.crossVectors(env.sunDir,axeU).normalize();
+      axeU.crossVectors(sun.shadow.camera.up,dirOmbre).normalize();
+      axeV.crossVectors(dirOmbre,axeU).normalize();
       const u=cible.dot(axeU), v=cible.dot(axeV);
       cible.addScaledVector(axeU, Math.round(u/texel)*texel-u)
         .addScaledVector(axeV, Math.round(v/texel)*texel-v);
-      sun.position.copy(sun.target.position).addScaledVector(env.sunDir, 650);
+      sun.position.copy(sun.target.position).addScaledVector(dirOmbre, 650);
       sun.target.updateMatrixWorld();
     }
     // Ombres seulement quand le soleil éclaire vraiment (ni nuit, ni plafond épais, ni soleil rasant).
