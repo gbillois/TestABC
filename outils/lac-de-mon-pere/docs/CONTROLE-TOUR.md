@@ -144,3 +144,9 @@ Sur la [photographie aérienne de l’IGN](https://data.geopf.fr/wms-r?SERVICE=W
 Les limites des cinq bosquets ont été relevées sur la photo. `python3 tools/taillis.py` reprend le modèle de hauteur de l’IGN pour les compléter à partir de 282 points. Les positions des bouquets de graminées et le cycle de croissance sont simulés. Pour comparer le pré avant et après la fauche, suivre le chemin côté sud entre les points 474 et 580, en juin puis en octobre.
 
 `node tools/controle-prairie.cjs` et sa variante `--leger` contrôlent l'altitude des racines, la bande laissée libre le long du chemin et la stabilité des tiges entre deux cellules et en rotation sur place. Les bouquets sont regroupés en un seul appel de dessin. Leur texture est calculée lors de la première approche du pré.
+
+## Détails à distance et reflets
+
+`node tools/controle-champ.mjs` balaie le tour du lac selon huit directions, avec trois vues dont une en plongée. Le moteur découpe les triangles du plan d'eau contre le champ de vision. Sur 23 520 vues, 6 133 n'ont pas besoin de rendu miroir. L'ancien contrôle par boîtes n'en éliminait que 567. Le test vérifie les cas écartés avec les intersections de segments du plan d'eau et du volume visible.
+
+Pour le stationnement, `node tools/controle-avenue.cjs` et sa variante `--leger` placent cinq camping-cars sur l'aire. Sur les huit vues de contrôle, le total des véhicules détaillés et simplifiés doit toujours être de 71. Le zoom depuis le lac doit rétablir les détails. Les contrôles de collision portent aussi sur les véhicules éloignés. L'emprise reste active quand les poignées, les feux et les jantes passent sous la taille d'un pixel.

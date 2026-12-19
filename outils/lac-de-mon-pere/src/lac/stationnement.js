@@ -19,7 +19,7 @@ const parkings = [
 const teintes=[0xe6e5dc,0xc0c1be,0x7d2827,0x343542,0x424e5b,0xb6a277];
 
 export function stationnement(data) {
-  const group = new T.Group(), obstacles=[];
+  const group = new T.Group(), obstacles=[], lots=[];
   group.name = 'stationnement-sud';
   const base = passengerCar(0xffffff);
   const sol=data.groundAt;
@@ -42,17 +42,21 @@ export function stationnement(data) {
       data.contacts?.boite(o.matrix,[0,.586,0],[4.28,.866,1.79],'voiture');
       data.contacts?.boite(o.matrix,[-.18,1.225,0],[2.46,.536,1.534],'voiture');
       obstacles.push({x,z,c,s,demi:l/2+.11});
-      return {pose:o.matrix, couleur:new T.Color(teintes[teinte])};
+      return {pose:o.matrix, couleur:new T.Color(teintes[teinte]),modele:base.userData};
     });
+    const proche=[];
     for(const piece of base.children) {
       const lot=new T.InstancedMesh(piece.geometry,piece.material,places.length);
+      if(piece.name==='body')lot.name='carrosseries-sud';
       places.forEach(({pose,couleur},i)=>{
         lot.setMatrixAt(i,pose);
         if(piece.name==='body')lot.setColorAt(i,couleur);
       });
       lot.castShadow=lot.receiveShadow=true;
       group.add(lot);
+      proche.push(lot);
     }
+    lots.push({group,places,proche});
   }
 
   // Traits courts, projetés sur le terrain tous les 25 cm. Une seule
@@ -89,5 +93,5 @@ export function stationnement(data) {
     obstacles.push({x,z,c:Math.cos(a),s:Math.sin(a),demi:Math.max(-rear,front),largeur:w+.03});
     data.contacts.boite(o.matrix,[(front+rear)/2,1.39,0],[front-rear,2.6,2*w],'camping-car');
   }
-  return {group,bloque,fourgon};
+  return {group,bloque,fourgon,lots};
 }

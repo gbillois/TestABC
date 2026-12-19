@@ -86,6 +86,40 @@ const {chromium}=require('playwright');
     console.log(mes);
     assert.ok(mes.vehicules>=30&&mes.appuis>=76&&mes.sud>8500&&mes.postes.length===6);
     assert.equal(mes.erreurs,0);
+    const vues=await p.evaluate(async()=>{
+      const {scene,controls,joueur,camera}=lac;
+      joueur.tiers=false;
+      const totaux=[];
+      for(const [x,z,fov] of [[-739,-248,61],[-324,329,56],[381,257,60],[-481,-222,55],
+        [-481,-222,18],[-481,-222,55],[-709,-311,67],[-742,4,43]]){
+        controls.state.x=x;controls.state.z=z;
+        controls.update=dt=>{
+          camera.position.set(x,4,z);
+          camera.fov=fov;camera.updateProjectionMatrix();
+          lac.boat.update(dt,null,camera.position);
+        };
+        for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
+        let pres=0,loin=0,faces=0;
+        scene.traverse(o=>{
+          if(!o.visible)return;
+          if(o.userData.carrosserie&&o.children[0].visible)pres++;
+          if(o.name==='carrosseries-sud')pres+=o.count;
+          if(o.name!=='véhicules lointains')return;
+          loin+=o.userData.vehicules;
+          faces+=o.geometry.attributes.position.count/3;
+          const b=o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+          if(!(b.distanceToPoint(camera.position)>91))throw Error('Modèle simplifié au premier plan');
+        });
+        for(const v of lac.data.sousCaisses){
+          if(!lac.data.inBuilding(v.x,v.z))throw Error('Stationnement traversable au changement de détail');
+        }
+        totaux.push({x,z,fov,pres,loin,faces});
+      }
+      return totaux;
+    });
+    console.table(vues);
+    assert.ok(vues.every(v=>v.pres+v.loin===mes.vehicules&&v.faces<=v.loin*110));
+    assert.ok(vues[0].pres>=7&&vues[2].pres===0&&vues[4].pres>vues[3].pres);
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

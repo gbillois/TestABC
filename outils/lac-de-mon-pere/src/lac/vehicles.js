@@ -187,6 +187,7 @@ export function passengerCar(color, length = 4.28, leger=false) {
   m.cylinder([roof0+.15,1.51,0],[roof0-.083,1.669,0],.006,black,'trim');
   const groupe=m.finish('voiture');
   groupe.userData.appuis={rear,front,w:.864,axes:[X(-.632),X(.606)]};
+  groupe.userData.carrosserie={color,sedan};
   return groupe;
 }
 
@@ -350,6 +351,7 @@ export function van(type, color=white, stripe=0x465269) {
   }
   const groupe=m.finish(type);
   groupe.userData.appuis={rear,front,w,axes:[rearAxle,front-.716]};
+  groupe.userData.carrosserie={color,roof,cab,bunk,work};
   return groupe;
 }
 

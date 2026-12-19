@@ -30,30 +30,54 @@ export class Champ {
   }
 }
 
-// Le contour entier du lac a une seule sphère englobante de presque un
-// kilomètre. La tester seule déclenche un deuxième rendu de la scène même
-// dos au lac. Conserver la boîte de chaque triangle, y compris les bras.
-// La dernière intersection trouvée est souvent encore valable à l'image suivante.
+// Intersecter le lac avec l'écran dans le plan de l'eau. Sur la rive
+// sud, la boîte d’un grand triangle pouvait déborder de plusieurs centaines
+// de mètres sur la prairie et déclenchait le miroir dos à l'eau.
 export function champDuLac(geometrie) {
-  const pos = geometrie.attributes.position, indices = geometrie.index;
-  const boites = [], p = new T.Vector3();
-  for (let i=0; i<indices.count; i+=3) {
-    const b = new T.Box3();
-    for (let j=i; j<i+3; j++) {
-      const k = indices.getX(j);
-      b.expandByPoint(p.set(pos.getX(k),0,-pos.getY(k)));
+  const pos=geometrie.attributes.position, indices=geometrie.index;
+  const triangles=[], p=new T.Vector3(), marge=.24;
+  for(let i=0;i<indices.count;i+=3){
+    const boite=new T.Box3(),points=new Float32Array(6);
+    for(let j=0;j<3;j++){
+      const k=indices.getX(i+j);
+      points[2*j]=pos.getX(k);
+      points[2*j+1]=-pos.getY(k);
+      boite.expandByPoint(p.set(points[2*j],0,points[2*j+1]));
     }
-    boites.push(b.expandByScalar(.24));
+    triangles.push({boite:boite.expandByScalar(marge),points});
   }
-  const cadre = new T.Frustum(), vp = new T.Matrix4();
-  let dernier = 0;
-  return camera => {
+  const cadre=new T.Frustum(), vp=new T.Matrix4();
+  // Découpage de Sutherland-Hodgman. Chaque plan ajoute au plus un
+  // sommet aux trois initiaux. Aucun tampon alloué pendant la balade.
+  const a=new Float64Array(18),b=new Float64Array(18);
+  function coupe(points){
+    let n=6,src=points,dest=a;
+    for(const plan of cadre.planes){
+      const {x:nx,z:nz}=plan.normal,c=plan.constant+marge;
+      let u=src[n-2],v=src[n-1],du=nx*u+nz*v+c,k=0;
+      for(let j=0;j<n;j+=2){
+        const x=src[j],z=src[j+1],dx=nx*x+nz*z+c;
+        if((du<0)!==(dx<0)){
+          const t=du/(du-dx);
+          dest[k++]=u+t*(x-u);
+          dest[k++]=v+t*(z-v);
+        }
+        if(dx>=0){dest[k++]=x;dest[k++]=z;}
+        u=x;v=z;du=dx;
+      }
+      if(!k)return false;
+      n=k;src=dest;dest=src===a?b:a;
+    }
+    return true;
+  }
+  let dernier=0;
+  return camera=>{
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     cadre.setFromProjectionMatrix(vp,camera.coordinateSystem,camera.reversedDepth);
-    for (let i=0; i<boites.length; i++) {
-      const k = (dernier+i)%boites.length;
-      if (cadre.intersectsBox(boites[k])) {
-        dernier = k;
+    for(let i=0;i<triangles.length;i++){
+      const k=(dernier+i)%triangles.length,{boite,points}=triangles[k];
+      if(cadre.intersectsBox(boite)&&coupe(points)){
+        dernier=k;
         return true;
       }
     }

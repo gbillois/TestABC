@@ -595,12 +595,15 @@ ${ombresEau}
   }
 `;
 
-export function createWater(data, renderer, {low,sun}) {
-  const lake = data.lacEtBras;
+export function geometrieDuLac(lake) {
   const toV2 = ([x, z]) => new T.Vector2(x, -z);
   const shape = new T.Shape(expand(lake.outline.map(toV2), 1.5));
   for (const island of lake.islands) shape.holes.push(new T.Path(expand(island.map(toV2), -1)));
-  const geo = new T.ShapeGeometry(shape);
+  return new T.ShapeGeometry(shape);
+}
+
+export function createWater(data, renderer, {low,sun}) {
+  const geo = geometrieDuLac(data.lacEtBras);
   const shader = {
     name: 'Lac de Vesoul-Vaivre',
     uniforms: T.UniformsUtils.merge([T.UniformsLib.fog, {

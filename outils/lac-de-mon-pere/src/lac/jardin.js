@@ -4,6 +4,7 @@ import * as T from 'three';
 import {angle, monde, local, point, marche, numero, fin} from './maison-bleue.js';
 import {portillon, jardin, coinEst, coinOuest, fondMuret} from './impasse.js';
 import {fondJardin} from './fond-jardin.js';
+import {vehiculeGare} from './vehicles.js';
 
 const couleur=h=>new T.Color(h);
 const blanc=couleur(0xecebe4), inox=couleur(0xa6a7a0), metal=couleur(0x515047);
@@ -300,7 +301,7 @@ export function abords(B,group,data,{cylAxis,van,portes,rnd,low}){
   const cc=van('capucine',0xf1efe7,0x3d5c3a),u=-6.688,v=13.827;
   cc.position.copy(point(u,v,g(u,v)+.03));
   cc.rotation.set(0,-Math.PI/2-angle,Math.atan((g(u,v+1.89)-g(u,v-1.89))/3.78),'YXZ');
-  cc.userData.obstacle=true;
+  vehiculeGare(data,cc);
   cc.name='camping-car-maison';
   group.add(cc);
 

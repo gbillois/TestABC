@@ -1,6 +1,7 @@
 import {avancerHeure,lireHeure} from './lac/horloge.js';
 import {creerOmbrage} from './lac/ombrage.js';
 import {champDuLac,petitsObjets} from './lac/champ.js';
+import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
 import {polish} from './lac/models.js';
@@ -402,6 +403,7 @@ async function start() {
     if (r < 1.2) o.layers.set(1);
   });
   const accessoires=petitsObjets([loisirs.group,plage,base.group,props.group,voisins.group],low);
+  const voitures=detailVoitures(scene,places.lots,low);
   // Le portillon du jardin et la grille de la base s'ouvrent quand on arrive.
   const portes = street.portes.map(g => createGate(data, g));
   data.portes=portes;
@@ -505,6 +507,7 @@ async function start() {
     if ((hudClock += dt) > .075) { hudClock = 0; perf.t('instruments', () => instruments.refresh()); }
     water.mesh.visible = lacDansLeChamp(camera);
     accessoires(camera,canvas.height);
+    voitures(camera,canvas.height);
     perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
     perf.fin(dt);
   }
