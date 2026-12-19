@@ -70,7 +70,22 @@ function material(kind) {
   return materials.get(kind);
 }
 
+// Choisi une fois, avant la construction du lac. Les éclairages, les
+// matériaux et les points d'appui restent communs aux deux profils.
+let integre=false;
+export function profilDesPieces(low){integre=!!low;}
+
+// Pour un cylindre de rayon r, limiter l'écart radial à 1,6 mm.
+// Conserver des multiples de quatre si le cercle passe par ses axes.
+function pans(n,r){
+  if(!(r>0))return n;
+  const pas=n%4===0?4:2;
+  const requis=Math.PI/Math.acos(1-Math.min(1,.0016/r));
+  return Math.min(n,pas*Math.ceil(Math.max(6,requis)/pas));
+}
+
 export function model(leger=false) {
+  const reduire=integre&&!leger;
   const parts = new Map();
   function add(g, color, kind = 'trim', center, rotation) {
     if(leger)kind=({chrome:'body',lens:'glass',trim:'rubber'})[kind]??kind;
@@ -92,18 +107,23 @@ export function model(leger=false) {
     return g;
   }
   function box(center,size,color,kind,radius = 0,rotation) {
-    const g = radius > (leger?.036:0) ? arrondiPeint(size,leger?1:2,radius) : new T.BoxGeometry(...size);
+    const seuil=leger?.036:reduire?.002:0;
+    const sections=leger||reduire&&radius<=.032?1:2;
+    const g = radius>seuil ? arrondiPeint(size,sections,radius) : new T.BoxGeometry(...size);
     return add(g,color,kind,center,rotation);
   }
   function cylinder(a,b,r,color,kind,n=12) {
     a = vec(a); b = vec(b);
     const dir = b.clone().sub(a);
-    const g = new T.CylinderGeometry(r,r,dir.length(),leger?Math.min(n,r>.15?16:6):n);
+    const g = new T.CylinderGeometry(r,r,dir.length(),leger?Math.min(n,r>.15?16:6):reduire?pans(n,r):n);
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),dir.normalize()));
     return add(g,color,kind,a.clone().lerp(b,.5).toArray());
   }
   function line(points,r,color,kind,n=5,closed=false) {
-    return add(tube(points.map(vec),r,leger?4:n,closed,leger?1:2),color,kind);
+    const radial=leger?4:reduire?pans(n,r):n;
+    // Un tube rectiligne est entièrement défini par ses extrémités.
+    const pas=leger||reduire&&points.length===2?1:2;
+    return add(tube(points.map(vec),r,radial,closed,pas),color,kind);
   }
   function grid(fn, n, k, outside, color, kind) {
     if(leger){n=Math.max(2,Math.round(n*.4));k=Math.max(2,Math.round(k*.34));}

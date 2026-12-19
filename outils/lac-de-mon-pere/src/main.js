@@ -6,7 +6,7 @@ import {ouvragesLointains} from './lac/ouvrages-loin.js';
 import {detailVoitures} from './lac/voitures-loin.js';
 // Le lac de mon père : le lac de Vesoul-Vaivre reconstitué à partir des données publiques.
 import * as T from 'three';
-import {polish} from './lac/models.js';
+import {polish,profilDesPieces} from './lac/models.js';
 import {createOptics} from './lac/optics.js';
 import {loadData} from './lac/data.js';
 import {createTerrain} from './lac/terrain.js';
@@ -94,6 +94,7 @@ async function start() {
   // définition lorsque la mesure de la première image devient disponible.
   const low = params.has('low') || (!params.has('high') &&
     (faible || matchMedia('(max-width: 700px), (pointer: coarse)').matches));
+  profilDesPieces(low);
   // Pixels rendus au plus (qualité adaptative, perf.js) : sur un écran Retina, la pleine résolution coûte 4 fois plus.
   let maxPixels = low ? 1300000 : 2400000, perfRef = null;
   function resizeScreen() {
