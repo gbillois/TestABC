@@ -50,6 +50,7 @@ import {createPrecip, weatherizeScene, setSaison, marcher} from './lac/precip.js
 import {createChart} from './lac/chart.js';
 import {navigationUI} from './lac/instruments.js';
 import {simpleUI} from './lac/simple.js';
+import {createAmis} from './lac/amis.js';
 import {creerNage} from './lac/nage.js';
 import {createGarage} from './lac/garage.js';
 import {createProps} from './lac/props.js';
@@ -343,6 +344,8 @@ async function start() {
   $('view').addEventListener('change', vueTiers);
   const chart=createChart({data,boat,controls,instruments,water,camera,weather,params});
   scene.add(chart.group);
+  // « Visiter avec ses amis » (RÉGLAGES) : jusqu'à six joueurs par le relais du lac (amis.js).
+  const amis=createAmis({scene,camera,renderer,controls,data,water,boat,autour,joueur,weather,simple,chart,views});
   // Pluie, neige, sol mouillé et manteau neigeux sur tous les matériaux opaques (sauf l'eau, le ciel et les nuages).
   const precip = createPrecip({low});
   scene.add(precip.drops);
@@ -503,6 +506,8 @@ async function start() {
     haltes(camera,terrain.shared.soilMap.value);
     durgeon.update(camera);
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state, joueur.heros));
+    // (les amis bougent et la position part même carte ouverte, jeu en pause)
+    perf.t('amis', () => amis.update(Math.min(.1, duree)));
     perf.t('weather', () => weather.update(dt, time, camera));
     setSaison(weather.state.month,weather.state.day,weather.state.partSaison);
     weather.env.heures=weather.state.hours;
@@ -632,7 +637,7 @@ async function start() {
   $('loading').classList.add('done');
   $('panel').hidden = false;
   // (l'ancien pavé tactile ◀ ▶ ▼ ▲ n'est plus montré : sur tablette, la grande barre du bas sert aussi à pied)
-  window.lac = {autour,base,trees,terrain,perf,joueur,precip,voisins,simple,chart,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
+  window.lac = {autour,base,trees,terrain,perf,joueur,precip,voisins,simple,chart,amis,instruments,scene, camera, renderer, data, weather, water, controls, boat, audio, ready: true};
 }
 
 function setupUI({views, controls, weather, water, first, renderer, baseExposure, audio}) {

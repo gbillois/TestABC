@@ -52,6 +52,8 @@ const cap = (dx, dz) => (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 const wrap = a => ((a + 540) % 360) - 180;
 
 export function simpleUI({controls, boat, instruments, autour, weather, garage, data}) {
+  // (api.amis : « Visiter avec ses amis », amis.js, branché par main.js après la création)
+  const api = {amis: null};
   const c = controls.state;
   const nage=controls.nage;
   let walk = null;
@@ -129,7 +131,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     d.querySelector('button')?.focus();
   }
   function basculer(def) { if (!ec.hidden && pile[0] === def) { fermer(); return; } fermer(); ouvrirEcran(def); const d = typeof def === 'function' ? def() : def; dire(d.phrase || d.titre); }
-  function fermer() { const mbo = $('meteoBarre'); if (mbo && !mbo.hidden) { mbo.hidden = true; $('sMeteo').setAttribute('aria-pressed', 'false'); } fermerEcran?.(); $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; }
+  function fermer() { const mbo = $('meteoBarre'); if (mbo && !mbo.hidden) { mbo.hidden = true; $('sMeteo').setAttribute('aria-pressed', 'false'); } fermerEcran?.(); $('simpleBoats').hidden = true; $('simpleLieux').hidden = true; $('simpleAutour').hidden = true; $('simpleMeteo').hidden = true; $('simpleReglages').hidden = true; api.amis?.fermer(); }
   function autourDuLac() {
     stop();
     const d = $('simpleAutour');
@@ -299,7 +301,8 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
           b.dataset.dire = (c.phrase || L.titre + ' : ' + c.label + (c.sous ? ', ' + c.sous : '')) + (c.actif ? ', choisi' : '');
           b.setAttribute('aria-label', b.dataset.dire);
           b.setAttribute('aria-pressed', String(!!c.actif));
-          b.onclick = () => { c.action(); dire(c.phrase || L.titre + ' : ' + c.label + '.'); setTimeout(() => ouvrirEcran(def), 60); };
+          // (c.ouvre : le choix ouvre un autre écran, celui-ci se ferme)
+          b.onclick = () => { if (c.ouvre) { fermer(); c.action(); return; } c.action(); dire(c.phrase || L.titre + ' : ' + c.label + '.'); setTimeout(() => ouvrirEcran(def), 60); };
           bs.append(b);
         }
         l.append(bs); zone.append(l);
@@ -441,7 +444,10 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
     {titre: 'Son', choix: [['Activé', true], ['Coupé', false]].map(([label, v]) => ({label, actif: sonOn() === v, action: () => { if (sonOn() !== v) $('bSon').click(); }}))},
     {titre: 'Voix', choix: [['Activée', true], ['Coupée', false]].map(([label, v]) => ({label, actif: voixOn() === v, action: () => { if (voixOn() !== v) $('sVoix').click(); }}))},
     // (plus de « Réglages avancés » : tout est déjà dans MÉTÉO, VENT et ici — demande du propriétaire)
-    {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))}]});
+    {titre: 'Qualité de l\'image', choix: QUALITES.map(([label, v]) => ({label, actif: valeurDe('qualite') === v, action: () => { const q = $('qualite'); q.value = v; q.dispatchEvent(new Event('change')); }}))},
+    // « Visiter avec ses amis » (amis.js) : ouvre son propre écran
+    ...(api.amis ? [{titre: 'Avec ses amis', choix: [{label: 'Visiter avec ses amis', ouvre: true, sous: api.amis.partie ? 'Partie ' + api.amis.partie.code.slice(0, 4) + '-' + api.amis.partie.code.slice(4) : 'Jusqu\'à six joueurs',
+      phrase: 'Visiter avec ses amis', action: () => api.amis.ouvrir()}]}] : [])]});
   // (on reste sur l'écran des réglages après avoir touché Son ou Voix : il se redessine avec la nouvelle valeur)
   for (const [id, f] of Object.entries({sMaison: maison, sFenetre: fenetre,
     sBateaux: () => basculer(ecranNaviguer), sLieux: () => basculer(ecranLieux), sAutour: () => basculer(ecranBalade),
@@ -681,7 +687,7 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   // La voix lit le bouton survolé (ou atteint au clavier) : tuiles des écrans, colonne de gauche, barre du bas
   let luDernier = '', luQuand = 0, luMinuteur = 0;
   const lireBouton = e => {
-    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button, #sAction, #meteoBarre button');
+    const b = e.target.closest?.('#ecranSimple button, #simple button, #simpleBarre button, #sAction, #meteoBarre button, #amisEcran button, #amisPastille');
     if (!b || b.disabled) return;
     const t = b.dataset.dire || b.getAttribute('aria-label') || b.textContent.trim();
     if (!t || (t === luDernier && performance.now() - luQuand < 2500)) return;
@@ -766,5 +772,5 @@ export function simpleUI({controls, boat, instruments, autour, weather, garage, 
   // (le bloc des boutons ronds est remplacé par le gros bouton MÉTÉO ; il reste caché)
   if (haut) { $('simple').insertBefore(haut, $('sVoix')); haut.classList.add('dansColonne'); haut.hidden = true; }
   $('simple').hidden = false;
-  return {update, dire};
+  return Object.assign(api, {update, dire, fermer});
 }

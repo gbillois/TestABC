@@ -81,7 +81,7 @@ Règle de qualité : chaque étape visuelle se termine par une comparaison avec 
 | # | Action | Statut |
 | --- | --- | --- |
 | 7.1 | Créer une version du jeu dans une repo à part, publiée chez Cloudflare à l'adresse lac.billois.net (demande du 19 décembre 2026) | À faire |
-| 7.2 | Visiter avec ses amis : multijoueur à 6 sur le modèle du Domaine des Pins (ABCDemo), messages fixes entre joueurs, joueurs visibles sur la carte, choix d'un nom et d'un personnage parmi 8, Créer / Rejoindre une partie (demande du 19 décembre 2026) | En cours |
+| 7.2 | Visiter avec ses amis : multijoueur à 6 sur le modèle du Domaine des Pins (ABCDemo), messages fixes entre joueurs, joueurs visibles sur la carte, choix d'un nom et d'un personnage parmi 8, Créer / Rejoindre une partie (demande du 19 décembre 2026). Relais : `serveur/lac-relais/` (voir son `DEPLOIEMENT.md`) ; jeu : `src/lac/amis.js` | Fait, relais à mettre en ligne |
 
 ## Questions ouvertes
 

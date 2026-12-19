@@ -723,3 +723,118 @@ body:has(#simpleBarre.abord) #meteoBarre, html.tactile #meteoBarre { bottom: cal
   #ecranSimple.bateaux .tuile img { border-radius: 9px; }
   #ecranSimple.bateaux .tuile .mot { font-size: 16px; }
 }
+
+/* ================= « Visiter avec ses amis » (amis.js) : même allure que les écrans simples, une question à la fois ================= */
+#amisEcran { position: fixed; z-index: 8; inset: 0; background: #071226f7; display: flex; flex-direction: column; align-items: center;
+  padding: max(16px, 2.6vh) 3vw max(16px, 2.6vh) max(3vw, env(safe-area-inset-left)); gap: max(12px, 2vh); color: #fff;
+  font-family: system-ui, -apple-system, sans-serif; overflow-y: auto; -webkit-user-select: none; user-select: none; }
+#amisEcran[hidden] { display: none; }
+#amisEcran > * { width: min(1300px, 94vw); flex: none; }
+#amisEcran h2 { margin: 0; font: 800 clamp(30px, 4.6vw, 60px)/1.1 system-ui, sans-serif; color: #ffd84a; text-align: center; letter-spacing: .02em; }
+#amisEcran .titreL { font: 800 clamp(20px, 2.8vh, 34px)/1 system-ui, sans-serif; color: #ffd84a; text-transform: uppercase; letter-spacing: .05em; }
+#amisEcran .aide { margin: 0; font: 600 clamp(20px, 2.8vh, 32px)/1.3 system-ui, sans-serif; text-align: center; }
+#amisEcran .msg { margin: 0; min-height: 1.3em; font: 700 clamp(19px, 2.6vh, 30px)/1.3 system-ui, sans-serif; color: #ffb3a8; text-align: center; }
+#amisEcran .champ { display: flex; flex-direction: column; gap: 8px; }
+#amisEcran input { -webkit-user-select: text; user-select: text; box-sizing: border-box; width: 100%; min-height: max(64px, 8vh); padding: 6px 20px;
+  border-radius: 18px; border: 5px solid #5d7099; background: #0f2a52; color: #fff; font: 800 clamp(26px, 4vh, 46px) system-ui, sans-serif; }
+#amisEcran input:focus { border-color: #ffd84a; outline: none; }
+#amisEcran input::placeholder { color: #8ea0c2; font-weight: 600; }
+#amisEcran input.code { width: min(720px, 94vw); align-self: center; text-align: center; text-transform: uppercase; letter-spacing: .14em;
+  font: 800 clamp(40px, 9vh, 96px) Georgia, 'Times New Roman', serif; color: #ffd84a; min-height: max(90px, 14vh); }
+#amisEcran button { cursor: pointer; }
+#amisEcran .tuile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6vh;
+  background: #0f2a52; color: #fff; border: 5px solid #5d7099; border-radius: 24px; box-shadow: 0 8px 26px #000a; padding: 1.2vh 1vw; min-height: 0; }
+#amisEcran .tuile:hover, #amisEcran .tuile:focus-visible { border-color: #ffd84a; outline: none; }
+#amisEcran .tuile.actif { background: #ffd84a; color: #071226; border-color: #fff; }
+#amisEcran .tuile.autres { background: #1b3b2a; border-color: #8fd49b; }
+#amisEcran .mot { font: 800 clamp(20px, 3vh, 40px)/1.1 system-ui, sans-serif; text-align: center; }
+#amisEcran .sous { font: 600 clamp(16px, 2.2vh, 28px)/1.15 system-ui, sans-serif; color: #ffe9a8; text-align: center; }
+#amisEcran .persos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.4vh 1.2vw; }
+#amisEcran .perso { padding: .6vh .4vw 1vh; }
+#amisEcran .perso svg { height: clamp(70px, 15vh, 170px); width: auto; }
+#amisEcran .perso .mot { font-size: clamp(18px, 2.6vh, 32px); }
+#amisEcran .principal, #amisEcran .rouge { min-height: max(76px, 10vh); border-radius: 22px; font: 800 clamp(26px, 3.6vh, 46px) system-ui, sans-serif;
+  letter-spacing: .03em; text-transform: uppercase; }
+#amisEcran .principal { background: #ffd84a; color: #0b1d3a; border: 5px solid #fff; box-shadow: 0 8px 26px #000a; }
+#amisEcran .rouge { background: #5a1111; color: #fff; border: 5px solid #fff; }
+#amisEcran > .principal, #amisEcran > .rouge { width: min(720px, 94vw); }
+#amisEcran .petitB { align-self: center; width: auto; min-height: 56px; padding: 6px 26px; border-radius: 16px; background: #0f2a52; color: #fff;
+  border: 4px solid #ffd84a; font: 800 clamp(18px, 2.4vh, 28px) system-ui, sans-serif; }
+#amisEcran .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
+#amisEcran .deux .tuile { min-height: max(130px, 24vh); }
+#amisEcran .qui { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+#amisEcran .qui .ic svg, #amisEcran .joueurs .ic svg { height: clamp(46px, 8vh, 80px); width: auto; display: block; }
+#amisEcran .qui .nom { font: 800 clamp(22px, 3.2vh, 40px) system-ui, sans-serif; }
+#amisEcran .grandCode { text-align: center; font: 800 clamp(64px, 16vh, 170px)/1 Georgia, 'Times New Roman', serif; color: #ffd84a; letter-spacing: .1em;
+  text-shadow: 0 4px 20px #000; -webkit-user-select: text; user-select: text; }
+#amisEcran .joueurs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 1.4vw; }
+#amisEcran .joueurs li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center;
+  background: #0f2a52; border: 5px solid var(--c); border-left-width: 18px; border-radius: 18px; padding: 6px 14px; }
+#amisEcran .joueurs .ic { grid-row: span 2; }
+#amisEcran .joueurs .nom { font: 800 clamp(20px, 2.8vh, 34px)/1.1 system-ui, sans-serif; }
+#amisEcran .joueurs .sous { text-align: left; font-size: clamp(15px, 2vh, 24px); }
+#amisEcran .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(max(64px, 11vh), 1fr); gap: 1.4vh 1.2vw; }
+#amisEcran .tuiles.images { grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(max(120px, 26vh), 1fr); }
+#amisEcran .tuiles.images .tuile { justify-content: flex-start; padding: .8vh .6vw 1vh; }
+#amisEcran .tuiles.images img { width: 100%; flex: 1; min-height: 0; object-fit: cover; border-radius: 14px; }
+#amisEcran .basEcran { display: flex; justify-content: space-between; gap: 2vw; margin-top: auto; }
+#amisEcran .basEcran button { min-width: 26vw; min-height: max(66px, 8.5vh); border-radius: 22px; font: 800 clamp(22px, 3.2vh, 40px) system-ui, sans-serif; }
+#amisEcran .retour { background: #0f2a52; color: #fff; border: 5px solid #fff; }
+#amisEcran .fermerE { background: #5a1111; color: #fff; border: 5px solid #fff; margin-left: auto; }
+#amisEcran button:focus-visible { outline: 6px solid #fff; outline-offset: 3px; }
+body:has(#amisEcran:not([hidden])) #simpleSay { display: none !important; }
+/* PARLER dans la colonne (en partie seulement), la pastille « joueurs · code » en haut à droite */
+#simple #sParler[hidden] { display: none !important; }
+#simple #sParler { border-color: #8fd49b; }
+#amisPastille { position: fixed; z-index: 4; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 4px;
+  padding: 8px 18px; border-radius: 999px; background: #0b1d3aee; color: #fff; border: 3px solid #ffd84a; box-shadow: 0 6px 18px #0008;
+  font: 800 clamp(18px, 1.7vw, 26px) system-ui, sans-serif; letter-spacing: .03em; cursor: pointer; }
+#amisPastille[hidden] { display: none; }
+#amisPastille b { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 999px; background: #ffd84a; color: #0b1d3a; margin-right: 4px; }
+body:has(#ventIndicateur:not([hidden])) #amisPastille { right: calc(max(14px, env(safe-area-inset-right)) + clamp(170px, 15vw, 240px) + 14px); }
+@media (max-height: 500px) {
+  #amisEcran { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+  #amisEcran h2 { font-size: 22px; }
+  #amisEcran .titreL { font-size: 13px; }
+  #amisEcran .aide, #amisEcran .msg { font-size: 14px; }
+  #amisEcran input { min-height: 44px; font-size: 20px; border-width: 3px; border-radius: 12px; }
+  #amisEcran input.code { font-size: 38px; min-height: 58px; }
+  #amisEcran .persos { grid-template-columns: repeat(8, 1fr); gap: 5px; }
+  #amisEcran .perso { border-width: 3px; border-radius: 12px; padding: 2px; }
+  #amisEcran .perso svg { height: 64px; }
+  #amisEcran .perso .mot { font-size: 11px; }
+  #amisEcran .principal, #amisEcran .rouge { min-height: 46px; font-size: 18px; border-width: 3px; border-radius: 14px; }
+  #amisEcran .petitB { min-height: 36px; font-size: 14px; border-width: 3px; }
+  #amisEcran .deux .tuile { min-height: 96px; }
+  #amisEcran .tuile { border-width: 3px; border-radius: 14px; }
+  #amisEcran .mot { font-size: 15px; }
+  #amisEcran .sous { font-size: 11px; }
+  #amisEcran .grandCode { font-size: 56px; }
+  #amisEcran .joueurs li { padding: 2px 8px; border-width: 3px; border-left-width: 10px; border-radius: 10px; }
+  #amisEcran .joueurs .nom { font-size: 15px; }
+  #amisEcran .tuiles { grid-auto-rows: minmax(44px, 1fr); gap: 5px 8px; }
+  #amisEcran .tuiles.images { grid-auto-rows: minmax(96px, 1fr); }
+  #amisEcran .basEcran button { min-height: 42px; font-size: 16px; border-width: 3px; border-radius: 14px; }
+  #amisPastille { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 4px 10px; font-size: 13px; border-width: 2px; }
+  body:has(#ventIndicateur:not([hidden])) #amisPastille { right: calc(max(8px, env(safe-area-inset-right)) + 124px); }
+}
+/* (amis) même police que les autres menus : Georgia en gras, sans capitales forcées (demande du propriétaire) */
+#amisEcran h2, #amisEcran .mot, #amisEcran .sous, #amisEcran button, #amisEcran .titreL, #amisEcran .aide, #amisEcran .msg, #amisEcran .nom, #amisPastille {
+  font-family: Georgia, 'Times New Roman', serif !important; font-weight: 700; text-transform: none !important; letter-spacing: .01em; }
+#amisEcran .basEcran .principal { flex: 1; min-width: 0; max-width: 640px; margin: 0 auto; }
+#amisEcran .deux .mot { font-size: clamp(26px, 4.4vh, 54px); }
+#amisEcran .deux .sous { font-size: clamp(18px, 2.6vh, 32px); }
+#amisEcran .qui .ic svg { height: clamp(60px, 10vh, 110px); }
+#amisEcran .phrases .mot { font-size: clamp(22px, 3.7vh, 44px); }
+#amisEcran .tuiles.images .mot { font-size: clamp(18px, 2.8vh, 34px); }
+/* (sur grand écran la pastille va en haut à gauche, au-dessus de la colonne : la bulle de la voix garde sa place en haut) */
+@media (min-height: 501px) { #amisPastille { left: max(14px, env(safe-area-inset-left)); right: auto !important; } }
+@media (max-height: 500px) {
+  #amisEcran .deux .mot { font-size: 20px; }
+  #amisEcran .deux .sous { font-size: 13px; }
+  #amisEcran .qui .ic svg { height: 44px; }
+  body:has(#amisPastille:not([hidden])) #simpleSay { top: 44px; }
+  #amisEcran .phrases .mot { font-size: 15px; }
+  #amisEcran .tuiles.images { grid-auto-rows: calc((100dvh - 118px) / 2); }
+  #amisEcran .tuiles.images .mot { font-size: 13px; }
+}

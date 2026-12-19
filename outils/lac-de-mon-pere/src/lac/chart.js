@@ -48,6 +48,8 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
   });
   const point=new T.Vector3();
   const worldToScreen=(x,z)=>point.set(x,1.95,z).project(camera);
+  // Dessins ajoutés par d'autres modules (amis.js : les amis et le rendez-vous), sous la flèche du joueur.
+  const dessins=[];
 
   function draw(){
     const lac=data.meta.lake;
@@ -127,6 +129,7 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
       });
       $('mapDistance').textContent=meter(distance(pos,goal))+' · '+cap(bearing(pos,goal));
     }else $('mapDistance').textContent='';
+    for(const f of dessins)f(g,screen);
     const [x,y]=screen(pos);
     g.save();g.translate(x,y);g.scale(2.4,2.4);g.rotate(deg*(boat.current?boat.state.heading:c.heading));
     g.fillStyle='#ffd84a';g.strokeStyle='#092427';g.lineWidth=3.5;
@@ -276,5 +279,5 @@ export function createChart({data,boat,controls,instruments,water,camera,weather
   $('atlas').hidden=false;
   const course=courses.find(r=>r.id===params.get('course'));
   if(course)launch(course);
-  return {group:chart,open,stop,update,reg,launch,get paused(){return dialog.open;}};
+  return {group:chart,open,stop,update,reg,launch,dessins,dessiner:draw,get paused(){return dialog.open;}};
 }
