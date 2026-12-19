@@ -95,6 +95,13 @@ const acces = [
   [4.95, [versJeu(40.65,17.4),versJeu(40.65,-10.65)]],
   [3.2, [[-713,-345],[-704.9,-348.275],[-698,-356],[-685,-371]]],
 ];
+// x, z, direction du banc (radians depuis l'est vers le sud), dossier.
+// Les deux reposoirs au nord sont lus sur la BD ORTHO. L’avenue et
+// l’aire reprennent les nœuds OSM 6571232263, 6571232269, 6570429065.
+export const bancsTour=[
+  [165.6,-555.6,-.095,true],[284.8,-516.8,.57,true],
+  [-754.63,14.7,-1.79,true],[-757.52,3.12,-1.69,true],[-719.1,-241.9,-1.30,false],
+];
 const G = 10, key = (i,j) => i * 10000 + j;
 export function createChemin(g) {
   const grid = new Map(), voies = new Map();
@@ -143,6 +150,12 @@ export function createChemin(g) {
   }
   for (const [width,line,profil] of acces) for (let i=1;i<line.length;i++)
     segment(...line[i-1],...line[i],profil?.[i-1]??width,profil?.[i]??width,line!==accesClub);
+  // Petits élargissements sur le même support que le chemin, sans
+  // superposer un rectangle de béton au gazon de la pente.
+  for(const [x,z,a,dossier] of bancsTour){
+    const u=.88*Math.cos(a),v=.88*Math.sin(a),l=dossier?1.84:1.45;
+    segment(x-u,z-v,x+u,z+v,l,l);
+  }
   // Canal vert pour la chaussée. Même projection sur le relief que le
   // chemin, mais incidence indépendante sur la marche et les arbres.
   for(const [largeur,ligne] of rues)for(let i=1;i<ligne.length;i++)

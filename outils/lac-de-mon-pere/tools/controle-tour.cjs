@@ -15,7 +15,8 @@ async function modele() {
   const {quartiers} = await src('maisons');
   const {Group} = await import('three');
   const {passerelles,massifs,obstaclePiscine,nage} = await src('circulation-ludolac');
-  const {accesClub, accesPonton} = await src('chemin');
+  const {accesClub, accesPonton, bancsTour} = await src('chemin');
+  const {piqueNique} = await src('haltes');
   const {pier, berth} = await src('dock');
   const {portillon} = await src('impasse');
   const {axePasserelle} = await src('hydrologie');
@@ -192,12 +193,12 @@ async function modele() {
       [-840,-229],[-854,-231.5],[-865,-232.4],[-871,-233],[-879,-234.5],[-891,-239.2]],
   };
   const fondJardin=[...appentis.map(({u,saillie})=>monde(u,-4.2-saillie)),monde(-5,-8.56),monde(6,-8.36)];
-  return {itineraires,testsEau,passerelles:passerelles.slice(0,3),axePasserelle,fondJardin};
+  return {itineraires,testsEau,passerelles:passerelles.slice(0,3),axePasserelle,fondJardin,bancsTour,piqueNique};
 }
 
 // Les commandes de marche sont celles du jeu. Aucun déplacement imposé
 // entre deux points, de façon à détecter une glissade contre un obstacle.
-function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin}) {
+function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin,bancsTour,piqueNique}) {
   const {controls:a,data:d,trees,scene,camera,joueur,promeneurs:{chemin:c}}=window.lac;
   const s=a.state;
   // Tous les pas de ce test défilent dans une même image. Les passants
@@ -246,6 +247,27 @@ function promenade({itineraires,testsEau,passerelles,axePasserelle,fondJardin}) 
   // vantaux rabattus. Le plateau central a le même profil dans les
   // deux modes graphiques, même si les carres sont moins détaillées.
   const point=(x,z,a,u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  // Ne pas se fier à la boîte englobante du rendu. Vérifier les deux
+  // faces et les extrémités, y compris si le mobilier est hors champ.
+  bilan.contactsHaltes=0;
+  for(const [x,z,a,nom,l,e] of [
+    ...bancsTour.map(([x,z,a])=>[...point(x,z,a,0,-.041),a,'banc',.963,.261]),
+    ...piqueNique.map(([x,z,a])=>[x,z,-a,'table de pique-nique',1.025,.773])
+  ]){
+    for(const [u,v,r] of [[1,0,l],[-1,0,l],[0,1,e],[0,-1,e]]){
+      const d0=r+.34,[px,pz]=point(x,z,a,u*d0,v*d0);
+      const pas=d.contacts.avancer(px,d.groundAt(px,pz),pz,.12*(x-px)/d0,.12*(z-pz)/d0,.282,true);
+      verifier(pas.objet===nom&&Math.abs(Math.hypot(px+pas.x-x,pz+pas.z-z)-r-.282)<.008,
+        'Contact '+nom+' perdu ou décalé ('+pas.objet+')',px,pz);
+      bilan.contactsHaltes++;
+    }
+  }
+  verifier(bilan.contactsHaltes===28,'Halte manquante',0,0);
+  for(const [x,z] of [[171.75,-559.75],[183.75,-560.25],[196.25,-559.75],
+    [207.75,-558.75],[219.75,-556.75],[231.25,-554.25],[-752.5,-102.7],[-759.7,25.7]]){
+    verifier(trees.trees.some(t=>Math.hypot(t.x-x,t.z-z)<.45 && t.h>3 && t.h<6.2),
+      'Jeune arbre manquant',x,z);
+  }
   const terrain=v=>point(-734.8,206.2,-.45,-9.214,v);
   const table=v=>point(-743.92,192.65,-2.049,0,v);
   const acces={

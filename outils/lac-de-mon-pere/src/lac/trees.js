@@ -939,6 +939,25 @@ export async function createTrees(data, {low, orthoColor, list: given, skip = nu
     if(list.some(([u,v])=>Math.abs(u-x)<5.4&&Math.hypot(u-x,v-z)<4.03))continue;
     list.push([x,z,h,Math.min(h*.70,3.54),0,(x+z)%3<1.6?7:3]);
   }
+  if(!given){
+    // Jeunes arbres aux couronnes de 2 m. Le lissage destiné aux grands
+    // arbres effaçait cette rangée entière. Sommets relus sur le MNH IGN
+    // à 50 cm, rang et lacunes confirmés sur la BD ORTHO. Le port du
+    // peuplier est une hypothèse, l'essence ne se lit pas sur la photo.
+    const jeunes=[
+      [171.75,-559.75,4.83,1.20],[183.75,-560.25,5.21,1.2],
+      [196.25,-559.75,5.55,1.1],[207.75,-558.75,4.79,1.13],
+      [219.75,-556.75,5.62,1.29],[231.25,-554.25,5.68,1.26],
+      [242.25,-552.25,6.2,1.23],[251.75,-548.75,5.5,1.22],
+      [272.75,-540.25,6.09,1.13],[313.25,-515.25,5.43,1.04],
+      // Avenue du Lac, nœuds OSM 9750647015 et 9750698522.
+      [-752.5,-102.7,3.58,1.57,9],[-759.7,25.7,5.91,1.29,6]
+    ];
+    for(const [x,z,h,r,k=5] of jeunes){
+      if(skip?.(x,z)||data.surChemin(x,z,r)||list.some(([u,v])=>Math.abs(u-x)<2&&Math.hypot(u-x,v-z)<1.76))continue;
+      list.push([x,z,h,r,0,k]);
+    }
+  }
   const trees = list.map(([x, z, h, rad, kind, forced, willow, ornement]) => {
     const ground = (data.groundAt || data.heightAt)(x, z);
     let k;

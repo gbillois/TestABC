@@ -24,6 +24,7 @@ import {createAutour} from './lac/autour.js';
 import {createBaseVoile, distBase} from './lac/basevoile.js';
 import {amenagerStade} from './lac/stade.js';
 import {amenagerSquare} from './lac/square.js';
+import {installerHaltes} from './lac/haltes.js';
 import {carteSud} from './lac/sols-sud.js';
 import {carteOuest} from './lac/sols-ouest.js';
 import {clotureBase} from './lac/cloture-base.js';
@@ -130,6 +131,7 @@ async function start() {
   const places = stationnement(data);
   const montrerStade=amenagerStade(scene,data,low);
   const animerSquare=amenagerSquare(scene,data,low,places);
+  const haltes=installerHaltes(scene,data,low);
   data.sud = carteSud(low,data.sousCaisses);
   const batiments=await createBuildings(data, nearColor, {skip: street.skip});
   // Les bordures sont nécessaires au maillage fin des pelouses.
@@ -479,6 +481,7 @@ async function start() {
     perf.t('joueur', () => joueur.update(dt));
     if (intro) intro(dt);
     perf.t('terrain', () => terrain.lod(camera));
+    haltes(camera,terrain.shared.soilMap.value);
     durgeon.update(camera);
     perf.t('promeneurs', () => promeneurs.update(dt, camera, weather, controls.state));
     perf.t('weather', () => weather.update(dt, time, camera));

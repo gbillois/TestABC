@@ -67,12 +67,12 @@ export function mobilier(data,low,nom){
     }
   }
 
-  function banc(x,z,a){
+  function banc(x,z,a,dossier=true){
     const p=repere(x,z,a),c=0x845d43;
     for(const s of [-1,1]){
       const u=s*.75;
       for(const d of [-.186,.186])m.cylinder(p(u,-.151,d),p(u,.444,d),.03,teinteFer,'trim',7);
-      m.cylinder(p(u,.38,-.194),p(u,.964,-.346),.027,teinteFer,'trim',7);
+      if(dossier)m.cylinder(p(u,.38,-.194),p(u,.927,-.301),.027,teinteFer,'trim',7);
       m.cylinder(p(u,.403,-.229),p(u,.403,.219),.035,teinteFer,'trim',7);
       for(const t of [-1,1])m.cylinder(p(u,-.046,t*.184),p(u,.056,t*.184),.074,0x747463,'tissu',8);
     }
@@ -80,13 +80,13 @@ export function mobilier(data,low,nom){
       const v=-.192+.097*i;
       m.box(p(0,.456,v),[1.914,.051,.086],i%2?c:0x956746,'tissu',0,[0,-a,0]);
     }
-    for(let i=0;i<3;i++){
+    if(dossier)for(let i=0;i<3;i++){
       const v=.612+.116*i;
       m.box(p(0,v,-.189-i*.031),[1.923,.101,.047],i%2?0x8e6043:c,'tissu',0,[-.254,-a,0,'YXZ']);
       if(!low)for(const e of [-.75,.75])
         m.cylinder(p(e,v,-.189-i*.031),p(e,v,-.157-i*.031),.009,0x5e5446,'trim',6);
     }
-    obstacle(p(-.963,0,-.041),p(.963,0,-.041),.88,.522,'banc');
+    obstacle(p(-.963,0,-.041),p(.963,0,-.041),dossier?.93:.48,.522,'banc');
   }
 
   function poubelle(x,z){

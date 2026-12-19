@@ -125,6 +125,9 @@ export function cartePlage() {
   tracer([sable],teinte.sable);
   // Aire des bancs en retrait du chemin, têtes de ponton et assises des jeux.
   tracer([rectangle(-108,-23,-100,-20.3)],teinte.calcaire);
+  // Replat au bout de la passerelle, entre la plage et le Ludolac.
+  tracer([[[701.63,495.67],[704.84,491.08],[711.43,495.58],[719.67,500.64],
+    [717.86,504.39],[710.8,501.93],[704.4,499.74],[702.39,500.49]]],teinte.calcaire);
   for (const [u,v] of [[-58,-62],[-51,-65],[-44,-57]]) tracer([rectangle(u-2.3,v-4.4,u+2.3,v+2.3)],'#460097');
   tracer([terrasse,fosse],teinte.place);
   tracer([rectangle(-45.4,48.1,-21.5,52.7)],teinte.calcaire);

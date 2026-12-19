@@ -3,8 +3,8 @@ import {model} from './models.js';
 
 // La dalle horizontalise la table sur la pente. La cote locale y=0
 // correspond à sa face supérieure. Les pieds descendent jusqu'à la dalle.
-export function tableClub(data,x,z,angle) {
-  const b=model(), c=Math.cos(angle),s=Math.sin(angle);
+export function tableClub(data,x,z,angle,low=false) {
+  const b=model(low), c=Math.cos(angle),s=Math.sin(angle);
   const sol=(u,v)=>data.groundAt(x+u*c+v*s,z-u*s+v*c);
   const coins=[sol(-1.22,-1),sol(-1.22,1),sol(1.22,1),sol(1.22,-1)];
   const y=Math.max(...coins,sol(0,0))+.036, e=y-Math.min(...coins)+.064;
