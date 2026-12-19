@@ -3,6 +3,7 @@
 // disque clair au-dessus de la tête est la fenêtre de Snell (n ≈ 1,33).
 import * as T from 'three';
 import {banc} from './alevins.js';
+import {sousHerbiers} from './herbiers-lac.js';
 const s=T.MathUtils.smoothstep;
 function plafond(u){
   const mat=new T.ShaderMaterial({
@@ -125,7 +126,7 @@ export function milieuSubaquatique(scene,camera,water,terrain,low,sol){
     bruit:terrain.shared.soilMap,nageur:{value:new T.Vector4()},bouche:{value:new T.Vector3()},
     gerbe:{value:new T.Vector3()},impact:{value:4},sousEau:{value:0}};
   const brouillard=new T.FogExp2(0x235851,.183);
-  let plan,volume,particules,poissons;
+  let plan,volume,particules,poissons,herbiers;
   function rendre(n,c,dt,env,dessiner){
     if(!n)return dessiner();
     const niveau=n.bassin?n.y:0;
@@ -137,6 +138,7 @@ export function milieuSubaquatique(scene,camera,water,terrain,low,sol){
       [plan,volume]=plafond(u);
       particules=gouttes(u,low);
       poissons=banc(scene,u.tBain,low,sol);
+      herbiers=sousHerbiers(scene,u,water.mesh.material.uniforms,low,sol);
       scene.add(plan,volume,particules);
     }
     const jour=.064+.936*s(env.sunDir.y,-.13,.14);
@@ -161,10 +163,12 @@ export function milieuSubaquatique(scene,camera,water,terrain,low,sol){
       terrain.shared.plongee.value=n.temps;
       water.mesh.visible=false;
       poissons(n,c);
+      if(!n.bassin)herbiers(camera);
     }
     try{return dessiner();}
     finally{
       poissons(null);
+      herbiers(null);
       plan.visible=volume.visible=particules.visible=false;
       scene.fog=brume;terrain.shared.plongee.value=-1;water.mesh.visible=voir;
     }

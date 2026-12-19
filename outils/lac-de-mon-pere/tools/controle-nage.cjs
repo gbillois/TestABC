@@ -134,6 +134,33 @@ const {chromium}=require('playwright');
     await controle('pied',false);
     assert.ok(await p.evaluate(()=>!lac.scene.getObjectByName('banc-de-petits-poissons')?.visible&&
       lac.terrain.shared.plongee.value<0&&!lac.boat.entries.some(e=>e.parked?.reprise?.nage)));
+    // Arrivée sur l'herbier de l'anse nord. Vérifier la vraie passe de
+    // rendu sous l'eau, puis le retour en surface et la sortie de nage.
+    await p.evaluate(()=>lac.controls.go({mode:'bateau',id:'pedales',x:288,z:-442,pitch:-6,heading:40}));
+    await cycle(.1);await bouton('sAction',2);
+    await bouton('sPlonger',2.4);
+    const herbier=await p.evaluate(async()=>{
+      const {scene,data}=lac;
+      const g=scene.getObjectByName('herbiers-immergés');
+      const avant=g.onBeforeRender;
+      let vus=0;
+      g.onBeforeRender=()=>vus++;
+      for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);
+      g.onBeforeRender=avant;
+      const r=g.geometry.attributes.racine;
+      let flottants=0;
+      for(let i=0;i<g.geometry.instanceCount;i++){
+        const fond=data.solPieton(r.getX(i),r.getZ(i));
+        if(Math.abs(fond-.037-r.getY(i))>.003||r.getY(i)>=-.33)flottants++;
+      }
+      return {vus,flottants,n:g.geometry.instanceCount};
+    });
+    console.log({herbier});
+    assert.ok(herbier.vus>0&&herbier.flottants===0&&herbier.n>80);
+    await bouton('sPlonger',2.45);
+    await bouton('sAction',1.8);
+    assert.equal((await controle('bateau',false)).navire,'pedales');
+    assert.ok(await p.evaluate(()=>!lac.scene.getObjectByName('herbiers-immergés').visible));
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

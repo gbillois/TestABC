@@ -13,6 +13,7 @@ import {waveBands} from '../sierra/spectrum.js';
 
 import {createTrail} from './trail.js';
 import {litGLSL,litRiviere,ombresEau} from './lit.js';
+import {repartition,rubans,vegetationGLSL} from './herbiers-lac.js';
 
 // Sept places aux pontons et deux mises à l'eau depuis la grève.
 const maxCoques = 9;
@@ -107,6 +108,7 @@ const vertexShader = /* glsl */`
 `;
 
 const fragmentShader = /* glsl */`
+  ${vegetationGLSL}
   uniform sampler2D tDiffuse, windMap, bedMap, shipMap, shadeMap;
   uniform vec4 shipRect;
   uniform vec4 hull[${maxCoques}], lengthBeam[${maxCoques}];
@@ -321,6 +323,8 @@ ${ombresEau}
     mat2 R=mat2(windRot.x,windRot.y,-windRot.y,windRot.x);
     vec2 q=R*p/waveScale;
     float pixel=length(fwidth(p));
+    vec2 dxHerbe=dFdx(p),dyHerbe=dFdy(p);
+    vec2 herbier=tapis(p,pixel);
     float calm=ripple*(.22+.78*shelter)*(.3+.95*gust);
 
     float bras=brasCalme(p);
@@ -359,6 +363,11 @@ ${ombresEau}
     }
     yBed += (.037*sin(6.*p.x+4.*p.y)+.028*cos(11.*p.x-8.*p.y)+.02*sin(3.*p.x+2.*p.y))*(1.-smoothstep(.025,.095,abs(yBed)));
     float h0 = max(0., -yBed);
+    herbier*=smoothstep(.049,.34,h0);
+    // Les pointes à fleur d'eau freinent les petites rides. Un bateau
+    // couche les feuilles au passage, son écume reste visible.
+    herbier.g*=1.-min(1.,foam*2.+wakePower*.62+contact);
+    slope*=1.-.49*herbier.g;
     vec2 gd = vec2(depthAt(p+vec2(1.,0.))-depthAt(p-vec2(1.,0.)), depthAt(p+vec2(0.,1.))-depthAt(p-vec2(0.,1.)))*.5;
     float pitch = max(.02, length(gd));
     vec2 inward = -gd/pitch, along2 = vec2(-inward.y, inward.x);
@@ -514,6 +523,11 @@ ${ombresEau}
     body=mix(body,mix(vec3(.012,.024,.014),vec3(.029,.039,.014),plantes)*irradiance,bras*.92);
     Tr*=1.-.5*bras*smoothstep(.03,.38,depth);
     reflected*=mix(vec3(1.),vec3(.72,.79,.625),bras*.84);
+    // Sous la surface, la masse des feuilles change la teinte de l'eau,
+    // sans remplacer le reflet. La lame d'eau est plus sombre au milieu.
+    float fondVert=herbier.r*(.37+.57*plantes);
+    body=mix(body,mix(vec3(.005,.012,.006),vec3(.035,.038,.012),plantes)*irradiance,fondVert);
+    Tr*=1.-.72*fondVert;
 
     // Soleil sur l'eau, d'après Sierra Water (optics.js directSun) :
     //  - disque solaire (rayon 0,00465 rad) sur la pente résolue, lobe GGX étroit élargi par la variance des normales
@@ -591,6 +605,15 @@ ${ombresEau}
     F *= .43+.57*smoothstep(.0,.13,hEff/max(cosT,.05));
     float alpha = (F + (1. - F) * (1. - Tr)) * smoothstep(.0,.022,hEff);
     alpha = max(alpha, lapFoam);
+    if(herbier.g>.002){
+      vec2 ruban=filaments(p,dxHerbe,dyHerbe,time);
+      float touffe=.14+1.43*plantes;
+      float couverture=clamp(herbier.g*touffe*(.12+1.79*ruban.x),0.,.87);
+      vec3 teinte=mix(vec3(.012,.017,.004),vec3(.086,.098,.029),ruban.y);
+      vec3 feuille=teinte*irradiance+reflected*(.047+.15*ruban.y);
+      colorOut=mix(colorOut,feuille,couverture);
+      alpha=mix(alpha,1.,couverture);
+    }
     if(glace>0.){
       vec3 plaque=light*mix(vec3(.096,.168,.201),vec3(.48,.588,.605),min(1.,givre));
       plaque=mix(plaque,reflected,.29*(1.-.52*givre))+.058*glint;
@@ -657,6 +680,9 @@ export function createWater(data, renderer, {low,sun}) {
     mirror.getRenderTarget().texture.type=T.UnsignedByteType;
   mirror.getRenderTarget().addEventListener('dispose', () => { mirror.forceUpdate = true; });
   const m = mirror.material;
+  m.uniforms.ilotsDuLac={value:repartition()};
+  m.uniforms.feuillesLongues={value:rubans(low)};
+  m.uniforms.croissance={value:0};
   Object.assign(m.uniforms,litRiviere(data.levels.lake));
   const trail=createTrail(low);
   m.uniforms.shipMap.value=trail.map;
@@ -799,6 +825,8 @@ export function createWater(data, renderer, {low,sun}) {
     const heure=env.heures??12;
     const matin=T.MathUtils.smoothstep(heure,3.8,7.4)*(1-T.MathUtils.smoothstep(heure,9.25,11.85));
     const froid=T.MathUtils.smoothstep(weatherUniforms.saison.value.w,.38,.94);
+    const saison=weatherUniforms.saison.value;
+    u.croissance.value=.19*saison.x+saison.y+.41*saison.z;
     const gel=matin*froid*(1-.82*T.MathUtils.smoothstep(state.U,3,11))*(1-.8*u.rainRate.value);
     u.gel.value+=(gel-u.gel.value)*(time<.15?1:-Math.expm1(-dt*5.7));
     u.whiteSky.value = env.whiteSky || 0;
