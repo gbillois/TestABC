@@ -118,15 +118,40 @@ export function detailVoitures(scene,parkings,low){
     loin.updateWorldMatrix(true,false);
     lot.volume=loin.geometry.boundingSphere.clone().applyMatrix4(loin.matrixWorld);
   }
-  return (camera,h)=>{
-    const f=.5*h*camera.projectionMatrix.elements[5];
-    for(const {volume,longueur,proche,loin} of lots){
+  // Le miroir du lac a sa propre résolution. Garder les jantes,
+  // rétroviseurs et vitres de près dans la vue principale même si
+  // le véhicule tout entier tient sur quelques pixels dans l'eau.
+  const reflets=[],retablir=[];
+  function choisir(camera,h,hReflet){
+    const focale=.5*camera.projectionMatrix.elements[5];
+    reflets.length=0;
+    for(const lot of lots){
+      const {volume,longueur,proche,loin}=lot;
       // L'hystérésis limite les bascules en résolution dynamique.
-      const seuil=(low?22:17)*(loin.visible?1.16:.91);
-      const distant=volume.distanceToPoint(camera.position)>Math.max(92,f*longueur/seuil);
+      const d=volume.distanceToPoint(camera.position);
+      const limite=focale*longueur/(low?22:17);
+      const distant=d>Math.max(92,limite*h/(loin.visible?1.16:.91));
+      lot.reflet=distant||d>Math.max(92,limite*hReflet/(lot.reflet?1.16:.91));
+      if(!distant&&lot.reflet)reflets.push(lot);
       if(distant===loin.visible)continue;
       loin.visible=distant;
       for(const o of proche)o.visible=!distant;
     }
-  };
+  }
+  function reflet(actif){
+    if(actif){
+      for(const {proche,loin} of reflets){
+        loin.visible=true;
+        for(const o of proche)if(o.visible){
+          retablir.push(o);
+          o.visible=false;
+        }
+      }
+    }else{
+      for(const {loin} of reflets)loin.visible=false;
+      for(const o of retablir)o.visible=true;
+      retablir.length=0;
+    }
+  }
+  return {choisir,reflet};
 }

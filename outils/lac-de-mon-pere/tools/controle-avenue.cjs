@@ -89,16 +89,8 @@ const {chromium}=require('playwright');
     const vues=await p.evaluate(async()=>{
       const {scene,controls,joueur,camera}=lac;
       joueur.tiers=false;
-      const totaux=[];
-      for(const [x,z,fov] of [[-739,-248,61],[-324,329,56],[381,257,60],[-481,-222,55],
-        [-481,-222,18],[-481,-222,55],[-709,-311,67],[-742,4,43]]){
-        controls.state.x=x;controls.state.z=z;
-        controls.update=dt=>{
-          camera.position.set(x,4,z);
-          camera.fov=fov;camera.updateProjectionMatrix();
-          lac.boat.update(dt,null,camera.position);
-        };
-        for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);
+      const totaux=[],m=lac.water.mesh,avant=scene.onBeforeRender;
+      function compter(){
         let pres=0,loin=0,faces=0;
         scene.traverse(o=>{
           if(!o.visible)return;
@@ -110,15 +102,37 @@ const {chromium}=require('playwright');
           const b=o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
           if(!(b.distanceToPoint(camera.position)>91))throw Error('Modèle simplifié au premier plan');
         });
+        return {pres,loin,faces};
+      }
+      let reflet;
+      scene.onBeforeRender=function(r,s,cam,...args){
+        avant.call(this,r,s,cam,...args);
+        if(cam===m.camera)reflet=compter();
+      };
+      for(const [x,z,fov] of [[-739,-248,61],[-324,329,56],[381,257,60],[-481,-222,55],
+        [-481,-222,18],[-481,-222,55],[-709,-311,67],[-742,4,43],[-563,-251,36]]){
+        controls.state.x=x;controls.state.z=z;
+        controls.update=dt=>{
+          camera.position.set(x,4,z);
+          camera.rotation.set(-.04,-271*Math.PI/180,0,'YXZ');
+          camera.fov=fov;camera.updateProjectionMatrix();
+          lac.boat.update(dt,null,camera.position);
+        };
+        reflet=null;
+        for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
         for(const v of lac.data.sousCaisses){
           if(!lac.data.inBuilding(v.x,v.z))throw Error('Stationnement traversable au changement de détail');
         }
-        totaux.push({x,z,fov,pres,loin,faces});
+        totaux.push({x,z,fov,...compter(),reflet});
       }
+      scene.onBeforeRender=avant;
       return totaux;
     });
     console.table(vues);
     assert.ok(vues.every(v=>v.pres+v.loin===mes.vehicules&&v.faces<=v.loin*110));
+    const reflets=vues.filter(v=>v.reflet);
+    assert.ok(reflets.some(v=>v.reflet.pres<v.pres),'Aucun véhicule adapté au miroir');
+    assert.ok(reflets.every(v=>v.reflet.pres<=v.pres&&v.reflet.pres+v.reflet.loin===mes.vehicules));
     assert.ok(vues[0].pres>=7&&vues[2].pres===0&&vues[4].pres>vues[3].pres);
     assert.deepEqual(erreurs,[],erreurs.join('\n'));
   }finally{await navigateur.close();}

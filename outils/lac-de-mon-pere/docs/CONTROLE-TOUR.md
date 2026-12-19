@@ -242,10 +242,12 @@ Sur ces mêmes cadrages, comparaison avec la révision `01ede84` du 19 décembre
 
 | Indicateur par image | 01ede84 | Avec les optimisations |
 | --- | ---: | ---: |
-| Appels de dessin, moyenne | 431 | 345 |
-| Triangles, moyenne | 2 758 855 | 1 871 226 |
-| Triangles, maximum | 7 894 800 | 4 114 962 |
+| Appels de dessin, moyenne | 431 | 341 |
+| Triangles, moyenne | 2 758 855 | 1 839 425 |
+| Triangles, maximum | 7 894 800 | 3 964 893 |
 
-Sur 24 des 25 vues, le nombre de triangles diminue. Le cadrage `midi` vers l’avenue du Lac conserve davantage de détail sur le relief à cette focale et augmente d’environ 11 %. Le contrôle de débit en Full HD se lance séparément avec `node tools/controle-rendu.cjs --faible`.
+Sur 24 des 25 vues, le nombre de triangles diminue. Le cadrage `midi` vers l’avenue du Lac conserve davantage de détail sur le relief à cette focale. Il passe de 2 831 571 à 2 853 114 triangles par image en moyenne (+0,8 %). Ces compteurs mesurent la charge géométrique. Le contrôle de débit en Full HD se lance séparément avec `node tools/controle-rendu.cjs --faible`.
+
+Le miroir du lac adapte les détails des voitures à sa propre résolution. Les véhicules proches restent détaillés et la vue directe retrouve son état à la fin de chaque reflet. `node tools/controle-avenue.cjs` et sa variante `--leger` vérifient les 71 véhicules, leur visibilité dans les deux passes, le zoom et les collisions sur neuf cadrages.
 
 Le mobilier de la plage et les deux montures garées conservent leurs détails à proximité et au zoom. À distance, les petites pièces du vélo et de la rosalie se regroupent. Les vitres et l’éclairage de la plage conservent leurs matériaux. `node tools/controle-detail.cjs` vérifie les bascules dans les deux sens et contrôle qu’une seule représentation est active.

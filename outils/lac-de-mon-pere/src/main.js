@@ -384,8 +384,10 @@ async function start() {
       cadre.cadrer(cam);
       terrain.shared.inMirror.value = 1;
       trees.reflet(true);
+      voitures.reflet(true);
       try { avant.call(this, r, s, cam, ...args); }
       finally {
+        voitures.reflet(false);
         trees.reflet(false);
         terrain.shared.inMirror.value = 0;
       }
@@ -525,7 +527,7 @@ async function start() {
     water.mesh.visible = lacDansLeChamp(camera,water.mesh.material.uniforms.textureMatrix.value);
     accessoires(camera,canvas.height);
     ouvrages.choisir(camera,canvas.height);
-    voitures(camera,canvas.height);
+    voitures.choisir(camera,canvas.height,water.mesh.getRenderTarget().height);
     perf.t('optics', () => controls.nage.rendre(dt,weather.env,()=>optics.render(scene)));
     perf.fin(dt);
   }
